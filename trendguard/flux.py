@@ -12,7 +12,7 @@ ne vote pas tant qu'une étude n'a pas prouvé qu'elle aide la stratégie.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .texte import fr
@@ -41,14 +41,8 @@ def parse(raw: bytes) -> List[Tuple[str, float]]:
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, six heures après une panne."""
-    last = (book or {}).get("tried_at") if isinstance(book, dict) else None
-    if not last:
-        return True
-    try:
-        when = datetime.fromisoformat(last)
-    except ValueError:
-        return True
-    return now - when >= timedelta(hours=RETRY_HOURS if book.get("error") else REFRESH_HOURS)
+    from .market_watch import source_due
+    return source_due(book, now, REFRESH_HOURS, RETRY_HOURS)
 
 
 def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bool = False) -> Dict[str, Any]:

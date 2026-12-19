@@ -137,6 +137,19 @@ def friendly_error(e: BaseException) -> str:
     return f"{name} : {str(e)[:160]}"
 
 
+def source_due(book: Any, now: datetime, refresh_hours: float, retry_hours: float) -> bool:
+    """À relire : `refresh_hours` après la dernière lecture réussie,
+    `retry_hours` après une panne ; jamais lue, toujours à relire."""
+    last = (book or {}).get("tried_at") if isinstance(book, dict) else None
+    if not last:
+        return True
+    try:
+        when = datetime.fromisoformat(last)
+    except ValueError:
+        return True
+    return now - when >= timedelta(hours=retry_hours if book.get("error") else refresh_hours)
+
+
 # ══════════════════════════════════════════════════════════════════════
 # MÉMOIRE (SQLite)
 # ══════════════════════════════════════════════════════════════════════
