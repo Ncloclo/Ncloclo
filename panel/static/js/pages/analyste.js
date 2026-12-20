@@ -15,7 +15,7 @@ const REGIME = { tendance_haussiere: "tendance haussière", tendance_baissiere: 
 const STATUS = { alerte: ["warn", "Alerte"], surveillance: ["watch", "Surveillance"], rien: ["muted", "Rien"],
   suspendu: ["down", "Suspendu"] };
 const EXPERTS = { technique: "Technique", quant: "Quant", macro: "Macro", fondamental: "Fondamental",
-  saisonnier: "Saisonnier", positionnement: "Positionnement", geopolitique: "Géopolitique" };
+  saisonnier: "Saisonnier", positionnement: "Positionnement", climat: "Climat", geopolitique: "Géopolitique" };
 const DOMAIN = { metaux_precieux: "métaux précieux", metaux_industriels: "métaux industriels", energie: "énergie",
   agricole: "agriculture" };
 let filter = "all", DATA = null;

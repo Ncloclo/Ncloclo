@@ -187,6 +187,14 @@ survivant).
   gestionnaires de fonds sur 156 semaines. L'expert positionnement vote ±0,3
   aux seuls extrêmes (≥ 90, ≤ 10), s'abstient si le rapport a plus de 14
   jours ; Brent et aluminium hors CFTC. Commande `trendguard_bot.py cot`.
+- Climat ENSO (20/12/2026) : `trendguard/enso.py`, indice ONI de la NOAA
+  (`www.cpc.ncep.noaa.gov`, dans `cyber.ALLOWLIST`), lu chaque semaine ;
+  définition NOAA (5 trimestres au-delà de ±0,5 °C). L'expert climat rappelle
+  la phase et son effet habituel (blé, maïs, soja, sucre, café, coton, gaz en
+  hiver) sans voter (poids 0 tant qu'aucune étude ne mesure l'effet) ; visible
+  dans « À surveiller ». Commande `trendguard_bot.py enso`. La commande
+  `analyste` lit désormais les mêmes carnets que le cycle quotidien
+  (`analyste.books_of`).
 
 ### Profil prudent (20/12/2026)
 

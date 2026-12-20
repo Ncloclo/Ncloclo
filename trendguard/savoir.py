@@ -72,6 +72,7 @@ from . import (
     brvm,
     cot,
     courtiers,
+    enso,
     evenements,
     flux,
     multi_actifs,
@@ -802,6 +803,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                              + (f", {len(book['errors'])} en panne" if book.get("errors") else "")))
             except Exception as e:
                 print(f"{now:%Y-%m-%d %H:%M:%S} UTC rapport COT illisible : {e}")
+            try:            # climat (ENSO, indice ONI de la NOAA) : relu au plus une fois par semaine
+                book = enso.refresh(memory, now, lambda url: http_get(url, enso.TIMEOUT))
+                if book.get("tried_at") == now.isoformat(timespec="seconds"):
+                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC climat (ENSO) : "
+                          + (f"lecture ratée ({book['error']})" if book.get("error") else
+                             enso.phase_text(book["etat"])))
+            except Exception as e:
+                print(f"{now:%Y-%m-%d %H:%M:%S} UTC climat (ENSO) illisible : {e}")
             try:            # analyste des matières premières (prompt v1.2) : une analyse par nouvelle séance
                 book = analyste.refresh(memory, now, os.path.join(v29.APP_DIR, "data_multi"))
                 if book.get("tried_at") == now.isoformat(timespec="seconds"):

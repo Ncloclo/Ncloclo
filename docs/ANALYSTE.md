@@ -40,6 +40,7 @@ chaque marché :
    | fondamental | marge de raffinage 3-2-1, ratios or/argent et cuivre/or, real brésilien, pétrole pour le sucre et le coton, calendrier cultural |
    | saisonnier | les 20 séances suivantes à la même date, 7 années sur 10 au moins |
    | positionnement | rapport COT de la CFTC (`cot.py`) : indice COT des gestionnaires de fonds sur 3 ans ; vote −0,3 au-dessus de 90, +0,3 sous 10, informe sans voter entre les deux ; s'abstient si le rapport a plus de 14 jours, et pour le Brent et l'aluminium (hors CFTC) |
+   | climat | El Niño / La Niña, indice ONI de la NOAA (`enso.py`) : la phase et son effet habituel pour le blé, le maïs, le soja, le sucre, le café, le coton et le gaz (en saison de chauffe) ; informe sans voter, affiché dans « À surveiller » |
    | géopolitique | actualités des 3 derniers jours qui touchent le marché ; baisse la confiance, ne vote pas |
 
 4. **Thèse, alternative, rupture** ; **probabilité** (score pondéré, plafonnée
@@ -125,6 +126,17 @@ qu'à l'IA choisie :
   n'empêche pas les autres) ; `python trendguard_bot.py cot` montre les
   positions, `cot lire` relit. Le poids de l'expert suit ses résultats notés,
   comme les autres ; il ne touche jamais à la règle du bot.
+- **Climat, fait le 20/12/2026** : l'oscillation ENSO (prompt §5, §8 et
+  annexe F) est lue une fois par semaine dans l'indice ONI de la NOAA
+  (domaine public, sans clé) ; définition de la NOAA (cinq trimestres au-delà
+  de ±0,5 °C). L'expert climat rappelle la phase et son effet habituel sur
+  l'offre, sans voter : cet effet n'est pas mesuré par le bot, et il peut être
+  déjà dans le prix. `python trendguard_bot.py enso` montre la phase, `enso
+  lire` relit. Premier relevé : El Niño très fort (ONI +2,73 °C, sept.-nov.
+  2026).
+- **Commande et cycle quotidien** : `analyste <marché>` lit maintenant les
+  mêmes données que le cycle quotidien du bot (actualités, calendrier, COT,
+  ENSO) ; elle les ignorait.
 - **Fondamentaux physiques** : stocks EIA, bilans USDA, courbe des futures
   (contango ou déport) : il faut des clés gratuites (EIA, USDA) ou d'autres
   sources.
@@ -137,3 +149,83 @@ qu'à l'IA choisie :
 
 Le bot ne présente aucune analyse comme une garantie : chaque probabilité est
 notée à son échéance, et son bilan s'affiche à côté.
+
+## Annexe développeur du prompt (texte d'origine)
+
+Annexe du prompt TrendGuard v1.2 fourni par le Formateur, gardée telle quelle.
+Elle n'est jamais envoyée au modèle : `trendguard/prompts/trendguard_v1_2.md`
+s'arrête à la section 18. Ce que le code en applique est décrit plus haut.
+
+### A. Boucle d'orchestration (pseudo-code Python)
+```python
+import json
+
+def executer_tache(contexte, budget=8, tours_max=3):
+    contexte["BUDGET_OUTILS"] = budget
+    contexte["RESULTATS_OUTILS"] = ""
+    for _ in range(tours_max):
+        reponse = appeler_llm(systeme=remplir(PROMPT, contexte), message=contexte["DEMANDE"])
+        demandes = extraire_bloc_json(reponse, "demande_outil")   # None si absent
+        if not demandes or budget <= 0:
+            break
+        demandes = demandes[:budget]
+        resultats = executer_en_parallele(demandes)   # recherche_web / lire_page / interroger_llm
+        budget -= len(demandes)
+        contexte["BUDGET_OUTILS"] = budget
+        contexte["RESULTATS_OUTILS"] = json.dumps(resultats, ensure_ascii=False)
+    else:
+        # tours épuisés : on force une réponse finale sans outils
+        contexte["BUDGET_OUTILS"] = 0
+        reponse = appeler_llm(systeme=remplir(PROMPT, contexte), message=contexte["DEMANDE"])
+    enregistrer_memoire(extraire_bloc_json(reponse, "memoire_a_ecrire") or [])
+    return reponse
+```
+
+### B. Outils à brancher
+- **recherche_web** : une API de recherche (Brave Search, Tavily, SerpAPI, Bing…). Renvoie titre, URL, date et extrait.
+- **lire_page** : téléchargement de la page, puis extraction du texte principal (par exemple avec `trafilatura`). Coupe à environ 8 000 caractères avant de l'injecter.
+- **interroger_llm** : une fonction par fournisseur (Anthropic, OpenAI, Google, Mistral…). Toutes envoient le gabarit 15.3 et renvoient le JSON reçu, plus le nom du modèle.
+
+### C. Sécurité côté code
+- Les clés d'API restent dans `.env` et ne sont **jamais** injectées dans le prompt.
+- Avant l'envoi, filtre chaque requête sortante (recherche ou question à une IA) pour bloquer tout ce qui ressemble à une clé, un mot de passe ou un identifiant.
+- Journalise chaque appel d'outil : coût, durée, résultat.
+- Valide chaque JSON reçu contre son schéma. Rejette et relance si le JSON est mal formé.
+
+### D. Tâches planifiées conseillées
+| Tâche | Fréquence |
+|---|---|
+| `post_mortem` | Quotidienne |
+| `auto_formation` (1 à 3 lacunes) | Quotidienne |
+| `entrainement` (5 à 20 micro-prévisions, puis notation des précédentes) | Quotidienne |
+| `innovation` | Hebdomadaire |
+| `recherche` (programme de recherche, section 18.8) | Hebdomadaire |
+| `rapport` (synthèse + mise à jour des théories de marché) | Hebdomadaire |
+| `examen` (jury externe, un domaine à la fois) | Mensuelle |
+
+### E. Taille du prompt
+Le prompt complet fait environ 17 000 tokens. Pour réduire le coût, envoie le **noyau** (sections 0 à 9 et 12 à 13) à chaque appel, et ajoute seulement les sections dont la tâche a besoin :
+| Tâche | Sections à ajouter |
+|---|---|
+| `formation` | 11 |
+| `post_mortem` | 10 |
+| `auto_formation` | 14, 15, 16 |
+| `innovation` | 17, 15, 16, 18.4 à 18.6 |
+| `question` avec outils | 15, 16 |
+| `entrainement` | 18.1 à 18.3 |
+| `recherche` | 18.5 à 18.8, 15, 16 |
+| `examen` | 18.9, 18.10, 15, 16 |
+| `analyse`, `alerte` | ajouter 18.2, 18.4 et 18.5 pour une analyse plus profonde |
+
+### F. Sources de données gratuites pour nourrir le bot
+Le bot devient expert surtout grâce à des **données réelles** sur lesquelles il est noté, pas seulement grâce à des textes :
+| Source | Contenu |
+|---|---|
+| API de l'EIA | Stocks, production et consommation d'énergie aux États-Unis (clé gratuite) |
+| USDA : NASS Quick Stats et FAS PSD | Production, stocks, bilans agricoles mondiaux |
+| CFTC, rapports COT | Positionnement hebdomadaire par catégorie d'acteurs |
+| FRED (Réserve fédérale de Saint-Louis) | Taux, inflation, dollar, séries macro (clé gratuite) |
+| Banque mondiale, *Pink Sheet* | Prix mensuels historiques des matières premières |
+| NOAA | Météo et climat, indices ENSO |
+
+Vérifie les conditions d'utilisation de chaque source avant de l'automatiser.

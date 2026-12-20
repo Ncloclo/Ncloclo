@@ -29,6 +29,11 @@ fichier »). Mesuré sur le bot en marche : `diagnose`, `evolution`, `health`,
   de la CFTC (15 matières premières ; Brent et aluminium hors CFTC, dits tels
   quels). Il ne vote qu'aux extrêmes de l'indice COT, faiblement (±0,3), et son
   poids suit ses résultats notés. Information seulement.
+- **Climat : ENSO** (`enso.py`, prompt §5, §8 et annexe F) : El Niño ou La
+  Niña, lus chaque semaine dans l'indice ONI de la NOAA. L'expert climat de
+  l'analyste rappelle la phase et son effet habituel (blé, maïs, soja, sucre,
+  café, coton, gaz en hiver) sans voter : poids nul tant qu'une étude n'a pas
+  mesuré cet effet sur les cours.
 - **Presse** : un flux en panne n'éteint plus les autres (comme Investing.com) ;
   les messages d'erreur compressés (gzip) sont rendus lisibles.
 - **Bibliothèque** : une nouvelle version d'un travail remplace l'ancienne, les

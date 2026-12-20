@@ -557,6 +557,18 @@ def expert_positionnement(code: str, cot_book: Any, now: datetime) -> Opinion:
                    missing=(o["manque"],) if o["manque"] else ())
 
 
+def expert_climat(code: str, enso_book: Any, now: datetime) -> Opinion:
+    """Le climat (prompt, §5 « météo et ENSO ») : la phase d'El Niño ou de La
+    Niña lue chez la NOAA (`enso.py`) et son effet habituel sur ce marché. Il
+    informe sans voter : l'effet n'est pas mesuré par le bot et peut être déjà
+    dans le prix."""
+    from . import enso
+    o = enso.opinion(code, enso_book, now)
+    args = tuple(a for a in (Arg("meteo", o["donnee"], "D") if o["donnee"] else None,
+                             Arg("meteo", o["effet"], "C") if o["effet"] else None) if a)
+    return Opinion("climat", 0.0, args, "", abstains=True, missing=(o["manque"],) if o["manque"] else ())
+
+
 def audit(ind: Dict[str, Any], regime: str, opinions: Sequence[Opinion], direction: str) -> List[str]:
     """L'auditeur (prompt, §4, étape 6) : trois raisons concrètes d'avoir tort."""
     out = []
@@ -619,7 +631,7 @@ def summary_text(code: str, d: Dict[str, Any], lv: Dict[str, Any]) -> str:
 
 def analyse(code: str, close: pd.DataFrame, now: datetime, state: Dict[str, Any], headlines: Optional[Sequence[str]],
             events_book: Any = None, contradicted: Sequence[str] = (), min_alert: float = 0.65,
-            cot_book: Any = None) -> Optional[Dict[str, Any]]:
+            cot_book: Any = None, enso_book: Any = None) -> Optional[Dict[str, Any]]:
     """L'analyse d'un marché, au format du prompt (§9.1), avec l'avis de
     chaque expert ; None sans historique suffisant."""
     if code not in close:
@@ -633,9 +645,14 @@ def analyse(code: str, close: pd.DataFrame, now: datetime, state: Dict[str, Any]
     mdl = models(close)
     opinions = [expert_technique(ind, regime), expert_quant(ind), expert_macro(code, sheet, close, contradicted),
                 expert_fondamental(code, sheet, close, mdl, month), expert_saisonnier(close[code], now),
-                expert_positionnement(code, cot_book, now),
-                expert_geopolitique(sheet, headlines)]
+                expert_positionnement(code, cot_book, now), expert_climat(code, enso_book, now),
+                expert_geopolitique(sheet, headlines)]                 # le géopolitologue reste le dernier
     geo_hits = any(a.text.startswith("actualité") for a in opinions[-1].args)
+    watch = watch_list(code, sheet, now, events_book, month)
+    climate = [a.text for o in opinions if o.expert == "climat" for a in o.args]
+    if any(x.startswith("effet habituel") for x in climate):   # El Niño ou La Niña, marché sensible
+        watch.insert(len(sheet.events), {"quoi": "climat : " + " — ".join(climate),
+                                         "quand": "indice ONI de la NOAA, chaque mois"})
     w = weights(state, opinions, code, regime)
     d = decide(opinions, w, calibration_factor(state), problems, regime, geo_hits, min_alert)
     lv = levels(ind, d["direction"])
@@ -656,7 +673,7 @@ def analyse(code: str, close: pd.DataFrame, now: datetime, state: Dict[str, Any]
             "desaccords": ("MARCHÉ DISPUTÉ : " + " ; ".join(f"{o.expert} {_num(o.avis, 2)}" for o in opinions
                                                             if not o.abstains and abs(o.avis) >= 0.3)) if d["dispute"] else None,
             "donnees_manquantes": missing + [f"qualité : {p}" for p in problems],
-            "a_surveiller": watch_list(code, sheet, now, events_book, month),
+            "a_surveiller": watch,
             "resume_humain": summary_text(code, d, lv),
             "prix": ind["close"], "date_cours": ind["date"].date().isoformat(),
             "avis_experts": {o.expert: (None if o.abstains else round(o.avis, 2)) for o in opinions},
@@ -885,14 +902,14 @@ def _prune(state: Dict[str, Any], now: datetime) -> None:
 
 def run(close: pd.DataFrame, now: datetime, state: Dict[str, Any], headlines: Optional[Sequence[str]] = None,
         events_book: Any = None, markets: Sequence[str] = CODES, min_alert: float = 0.65,
-        cot_book: Any = None) -> Dict[str, Any]:
+        cot_book: Any = None, enso_book: Any = None) -> Dict[str, Any]:
     """Une journée de l'analyste : post-mortem des épisodes échus, relations,
     analyses, épisodes, prévisions d'entraînement, lacunes ; rend la vue."""
     pm = post_mortem(state, close)
     rel = relations(close, now)
     contradicted = [f"{r['de']}>{r['vers']}" for r in rel if r["contredite"]]
     analyses = [a for a in (analyse(c, close, now, state, headlines, events_book, contradicted, min_alert,
-                                    cot_book)
+                                    cot_book, enso_book)
                             for c in markets if c in MARKETS) if a]
     known = {e["id"] for e in state.get("episodes") or []}
     state.setdefault("episodes", []).extend(episode_of(a, now) for a in analyses
@@ -942,6 +959,15 @@ def headlines_of(memory: Any, now: datetime, days: int = 3) -> Optional[List[str
     return [str(r.get("title") or "") for r in rows if (r.get("ts") or 0) >= since and r.get("title")]
 
 
+def books_of(memory: Any, now: datetime) -> Dict[str, Any]:
+    """Ce que le noyau de savoir garde pour l'analyste : actualités des trois
+    derniers jours, calendrier, positionnement des fonds (COT), climat (ENSO).
+    Le cycle quotidien et la commande lisent les mêmes."""
+    from . import cot, enso
+    return {"headlines": headlines_of(memory, now), "events_book": memory.get(evenements.KEY),
+            "cot_book": memory.get(cot.KEY), "enso_book": memory.get(enso.KEY)}
+
+
 def due(book: Any, last_close: str) -> bool:
     """Une analyse par nouvelle séance des matières premières."""
     return not isinstance(book, dict) or book.get("last_close") != last_close
@@ -959,9 +985,9 @@ def refresh(memory: Any, now: datetime, multi_cache: str, cache: str = CACHE, ma
     if not due(book, last_close):
         return book
     state = load_state(cache)
-    heads = headlines_of(memory, now)
-    from . import cot
-    v = run(close, now, state, heads, memory.get(evenements.KEY), markets, min_alert, memory.get(cot.KEY))
+    b = books_of(memory, now)
+    heads = b["headlines"]
+    v = run(close, now, state, heads, b["events_book"], markets, min_alert, b["cot_book"], b["enso_book"])
     # La partie IA : rien ne part sans IA configurée et activée (TG_ANALYSTE_IA).
     from . import analyste_ia
     v["ia"] = analyste_ia.daily(v, state, dict(os.environ), now, heads or [], close, cache, min_alert, markets)
@@ -1018,6 +1044,21 @@ def render(v: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _saved_books(now: datetime) -> Dict[str, Any]:
+    """Les carnets du noyau de savoir de ce PC, pour la commande ; rien s'il
+    est illisible (l'analyse se fait alors sans eux, comme avant)."""
+    from . import savoir
+    from .config import load_guard_config_from_env
+    try:
+        memory = savoir.Memory(load_guard_config_from_env().savoir_db or savoir.DEFAULT_DB)
+    except Exception:
+        return {}
+    try:
+        return books_of(memory, now)
+    finally:
+        memory.close()
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """La commande : l'analyse du moment (rien n'est gardé), « lire » (gardée
     dans la mémoire), le rapport d'un marché, ou la partie IA (« ia »)."""
@@ -1036,11 +1077,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print("Aucun cours des matières premières : lancez d'abord la lecture des marchés (noyau de savoir).")
         return 1
     state = load_state()
+    b = _saved_books(now)
     if args.action in MARKETS:
-        a = analyse(args.action, close, now, state, None)
+        a = analyse(args.action, close, now, state, b.get("headlines"), b.get("events_book"),
+                    cot_book=b.get("cot_book"), enso_book=b.get("enso_book"))
         print(report(a) if a else f"{args.action} : historique trop court")
         return 0
-    v = run(close, now, state if args.action == "lire" else json.loads(json.dumps(state)), None, None)
+    v = run(close, now, state if args.action == "lire" else json.loads(json.dumps(state)), b.get("headlines"),
+            b.get("events_book"), cot_book=b.get("cot_book"), enso_book=b.get("enso_book"))
     if args.action == "lire":
         save_state(state)
     print(render(v))

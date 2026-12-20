@@ -25,7 +25,7 @@ test("analyste : 17 marchés, experts, filtres, calibration et relations", async
   await expect(page.locator("#page-title")).toHaveText("Analyste des matières premières");
   const cards = sec.locator(".an-card");
   await expect(cards).toHaveCount(17);
-  await expect(cards.first().locator(".an-experts li")).toHaveCount(7);
+  await expect(cards.first().locator(".an-experts li")).toHaveCount(8);
   await expect(sec.locator('[data-akpi="train"] .sub')).toContainText("en attente");
   await sec.locator('[data-afilter="energie"]').click();
   await expect(cards).toHaveCount(5);

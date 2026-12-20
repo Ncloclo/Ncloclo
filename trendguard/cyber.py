@@ -104,6 +104,7 @@ ALLOWLIST: Dict[str, Tuple[str, str]] = {
     "export.arxiv.org": ("travaux de recherche en finance (bibliothèque)", "savoir"),
     "stablecoins.llama.fi": ("offre de stablecoins (flux, agent du comité)", "savoir"),
     "publicreporting.cftc.gov": ("positionnement des fonds, rapport COT (analyste)", "savoir"),
+    "www.cpc.ncep.noaa.gov": ("climat : indice ENSO (ONI) de la NOAA (analyste)", "savoir"),
     "arxiv.org": ("liens des travaux de recherche, ouverts par vous (aucune connexion du bot)", "aucune"),
     "hn.algolia.com": ("actualités techniques (savoir)", "savoir"),
     "127.0.0.1": ("ce PC (panneau)", "local"), "localhost": ("ce PC (panneau)", "local"),
