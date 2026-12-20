@@ -4,7 +4,8 @@
     "ms-python.debugpy",
     "charliermarsh.ruff",
     "anthropic.claude-code",
-    "davidanson.vscode-markdownlint"
+    "davidanson.vscode-markdownlint",
+    "nefrob.vscode-just-syntax"
   ],
   "unwantedRecommendations": [
     "ms-python.black-formatter",
