@@ -66,6 +66,8 @@ BREAKER_COOLDOWN = 15 * 60        # secondes avant un nouvel essai (demi-ouvert)
 BREAKER_LABELS = {"CLOSED": "fermé", "OPEN": "ouvert", "HALF_OPEN": "demi-ouvert"}
 DAILY_TOKENS = 300_000            # budget de jetons par jour (TG_LLM_JETONS_JOUR)
 LOCAL_MODEL = "llama3.1"
+LOCAL_CONTEXT = 4096             # jetons lus par le modèle local (Ollama par défaut ; TG_LLM_LOCAL_CONTEXT)
+CHARS_PER_TOKEN = 3              # estimation prudente (texte français et chiffres)
 RACHELLE_CLAUDE_MODEL = "claude-sonnet-5-5"    # Rachelle répond vite (PANEL_ASSISTANT_MODEL)
 # Claude cherche sur le web par l'outil côté serveur d'Anthropic (sources citées) ;
 # 5 recherches au plus par question, pour borner le coût.
@@ -219,6 +221,25 @@ def local_provider(env: Optional[Dict[str, str]] = None) -> Optional[mw.Provider
         return None
     return mw.Provider("local", "Modèle local", "TG_LLM_LOCAL_URL",
                        (env.get("TG_LLM_LOCAL_MODEL") or LOCAL_MODEL).strip(), url)
+
+
+def local_context(env: Optional[Dict[str, str]] = None) -> int:
+    """Jetons que le modèle local lit d'un coup (TG_LLM_LOCAL_CONTEXT, à
+    accorder au réglage « Context length » d'Ollama ; 4 096 par défaut)."""
+    env = os.environ if env is None else env
+    try:
+        return max(512, int((env.get("TG_LLM_LOCAL_CONTEXT") or LOCAL_CONTEXT)))
+    except ValueError:
+        return LOCAL_CONTEXT
+
+
+def fits(m: "ModelManifest", text: str, env: Optional[Dict[str, str]] = None) -> bool:
+    """Le texte tient-il dans ce que le modèle lit ? Un modèle en ligne lit
+    largement assez ; le modèle local, seulement s'il reste le quart de son
+    contexte pour répondre. Sinon il lirait une partie de la demande (Ollama
+    coupe sans prévenir) et, sur ce PC sans carte graphique, dépasserait le
+    délai d'attente (mesuré le 20/12/2026 : 26 jetons/s)."""
+    return m.kind != "LOCAL" or len(text) / CHARS_PER_TOKEN <= 0.75 * local_context(env)
 
 
 def registry(env: Optional[Dict[str, str]] = None) -> List[ModelManifest]:

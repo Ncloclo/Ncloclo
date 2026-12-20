@@ -229,3 +229,21 @@ def test_anticipation_security_and_advice_answers():
     assert "Pire cas ce soir" in a.reply("Quel risque prend le bot ?", [], c)["answer"]
     s = a.reply("Suis-je en sécurité ?", [], c)["answer"]
     assert "1 protections sur 2" in s and "⚠️ Alertes : aucune." in s and "Tailscale" in s
+
+
+def test_rachelle_skips_a_local_model_too_small_for_her_context():
+    """Le contexte de Rachelle fait environ 14 000 jetons : un modèle local
+    réglé à 4 096 la ferait attendre une minute pour rien (mesuré le
+    20/12/2026) ; il n'est pris que s'il peut tout lire."""
+    local = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions"}
+    assert asst.AIHelper(local).label is None
+    seen = []
+
+    def post(url, payload, headers, timeout):
+        seen.append(len(payload["messages"][0]["content"]))
+        return {"choices": [{"message": {"content": "Réponse du modèle local"}}], "usage": {}}
+    big = asst.AIHelper(dict(local, TG_LLM_LOCAL_CONTEXT="32768"), post=post)
+    assert big.label == "Modèle local"
+    with pytest.raises(RuntimeError):
+        big.ask("x" * 90000, [{"role": "user", "content": "salut"}])  # trop long même pour 32 768 jetons
+    assert seen == []                                                 # rien n'est parti

@@ -1600,6 +1600,9 @@ def knowledge(ctx: Dict[str, Any]) -> str:
     return "\n\n".join(p.replace("**", "") for p in parts)
 
 
+RACHELLE_CONTEXT = 16384         # jetons qu'un modèle local doit lire pour servir Rachelle
+
+
 class AIHelper:
     """IA de Rachelle par le socle multi-modèles (trendguard/modeles.py) :
     la meilleure d'abord (Claude de préférence), repli tracé sur la suivante
@@ -1624,7 +1627,9 @@ class AIHelper:
                 model = (env.get("PANEL_ASSISTANT_MODEL") or modeles.RACHELLE_CLAUDE_MODEL).strip()
             self._routes[p.name] = (p, key, model)
         lp = modeles.local_provider(env)
-        if lp is not None:
+        # Le contexte de Rachelle (état du bot, marchés, analyste…) fait environ
+        # 14 000 jetons : le modèle local n'est pris que s'il peut tout lire.
+        if lp is not None and modeles.local_context(env) >= RACHELLE_CONTEXT:
             self._routes[lp.name] = (lp, "", lp.model)
         if self._routes:
             first = self._routes.get("claude") or next(iter(self._routes.values()))
@@ -1641,9 +1646,11 @@ class AIHelper:
     def ask(self, system: str, messages: List[Dict[str, str]]) -> str:
         if self.provider is None:
             raise RuntimeError("aucune IA configurée")
-        models = modeles.with_model(modeles.registry(self.env), {n: r[2] for n, r in self._routes.items()})
         user_text = "\n".join(m["content"] for m in messages if m["role"] == "user")
         sources = system + "\n" + "\n".join(m["content"] for m in messages)
+        chosen = {n: r[2] for n, r in self._routes.items()}
+        models = [m for m in modeles.with_model(modeles.registry(self.env), chosen)
+                  if modeles.fits(m, sources, self.env)]
         led = modeles.Ledger(self.ledger_path)
         try:
             ex = modeles.execute("rachelle", ("rachelle", SYSTEM), user_text,

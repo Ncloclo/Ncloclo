@@ -507,3 +507,15 @@ def test_unanimous_ais_change_no_trade(tmp_path, monkeypatch):
         assert bot.state["last_watch"]["sentiment"] == mood
         runs.append([(t["asset"], t["date"], round(t["pnl"], 8)) for t in bot.state["trades"]])
     assert runs[0] == runs[1] and runs[0]
+
+
+def test_the_local_model_only_gets_what_it_can_read():
+    """Ollama lit 4 096 jetons par défaut et coupe le reste sans prévenir :
+    une demande plus longue ne lui est pas envoyée (20/12/2026)."""
+    env = {"TG_LLM_LOCAL_URL": LOCAL}
+    local = next(m for m in modeles.registry(env) if m.kind == "LOCAL")
+    cloud = next(m for m in modeles.registry(env) if m.provider == "claude")
+    assert modeles.local_context(env) == 4096 and modeles.local_context(dict(env, TG_LLM_LOCAL_CONTEXT="x")) == 4096
+    assert modeles.fits(local, "a" * 9000, env) and not modeles.fits(local, "a" * 42000, env)
+    assert modeles.fits(cloud, "a" * 42000, env)                   # une IA en ligne lit tout
+    assert modeles.fits(local, "a" * 42000, dict(env, TG_LLM_LOCAL_CONTEXT="32768"))
