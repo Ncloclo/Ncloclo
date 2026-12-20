@@ -169,13 +169,8 @@ def evaluate(close: pd.DataFrame, volume: pd.DataFrame, periods: Optional[List[T
 
 
 def due(book: Any, today: str) -> bool:
-    day = (book or {}).get("day") if isinstance(book, dict) else None
-    if not day:
-        return True
-    try:
-        return (datetime.fromisoformat(today) - datetime.fromisoformat(day)).days >= EVERY_DAYS
-    except ValueError:
-        return True
+    from .market_watch import cadence_due
+    return cadence_due(book, today, EVERY_DAYS)
 
 
 def render(book: Any) -> str:

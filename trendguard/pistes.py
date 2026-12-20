@@ -123,13 +123,8 @@ def store(memory: Any, results: Dict[str, Dict[str, Any]], today: str) -> Dict[s
 
 def due(book: Any, today: str) -> bool:
     """À refaire : jamais fait, ou fait il y a au moins EVERY_DAYS jours."""
-    day = (book or {}).get("day") if isinstance(book, dict) else None
-    if not day:
-        return True
-    try:
-        return (datetime.fromisoformat(today) - datetime.fromisoformat(day)).days >= EVERY_DAYS
-    except ValueError:
-        return True
+    from .market_watch import cadence_due
+    return cadence_due(book, today, EVERY_DAYS)
 
 
 def run(memory: Any, cache: str, universe: List[str]) -> Dict[str, Any]:

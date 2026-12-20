@@ -150,6 +150,18 @@ def source_due(book: Any, now: datetime, refresh_hours: float, retry_hours: floa
     return now - when >= timedelta(hours=retry_hours if book.get("error") else refresh_hours)
 
 
+def cadence_due(book: Any, today: str, every_days: int) -> bool:
+    """À refaire : jamais fait, ou fait il y a au moins `every_days` jours
+    (cadence des pistes rejouées chaque semaine, levier compris)."""
+    day = (book or {}).get("day") if isinstance(book, dict) else None
+    if not day:
+        return True
+    try:
+        return (datetime.fromisoformat(today) - datetime.fromisoformat(day)).days >= every_days
+    except ValueError:
+        return True
+
+
 # ══════════════════════════════════════════════════════════════════════
 # MÉMOIRE (SQLite)
 # ══════════════════════════════════════════════════════════════════════
