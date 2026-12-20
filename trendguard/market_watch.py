@@ -137,17 +137,42 @@ def friendly_error(e: BaseException) -> str:
     return f"{name} : {str(e)[:160]}"
 
 
+def last_try(book: Any) -> Optional[datetime]:
+    """Heure du dernier essai de lecture d'une source (« tried_at » de son
+    carnet), ou None : jamais lue, ou date illisible."""
+    last = book.get("tried_at") if isinstance(book, dict) else None
+    try:
+        return datetime.fromisoformat(last) if last else None
+    except (TypeError, ValueError):
+        return None
+
+
 def source_due(book: Any, now: datetime, refresh_hours: float, retry_hours: float) -> bool:
     """À relire : `refresh_hours` après la dernière lecture réussie,
     `retry_hours` après une panne ; jamais lue, toujours à relire."""
-    last = (book or {}).get("tried_at") if isinstance(book, dict) else None
-    if not last:
-        return True
-    try:
-        when = datetime.fromisoformat(last)
-    except ValueError:
+    when = last_try(book)
+    if when is None:
         return True
     return now - when >= timedelta(hours=retry_hours if book.get("error") else refresh_hours)
+
+
+def refresh_book(memory: Any, key: str, now: datetime, due: Callable[[Any, datetime], bool],
+                 read: Callable[[Dict[str, Any]], None], force: bool = False) -> Dict[str, Any]:
+    """Lecture périodique d'une source dans son carnet (méta `key` du noyau
+    de savoir), commune à toutes les sources : rien si elle n'est pas due ;
+    sinon l'essai est daté, `read` met le carnet à jour, et une panne est
+    notée (« error »), jamais bloquante : ce qui était déjà lu est gardé."""
+    book = memory.get(key)
+    book = dict(book) if isinstance(book, dict) else {}
+    if not (force or due(book, now)):
+        return book
+    book["tried_at"] = now.isoformat(timespec="seconds")
+    try:
+        read(book)
+    except Exception as e:
+        book["error"] = friendly_error(e)
+    memory.put(key, book)
+    return book
 
 
 def cadence_due(book: Any, today: str, every_days: int) -> bool:

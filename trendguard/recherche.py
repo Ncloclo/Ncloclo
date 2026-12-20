@@ -28,8 +28,6 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import v29
-
 from . import acceptation, porte_examen
 from . import trend_strategy as ts
 from .contrats import ContractError, ResearchReport
@@ -307,7 +305,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, s
     srcs = sources(state, sv, now)
     cl = claims(state, sv, now)
     co = contradictions(sv)
-    rows, fam, score, p0 = porte_examen.grade(CRITERIA, _measures(srcs, cl), FAMILY_WEIGHTS, root)
+    rows, fam, score, p0 = acceptation.grade(CRITERIA, _measures(srcs, cl), FAMILY_WEIGHTS, root)
     ready = not p0 and score >= 95
     return {"version": VERSION, "now": now.isoformat(timespec="seconds"), "mode": getattr(gcfg, "run_mode", "paper"),
             "sources": srcs, "claims": cl, "contradictions": co, "rows": rows, "family_scores": fam,
@@ -366,36 +364,23 @@ def render(r: Dict[str, Any]) -> str:
                   "(contestée : aucune décision n'en dépend)" for c in r["contradictions"][:15]]
     else:
         lines.append("Aucune.")
-    lines += ["", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
-    for fam, w in FAMILY_WEIGHTS.items():
-        s = r["family_scores"].get(fam)
-        lines.append(f"| {FAMILY_FR[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
-    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
-    for x in r["rows"]:
-        lines.append(f"| {x['id']} {x['title']} | {x['priority']} | {acceptation.STATUS_FR[x['status']]} | "
-                     f"{x['detail']} |")
+    lines += acceptation.criteria_tables(r, FAMILY_WEIGHTS, FAMILY_FR)
     return "\n".join(lines)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `recherche` : sources, affirmations, contradictions ; écrit
     avec --out."""
-    from .config import load_guard_config_from_env
-    from .systeme import read_state
+    from .systeme import current
     ap = argparse.ArgumentParser(description="Recherche et connaissances (AC-001 à AC-080)")
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    r = evaluate(g, read_state(g.db_file) or {})
+    g, r = current(evaluate)
     try:
         report_of(r)
     except ContractError as e:
         print(f"Verdict non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["status"] == "READY" else 1

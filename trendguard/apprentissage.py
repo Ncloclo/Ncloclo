@@ -26,7 +26,6 @@ Règles :
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import hashlib
 import os
 import pathlib
@@ -478,7 +477,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, c
             drift["concept"] = concept_drift(close, volume, p)
         except Exception as e:           # mesure impossible : jamais inventée
             drift["concept"] = {"status": "INSUFFICIENT_DATA", "reason": type(e).__name__}
-    rows, fam, score, p0 = porte_examen.grade(CRITERIA, _measures(gcfg, cards, b, drift), FAMILY_WEIGHTS, root)
+    rows, fam, score, p0 = acceptation.grade(CRITERIA, _measures(gcfg, cards, b, drift), FAMILY_WEIGHTS, root)
     ready = not p0 and score >= 95
     return {"version": VERSION, "now": now.isoformat(timespec="seconds"), "mode": getattr(gcfg, "run_mode", "paper"),
             "cards": cards, "champion": champion(gcfg), "boundaries": b, "drift": drift, "rows": rows,
@@ -549,36 +548,20 @@ def render(r: Dict[str, Any]) -> str:
               "- **Vous seul** : " + " ; ".join(b["lists"]["HUMAN"]) + ".",
               f"- Vérifié : {'tenu' if b['ok'] else 'NON TENU'} (évolution : {', '.join(b['evolution_params'])} ; "
               f"plafond du palier de risque {fr(b['risk_cap_pct'], '.2f')} % ; gelée en "
-              + ", ".join(deploiement.STAGE_FR[s] for s in b["frozen_stages"]) + ").",
-              "", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
-    for fam, w in FAMILY_WEIGHTS.items():
-        s = r["family_scores"].get(fam)
-        lines.append(f"| {FAMILY_FR[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
-    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
-    for x in r["rows"]:
-        lines.append(f"| {x['id']} {x['title']} | {x['priority']} | {acceptation.STATUS_FR[x['status']]} | "
-                     f"{x['detail']} |")
+              + ", ".join(deploiement.STAGE_FR[s] for s in b["frozen_stages"]) + ")."]
+    lines += acceptation.criteria_tables(r, FAMILY_WEIGHTS, FAMILY_FR)
     return "\n".join(lines)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `apprentissage` : registre, dérive (cours en cache),
     frontières, examen ; écrit avec --out."""
-    from .config import load_guard_config_from_env
-    from .evolution import load_history, params_for
-    from .systeme import read_state
+    from .systeme import current
     ap = argparse.ArgumentParser(description="Apprentissage continu et gouvernance des modèles (AC-001 à AC-070)")
     ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    g = dataclasses.replace(g, params=params_for(g))
-    try:
-        close, volume = load_history(args.cache, list(g.universe), max_age_days=None)
-    except (OSError, ValueError):
-        close, volume = None, None
-    r = evaluate(g, read_state(g.db_file) or {}, close=close, volume=volume)
+    g, r = current(evaluate, args.cache)
     try:
         report_of(r)
         for c in r["cards"]:
@@ -587,8 +570,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Registre ou verdict non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["status"] != "NOT_READY" else 1

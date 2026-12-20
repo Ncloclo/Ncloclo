@@ -405,41 +405,6 @@ def band(score: float) -> str:
     return next(name for floor, name in BANDS if score >= floor)
 
 
-def grade(criteria: Sequence[acceptation.Criterion], measured: Dict[str, Tuple[str, str]],
-          weights: Dict[str, float], root: pathlib.Path = ROOT) -> Tuple[List[Dict[str, Any]], Dict[str, float],
-                                                                          float, List[str]]:
-    """Chaque critère jugé (mesure, ou tests du dépôt, ou sans objet), la
-    note par famille, la note pondérée et les P0 non satisfaits. Une preuve
-    introuvable n'est jamais une réussite."""
-    rows = []
-    for c in criteria:
-        if c.not_applicable:
-            status, detail = "NOT_APPLICABLE", c.not_applicable
-        else:
-            ok_t, missing = acceptation.test_evidence(c.tests, root)
-            m = measured.get(c.ac_id)
-            if m is None:
-                status = "PASS" if c.tests and ok_t else "UNKNOWN"
-                detail = (f"prouvé par {len(c.tests)} test(s) du dépôt" if c.tests and ok_t
-                          else "test(s) introuvable(s) : " + ", ".join(missing) if c.tests else "aucune mesure")
-            else:
-                status, detail = m
-                if c.tests:
-                    detail += f" ; {len(c.tests)} test(s) du dépôt" if ok_t else " ; test(s) introuvable(s)"
-                    if not ok_t and status == "PASS":
-                        status = "UNKNOWN"
-        rows.append({"id": c.ac_id, "title": c.title, "priority": c.priority, "family": c.family,
-                     "status": status, "detail": detail})
-    fam_scores: Dict[str, float] = {}
-    for fam in weights:
-        applicable = [r for r in rows if r["family"] == fam and r["status"] != "NOT_APPLICABLE"]
-        if applicable:
-            fam_scores[fam] = 100.0 * sum(r["status"] == "PASS" for r in applicable) / len(applicable)
-    wsum = sum(weights[f] for f in fam_scores)
-    score = sum(weights[f] * s for f, s in fam_scores.items()) / wsum if wsum else 0.0
-    p0_fail = [r["id"] for r in rows if r["priority"] == "P0" and r["status"] in ("FAIL", "UNKNOWN")]
-    return rows, fam_scores, score, p0_fail
-
 
 def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, chaos_n: int = CHAOS_N,
              root: pathlib.Path = ROOT) -> Dict[str, Any]:
@@ -448,7 +413,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, c
     now = now or datetime.now(timezone.utc)
     ch = chaos(chaos_n)
     rt = routes(root)
-    rows, fam_scores, score, p0_fail = grade(CRITERIA, _measures(state, gcfg, now, ch, rt), FAMILY_WEIGHTS, root)
+    rows, fam_scores, score, p0_fail = acceptation.grade(CRITERIA, _measures(state, gcfg, now, ch, rt), FAMILY_WEIGHTS, root)
     ready = not p0_fail and score >= 95 and ch["ok"]
     pt = state.get("porte") or {}
     return {"version": VERSION, "now": now.isoformat(timespec="seconds"), "mode": getattr(gcfg, "run_mode", "paper"),
@@ -514,14 +479,7 @@ def render(r: Dict[str, Any]) -> str:
                        ("unauthorized", "ordres non autorisés (oracle)"), ("after_kill", "ordres après l'arrêt d'urgence"),
                        ("duplicates", "doublons envoyés")):
         lines.append(f"| {label} | {fr(ch[key], ',d')} |")
-    lines += ["", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
-    for fam, w in FAMILY_WEIGHTS.items():
-        s = r["family_scores"].get(fam)
-        lines.append(f"| {FAMILY_FR[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
-    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
-    for x in r["rows"]:
-        lines.append(f"| {x['id']} {x['title']} | {x['priority']} | {acceptation.STATUS_FR[x['status']]} | "
-                     f"{x['detail']} |")
+    lines += acceptation.criteria_tables(r, FAMILY_WEIGHTS, FAMILY_FR)
     return "\n".join(lines)
 
 
@@ -542,8 +500,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Examen non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["status"] == "READY_FOR_CONTROLLED_LIVE_EXECUTION" else 1

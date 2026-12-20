@@ -25,8 +25,6 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence
 
-import v29
-
 from . import autonomy, donnees, porte
 from . import trend_strategy as ts
 from .contrats import WorldModelReport
@@ -337,19 +335,13 @@ def render(r: Dict[str, Any], diff: Sequence[str] = ()) -> str:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `monde` : état, changements, raisonnement, scénarios ; garde
     l'instantané du jour ; écrit avec --out."""
-    from .config import load_guard_config_from_env
-    from .systeme import read_state
+    from .systeme import current
     ap = argparse.ArgumentParser(description="Modèle du monde et raisonnement")
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    r = evaluate(g, read_state(g.db_file) or {})
+    g, r = current(evaluate)
     report_of(r)
     diff = remember(g, r["snapshot"])
     text = render(r, diff)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["quality"]["status"] != "NOT_READY" else 1

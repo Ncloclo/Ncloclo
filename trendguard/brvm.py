@@ -137,13 +137,9 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, force: bool = 
     """Une lecture par séance : indices, activité, actions ; la séance entre
     dans l'historique du bot, sauf si la page n'a pas changé (jour férié).
     Une panne est notée, jamais bloquante."""
-    from .market_watch import friendly_error
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not (force or due(book, now)):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
-    try:
+    from .market_watch import refresh_book
+
+    def read(book: Dict[str, Any]) -> None:
         indices, activity = parse_indices(fetch(INDICES_URL).decode("utf-8", "replace"))
         if pause:
             time.sleep(pause)
@@ -163,10 +159,7 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, force: bool = 
         book.update(fetched_at=book["tried_at"], error="", read_for=day, fingerprint=print_,
                     session=day if fresh else book.get("session", day), indices=indices, activity=activity,
                     stocks=stocks)
-    except Exception as e:
-        book["error"] = friendly_error(e)
-    memory.put(KEY, book)
-    return book
+    return refresh_book(memory, KEY, now, due, read, force)
 
 
 def history(cache: str, code: str) -> pd.Series:

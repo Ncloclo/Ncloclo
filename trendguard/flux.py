@@ -48,25 +48,15 @@ def due(book: Any, now: datetime) -> bool:
 def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bool = False) -> Dict[str, Any]:
     """Relit l'offre de stablecoins s'il le faut ; une panne est notée, jamais
     bloquante, et la série déjà lue est gardée."""
-    from .market_watch import friendly_error
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not (force or due(book, now)):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
-    try:
+    from .market_watch import refresh_book
+
+    def read(book: Dict[str, Any]) -> None:
         series = parse(fetch(FEED))
-    except Exception as e:
-        book["error"] = friendly_error(e)
-        memory.put(KEY, book)
-        return book
-    if not series:
-        book["error"] = "réponse vide"
-        memory.put(KEY, book)
-        return book
-    book.update(fetched_at=book["tried_at"], error="", series=[list(x) for x in series[-KEEP:]])
-    memory.put(KEY, book)
-    return book
+        if not series:
+            book["error"] = "réponse vide"
+            return
+        book.update(fetched_at=book["tried_at"], error="", series=[list(x) for x in series[-KEEP:]])
+    return refresh_book(memory, KEY, now, due, read, force)
 
 
 def change(series: List[List[Any]], days: int) -> Optional[float]:

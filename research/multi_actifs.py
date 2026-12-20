@@ -37,9 +37,7 @@ from trendguard import strategy_lab as sl
 from trendguard import trend_strategy as ts
 from trendguard.texte import fr
 
-DESIGN = ("2018-01-01", "2022-12-31")
-VERIFY_START = "2023-01-01"
-UNSEEN_START = "2026-05-24"
+DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 CRYPTO = "TrendGuard seule (cryptos)"
 MULTI = "Hors cryptos (sans les actions)"
 HALF = "Moitié cryptos, moitié hors cryptos"

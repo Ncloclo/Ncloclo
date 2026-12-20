@@ -450,33 +450,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, c
     measured["AC-028"] = (("PASS", f"{cal['metric']} : attendu {fr(cal['expected'], '.2f')}, observé "
                            f"{fr(cal['observed'], '.2f')} sur {cal['n']} sortie(s)") if cal["status"] == "OK"
                           else ("UNKNOWN", cal["reason"]))
-    rows = []
-    for c in CRITERIA:
-        if c.not_applicable:
-            status, detail = "NOT_APPLICABLE", c.not_applicable
-        else:
-            m = measured.get(c.ac_id)
-            ok_t, missing = test_evidence(c.tests, root) if c.tests else (True, [])
-            if m is None:
-                status = "PASS" if c.tests and ok_t else "UNKNOWN"
-                detail = (f"prouvé par {len(c.tests)} test(s) du dépôt" if c.tests and ok_t else
-                          "test(s) introuvable(s) : " + ", ".join(missing) if c.tests else "aucune mesure")
-            else:
-                status, detail = m
-                if c.tests:
-                    detail += f" ; {len(c.tests)} test(s) du dépôt" if ok_t else " ; test(s) introuvable(s)"
-                    if not ok_t and status == "PASS":
-                        status = "UNKNOWN"
-        rows.append({"id": c.ac_id, "title": c.title, "priority": c.priority, "family": c.family,
-                     "status": status, "detail": detail, "tests": list(c.tests)})
-    fam_scores: Dict[str, float] = {}
-    for fam in FAMILY_WEIGHTS:
-        applicable = [r for r in rows if r["family"] == fam and r["status"] != "NOT_APPLICABLE"]
-        if applicable:
-            fam_scores[fam] = 100.0 * sum(r["status"] == "PASS" for r in applicable) / len(applicable)
-    wsum = sum(FAMILY_WEIGHTS[f] for f in fam_scores)
-    score = sum(FAMILY_WEIGHTS[f] * s for f, s in fam_scores.items()) / wsum if wsum else 0.0
-    p0_fail = [r["id"] for r in rows if r["priority"] == "P0" and r["status"] in ("FAIL", "UNKNOWN")]
+    rows, fam_scores, score, p0_fail = grade(CRITERIA, measured, FAMILY_WEIGHTS, root)
     started = _parse(state.get("started_at"))
     days = (now - started).total_seconds() / 86400 if started else 0.0
     holdings = (state.get("paper") or {}).get("holdings") or {}
@@ -536,6 +510,54 @@ def describe(r: Dict[str, Any]) -> str:
     return head
 
 
+def grade(criteria: Sequence[Criterion], measured: Dict[str, Tuple[str, str]],
+          weights: Dict[str, float], root: pathlib.Path = ROOT) -> Tuple[List[Dict[str, Any]], Dict[str, float],
+                                                                          float, List[str]]:
+    """Chaque critère jugé (mesure, ou tests du dépôt, ou sans objet), la
+    note par famille, la note pondérée et les P0 non satisfaits. Une preuve
+    introuvable n'est jamais une réussite."""
+    rows = []
+    for c in criteria:
+        if c.not_applicable:
+            status, detail = "NOT_APPLICABLE", c.not_applicable
+        else:
+            ok_t, missing = test_evidence(c.tests, root)
+            m = measured.get(c.ac_id)
+            if m is None:
+                status = "PASS" if c.tests and ok_t else "UNKNOWN"
+                detail = (f"prouvé par {len(c.tests)} test(s) du dépôt" if c.tests and ok_t
+                          else "test(s) introuvable(s) : " + ", ".join(missing) if c.tests else "aucune mesure")
+            else:
+                status, detail = m
+                if c.tests:
+                    detail += f" ; {len(c.tests)} test(s) du dépôt" if ok_t else " ; test(s) introuvable(s)"
+                    if not ok_t and status == "PASS":
+                        status = "UNKNOWN"
+        rows.append({"id": c.ac_id, "title": c.title, "priority": c.priority, "family": c.family,
+                     "status": status, "detail": detail, "tests": list(c.tests)})
+    fam_scores: Dict[str, float] = {}
+    for fam in weights:
+        applicable = [r for r in rows if r["family"] == fam and r["status"] != "NOT_APPLICABLE"]
+        if applicable:
+            fam_scores[fam] = 100.0 * sum(r["status"] == "PASS" for r in applicable) / len(applicable)
+    wsum = sum(weights[f] for f in fam_scores)
+    score = sum(weights[f] * s for f, s in fam_scores.items()) / wsum if wsum else 0.0
+    p0_fail = [r["id"] for r in rows if r["priority"] == "P0" and r["status"] in ("FAIL", "UNKNOWN")]
+    return rows, fam_scores, score, p0_fail
+
+def criteria_tables(r: Dict[str, Any], weights: Dict[str, float], families: Dict[str, str]) -> List[str]:
+    """Tableaux « Familles » (poids, note) et « Critères » (priorité, état,
+    preuve) d'un examen noté ; communs à tous les examens du bot."""
+    lines = ["", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
+    for fam, w in weights.items():
+        s = r["family_scores"].get(fam)
+        lines.append(f"| {families[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
+    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
+    lines += [f"| {x['id']} {x['title']} | {x['priority']} | {STATUS_FR[x['status']]} | {x['detail']} |"
+              for x in r["rows"]]
+    return lines
+
+
 def render(r: Dict[str, Any]) -> str:
     """docs/ACCEPTATION.md : le verdict, les familles, chaque critère."""
     o = r["observation"]
@@ -551,13 +573,7 @@ def render(r: Dict[str, Any]) -> str:
              f"clos, {o['open']} position(s) ouverte(s)) ; il en faut {OBSERVATION_DAYS} jours et "
              f"{EVENTS_MIN_RARE} événements au moins ({OBSERVATION_DAYS_RECOMMENDED} jours recommandés)."]
     lines += [f"- Manque : {m}." for m in r["missing"]]
-    lines += ["", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
-    for fam, w in FAMILY_WEIGHTS.items():
-        s = r["family_scores"].get(fam)
-        lines.append(f"| {FAMILY_FR[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
-    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
-    for x in r["rows"]:
-        lines.append(f"| {x['id']} {x['title']} | {x['priority']} | {STATUS_FR[x['status']]} | {x['detail']} |")
+    lines += criteria_tables(r, FAMILY_WEIGHTS, FAMILY_FR)
     d = r["divergence"]
     lines += ["", "## Paper et backtest de la même période", ""]
     if d["status"] == "OK":
@@ -574,7 +590,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `acceptation` : le verdict du jour (cours en cache pour
     l'écart au backtest), écrit avec --out."""
     from .config import load_guard_config_from_env
-    from .evolution import load_history, params_for
+    from .evolution import cached_history, params_for
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Critères d'acceptation du paper (AC-001 à AC-044)")
     ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
@@ -583,10 +599,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()
     state = read_state(g.db_file) or {}
-    try:
-        close, volume = load_history(args.cache, list(g.universe), max_age_days=None)
-    except (OSError, ValueError):
-        close, volume = None, None
+    close, volume = cached_history(args.cache, list(g.universe))
     r = evaluate(g, state, close=close, volume=volume, params=params_for(g))
     try:
         report_of(r)
@@ -594,8 +607,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Rapport non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["status"] == "ACCEPTED" else 1

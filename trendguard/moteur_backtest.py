@@ -58,7 +58,7 @@ QUALITY_VERSION = "qualite-backtest-1.0.0"
 QUALITY_WEIGHTS = {"data": 0.15, "execution": 0.15, "sample": 0.10, "oos": 0.15, "robustness": 0.15,
                    "statistics": 0.15, "reproducibility": 0.15}
 IS_PERIOD = ts.IS_PERIOD
-OOS_START = "2023-01-01"
+OOS_START = ts.VERIFY_START
 COST_MULTIPLIERS = (0.5, 1.0, 1.5, 2.0, 3.0)
 SLIPPAGE_EXTRA = (0.25, 0.5, 1.0, 2.0)
 DELAYS = (0, 1, 2)

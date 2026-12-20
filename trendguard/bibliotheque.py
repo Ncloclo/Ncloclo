@@ -145,18 +145,13 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
     """Lit les nouveaux travaux s'il le faut et garde les pertinents dans la
     bibliothèque (méta « bibliotheque » du noyau de savoir). Une panne est
     notée, jamais bloquante ; la bibliothèque déjà lue est gardée."""
-    from .market_watch import friendly_error
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not (force or due(book, now)):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
-    try:
-        found = parse(fetch(FEED))
-    except Exception as e:
-        book["error"] = friendly_error(e)
-        memory.put(KEY, book)
-        return book
+    from .market_watch import refresh_book
+    return refresh_book(memory, KEY, now, due, lambda book: _read(book, fetch, now), force)
+
+
+def _read(book: Dict[str, Any], fetch: Callable[[str], bytes], now: datetime) -> None:
+    """Garde les travaux pertinents ; une nouvelle version remplace l'ancienne."""
+    found = parse(fetch(FEED))
     papers: Dict[str, Dict[str, Any]] = {}
     for p in book.get("papers") or []:                  # versions déjà gardées en double : la dernière reste
         key = base_id(p["id"])
@@ -176,8 +171,6 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
             new.append(p["id"])
     kept = sorted(papers.values(), key=lambda p: (p.get("published", ""), p["score"]), reverse=True)[:KEEP]
     book.update(fetched_at=book["tried_at"], error="", read=len(found), new=new, papers=kept)
-    memory.put(KEY, book)
-    return book
 
 
 def pistes(book: Any, n: int = SHOWN, days: int = 90, verdicts: Any = None) -> List[Dict[str, Any]]:

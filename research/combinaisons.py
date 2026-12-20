@@ -30,6 +30,7 @@ import pandas as pd
 
 from research.commun import load_binance, study_args, write_report
 from trendguard import strategy_lab as sl
+from trendguard import trend_strategy as ts
 from trendguard.texte import fr
 
 TURTLE = "Tortues, système 1 (R. Dennis)"
@@ -43,9 +44,7 @@ COMBOS: Tuple[Tuple[str, Tuple[str, ...]], ...] = (
     ("TrendGuard + Tortues + Bollinger", (sl.REF, TURTLE, BOLL)),
     ("TrendGuard + Tendance rapide", (sl.REF, FAST)),
 )
-DESIGN = ("2018-01-01", "2022-12-31")
-VERIFY_START = "2023-01-01"
-UNSEEN_START = "2026-05-24"
+DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 
 
 def sleeves(close: pd.DataFrame, volume: pd.DataFrame) -> pd.DataFrame:

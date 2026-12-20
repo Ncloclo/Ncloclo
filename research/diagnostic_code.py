@@ -76,13 +76,16 @@ def functions(sources: Dict[str, str]) -> List[Dict[str, Any]]:
 
 def duplicates(sources: Dict[str, str]) -> List[List[Tuple[str, int]]]:
     """Zones de code répété : WINDOW lignes identiques d'affilée (lignes
-    vides, commentaires et ponctuation seule ignorés) à deux endroits au
-    moins. Les emplacements voisins, à dix lignes près, font une seule zone."""
+    vides, commentaires, ponctuation seule et imports ignorés : deux modules
+    peuvent importer les mêmes noms sans répéter de logique) à deux endroits
+    au moins. Les emplacements voisins, à dix lignes près, font une seule
+    zone."""
     seen: Dict[str, List[Tuple[str, int]]] = collections.defaultdict(list)
     for rel, src in sources.items():
         lines = [(n, re.sub(r"\s+", " ", text.strip()))
                  for n, text in enumerate(src.splitlines(), 1)]
-        lines = [(n, t) for n, t in lines if t and not t.startswith("#") and t not in TRIVIAL]
+        lines = [(n, t) for n, t in lines
+                 if t and not t.startswith(("#", "import ", "from ")) and t not in TRIVIAL]
         for k in range(len(lines) - WINDOW + 1):
             block = "\n".join(t for _n, t in lines[k:k + WINDOW])
             if len(block) >= MIN_CHARS:

@@ -38,9 +38,7 @@ from trendguard import savoir
 from trendguard import trend_strategy as ts
 from trendguard.texte import fr
 
-DESIGN = ("2018-01-01", "2022-12-31")
-VERIFY_START = "2023-01-01"
-UNSEEN_START = "2026-05-24"
+DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 BASE = [c for c, *_ in ma.UNIVERSE if ma.CATEGORY[c] not in ma.BIASED]
 NEW = [c for c, *_ in ma.ADDED if ma.CATEGORY[c] not in ma.BIASED]
 # Synthèse des marchés de TradingView, 24/11/2026 à 18:09 UTC : (nom, code du

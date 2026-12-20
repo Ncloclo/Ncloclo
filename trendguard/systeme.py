@@ -18,7 +18,7 @@ import sys
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import autonomy
 
@@ -309,6 +309,54 @@ def ci_status(gh: Callable[[str], Any], slug: str, sha: str) -> Tuple[Optional[b
         return None, []
     bad = [r.get("name", "?") for r in done if r.get("conclusion") not in ("success", "skipped")]
     return (not bad), bad
+
+
+def current(evaluate: Callable[..., Dict[str, Any]], cache: Optional[str] = None) -> Tuple[Any, Dict[str, Any]]:
+    """Départ commun des commandes d'examen : sorties en UTF-8, réglages de
+    l'environnement (.env), puis `evaluate` sur l'état enregistré du bot.
+    Avec `cache`, les réglages de la règle du moment (evolution.params_for) et
+    l'historique déjà gardé (evolution.cached_history) sont passés aussi.
+    Rend (réglages, rapport)."""
+    import dataclasses
+
+    import v29
+
+    from .config import load_guard_config_from_env
+    v29.ensure_utf8_stdio()
+    g = load_guard_config_from_env()
+    if cache is None:
+        return g, evaluate(g, read_state(g.db_file) or {})
+    from .evolution import cached_history, params_for
+    g = dataclasses.replace(g, params=params_for(g))
+    close, volume = cached_history(cache, list(g.universe))
+    return g, evaluate(g, read_state(g.db_file) or {}, close=close, volume=volume)
+
+
+def exam_main(argv: Optional[Sequence[str]], description: str, evaluate: Callable[..., Dict[str, Any]],
+              report_of: Callable[[Dict[str, Any]], Any], render: Callable[[Dict[str, Any]], str],
+              ready: Callable[[Dict[str, Any]], bool], cache: Optional[str] = None,
+              what: str = "Rapport") -> int:
+    """Commande d'examen ordinaire : options --out (et --cache si l'examen
+    rejoue l'historique, `cache` étant le dossier par défaut), rapport
+    vérifié par son contrat (sinon « `what` non conforme », 1), affiché et
+    écrit ; 0 si `ready`, sinon 1."""
+    import argparse
+
+    from . import trend_strategy as ts
+    from .contrats import ContractError
+    ap = argparse.ArgumentParser(description=description)
+    if cache is not None:
+        ap.add_argument("--cache", default=cache)
+    ap.add_argument("--out", default="")
+    args = ap.parse_args(list(argv) if argv is not None else None)
+    _g, r = current(evaluate, args.cache if cache is not None else None)
+    try:
+        report_of(r)
+    except ContractError as e:
+        print(f"{what} non conforme à son contrat : {e}")
+        return 1
+    ts.show_report(render(r), args.out)
+    return 0 if ready(r) else 1
 
 
 def read_state(db_file: str) -> Dict[str, Any]:

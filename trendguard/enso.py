@@ -149,20 +149,11 @@ def due(book: Any, now: datetime) -> bool:
 def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bool = False) -> Dict[str, Any]:
     """Lit l'indice s'il le faut (méta « enso » du noyau de savoir). En panne,
     la dernière phase lue est gardée."""
-    from .market_watch import friendly_error
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not (force or due(book, now)):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
-    try:
-        book["etat"] = summarize(parse(fetch(URL)))
-        book["error"] = ""
-        book["fetched_at"] = book["tried_at"]
-    except Exception as e:
-        book["error"] = friendly_error(e)
-    memory.put(KEY, book)
-    return book
+    from .market_watch import refresh_book
+
+    def read(book: Dict[str, Any]) -> None:
+        book.update(etat=summarize(parse(fetch(URL))), error="", fetched_at=book["tried_at"])
+    return refresh_book(memory, KEY, now, due, read, force)
 
 
 def fresh(state: Any, now: datetime) -> bool:
@@ -236,26 +227,8 @@ def render(book: Any, now: datetime) -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """`enso` : phase lue ; `enso lire` : relire maintenant."""
-    import argparse
-
-    import v29
-
     from . import savoir
-    from .config import load_guard_config_from_env
-    ap = argparse.ArgumentParser(description="Climat : oscillation ENSO (El Niño / La Niña), indice ONI de la NOAA")
-    ap.add_argument("action", nargs="?", default="etat", choices=["etat", "lire"])
-    args = ap.parse_args(argv)
-    v29.ensure_utf8_stdio()
-    gcfg = load_guard_config_from_env()
-    memory = savoir.Memory(gcfg.savoir_db or savoir.DEFAULT_DB)
-    now = datetime.now(timezone.utc)
-    try:
-        if args.action == "lire":
-            refresh(memory, now, lambda url: savoir.http_get(url, TIMEOUT), force=True)
-        print(render(memory.get(KEY), now))
-        return 0
-    finally:
-        memory.close()
+    return savoir.source_command(argv, "Climat : oscillation ENSO (El Niño / La Niña), indice ONI de la NOAA", KEY, refresh, render, TIMEOUT)
 
 
 if __name__ == "__main__":

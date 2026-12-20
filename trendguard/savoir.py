@@ -314,6 +314,27 @@ class Context:
     rotation: int = 0
 
 
+def source_command(argv: Optional[Sequence[str]], description: str, key: str, refresh: Callable[..., Any],
+                   render: Callable[[Any, datetime], str], timeout: float) -> int:
+    """Commande d'une source lue par le noyau de savoir (cot, enso) : `etat`
+    affiche ce qui est gardé ; `lire` relit la source maintenant."""
+    from .config import load_guard_config_from_env
+    ap = argparse.ArgumentParser(description=description)
+    ap.add_argument("action", nargs="?", default="etat", choices=["etat", "lire"])
+    args = ap.parse_args(argv)
+    v29.ensure_utf8_stdio()
+    gcfg = load_guard_config_from_env()
+    memory = Memory(gcfg.savoir_db or DEFAULT_DB)
+    now = datetime.now(timezone.utc)
+    try:
+        if args.action == "lire":
+            refresh(memory, now, lambda url: http_get(url, timeout), force=True)
+        print(render(memory.get(key), now))
+        return 0
+    finally:
+        memory.close()
+
+
 def _cited(text: str, universe: Iterable[str]) -> Tuple[str, ...]:
     return tuple(a for a in universe if mw.mentions(text, a))
 

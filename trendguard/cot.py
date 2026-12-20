@@ -125,12 +125,13 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
     """Lit les rapports s'il le faut (méta « cot » du noyau de savoir). Un
     contrat en panne n'empêche pas les autres ; ses dernières positions lues
     sont gardées."""
+    from .market_watch import refresh_book
+    return refresh_book(memory, KEY, now, due, lambda book: _read(book, fetch, markets), force)
+
+
+def _read(book: Dict[str, Any], fetch: Callable[[str], bytes], markets: Sequence[str]) -> None:
+    """Contrat par contrat : un contrat en panne n'empêche pas les autres."""
     from .market_watch import friendly_error
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not (force or due(book, now)):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
     positions = dict(book.get("positions") or {})
     errors: List[str] = []
     tried = [c for c in markets if c in CONTRACTS]
@@ -146,8 +147,6 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
     book.update(positions=positions, error="" if ok or not errors else errors[0], errors=errors)
     if ok:
         book["fetched_at"] = book["tried_at"]
-    memory.put(KEY, book)
-    return book
 
 
 def fresh(entry: Any, now: datetime) -> bool:
@@ -216,26 +215,8 @@ def render(book: Any, now: datetime) -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """`cot` : positions lues ; `cot lire` : relire maintenant."""
-    import argparse
-
-    import v29
-
     from . import savoir
-    from .config import load_guard_config_from_env
-    ap = argparse.ArgumentParser(description="Positionnement des fonds (rapport COT de la CFTC)")
-    ap.add_argument("action", nargs="?", default="etat", choices=["etat", "lire"])
-    args = ap.parse_args(argv)
-    v29.ensure_utf8_stdio()
-    gcfg = load_guard_config_from_env()
-    memory = savoir.Memory(gcfg.savoir_db or savoir.DEFAULT_DB)
-    now = datetime.now(timezone.utc)
-    try:
-        if args.action == "lire":
-            refresh(memory, now, lambda url: savoir.http_get(url, TIMEOUT), force=True)
-        print(render(memory.get(KEY), now))
-        return 0
-    finally:
-        memory.close()
+    return savoir.source_command(argv, "Positionnement des fonds (rapport COT de la CFTC)", KEY, refresh, render, TIMEOUT)
 
 
 if __name__ == "__main__":

@@ -876,6 +876,16 @@ def _print_rules(say: Callable[[str], None]) -> None:
         "marché baissier ou à l'arrêt d'urgence ; d'un cran si l'analyse ne le justifie plus.")
 
 
+def cached_history(cache: str, bases: List[str]) -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
+    """Historique déjà gardé dans `cache`, jamais rafraîchi (examens
+    reproductibles) ; (None, None) s'il est absent ou illisible : l'examen
+    note alors ses critères « non mesurables »."""
+    try:
+        return load_history(cache, bases, max_age_days=None)
+    except (OSError, ValueError):
+        return None, None
+
+
 def _risk_examen(j: Judge, cur: ts.TrendParams, st: Dict[str, Any], gcfg: Any) -> None:
     """Examen du palier de risque (sans rien changer), pour la commande
     evolution examen."""

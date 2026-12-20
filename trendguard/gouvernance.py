@@ -16,7 +16,6 @@ Lecture seule : ce module mesure et dit, il ne change rien.
 
 from __future__ import annotations
 
-import argparse
 import ast
 import pathlib
 import re
@@ -24,10 +23,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-import v29
-
 from . import audit, chantiers, contrats, controle, cyber, jumeau, perception, porte_examen, uptime
-from . import trend_strategy as ts
 from .contrats import GovernanceReport
 from .texte import fr
 
@@ -437,18 +433,6 @@ def render(r: Dict[str, Any]) -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `gouvernance` : la gouvernance du moment ; écrit avec --out."""
-    from .config import load_guard_config_from_env
-    from .systeme import read_state
-    ap = argparse.ArgumentParser(description="Gouvernance de l'architecture")
-    ap.add_argument("--out", default="")
-    args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    r = evaluate(g, read_state(g.db_file) or {})
-    report_of(r)
-    text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
-    return 0 if r["readiness"]["status"] == "READY" else 1
+    from .systeme import exam_main
+    return exam_main(argv, "Gouvernance de l'architecture", evaluate, report_of, render,
+                     lambda r: r["readiness"]["status"] == "READY")

@@ -168,6 +168,37 @@ bougé ; le moteur `v29/` est resté tel quel.
 | deux noms pour lire ou écrire un fichier JSON du bot, et deux lectures faites à la main | `autonomy.read_json` et `autonomy.write_json` partout |
 | six paragraphes du README coupés au milieu d'une phrase | recollés |
 
+## Suite du 20 décembre 2026 : code répété ramené à zéro
+
+Le code a grandi de 64 à 153 modules depuis septembre, et 30 zones de code
+répété étaient revenues hors `v29/`. Les mesures sont faites avec le même
+détecteur, qui ignore désormais les listes d'imports : deux modules peuvent
+importer les mêmes noms sans répéter de logique.
+
+| Mesure (hors `v29/`) | Avant | Après |
+| --- | --- | --- |
+| Zones de code répété | 30 | 0 |
+| Lignes Python (`trendguard`, `panel`, `research`, `v29`) | 62 822 | 62 531 |
+
+Ce qui a été mis en commun, sans changer aucune règle ni aucun résultat :
+
+| Avant | Après |
+| --- | --- |
+| huit lectures périodiques (arXiv, BRVM, COT, ENSO, stablecoins, marchés, pays, calendrier économique) recopiaient leur squelette : date de l'essai, panne notée, carnet gardé | `market_watch.refresh_book` ; la date du dernier essai, `market_watch.last_try` |
+| sept examens écrivaient chacun les tableaux « Familles » et « Critères », et deux calculaient chacun la note | `acceptation.criteria_tables` et `acceptation.grade` |
+| dix-neuf commandes écrivaient leur rapport `--out` à la main, sans fins de ligne LF | `trend_strategy.write_markdown` (LF, comme le dépôt) et `show_report` |
+| chaque commande d'examen relisait réglages et état, parfois l'historique | `systeme.current` ; une commande d'examen ordinaire, `systeme.exam_main` |
+| cinq examens lisaient l'historique gardé avec la même garde | `evolution.cached_history` |
+| huit contrats d'examen vérifiaient note, comptes et bande ligne à ligne | `contrats._graded` et `contrats._exam_header` |
+| les commandes `cot` et `enso` étaient identiques | `savoir.source_command` |
+| le panneau ouvrait le noyau de savoir de trois façons | `BotData._open_savoir` |
+| les périodes de jugement (2018-2022, 2023, 24/05/2026) écrites dans seize modules | `trend_strategy.IS_PERIOD`, `VERIFY_START`, `UNSEEN_START` |
+
+Laissé, comme en septembre : le moteur `v29/` (porte les ordres réels) et
+les fonctions longues des moteurs de risque et de contrôle
+(`moteur_risque.assess`, `report_health.analysis_checks`), qui énumèrent
+des contrôles indépendants ; les découper ne les rendrait pas plus sûres.
+
 ## Laissé volontairement
 
 - **Le moteur `v29/`** : ses six zones répétées, une septième partagée avec
