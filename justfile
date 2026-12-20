@@ -1,15 +1,19 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-NoProfile", "-Command"]
 
 python := if os_family() == "windows" { ".venv/Scripts/python" } else { ".venv/bin/python" }
+npm := if os_family() == "windows" { "npm.cmd" } else { "npm" }
 
 # Liste les commandes
 default:
     @just --list
 
-# Bibliothèques du bot dans .venv (créé avec Python 3.12, voir README)
+# Bibliothèques du bot dans .venv (créé avec Python 3.12, voir README),
+# outils des pages web (node_modules) et Chromium de Playwright (comme la CI)
 install:
     uv python install 3.12
     {{ python }} -m pip install -r requirements-docker.txt ruff pip-audit
+    {{ npm }} install --no-audit --no-fund --no-package-lock
+    node node_modules/@playwright/test/cli.js install chromium
 
 # Tous les contrôles : Ruff, tests Python, pages web (ESLint, Chrome)
 check: lint test web
