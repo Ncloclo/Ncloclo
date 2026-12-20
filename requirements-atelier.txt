@@ -1,0 +1,7 @@
+# Facultatif : lecture des images, de l'audio et de la vidéo par l'Atelier
+# (trendguard/documents.py), sur ce PC, sans IA en ligne. Versions essayées
+# le 20/12/2026. FFmpeg (installé à part) extrait la piste son ; le modèle de
+# vision passe par Ollama (TG_VISION_MODEL, docs/ATELIER.md).
+#   .venv\Scripts\python -m pip install -r requirements-atelier.txt
+faster-whisper==1.2.1
+rapidocr-onnxruntime==1.4.4

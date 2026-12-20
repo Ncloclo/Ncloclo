@@ -181,4 +181,5 @@ export default {
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "Prefiera los servicios autorizados en su país y sus aplicaciones oficiales; compare las comisiones (cambio, retiro, envío) antes de enviar.",
   "Analyste": "Analista",
   "Analyste des matières premières": "Analista de materias primas",
+  "Atelier": "Taller",
 };

@@ -181,4 +181,5 @@ export default {
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "فضّل الخدمات المرخّصة في بلدك وتطبيقاتها الرسمية؛ وقارن الرسوم (الصرف، السحب، الإرسال) قبل الإرسال.",
   "Analyste": "المحلل",
   "Analyste des matières premières": "محلل المواد الأولية",
+  "Atelier": "الورشة",
 };

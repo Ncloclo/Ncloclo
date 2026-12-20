@@ -56,6 +56,7 @@ qu'après l'une d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat
 | [`PROFIL.md`](PROFIL.md) | votre profil : pays, fuseau horaire et monnaie ; un bot universel |
 | [`PAIEMENTS.md`](PAIEMENTS.md) | la page Paiement : moyens de payer du pays de l'appareil, position et vie privée |
 | [`LANGUES.md`](LANGUES.md) | la langue officielle du pays de l'appareil, pour le panneau et Rachelle |
+| [`ATELIER.md`](ATELIER.md) | Atelier : charger fichiers, vidéos, images et textes, apprendre des leçons à Rachelle, modifier le code (protégé) ; ce qui change et ce qui ne change pas |
 | [`FORMATEUR_SECURITE.md`](FORMATEUR_SECURITE.md) | cours de sécurité défensif (éducatif) : comprendre une attaque pour s'en défendre, relié aux protections du bot |
 | [`ANALYSTE.md`](ANALYSTE.md) | l'analyste des matières premières : le prompt système v1.2, sans IA puis avec une IA |
 | [`BOURSES.md`](BOURSES.md) | bourses du monde : séances, indices, régulateurs, pages officielles lues, règle mesurée sur chaque place |

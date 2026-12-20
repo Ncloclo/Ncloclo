@@ -181,4 +181,5 @@ export default {
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "Выбирайте сервисы, лицензированные в вашей стране, и их официальные приложения; сравнивайте комиссии (обмен, снятие, отправка) перед отправкой.",
   "Analyste": "Аналитик",
   "Analyste des matières premières": "Аналитик сырьевых рынков",
+  "Atelier": "Мастерская",
 };

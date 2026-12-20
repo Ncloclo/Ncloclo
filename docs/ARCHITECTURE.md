@@ -93,6 +93,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `profil.py` | votre profil : pays, fuseau horaire et monnaie (TG_PAYS, TG_FUSEAU, TG_DEVISE), noms et fuseaux des 249 pays (base des fuseaux, sans réseau) ; langues officielles (CLDR), groupes de fuseaux alias, ville la plus proche d'une position (villes.tsv.gz, GeoNames) |
 | `paiements.py` | moyens de payer de chaque pays et de sa zone (paiement mobile, cartes, passerelles, banque, envoi d'argent, USDT), en français et en anglais ; information seulement |
 | `analyste.py` | analyste des 17 matières premières (méthode du prompt v1.2, sans IA) : régime, conseil d'experts, probabilité, invalidation, audit, journal et post-mortem, prévisions d'entraînement notées, relations mesurées, lacunes (data_analyste/) |
+| `documents.py` | bibliothèque du propriétaire (Atelier) : fichiers, textes et leçons lus sur ce PC sans IA en ligne (Office, PDF, images par RapidOCR et vision locale, audio et vidéo par Whisper et FFmpeg), passages et recherche ; jamais la règle de trading ; commande `atelier` |
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
@@ -176,6 +177,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
 | `assistant.py`, `news.py` | Rachelle ; actualités et marchés |
+| `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `demo.py` | données fictives pour `--demo` et les tests |
 | `static/app.js` | point d'entrée : thème, achat en temps réel, clavier, démarrage |
 | `static/js/core.js` | outils communs : formats, DOM, tableaux, temps de chargement, API, notifications |
