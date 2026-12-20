@@ -238,13 +238,16 @@ def test_chat_adapters_report_tokens_and_refusals():
     seen = {}
 
     def post(url, payload, headers, timeout):
-        seen.update(url=url, headers=headers, roles=[m["role"] for m in payload["messages"]])
+        seen.update(url=url, headers=headers, roles=[m["role"] for m in payload["messages"]],
+                    effort=payload.get("reasoning_effort"))
         return {"choices": [{"message": {"content": "salut"}}], "usage": {"prompt_tokens": 9, "completion_tokens": 2}}
     assert modeles.chat_call(p, KEY, "m", "sys", [{"role": "user", "content": "x"}], post=post) == ("salut", (9, 2))
     assert seen["roles"] == ["system", "user"] and seen["headers"] == {"Authorization": f"Bearer {KEY}"}
+    assert seen["effort"] is None                                         # IA en ligne : option inchangée
     local = modeles.local_provider({"TG_LLM_LOCAL_URL": LOCAL})
     modeles.chat_call(local, "", "llama", "sys", [{"role": "user", "content": "x"}], post=post)
     assert seen["headers"] == {}                                          # modèle local : aucune clé
+    assert seen["effort"] == "none"                                       # ni phase de réflexion (trop lente)
 
     class Resp:
         stop_reason = "refusal"

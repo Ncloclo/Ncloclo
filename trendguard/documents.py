@@ -268,7 +268,9 @@ def vision_text(path: str, env: Optional[Dict[str, str]] = None,
         data = base64.b64encode(fh.read()).decode("ascii")
     ext = os.path.splitext(path)[1].lower().lstrip(".") or "png"
     mime = "jpeg" if ext in ("jpg", "jpeg") else ext
-    body = {"model": model, "stream": False, "temperature": 0.1,
+    # Sans phase de réflexion : un modèle de vision qui réfléchit est trop lent
+    # sur ce PC (même option que modeles.LOCAL_NO_THINKING).
+    body = {"model": model, "stream": False, "temperature": 0.1, "reasoning_effort": "none",
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": VISION_PROMPT},
                 {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{data}"}}]}]}

@@ -704,6 +704,13 @@ def invented_amounts(answer: str, sources: str, tolerance: float = 0.01) -> List
 
 # ---------- Adaptateurs ----------
 
+# Modèle local sans phase de réflexion : sur ce PC sans carte graphique, un
+# modèle qui réfléchit (Qwen 3.5) dépasse le délai de 60 s même pour un
+# calcul simple (116 s contre 2 s mesurés le 20/12/2026). Ollama ignore
+# l'option pour un modèle qui ne réfléchit pas.
+LOCAL_NO_THINKING = {"reasoning_effort": "none"}
+
+
 def claude_effort(model: str) -> str:
     """Effort de Claude : bas pour les modèles rapides (Sonnet, Haiku :
     Rachelle), élevé pour l'analyse de fond (Opus)."""
@@ -742,8 +749,10 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
         if urls:
             text += "\n\nSources consultées : " + " ; ".join(dict.fromkeys(urls))
         return text, tokens
-    resp = post(provider.url, {"model": model, "messages": [{"role": "system", "content": system}] + messages},
-                {"Authorization": f"Bearer {key}"} if key else {}, timeout=60.0)
+    body: Dict[str, Any] = {"model": model, "messages": [{"role": "system", "content": system}] + messages}
+    if provider.name == "local":
+        body.update(LOCAL_NO_THINKING)
+    resp = post(provider.url, body, {"Authorization": f"Bearer {key}"} if key else {}, timeout=60.0)
     u = resp.get("usage") or {}
     return resp["choices"][0]["message"]["content"] or "", (u.get("prompt_tokens"), u.get("completion_tokens"))
 

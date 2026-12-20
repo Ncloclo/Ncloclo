@@ -198,11 +198,16 @@ survivant).
 
 ### Modèle local et IA (20/12/2026)
 
-- Ollama installé avec Llama 3.1 (`TG_LLM_LOCAL_URL` dans `.env`) : banc
-  réussi (88 %, 2,7 s). Sur ce PC sans carte graphique, il lit 4 096 jetons
-  et environ 26 jetons par seconde : il ne reçoit que ce qui tient dans les
-  trois quarts de son contexte (`modeles.fits`). Rachelle (~14 000 jetons),
-  la veille et le prompt complet de l'analyste passent par les IA en ligne.
+- Modèle local (`TG_LLM_LOCAL_URL`, `TG_LLM_LOCAL_MODEL` dans `.env`) :
+  Llama 3.1 au départ (banc 88 %, 2,7 s), retiré le 20/12/2026 au choix de
+  l'utilisateur. Depuis : `abliterant/qwen3.5-rana` (9B, version sans refus,
+  lit les images ; aussi `TG_VISION_MODEL`), banc 75 % (calcul 0 %), 10,3 s.
+  Il réfléchit avant de répondre : 116 s pour un calcul simple contre 2 s sans
+  réflexion, d'où `modeles.LOCAL_NO_THINKING` (`reasoning_effort: none`) sur
+  tout appel local. PC : Core Ultra 5 135U, 16 Go (13,7 utilisables), sans
+  carte graphique. Le modèle ne reçoit que ce qui tient dans les trois quarts
+  de son contexte (`modeles.fits`). Rachelle (~14 000 jetons), la veille et
+  le prompt complet de l'analyste passent par les IA en ligne.
 - Claude : `claude-opus-5-5` (veille, analyse) et `claude-sonnet-5-5`
   (Rachelle) ; recherche web par Claude pour l'analyste. Aucune clé d'IA en
   ligne saisie à cette date.
