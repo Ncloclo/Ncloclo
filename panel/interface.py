@@ -71,6 +71,12 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("POST", "/api/atelier/remove"): ("MODIFY", "retirer un élément de la bibliothèque"),
     ("POST", "/api/atelier/retry"): ("MODIFY", "relire un fichier"),
     ("POST", "/api/atelier/cycle"): ("MODIFY", "apprendre maintenant (résumer, chercher, s'exercer)"),
+    ("GET", "/api/conseiller"): ("READ", "conseiller : réponses approfondies, propositions, questions du bot"),
+    ("POST", "/api/conseiller/ask"): ("MODIFY", "question approfondie (mémoire, web, autres IA, synthèse)"),
+    ("POST", "/api/conseiller/review"): ("MODIFY", "auto-diagnostic du bot"),
+    ("POST", "/api/conseiller/apply"): ("MODIFY", "appliquer une proposition validée (éditeur protégé)"),
+    ("POST", "/api/conseiller/dismiss"): ("MODIFY", "écarter une proposition"),
+    ("POST", "/api/conseiller/reply"): ("MODIFY", "répondre à une question du bot (gardée comme leçon)"),
     ("POST", "/api/atelier/save"): ("MODIFY", "modifier le code (contrôlé, commit annulable)"),
     ("POST", "/api/atelier/undo"): ("MODIFY", "annuler une modification du code"),
 }

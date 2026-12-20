@@ -36,6 +36,7 @@ class AtelierRoutes:
     library: Any
     editor: Any
     runner: Any                                     # apprentissage continu (trendguard/assimilation.py)
+    advisor: Any                                    # conseiller (panel/conseiller.py)
     loopback: bool
     demo: bool
 
@@ -119,6 +120,40 @@ class AtelierRoutes:
         started = runner.now()
         return {"ok": started, "message": "Cycle d'apprentissage lancé : le résultat s'affiche dans un moment."
                 if started else "Un cycle d'apprentissage est déjà en cours."}
+
+    # ---------- Conseiller ----------
+
+    def _adv(self) -> Any:
+        advisor = getattr(self, "advisor", None)
+        if self.demo or advisor is None:
+            raise ValueError(DEMO)
+        return advisor
+
+    def conseiller_view(self) -> Dict[str, Any]:
+        """Réponses approfondies, propositions et questions du bot."""
+        advisor = getattr(self, "advisor", None)
+        return advisor.view() if advisor is not None and not self.demo else {"disabled": DEMO}
+
+    def conseiller_ask(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Une question pour une réponse approfondie (préparée dans un fil)."""
+        return self._adv().start(str(body.get("question") or ""), getattr(self, "assistant_context", dict))
+
+    def conseiller_review(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """L'auto-diagnostic, tout de suite."""
+        return self._adv().review()
+
+    def conseiller_apply(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Applique une proposition validée (éditeur protégé, sur ce PC seulement)."""
+        self._ed()
+        return self._adv().apply(str(body.get("id") or ""))
+
+    def conseiller_dismiss(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Écarte une proposition."""
+        return self._adv().dismiss(str(body.get("id") or ""))
+
+    def conseiller_reply(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Votre réponse à une question du bot (gardée comme leçon)."""
+        return self._adv().reply(str(body.get("id") or ""), str(body.get("answer") or ""))
 
     def atelier_text(self, eid: str) -> Dict[str, Any]:
         """Le texte que le bot a tiré d'un élément (début seulement)."""

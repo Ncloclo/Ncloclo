@@ -61,6 +61,7 @@ from trendguard.texte import fr
 from . import interface
 from .assistant import AIHelper, Assistant
 from .atelier import AtelierRoutes, drop_received
+from .conseiller import Advisor
 from .control import BotControl
 from .data import BotData, _ts
 from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
@@ -144,13 +145,15 @@ class PanelApp(SecurityCenter, AtelierRoutes):
     def __init__(self, gcfg: Any, data: Any, market: Any, control: Any, hub: Any = None,
                  demo: bool = False, password: str = "", loopback: bool = True,
                  lan_urls: Optional[List[str]] = None, news: Any = None,
-                 assistant: Any = None, library: Any = None, editor: Any = None, runner: Any = None):
+                 assistant: Any = None, library: Any = None, editor: Any = None, runner: Any = None,
+                 advisor: Any = None):
         self.g = gcfg
         self.data, self.market, self.control, self.hub = data, market, control, hub
         self.news = news
         self.assistant = assistant or Assistant(None)
         self.library, self.editor = library, editor          # Atelier (absent en démonstration)
         self.runner = runner                                  # apprentissage continu, lancé par main()
+        self.advisor = advisor                                # conseiller de l'Atelier
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -697,6 +700,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/atelier/search": lambda: self.atelier_search(q("q")),
             "/api/atelier/files": self.atelier_files,
             "/api/atelier/file": lambda: self.atelier_file(q("path")),
+            "/api/conseiller": self.conseiller_view,
         }
         post = {
             "/api/bot/start": lambda: reply(self.control.start()),
@@ -714,6 +718,11 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/atelier/cycle": lambda: self.atelier_cycle(body),
             "/api/atelier/save": lambda: self.atelier_save(body),
             "/api/atelier/undo": lambda: self.atelier_undo(body),
+            "/api/conseiller/ask": lambda: self.conseiller_ask(body),
+            "/api/conseiller/review": lambda: self.conseiller_review(body),
+            "/api/conseiller/apply": lambda: self.conseiller_apply(body),
+            "/api/conseiller/dismiss": lambda: self.conseiller_dismiss(body),
+            "/api/conseiller/reply": lambda: self.conseiller_reply(body),
         }
         try:
             if method == "POST" and path == "/api/assistant":
@@ -744,7 +753,10 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/atelier/lesson": "TEACH_BOT", "/api/atelier/remove": "TEACH_BOT",
                 "/api/atelier/retry": "TEACH_BOT", "/api/atelier/cycle": "TEACH_BOT",
                 "/api/atelier/save": "EDIT_CODE",
-                "/api/atelier/undo": "EDIT_CODE"}
+                "/api/atelier/undo": "EDIT_CODE",
+                "/api/conseiller/ask": "TEACH_BOT", "/api/conseiller/review": "TEACH_BOT",
+                "/api/conseiller/dismiss": "TEACH_BOT", "/api/conseiller/reply": "TEACH_BOT",
+                "/api/conseiller/apply": "EDIT_CODE"}
 UPLOAD = "/api/atelier/upload"     # fichier envoyé à l'Atelier : lu par morceaux, hors de MAX_BODY
 
 
@@ -964,12 +976,14 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
     from trendguard import alerts
     market = Market(quote=gcfg.quote)
     library = documents.Library()
+    editor = Editor()
+    learner = assimilation.Learner(library)
     return PanelApp(gcfg, BotData(gcfg, market), market, BotControl(gcfg),
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=tuple(gcfg.universe)),
                     assistant=Assistant(AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db)), library),
-                    library=library, editor=Editor(),
-                    runner=assimilation.Runner(assimilation.Learner(library)))
+                    library=library, editor=editor, runner=assimilation.Runner(learner),
+                    advisor=Advisor(learner, editor))
 
 
 class PanelServer(ThreadingHTTPServer):
@@ -1040,6 +1054,8 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
                          name="cours-binance-avance").start()
         if app.runner is not None:                   # apprentissage continu de l'Atelier
             app.runner.start()
+        if app.advisor is not None:                  # auto-diagnostic du conseiller, une fois par jour
+            app.advisor.auto = True
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

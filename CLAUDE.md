@@ -234,6 +234,12 @@ survivant).
   jour (`TG_ATELIER_BUDGET_USD_JOUR`), IA sans prix déclaré jamais appelée.
   Rachelle ne transmet plus aucun passage de vos documents à une IA en ligne.
   Pas un réentraînement de modèle ; jamais la règle de trading.
+- Conseiller (20/12/2026, demande de l'utilisateur) : `panel/conseiller.py`
+  (`docs/CONSEILLER.md`) : réponse approfondie (mémoire, web, autres IA,
+  harmonisation par le modèle local), questions du bot (réponse gardée
+  comme leçon), auto-diagnostic quotidien et propositions. Choix de
+  l'utilisateur : il valide chaque modification (la règle « pas
+  d'auto-modification » reste) ; seule sa question part vers les IA en ligne.
 
 ### Profil prudent (20/12/2026)
 
