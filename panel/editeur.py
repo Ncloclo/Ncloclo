@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import pathlib
 import shutil
 import subprocess
@@ -30,6 +29,8 @@ import threading
 import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from trendguard import autonomy
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAX_FILE = 1_000_000
@@ -179,16 +180,12 @@ class Editor:
     # ---------- Modifier, annuler ----------
 
     def _entries(self) -> List[Dict[str, Any]]:
-        try:
-            return list(json.loads((self.journal / "journal.json").read_text(encoding="utf-8")))
-        except (OSError, ValueError):
-            return []
+        items = autonomy.read_json(str(self.journal / "journal.json")).get("items")
+        return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
 
     def _log(self, items: List[Dict[str, Any]]) -> None:
         self.journal.mkdir(parents=True, exist_ok=True)
-        tmp = self.journal / "journal.json.tmp"
-        tmp.write_text(json.dumps(items[:500], ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
-        os.replace(tmp, self.journal / "journal.json")
+        autonomy.write_json(str(self.journal / "journal.json"), {"items": items[:500]})
 
     def history(self, n: int = 30) -> List[Dict[str, Any]]:
         """Les dernières modifications, de la plus récente à la plus ancienne."""
