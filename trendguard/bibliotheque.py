@@ -105,6 +105,17 @@ def parse(raw: bytes) -> List[Dict[str, Any]]:
     return out
 
 
+def base_id(ident: str) -> str:
+    """Identifiant d'un travail sans sa version : 2612.01234v2 → 2612.01234."""
+    return re.sub(r"v\d+$", "", ident)
+
+
+def version(ident: str) -> int:
+    """Numéro de version d'un identifiant arXiv (1 s'il n'en porte pas)."""
+    m = re.search(r"v(\d+)$", ident)
+    return int(m.group(1)) if m else 1
+
+
 def _hits(text: str, words: Tuple[str, ...]) -> bool:
     """Un des mots-clés, en mot entier, au singulier ou au pluriel."""
     return any(re.search(r"\b" + re.escape(w) + r"(s|es)?\b", text) for w in words)
@@ -146,15 +157,23 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
         book["error"] = friendly_error(e)
         memory.put(KEY, book)
         return book
-    papers = {p["id"]: p for p in book.get("papers") or []}
+    papers: Dict[str, Dict[str, Any]] = {}
+    for p in book.get("papers") or []:                  # versions déjà gardées en double : la dernière reste
+        key = base_id(p["id"])
+        if key not in papers or version(p["id"]) > version(papers[key]["id"]):
+            papers[key] = p
     new = []
     for p in found:
         score, themes = relevance(p)
-        if score < MIN_SCORE or p["id"] in papers:
+        key = base_id(p["id"])
+        old = papers.get(key)
+        if score < MIN_SCORE or (old and version(p["id"]) <= version(old["id"])):
             continue
-        p.update(score=score, themes=themes, added=now.date().isoformat(), summary=p["summary"][:600])
-        papers[p["id"]] = p
-        new.append(p["id"])
+        p.update(score=score, themes=themes, summary=p["summary"][:600],
+                 added=old.get("added", now.date().isoformat()) if old else now.date().isoformat())
+        papers[key] = p                                 # une nouvelle version remplace l'ancienne
+        if not old:
+            new.append(p["id"])
     kept = sorted(papers.values(), key=lambda p: (p.get("published", ""), p["score"]), reverse=True)[:KEEP]
     book.update(fetched_at=book["tried_at"], error="", read=len(found), new=new, papers=kept)
     memory.put(KEY, book)

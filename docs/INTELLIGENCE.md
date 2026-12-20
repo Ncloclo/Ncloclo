@@ -1,4 +1,63 @@
-# Diagnostic expert de l'intelligence du bot (24 novembre 2026)
+# Diagnostics experts de l'intelligence du bot
+
+## Deuxième diagnostic (20 décembre 2026)
+
+Même demande, plus le prompt système v1.2 du Formateur (« améliore avec ce
+fichier »). Mesuré sur le bot en marche : `diagnose`, `evolution`, `health`,
+`savoir`, `modeles`, `expert --rapide`, `bibliotheque`.
+
+### État mesuré
+
+- **Marché** : BTC sous sa moyenne de 150 jours depuis 38 jours (−33,6 %) ;
+  aucun achat permis, 0 position (paper, 100 USDT, 46 paires). C'est la règle
+  qui protège le capital.
+- **Performance** : espérance des 24 derniers mois +0,49 R (intervalle à 90 %
+  de −0,00 à +1,05 R), contre +1,29 R au 24/11 ; rejeu depuis 2019 +52,9 %/an,
+  baisse max −31,2 % ; 5ᵉ sur 12 au tournoi sur 2 ans. Rien qui justifie de
+  toucher aux paramètres gelés.
+- **Évolution encadrée** : niveau Apprenti ; 10 réglages essayés chaque jour,
+  aucun ne passe toutes les épreuves (le plus proche : stop initial 3 → 2,5).
+- **Noyau de savoir** : 8 sources, aucune encore prouvée. Reddit refusé sans
+  compte. « Presse spécialisée » tombait entière quand CoinDesk répondait 429.
+- **IA** : aucune configurée. **Bibliothèque** : versions v1 et v2 d'un même
+  travail comptées deux fois.
+
+### Corrigé le 20 décembre
+
+- **Rapport COT de la CFTC** (`cot.py`, prompt §5 et §18.5) : l'expert
+  positionnement de l'analyste, jusque-là muet, lit chaque jour l'API publique
+  de la CFTC (15 matières premières ; Brent et aluminium hors CFTC, dits tels
+  quels). Il ne vote qu'aux extrêmes de l'indice COT, faiblement (±0,3), et son
+  poids suit ses résultats notés. Information seulement.
+- **Presse** : un flux en panne n'éteint plus les autres (comme Investing.com) ;
+  les messages d'erreur compressés (gzip) sont rendus lisibles.
+- **Bibliothèque** : une nouvelle version d'un travail remplace l'ancienne, les
+  doublons déjà gardés sont fondus.
+- **Profil prudent** (`docs/PROFIL_PRUDENT.md`), marqué « à étudier » par les
+  pistes du 15/12 : étude au protocole fixé d'avance. Il réduit la pire baisse
+  (vers −21 %) mais coûte 9 à 11 points de rendement par an, fait moins bien
+  sur 2018-2022 avec les 21 paires, sans plateau avec 46. **Pas de
+  proposition** ; l'option reste désactivée.
+
+### Toujours refusé, et pourquoi
+
+- **Dark web** : contenus illégaux ou volés, sources invérifiables, risque de
+  piégeage ; rien qu'un bot de trading puisse utiliser honnêtement.
+- **Réécrire seul son code ou ses règles** : un bot qui modifie ce qui le
+  contrôle peut aussi défaire ses verrous. Il propose, une étude hors
+  échantillon tranche, vous décidez (`docs/EVOLUTION.md`).
+- **Décider seul en argent réel** : le bot est autonome en paper ; le réel
+  reste derrière ses verrous et votre accord exprès.
+
+### De votre côté
+
+- Une clé d'IA, ou un modèle local gratuit (`TG_LLM_LOCAL_URL`), pour
+  l'analyste avec IA.
+- Une application Reddit en lecture seule, avec vos propres clés, pour
+  rouvrir Reddit.
+- Brancher le chargeur du PC : sur batterie, Windows peut suspendre le bot.
+
+## Premier diagnostic (24 novembre 2026)
 
 Votre demande : vérifier l'intelligence du bot, ses compétences, ses
 capacités, son autonomie et ses performances, corriger les manques, et le doter

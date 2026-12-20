@@ -67,7 +67,7 @@ def test_an_analysis_follows_the_prompt_format_and_scale():
     assert lv["invalidation"] < lv["declenchement"] < lv["objectifs"][0] < lv["objectifs"][1]
     assert a["ratio_gain_risque"] == pytest.approx(2.0, abs=0.01)
     assert len(a["contre_arguments"]) <= 3 and a["scenario_rupture"]
-    assert "positionnement des fonds (COT, CFTC)" in a["donnees_manquantes"]
+    assert any(m.startswith("positionnement des fonds (COT, CFTC)") for m in a["donnees_manquantes"])
     assert any(arg["origine"] == "D" for arg in a["arguments"])
     assert any("Fed" in arg["texte"] for arg in a["arguments"])                   # actualité qui le concerne
 
