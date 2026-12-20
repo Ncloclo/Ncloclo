@@ -384,9 +384,10 @@ Veille ; jamais appliqué : le bot trade au comptant, sans moteur d'emprunt.
   `.venv\Scripts\python -m ruff check .`.
 - **Tests navigateur** (panneau et page d'animation) : dans Chromium et Google
   Chrome (`tests/web/playwright.config.js`, deux projets ; la CI lance les
-  deux). Sur le PC : `npm install`, puis `node
+  deux). Sur le PC : `just install` (installe aussi `node_modules` et le
+  Chromium de Playwright), puis `node
   node_modules/@playwright/test/cli.js test -c tests/web/playwright.config.js
-  --project chrome`.
+  --project chrome` (ou `--project chromium`, comme la CI).
 
 ## Conventions
 
