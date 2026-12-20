@@ -34,6 +34,7 @@ BRANCHES = (ast.If, ast.For, ast.While, ast.Try, ast.With, ast.BoolOp, ast.IfExp
 TRIVIAL = {"try:", "else:", "finally:", ")", "]", "}", "return", "pass"}
 # Appelées par Python, pytest ou le serveur HTTP, jamais par le code du dépôt.
 HOOKS = {"main", "do_GET", "do_HEAD", "do_POST", "log_message", "formatTime",
+         "handle_starttag", "handle_endtag", "handle_data",          # html.parser (documents.py)
          "pytest_runtest_logreport"}
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 

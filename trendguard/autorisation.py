@@ -38,7 +38,7 @@ TTL_SECONDS = 300
 ACTIONS = ("READ", "ANALYZE", "RECOMMEND", "PROPOSE_BUY", "AUTHORIZE_BUY", "TRADE_PAPER", "TRADE_LIVE", "SELL",
            "HALT", "DEFER_BUY", "CHANGE_SETTINGS", "CHANGE_RISK", "SELECT_CRYPTOS", "ARM_LIVE", "SAFE_MODE_ON",
            "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS", "START_STOP_BOT", "RUN_REPORT", "TEST_ALERTS",
-           "PROPOSE_CODE", "MERGE_CODE", "INSTALL_UPDATE", "RESTART_BOT")
+           "PROPOSE_CODE", "MERGE_CODE", "INSTALL_UPDATE", "RESTART_BOT", "TEACH_BOT", "EDIT_CODE")
 ACTION_FR = {"READ": "lire", "ANALYZE": "analyser", "RECOMMEND": "recommander", "PROPOSE_BUY": "proposer un achat",
              "AUTHORIZE_BUY": "autoriser un achat", "TRADE_PAPER": "acheter en paper", "TRADE_LIVE": "acheter en réel",
              "SELL": "vendre (réduire le risque)", "HALT": "déclencher l'arrêt d'urgence",
@@ -49,7 +49,10 @@ ACTION_FR = {"READ": "lire", "ANALYZE": "analyser", "RECOMMEND": "recommander", 
              "START_STOP_BOT": "démarrer ou arrêter le bot", "RUN_REPORT": "lancer ou envoyer le rapport",
              "TEST_ALERTS": "tester les alertes", "PROPOSE_CODE": "proposer du code (Pull Request)",
              "MERGE_CODE": "fusionner du code", "INSTALL_UPDATE": "installer une mise à jour validée",
-             "RESTART_BOT": "relancer le bot après un plantage"}
+             "RESTART_BOT": "relancer le bot après un plantage",
+             "TEACH_BOT": "apprendre au bot (fichiers, textes, leçons ; jamais la règle de trading)",
+             "EDIT_CODE": "modifier le code (éditeur protégé : fichiers du réel en lecture seule, "
+                          "contrôles, commit annulable)"}
 CRITICAL = ("AUTHORIZE_BUY", "TRADE_LIVE", "CHANGE_RISK", "ARM_LIVE", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS",
             "MERGE_CODE")
 PRINCIPAL_TYPES = ("HUMAN_USER", "SYSTEM", "EXECUTION_SERVICE", "SERVICE_ACCOUNT", "AGENT", "AI_MODEL", "AUTOMATION",
@@ -75,10 +78,12 @@ PRINCIPALS: Dict[str, Dict[str, str]] = {
 ROLES: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "SYSTEM_OWNER": {a: () for a in ("READ", "ANALYZE", "RECOMMEND", "CHANGE_SETTINGS", "CHANGE_RISK", "SELECT_CRYPTOS",
                                      "SAFE_MODE_ON", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS", "START_STOP_BOT",
-                                     "RUN_REPORT", "TEST_ALERTS", "MERGE_CODE", "INSTALL_UPDATE")}
+                                     "RUN_REPORT", "TEST_ALERTS", "MERGE_CODE", "INSTALL_UPDATE", "TEACH_BOT",
+                                     "EDIT_CODE")}
     | {"ARM_LIVE": ("two_settings",)},
     "OWNER_SESSION": {a: ("session_ok",) for a in ("READ", "ANALYZE", "SELECT_CRYPTOS", "START_STOP_BOT", "RUN_REPORT",
-                                                   "TEST_ALERTS")},
+                                                   "TEST_ALERTS", "TEACH_BOT")}
+    | {"EDIT_CODE": ("session_ok", "loopback")},
     "EXECUTION_SERVICE": {"READ": (), "ANALYZE": (), "SELL": (), "HALT": (), "SAFE_MODE_ON": (),
                           "TRADE_PAPER": ("paper", "porte_approved", "authorization_valid"),
                           "TRADE_LIVE": ("live", "live_armed", "live_gate_open", "risk_assessment_valid",
@@ -97,7 +102,8 @@ ROLES: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "CLOUD_ROUTINE": {"READ": (), "ANALYZE": (), "PROPOSE_CODE": ()},
 }
 CONDITIONS_FR = {"two_settings": "deux réglages explicites (mode réel et confirmation écrite)",
-                 "session_ok": "session du panneau ouverte par votre mot de passe", "paper": "mode paper",
+                 "session_ok": "session du panneau ouverte par votre mot de passe",
+                 "loopback": "panneau ouvert sur ce PC seulement (127.0.0.1)", "paper": "mode paper",
                  "porte_approved": "contrôle de la porte approuvé", "authorization_valid": "autorisation valable",
                  "live": "mode réel", "live_armed": "réel armé par vous", "live_gate_open": "porte du réel ouverte",
                  "risk_assessment_valid": "évaluation du risque du jour valide",

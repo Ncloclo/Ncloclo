@@ -42,6 +42,7 @@ from trendguard import (
     controle,
     cyber,
     deploiement,
+    documents,
     evolution,
     expert,
     learning,
@@ -58,9 +59,11 @@ from trendguard.texte import fr
 
 from . import interface
 from .assistant import AIHelper, Assistant
+from .atelier import AtelierRoutes, drop_received
 from .control import BotControl
 from .data import BotData, _ts
 from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
+from .editeur import Editor
 from .market import INTERVALS, Market
 from .news import NewsHub
 from .security import SecurityCenter
@@ -136,15 +139,16 @@ def lan_ips() -> List[str]:
     return sorted(ip for ip in ips if not ip.startswith("127."))
 
 
-class PanelApp(SecurityCenter):
+class PanelApp(SecurityCenter, AtelierRoutes):
     def __init__(self, gcfg: Any, data: Any, market: Any, control: Any, hub: Any = None,
                  demo: bool = False, password: str = "", loopback: bool = True,
                  lan_urls: Optional[List[str]] = None, news: Any = None,
-                 assistant: Any = None):
+                 assistant: Any = None, library: Any = None, editor: Any = None):
         self.g = gcfg
         self.data, self.market, self.control, self.hub = data, market, control, hub
         self.news = news
         self.assistant = assistant or Assistant(None)
+        self.library, self.editor = library, editor          # Atelier (absent en démonstration)
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -686,6 +690,11 @@ class PanelApp(SecurityCenter):
             "/api/report": self.report_view,
             "/api/log": lambda: {"lines": self.data.log_tail(int(q("lines", "300")))},
             "/api/interface": self.interface_view,
+            "/api/atelier": self.atelier_view,
+            "/api/atelier/text": lambda: self.atelier_text(q("id")),
+            "/api/atelier/search": lambda: self.atelier_search(q("q")),
+            "/api/atelier/files": self.atelier_files,
+            "/api/atelier/file": lambda: self.atelier_file(q("path")),
         }
         post = {
             "/api/bot/start": lambda: reply(self.control.start()),
@@ -695,6 +704,13 @@ class PanelApp(SecurityCenter):
             "/api/alerts/test": lambda: self._test_alerts(body),
             "/api/report/run": self._run_report,
             "/api/report/send": self._send_report,
+            "/api/atelier/upload": lambda: self.atelier_upload(body),
+            "/api/atelier/note": lambda: self.atelier_note(body),
+            "/api/atelier/lesson": lambda: self.atelier_lesson(body),
+            "/api/atelier/remove": lambda: self.atelier_remove(body),
+            "/api/atelier/retry": lambda: self.atelier_retry(body),
+            "/api/atelier/save": lambda: self.atelier_save(body),
+            "/api/atelier/undo": lambda: self.atelier_undo(body),
         }
         try:
             if method == "POST" and path == "/api/assistant":
@@ -705,7 +721,8 @@ class PanelApp(SecurityCenter):
             if interface.command_class(method, path) == "EXECUTE":
                 return 403, {"error": "le panneau n'exécute jamais un ordre (porte d'exécution seulement)"}
             if method == "POST":                         # session déjà vérifiée par PanelHandler
-                d = autorisation.decide("panneau", POST_ACTIONS.get(path, "INCONNUE"), path, {"session_ok": True})
+                d = autorisation.decide("panneau", POST_ACTIONS.get(path, "INCONNUE"), path,
+                                        {"session_ok": True, "loopback": self.loopback})
                 if not d.allowed:
                     return 403, {"error": "action refusée : " + " ; ".join(d.reasons)}
             return 200, route()
@@ -719,7 +736,12 @@ class PanelApp(SecurityCenter):
 # droit déclaré est refusée.
 POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP_BOT",
                 "/api/selection": "SELECT_CRYPTOS", "/api/autostart": "START_STOP_BOT",
-                "/api/alerts/test": "TEST_ALERTS", "/api/report/run": "RUN_REPORT", "/api/report/send": "RUN_REPORT"}
+                "/api/alerts/test": "TEST_ALERTS", "/api/report/run": "RUN_REPORT", "/api/report/send": "RUN_REPORT",
+                "/api/atelier/upload": "TEACH_BOT", "/api/atelier/note": "TEACH_BOT",
+                "/api/atelier/lesson": "TEACH_BOT", "/api/atelier/remove": "TEACH_BOT",
+                "/api/atelier/retry": "TEACH_BOT", "/api/atelier/save": "EDIT_CODE",
+                "/api/atelier/undo": "EDIT_CODE"}
+UPLOAD = "/api/atelier/upload"     # fichier envoyé à l'Atelier : lu par morceaux, hors de MAX_BODY
 
 
 class PanelHandler(BaseHTTPRequestHandler):
@@ -801,6 +823,11 @@ class PanelHandler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self) -> None:
+        """Actions du panneau : un fichier de l'Atelier est lu à part, par
+        morceaux ; sinon corps JSON (32 ko au plus), hôte, origine et session
+        vérifiés avant d'agir."""
+        if urlparse(self.path).path == UPLOAD:
+            return self._upload()
         raw = self._read_body()
         if raw is None:
             return self._json(413, {"error": "requête trop volumineuse"})
@@ -836,14 +863,50 @@ class PanelHandler(BaseHTTPRequestHandler):
             length = 0
         if length <= MAX_BODY:
             return self.rfile.read(length) if length else b""
+        self._discard(length)
+        return None
+
+    def _discard(self, length: int) -> None:
+        """Corps refusé : lu sans être gardé, jusqu'à 1 Mo, puis la connexion
+        est fermée (Windows la couperait avant la réponse sinon)."""
         self.close_connection = True
-        left = min(length, MAX_DISCARD)
+        left = min(max(0, length), MAX_DISCARD)
         while left > 0:
             chunk = self.rfile.read(min(65_536, left))
             if not chunk:
                 break
             left -= len(chunk)
-        return None
+
+    def _upload(self) -> None:
+        """Fichier envoyé à l'Atelier (corps brut, nom dans l'adresse) : accès
+        contrôlé AVANT de lire le corps (un envoi refusé n'est jamais écrit),
+        puis écrit par morceaux dans l'arrivée de la bibliothèque."""
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        lib = self.app.library
+        refuse = (421, "hôte refusé") if not self._host_ok() else \
+            (403, "requête refusée (origine)") if not self._same_origin() else \
+            (401, "connexion requise") if not self.app.session_ok(self._token()) else \
+            (403, "Atelier indisponible en démonstration") if lib is None else \
+            (400, "fichier vide") if length <= 0 else \
+            (413, "fichier trop volumineux (2 Go au plus)") if length > documents.MAX_UPLOAD else None
+        if refuse:
+            self._discard(length)
+            return self._json(refuse[0], {"error": refuse[1]})
+        query = parse_qs(urlparse(self.path).query)
+        try:
+            token = documents.receive(self.rfile, length, lib.root)
+        except (ValueError, OSError) as e:
+            self.close_connection = True
+            return self._json(400, {"error": f"envoi interrompu : {e}"})
+        body = {"token": token, "name": (query.get("name") or ["fichier"])[0],
+                "note": (query.get("note") or [""])[0]}
+        code, payload = self.app.api("POST", UPLOAD, {}, body)
+        if code != 200:
+            drop_received(token, lib.root)
+        self._json(code, payload)
 
     def _login(self, body: Dict[str, Any]) -> None:
         """Connexion par mot de passe : cookie de session HttpOnly si le mot
@@ -896,10 +959,12 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
                         password, loopback, lan_urls, news=DemoNews())
     from trendguard import alerts
     market = Market(quote=gcfg.quote)
+    library = documents.Library()
     return PanelApp(gcfg, BotData(gcfg, market), market, BotControl(gcfg),
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=tuple(gcfg.universe)),
-                    assistant=Assistant(AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db))))
+                    assistant=Assistant(AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db)), library),
+                    library=library, editor=Editor())
 
 
 class PanelServer(ThreadingHTTPServer):

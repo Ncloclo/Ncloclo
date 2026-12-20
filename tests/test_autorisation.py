@@ -113,9 +113,12 @@ def test_a_buy_authorization_expires_and_cannot_be_replayed():
 def test_every_panel_action_has_its_right():
     from panel import server
     for path, act in server.POST_ACTIONS.items():
-        assert au.decide("panneau", act, path, {"session_ok": True}).allowed, path
+        assert au.decide("panneau", act, path, {"session_ok": True, "loopback": True}).allowed, path
         assert not au.decide("panneau", act, path, {}).allowed
     assert not au.decide("panneau", server.POST_ACTIONS.get("/api/secrets", "INCONNUE"), "", {"session_ok": True}).allowed
+    # Le code ne se modifie que depuis ce PC : panneau ouvert au réseau, refusé même connecté.
+    assert not au.decide("panneau", "EDIT_CODE", "/api/atelier/save", {"session_ok": True, "loopback": False}).allowed
+    assert au.decide("panneau", "TEACH_BOT", "/api/atelier/note", {"session_ok": True, "loopback": False}).allowed
 
 
 # ---------- Dans le bot ----------

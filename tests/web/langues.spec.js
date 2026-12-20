@@ -25,7 +25,7 @@ test("Côte d'Ivoire : panneau en français, Paiement sous Réglages, moyens du 
   await page.goto(BASE + "/#payments");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   const tabs = await page.locator(".tab").evaluateAll((els) => els.map((e) => e.dataset.tab));
-  expect(tabs.slice(-2)).toEqual(["settings", "payments"]);
+  expect(tabs.slice(-3)).toEqual(["settings", "payments", "atelier"]);
   await expect(tab(page, "payments")).toHaveText("Paiement");
   await expect(page.locator("#page-title")).toHaveText("Paiement");
   const sec = page.locator("#page-payments");

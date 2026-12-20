@@ -1,0 +1,150 @@
+"""Page « Atelier » du panneau : apprendre au bot (fichiers, textes, leçons,
+trendguard/documents.py) et modifier son code (éditeur protégé,
+panel/editeur.py). Tout se passe sur ce PC, sans IA en ligne.
+
+L'éditeur n'est ouvert que si le panneau écoute sur ce PC seulement
+(127.0.0.1) : depuis un téléphone, l'Atelier charge des fichiers mais ne
+touche pas au code.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any, Dict, Optional, Tuple
+
+from trendguard import documents
+
+DEMO = "Atelier indisponible en démonstration"
+NOTES = [
+    "Les fichiers, textes et leçons restent sur ce PC (dossier data_atelier) : aucun n'est envoyé à un "
+    "service extérieur, aucune IA en ligne ne les lit.",
+    "Rachelle cite vos documents dans ses réponses ; une leçon que vous lui apprenez passe avant sa "
+    "réponse intégrée.",
+    "La règle de trading ne change jamais à cause d'un document : une idée passe d'abord par une étude "
+    "reproductible, jugée hors échantillon (paramètres gelés).",
+    "Code : les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est "
+    "contrôlée, gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage.",
+]
+
+
+class AtelierRoutes:
+    """Routes de l'Atelier, mêlées à l'application du panneau (PanelApp)."""
+
+    library: Any
+    editor: Any
+    loopback: bool
+    demo: bool
+
+    # ---------- État ----------
+
+    def editor_state(self) -> Tuple[bool, str]:
+        """(ouvert, raison) de l'éditeur de code."""
+        if self.demo or self.editor is None:
+            return False, "éditeur fermé en démonstration"
+        if not self.loopback:
+            return False, ("éditeur fermé : le panneau est ouvert au réseau ; il ne s'ouvre que sur ce PC "
+                           "(panneau lancé sans --host)")
+        return self.editor.available()
+
+    def _lib(self) -> Any:
+        if self.library is None:
+            raise ValueError(DEMO)
+        return self.library
+
+    def _ed(self) -> Any:
+        ok, why = self.editor_state()
+        if not ok:
+            raise ValueError(why)
+        return self.editor
+
+    def atelier_view(self) -> Dict[str, Any]:
+        """La bibliothèque, ses outils de lecture et l'état de l'éditeur."""
+        ok, why = self.editor_state()
+        out: Dict[str, Any] = {"notes": NOTES, "editor": {"enabled": ok, "reason": why, "history": []},
+                               "library": None, "max_upload": documents.MAX_UPLOAD}
+        if ok:
+            out["editor"]["history"] = self.editor.history(20)
+        if self.library is not None:
+            self.library.start()                       # fichiers restés en attente
+            items = self.library.entries()
+            out["library"] = {"summary": self.library.summary(), "items": items[:300],
+                              "tools": documents.tools(getattr(self.library, "env", None)),
+                              "kinds": documents.KIND_FR}
+        return out
+
+    # ---------- Bibliothèque ----------
+
+    def atelier_upload(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Range un fichier reçu par le panneau, puis lance sa lecture."""
+        lib = self._lib()
+        src = documents.received(str(body.get("token", "")), lib.root)
+        e = lib.add_file(src, str(body.get("name") or "fichier"), str(body.get("note") or ""))
+        lib.start()
+        msg = ("Ce fichier est déjà dans la bibliothèque." if e.get("duplicate")
+               else f"« {e['name']} » est rangé ; sa lecture commence.")
+        return {"ok": True, "message": msg, "item": e}
+
+    def atelier_note(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Garde un texte tapé dans le panneau."""
+        e = self._lib().add_text(str(body.get("title") or ""), str(body.get("text") or ""))
+        return {"ok": True, "message": f"Texte gardé : {e['passages']} passage(s).", "item": e}
+
+    def atelier_lesson(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Apprend une leçon (question, réponse) à Rachelle."""
+        e = self._lib().add_lesson(str(body.get("question") or ""), str(body.get("answer") or ""))
+        return {"ok": True, "message": "Leçon apprise : Rachelle répondra ainsi à cette question.", "item": e}
+
+    def atelier_remove(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Retire un élément de la bibliothèque."""
+        ok = self._lib().remove(str(body.get("id") or ""))
+        return {"ok": ok, "message": "Retiré de la bibliothèque." if ok else "Élément introuvable."}
+
+    def atelier_retry(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Relit un fichier (après l'installation d'un outil)."""
+        e = self._lib().retry(str(body.get("id") or ""))
+        return {"ok": e is not None, "message": "Lecture relancée." if e else "Élément introuvable."}
+
+    def atelier_text(self, eid: str) -> Dict[str, Any]:
+        """Le texte que le bot a tiré d'un élément (début seulement)."""
+        lib = self._lib()
+        e = lib.get(eid)
+        if e is None:
+            raise ValueError("élément introuvable")
+        text = lib.text_of(eid)
+        return {"item": e, "text": text[:20000], "truncated": len(text) > 20000, "chars": len(text)}
+
+    def atelier_search(self, query: str) -> Dict[str, Any]:
+        """Ce que le bot retrouve dans la bibliothèque pour une question."""
+        lib = self._lib()
+        lesson = lib.lesson_for(query)
+        return {"query": query, "lesson": lesson, "passages": lib.search(query, 6)}
+
+    # ---------- Code ----------
+
+    def atelier_files(self) -> Dict[str, Any]:
+        """Les fichiers du code, avec leur protection."""
+        return {"files": self._ed().files()}
+
+    def atelier_file(self, path: str) -> Dict[str, Any]:
+        """Le contenu d'un fichier du code."""
+        return self._ed().read(path)
+
+    def atelier_save(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Contrôle et garde une modification du code (un commit)."""
+        return self._ed().save(str(body.get("path") or ""), body.get("content"),
+                               str(body.get("message") or ""), str(body.get("sha") or ""))
+
+    def atelier_undo(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Annule une modification du code (un nouveau commit)."""
+        return self._ed().undo(str(body.get("id") or ""))
+
+
+def drop_received(token: str, root: Optional[str]) -> None:
+    """Efface un fichier reçu mais refusé (il ne reste pas dans l'arrivée)."""
+    if not root:
+        return
+    try:
+        os.remove(documents.received(token, root))
+    except (ValueError, OSError):
+        pass
+

@@ -696,6 +696,9 @@ TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
                                   "ia [etat | <tâche> <demande>]"),
          "cot": ("cot", "positionnement des fonds, rapport COT de la CFTC (information) : [etat] | lire"),
          "enso": ("enso", "climat : El Niño / La Niña, indice ONI de la NOAA (information) : [etat] | lire"),
+         "atelier": ("documents", "atelier, votre bibliothèque lue sur ce PC sans IA en ligne : [etat] | ajouter "
+                                  "<fichiers ou dossiers> [--note] | lecon <q> <r> | texte <titre> <texte> | "
+                                  "chercher <mots> | relire"),
          "formateur": ("formateur_securite", "formateur sécurité, cours défensif (éducatif) : [programme] | <leçon> | --out"),
          "courtiers": ("courtiers", "courtiers et plateformes, démonstration seulement : [etat] | annuaire | cours "
                                     "| verifier | set-key <mt5|alpaca|testnet>"),

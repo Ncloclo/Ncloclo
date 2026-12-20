@@ -71,6 +71,9 @@ ALLOWLIST: Dict[str, Tuple[str, str]] = {
     "api.github.com": ("contrôles et mises à jour du code (lecture)", "code"),
     "github.com": ("dépôt du code", "code"), "raw.githubusercontent.com": ("fichiers publics du dépôt", "code"),
     "pypi.org": ("versions des bibliothèques (lecture)", "code"),
+    # Atelier (documents.py) : le modèle Whisper, téléchargé une fois puis lu
+    # sur ce PC ; aucun fichier de la bibliothèque n'est envoyé.
+    "huggingface.co": ("modèle Whisper de l'Atelier, téléchargé une fois (transcription sur ce PC)", "IA"),
     "api.anthropic.com": ("IA de la veille (conseil)", "IA"), "api.openai.com": ("IA de la veille (conseil)", "IA"),
     "generativelanguage.googleapis.com": ("IA de la veille (conseil)", "IA"),
     "api.mistral.ai": ("IA de la veille (conseil)", "IA"), "api.deepseek.com": ("IA de la veille (conseil)", "IA"),

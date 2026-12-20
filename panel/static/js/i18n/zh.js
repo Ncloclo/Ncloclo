@@ -181,4 +181,5 @@ export default {
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "优先选择在您国家获得许可的服务及其官方应用；发送前比较费用（兑换、取现、汇款）。",
   "Analyste": "分析师",
   "Analyste des matières premières": "大宗商品分析师",
+  "Atelier": "工作坊",
 };

@@ -209,6 +209,23 @@ survivant).
 - Diagnostic : une variation > 60 % avec un volume ≥ 3 fois sa médiane de 30
   jours est un vrai mouvement (information), pas une erreur de cotation.
 
+### Atelier (20/12/2026)
+
+- Demande de l'utilisateur : une barre dans Réglages pour éditer le code et
+  « faire apprendre » le bot avec textes, documents, images, audio, vidéo, sans
+  IA extérieure. Choix : éditeur « Protégé », les trois familles de fichiers.
+- `trendguard/documents.py` (`docs/ATELIER.md`, page Atelier, commande
+  `atelier`) : bibliothèque lue sur ce PC (Office par leur archive, pypdf,
+  RapidOCR, vision Ollama si `TG_VISION_MODEL`, Whisper + FFmpeg ; PyAV
+  évité, incompatible). Passages et recherche par mots ; Rachelle cite les
+  passages, une leçon (question → réponse) passe avant tout. Jamais la règle
+  de trading : ce n'est pas un entraînement de modèle.
+- `panel/editeur.py` : fichiers du réel en lecture seule (`PROTECTED`),
+  contrôles avant de garder, un commit par modification, annulable ; ouvert
+  seulement sur 127.0.0.1 (droit `EDIT_CODE`, condition `loopback`).
+  Envoi de fichiers par morceaux (`/api/atelier/upload`, 2 Go), accès vérifié
+  avant de lire le corps.
+
 ### Profil prudent (20/12/2026)
 
 `python -m research.profil_prudent --cache data_binance --univers
