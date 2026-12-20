@@ -19,7 +19,8 @@ test("atelier : ouvert depuis Réglages, fermé en démonstration", async ({ pag
   await expect(page.locator("#page-atelier .at-tools")).toHaveText("Atelier indisponible en démonstration.");
   await expect(page.locator("#page-atelier .at-ed-state")).toContainText("Fermé : éditeur fermé en démonstration");
   await expect(page.locator("#at-code")).toBeDisabled();
-  await expect(page.locator("#page-atelier .at-notes li")).toHaveCount(4);
+  await expect(page.locator("#page-atelier .at-notes li")).toHaveCount(5);
+  await expect(page.locator("#at-learn")).toBeHidden();                    // apprentissage continu : pas en démonstration
   await expect(page.locator(".tab[data-tab='atelier']")).toHaveAttribute("aria-current", "page");
   expect(errors).toEqual([]);
 });

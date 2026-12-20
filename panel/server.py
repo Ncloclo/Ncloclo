@@ -36,6 +36,7 @@ import pandas as pd
 from trendguard import (
     acceptation,
     anticipation,
+    assimilation,
     autonomy,
     autorisation,
     chantiers,
@@ -143,12 +144,13 @@ class PanelApp(SecurityCenter, AtelierRoutes):
     def __init__(self, gcfg: Any, data: Any, market: Any, control: Any, hub: Any = None,
                  demo: bool = False, password: str = "", loopback: bool = True,
                  lan_urls: Optional[List[str]] = None, news: Any = None,
-                 assistant: Any = None, library: Any = None, editor: Any = None):
+                 assistant: Any = None, library: Any = None, editor: Any = None, runner: Any = None):
         self.g = gcfg
         self.data, self.market, self.control, self.hub = data, market, control, hub
         self.news = news
         self.assistant = assistant or Assistant(None)
         self.library, self.editor = library, editor          # Atelier (absent en démonstration)
+        self.runner = runner                                  # apprentissage continu, lancé par main()
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -709,6 +711,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/atelier/lesson": lambda: self.atelier_lesson(body),
             "/api/atelier/remove": lambda: self.atelier_remove(body),
             "/api/atelier/retry": lambda: self.atelier_retry(body),
+            "/api/atelier/cycle": lambda: self.atelier_cycle(body),
             "/api/atelier/save": lambda: self.atelier_save(body),
             "/api/atelier/undo": lambda: self.atelier_undo(body),
         }
@@ -739,7 +742,8 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/alerts/test": "TEST_ALERTS", "/api/report/run": "RUN_REPORT", "/api/report/send": "RUN_REPORT",
                 "/api/atelier/upload": "TEACH_BOT", "/api/atelier/note": "TEACH_BOT",
                 "/api/atelier/lesson": "TEACH_BOT", "/api/atelier/remove": "TEACH_BOT",
-                "/api/atelier/retry": "TEACH_BOT", "/api/atelier/save": "EDIT_CODE",
+                "/api/atelier/retry": "TEACH_BOT", "/api/atelier/cycle": "TEACH_BOT",
+                "/api/atelier/save": "EDIT_CODE",
                 "/api/atelier/undo": "EDIT_CODE"}
 UPLOAD = "/api/atelier/upload"     # fichier envoyé à l'Atelier : lu par morceaux, hors de MAX_BODY
 
@@ -964,7 +968,8 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=tuple(gcfg.universe)),
                     assistant=Assistant(AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db)), library),
-                    library=library, editor=Editor())
+                    library=library, editor=Editor(),
+                    runner=assimilation.Runner(assimilation.Learner(library)))
 
 
 class PanelServer(ThreadingHTTPServer):
@@ -1033,12 +1038,16 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
     if not demo:
         threading.Thread(target=keep_warm, args=(app, stop), daemon=True,
                          name="cours-binance-avance").start()
+        if app.runner is not None:                   # apprentissage continu de l'Atelier
+            app.runner.start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         stop.set()
+        if app.runner is not None:
+            app.runner.stop.set()
         httpd.server_close()
         if app.hub is not None:
             app.hub.close()

@@ -22,6 +22,9 @@ NOTES = [
     "réponse intégrée.",
     "La règle de trading ne change jamais à cause d'un document : une idée passe d'abord par une étude "
     "reproductible, jugée hors échantillon (paramètres gelés).",
+    "Apprentissage continu : toutes les 20 minutes, le bot résume vos documents, cherche des cas semblables "
+    "(Wikipédia, arXiv, YouTube avec une clé) et s'exerce. Seuls les mots du sujet partent vers le web et les "
+    "IA en ligne (1 $ par jour au plus) ; ce qu'il en rapporte est marqué « à vérifier ».",
     "Code : les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est "
     "contrôlée, gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage.",
 ]
@@ -32,6 +35,7 @@ class AtelierRoutes:
 
     library: Any
     editor: Any
+    runner: Any                                     # apprentissage continu (trendguard/assimilation.py)
     loopback: bool
     demo: bool
 
@@ -70,6 +74,8 @@ class AtelierRoutes:
             out["library"] = {"summary": self.library.summary(), "items": items[:300],
                               "tools": documents.tools(getattr(self.library, "env", None)),
                               "kinds": documents.KIND_FR}
+        runner = getattr(self, "runner", None)
+        out["learning"] = runner.learner.status() if runner is not None else None
         return out
 
     # ---------- Bibliothèque ----------
@@ -103,6 +109,16 @@ class AtelierRoutes:
         """Relit un fichier (après l'installation d'un outil)."""
         e = self._lib().retry(str(body.get("id") or ""))
         return {"ok": e is not None, "message": "Lecture relancée." if e else "Élément introuvable."}
+
+    def atelier_cycle(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Un cycle d'apprentissage tout de suite (comprendre, chercher,
+        interroger, s'exercer), sans attendre les 20 minutes."""
+        runner = getattr(self, "runner", None)
+        if self.demo or runner is None:
+            raise ValueError(DEMO)
+        started = runner.now()
+        return {"ok": started, "message": "Cycle d'apprentissage lancé : le résultat s'affiche dans un moment."
+                if started else "Un cycle d'apprentissage est déjà en cours."}
 
     def atelier_text(self, eid: str) -> Dict[str, Any]:
         """Le texte que le bot a tiré d'un élément (début seulement)."""
