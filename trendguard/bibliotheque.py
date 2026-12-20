@@ -126,14 +126,8 @@ def relevance(paper: Dict[str, Any]) -> Tuple[int, List[str]]:
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, six heures après une panne."""
-    last = (book or {}).get("tried_at") if isinstance(book, dict) else None
-    if not last:
-        return True
-    try:
-        when = datetime.fromisoformat(last)
-    except ValueError:
-        return True
-    return now - when >= timedelta(hours=RETRY_HOURS if book.get("error") else REFRESH_HOURS)
+    from .market_watch import source_due
+    return source_due(book, now, REFRESH_HOURS, RETRY_HOURS)
 
 
 def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bool = False) -> Dict[str, Any]:

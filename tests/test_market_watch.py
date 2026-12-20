@@ -332,6 +332,19 @@ def test_bot_stores_vetoes_and_daily_report(logger, tmp_path, monkeypatch):
     assert f[0].level == "ALERTE" and "DOGE" in f[0].message
 
 
+def test_source_due_shared_by_bibliotheque_and_flux():
+    """`source_due` (partagée par bibliotheque.py et flux.py, règle
+    identique) : jamais lue, intervalle normal, repli après une panne."""
+    assert mw.source_due(None, NOW, 24, 6) and mw.source_due({}, NOW, 24, 6)
+    book = {"tried_at": NOW.isoformat()}
+    assert not mw.source_due(book, NOW + timedelta(hours=23), 24, 6)
+    assert mw.source_due(book, NOW + timedelta(hours=25), 24, 6)
+    failed = {"tried_at": NOW.isoformat(), "error": "délai dépassé"}
+    assert not mw.source_due(failed, NOW + timedelta(hours=5), 24, 6)
+    assert mw.source_due(failed, NOW + timedelta(hours=7), 24, 6)
+    assert mw.source_due({"tried_at": "illisible"}, NOW, 24, 6)
+
+
 def test_set_key_is_masked_and_checked(tmp_path, capsys):
     env = tmp_path / ".env"
     env.write_text("RUN_MODE=paper\n", encoding="utf-8")
