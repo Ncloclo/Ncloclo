@@ -26,6 +26,15 @@ Perplexity, Grok), tous « enregistrés, sans clé » ; le mode est « dégradé
 sûr ». Rien n'est présenté comme disponible et aucune mesure n'est inventée :
 sans appel ni banc, pas de chiffre.
 
+Modèles Claude (20/12/2026) : Claude Opus 5.5 (`claude-opus-5-5`) pour la
+veille et l'analyse, effort élevé ; Claude Sonnet 5.5 (`claude-sonnet-5-5`)
+pour Rachelle, effort bas. Ces modèles réfléchissent toujours et la réflexion
+compte dans `max_tokens` : l'adaptateur laisse 16 000 jetons au moins. Claude
+cherche sur le web pour l'analyste (outil `web_search` d'Anthropic, 5
+recherches au plus par question, sources citées) : il porte la capacité
+« recherche web » au registre, comme Perplexity. Modèle local : Ollama à
+`http://127.0.0.1:11434/v1/chat/completions` (`TG_LLM_LOCAL_URL`).
+
 ## Ce qui passe par le socle
 
 | Usage | Comment |

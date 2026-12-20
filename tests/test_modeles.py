@@ -178,7 +178,7 @@ def test_routing_policy_ranks_on_measured_values_only():
     _approve(led, ("openai", "gpt-5-mini"), accuracy=0.8)
     _approve(led, ("mistral", "mistral-medium-latest"), accuracy=1.0)
     env = {"OPENAI_API_KEY": KEY, "MISTRAL_API_KEY": KEY, "ANTHROPIC_API_KEY": KEY}
-    _approve(led, ("claude", "claude-opus-5"), accuracy=0.8)
+    _approve(led, ("claude", "claude-opus-5-5"), accuracy=0.8)
     r = modeles.route(modeles.registry(env), "PUBLIC", led, 1000, policy="veille")
     assert r.selected == ["mistral", "claude", "openai"]           # justesse d'abord ; à égalité, la préférence
     for _ in range(9):                                            # 1 réussite sur 10 : peu fiable
@@ -258,6 +258,44 @@ def test_chat_adapters_report_tokens_and_refusals():
                 return Resp()
     claude = mw.PROVIDER_BY_NAME["claude"]
     assert modeles.chat_call(claude, KEY, "c", "s", [], claude_factory=lambda k: Client(), refusal="NON") == ("NON", (4, 0))
+
+
+def test_claude_thinks_with_room_and_searches_the_web_when_asked():
+    """Les modèles Claude actuels réfléchissent toujours : marge de jetons,
+    effort bas pour Rachelle (Sonnet), élevé pour l'analyse (Opus) ; la
+    recherche web passe par l'outil côté serveur et ses sources sont citées."""
+    seen = {}
+
+    def block(**kw):
+        return type("B", (), kw)()
+
+    class Resp:
+        stop_reason = "end_turn"
+        usage = type("U", (), {"input_tokens": 50, "output_tokens": 30})()
+        content = [block(type="server_tool_use"),
+                   block(type="web_search_tool_result", content=[block(url="https://www.cftc.gov/a"),
+                                                                 block(url="https://www.cftc.gov/a")]),
+                   block(type="text", text="Les fonds sont "), block(type="text", text="acheteurs.")]
+
+    class Client:
+        class messages:                                                   # noqa: N801
+            @staticmethod
+            def create(**kw):
+                seen.update(kw)
+                return Resp()
+    claude = mw.PROVIDER_BY_NAME["claude"]
+    text, tokens = modeles.chat_call(claude, KEY, "claude-opus-5-5", "s", [{"role": "user", "content": "COT ?"}],
+                                     claude_factory=lambda k: Client(), web=True)
+    assert text == "Les fonds sont acheteurs.\n\nSources consultées : https://www.cftc.gov/a" and tokens == (50, 30)
+    assert seen["tools"] == [modeles.CLAUDE_WEB_SEARCH] and seen["max_tokens"] >= 16000
+    assert seen["output_config"] == {"effort": "high"}
+    seen.clear()
+    modeles.chat_call(claude, KEY, modeles.RACHELLE_CLAUDE_MODEL, "s", [], claude_factory=lambda k: Client())
+    assert "tools" not in seen                                            # sans demande : pas de recherche
+    assert seen["output_config"] == {"effort": "low"}
+    caps = {m.provider: m.capabilities for m in modeles.registry({})}
+    assert "recherche web" in caps["claude"] and "recherche web" in caps["perplexity"]
+    assert "recherche web" not in caps["openai"]
 
 
 # ---------- Rachelle et la veille passent par le socle ----------
@@ -367,7 +405,7 @@ def test_benchmark_is_versioned_and_governs_the_router(tmp_path, monkeypatch, ca
     assert modeles.benchmark(_good, modeles.bench_targets({}), led) == []            # rien à mesurer
     env = {"MISTRAL_API_KEY": KEY, "ANTHROPIC_API_KEY": KEY}
     targets = modeles.bench_targets(env)
-    assert {m.model_id for m in targets} == {"claude:claude-opus-5", "mistral:mistral-medium-latest",
+    assert {m.model_id for m in targets} == {"claude:claude-opus-5-5", "mistral:mistral-medium-latest",
                                             "claude:" + modeles.RACHELLE_CLAUDE_MODEL}
     rows = modeles.benchmark(_good, targets, led)
     assert all(r["passed"] and r["accuracy"] == 1.0 for r in rows) and rows[0]["version"] == modeles.bench_version()

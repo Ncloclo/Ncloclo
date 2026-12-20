@@ -66,7 +66,11 @@ BREAKER_COOLDOWN = 15 * 60        # secondes avant un nouvel essai (demi-ouvert)
 BREAKER_LABELS = {"CLOSED": "fermé", "OPEN": "ouvert", "HALF_OPEN": "demi-ouvert"}
 DAILY_TOKENS = 300_000            # budget de jetons par jour (TG_LLM_JETONS_JOUR)
 LOCAL_MODEL = "llama3.1"
-RACHELLE_CLAUDE_MODEL = "claude-sonnet-5"      # Rachelle répond vite (PANEL_ASSISTANT_MODEL)
+RACHELLE_CLAUDE_MODEL = "claude-sonnet-5-5"    # Rachelle répond vite (PANEL_ASSISTANT_MODEL)
+# Claude cherche sur le web par l'outil côté serveur d'Anthropic (sources citées) ;
+# 5 recherches au plus par question, pour borner le coût.
+CLAUDE_WEB_SEARCH = {"type": "web_search_20260318", "name": "web_search", "max_uses": 5}
+SEARCH_BY_TOOL = ("claude",)     # IA qui cherchent sur le web quand on le leur demande
 UNAVAILABLE = "MODEL_UNAVAILABLE"
 SECRET_LIKE = (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"),
                re.compile(r"\b(?=[A-Za-z0-9_\-+=]*\d)(?=[A-Za-z0-9_\-+=]*[A-Za-z])[A-Za-z0-9_\-+=]{32,}"),
@@ -224,7 +228,7 @@ def registry(env: Optional[Dict[str, str]] = None) -> List[ModelManifest]:
     found = {p.name: m for p, _k, m in mw.configured(env)}
     out = []
     for p in mw.PROVIDERS:
-        caps = ("texte", "json") + (("recherche web",) if p.web else ())
+        caps = ("texte", "json") + (("recherche web",) if p.web or p.name in SEARCH_BY_TOOL else ())
         out.append(ModelManifest(p.name, p.label, "CLOUD", found.get(p.name, p.model), _host(p.url), caps,
                                  "INTERNAL", p.name in found))
     lp = local_provider(env)
@@ -679,25 +683,44 @@ def invented_amounts(answer: str, sources: str, tolerance: float = 0.01) -> List
 
 # ---------- Adaptateurs ----------
 
+def claude_effort(model: str) -> str:
+    """Effort de Claude : bas pour les modèles rapides (Sonnet, Haiku :
+    Rachelle), élevé pour l'analyse de fond (Opus)."""
+    return "low" if ("sonnet" in model or "haiku" in model) else "high"
+
+
 def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages: List[Dict[str, str]],
               post: Callable[..., Any] = mw.http_post_json, claude_factory: Optional[Callable[[str], Any]] = None,
-              refusal: str = "", max_tokens: int = 1024) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
+              refusal: str = "", max_tokens: int = 1024,
+              web: bool = False) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
     """Un appel « conversation » par l'adaptateur du fournisseur (SDK
     Anthropic pour Claude, API compatible pour les autres et le modèle
     local) : (texte, (jetons d'entrée, de sortie) quand ils sont donnés).
-    Un refus du modèle rend `refusal`."""
+    Un refus du modèle rend `refusal`. `web` : Claude cherche sur le web
+    (outil côté serveur) et ses sources sont ajoutées à la fin du texte."""
     if provider.name == "claude":
         if claude_factory is not None:
             client = claude_factory(key)
         else:
             import anthropic
-            client = anthropic.Anthropic(api_key=key, timeout=60.0, max_retries=1)
-        r = client.messages.create(model=model, max_tokens=max_tokens, system=system, messages=messages)
+            client = anthropic.Anthropic(api_key=key, timeout=180.0 if web else 90.0, max_retries=1)
+        # Les modèles Claude actuels réfléchissent toujours : la réflexion compte
+        # dans max_tokens, d'où la marge ; effort bas pour une réponse rapide.
+        kw: Dict[str, Any] = {"model": model, "max_tokens": max(max_tokens, 16000), "system": system,
+                              "messages": messages, "output_config": {"effort": claude_effort(model)}}
+        if web:
+            kw["tools"] = [CLAUDE_WEB_SEARCH]
+        r = client.messages.create(**kw)
         u = getattr(r, "usage", None)
         tokens = (getattr(u, "input_tokens", None), getattr(u, "output_tokens", None))
         if r.stop_reason == "refusal":
             return refusal, tokens
-        return next((b.text for b in r.content if b.type == "text"), ""), tokens
+        text = "".join(b.text for b in r.content if b.type == "text")
+        urls = [x.url for b in r.content if b.type == "web_search_tool_result" and isinstance(b.content, list)
+                for x in b.content if getattr(x, "url", None)]
+        if urls:
+            text += "\n\nSources consultées : " + " ; ".join(dict.fromkeys(urls))
+        return text, tokens
     resp = post(provider.url, {"model": model, "messages": [{"role": "system", "content": system}] + messages},
                 {"Authorization": f"Bearer {key}"} if key else {}, timeout=60.0)
     u = resp.get("usage") or {}

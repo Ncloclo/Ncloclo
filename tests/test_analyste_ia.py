@@ -76,6 +76,19 @@ def test_the_tool_loop_and_its_safeguards():
     assert "MODE                  : paper" in calls[0] and "Mode paper" in calls[0]
 
 
+def test_web_search_asks_the_searching_ai_to_search():
+    asked = []
+
+    def ask(name, system, user, web=False):
+        asked.append((name, web))
+        return "résultats"
+    tools = ia.Tools(ask, ["claude", "openai"], web=["claude"])
+    r = tools.run({"id": "W", "outil": "recherche_web", "requete": "stocks de cacao"})
+    assert r["par"] == "claude" and r["resultats"].endswith("résultats") and asked == [("claude", True)]
+    tools.run({"id": "L", "outil": "interroger_llm", "modele": "openai", "question": "?"})
+    assert asked[-1] == ("openai", False)
+
+
 def test_the_loop_stops_after_three_turns_without_tools_left():
     calls = []
 
@@ -95,6 +108,10 @@ def test_nothing_is_sent_without_an_ai_and_an_explicit_switch(monkeypatch):
     key = next(p.key_env for p in mw.PROVIDERS if p.name == "claude")
     assert "TG_ANALYSTE_IA" in ia.enabled({key: "k"})[1]
     assert ia.enabled({key: "k", "TG_ANALYSTE_IA": "true"}) == (True, "en service")
+    local = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions", "TG_ANALYSTE_IA": "true"}
+    ok, why = ia.enabled(local)                    # modèle local seul : contexte trop court pour le prompt
+    assert ok is False and "modèle local" in why and ia.writers(local) == []
+    assert [m.provider for m in ia.writers(dict(local, **{key: "k"}))] == ["claude"]
     state = {}
     out = ia.daily({"analyses": []}, state, env, NOW)
     assert out["actif"] is False and state["ia"]["actif"] is False

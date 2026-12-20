@@ -404,7 +404,7 @@ class Provider:
 
 
 PROVIDERS: Tuple[Provider, ...] = (
-    Provider("claude", "Claude", "ANTHROPIC_API_KEY", "claude-opus-5"),
+    Provider("claude", "Claude", "ANTHROPIC_API_KEY", "claude-opus-5-5"),
     Provider("openai", "GPT", "OPENAI_API_KEY", "gpt-5-mini",
              "https://api.openai.com/v1/chat/completions"),
     Provider("gemini", "Gemini", "GEMINI_API_KEY", "gemini-2.5-flash",

@@ -103,7 +103,7 @@ TG_ENV_DOC: Dict[str, str] = {
     "TWILIO_WHATSAPP_FROM": "WhatsApp Twilio : numéro expéditeur",
     "PANEL_PASSWORD": "Panneau : mot de passe (obligatoire avec PANEL_HOST=0.0.0.0) ; set-panel-password",
     "PANEL_ASSISTANT_IA": "Assistant du panneau : true = réponses rédigées par l'IA de la veille si une clé existe",
-    "PANEL_ASSISTANT_MODEL": "Assistant du panneau : modèle Claude (claude-sonnet-5 par défaut)",
+    "PANEL_ASSISTANT_MODEL": "Assistant du panneau : modèle Claude (claude-sonnet-5-5 par défaut)",
 }
 
 

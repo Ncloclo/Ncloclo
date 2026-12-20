@@ -181,14 +181,14 @@ def test_ai_helper_prefers_claude_and_can_be_disabled(tmp_path):
     from trendguard import modeles
     path = str(tmp_path / "trendguard_modeles.db")
     led = modeles.Ledger(path)
-    for provider, model in (("claude", "claude-sonnet-5"), ("mistral", "mistral-medium-latest")):
+    for provider, model in (("claude", "claude-sonnet-5-5"), ("mistral", "mistral-medium-latest")):
         led.bench_record("essai", modeles.bench_version(), {   # banc réussi : modèle approuvé
             "provider": provider, "model": model, "accuracy": 1.0, "categories": {"faits": 1.0}, "p50_ms": 500,
             "cases": 8, "errors": 0, "passed": True, "note": ""})
     led.close()
     env = {"OPENAI_API_KEY": "k1", "ANTHROPIC_API_KEY": "k2"}
     h = asst.AIHelper(env, ledger_path=path)
-    assert h.label == "Claude" and h.model == "claude-sonnet-5"
+    assert h.label == "Claude" and h.model == "claude-sonnet-5-5"
 
     class Resp:
         stop_reason = "end_turn"
@@ -198,7 +198,7 @@ def test_ai_helper_prefers_claude_and_can_be_disabled(tmp_path):
         class messages:                                     # noqa: N801
             @staticmethod
             def create(**kw):
-                assert kw["model"] == "claude-sonnet-5" and kw["messages"][-1]["role"] == "user"
+                assert kw["model"] == "claude-sonnet-5-5" and kw["messages"][-1]["role"] == "user"
                 return Resp()
     h.claude_factory = lambda key: Client()
     assert h.ask("système", [{"role": "user", "content": "salut"}]) == "Bonjour"
