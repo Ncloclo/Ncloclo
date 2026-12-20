@@ -87,8 +87,13 @@ La partie IA suit la boucle de l'annexe développeur du prompt :
   - `interroger_llm` : une autre IA configurée, avec le gabarit du prompt
     (§15.3) ;
   - `lire_page` : seulement un site de la liste blanche du bot, en HTTPS ;
+  - le prompt complet n'est écrit que par une IA en ligne : un modèle local
+    (Ollama, Llama 3.1) n'en lit que 4 096 jetons sur environ 15 000 et
+    mettrait une dizaine de minutes par tour sur ce PC sans carte graphique
+    (mesuré le 20/12/2026) ; il répond seulement aux questions courtes ;
   - `recherche_web` : seulement si une IA qui cherche sur le web est configurée
-    (Perplexity) ;
+    (Claude, par l'outil de recherche d'Anthropic, 5 recherches au plus par
+    question, sources ajoutées au résultat ; ou Perplexity) ;
 - la mémoire écrite par l'IA (`<memoire_a_ecrire>`) est contrôlée : type
   connu, aucun secret, savoir appris seul en statut « test » avec une fiabilité
   plafonnée à 0,6 ; ses prévisions munies d'un champ `verification` sont notées

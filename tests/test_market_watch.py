@@ -282,7 +282,7 @@ def test_claude_call_uses_structured_output_and_fallbacks():
     text = watch_claude.ask_claude("sys", "prompt", mw.SCHEMA, "key",
                                    client_factory=lambda k, t: Client())
     assert text == '{"ok": 1}'
-    assert seen["model"] == "claude-opus-5" and seen["fallbacks"] == "default"
+    assert seen["model"] == "claude-opus-5-5" and seen["fallbacks"] == "default"
     assert seen["betas"] == ["server-side-fallback-2026-07-01"]
     assert seen["output_config"]["format"] == {"type": "json_schema", "schema": mw.SCHEMA}
     with pytest.raises(RuntimeError, match="refus"):

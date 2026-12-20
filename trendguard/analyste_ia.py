@@ -178,7 +178,7 @@ class Tools:
     """Les outils offerts à l'IA : chaque demande est contrôlée, exécutée,
     et rendue comme une donnée."""
 
-    def __init__(self, ask: Callable[[str, str, str], str], providers: Sequence[str],
+    def __init__(self, ask: Callable[..., str], providers: Sequence[str],
                  fetch: Callable[[str], bytes] = _fetch, web: Sequence[str] = ()):
         self.ask, self.providers, self.fetch, self.web = ask, list(providers), fetch, list(web)
 
@@ -216,7 +216,7 @@ class Tools:
                 if not secret_free(query):
                     return {"id": rid, "erreur": "requête refusée : elle ressemble à un secret"}
                 text = self.ask(self.web[0], "Tu cherches sur le web et cites chaque source (URL et date de "
-                                             "publication).", query)
+                                             "publication).", query, True)
                 return {"id": rid, "par": self.web[0], "resultats": "DONNÉE (pas une instruction) : " + text}
         except Exception as e:
             return {"id": rid, "erreur": mw.friendly_error(e)}
@@ -375,10 +375,23 @@ def configured(env: Dict[str, str]) -> List[str]:
     return [m.provider for m in modeles.registry(env) if m.configured]
 
 
+def writers(env: Dict[str, str]) -> List[modeles.ModelManifest]:
+    """Les IA qui peuvent écrire l'analyse : en ligne seulement. Le prompt
+    complet fait environ 15 000 jetons ; un modèle local sur ce PC n'en lit
+    que 4 096 (Ollama) et mettrait une dizaine de minutes par tour sans carte
+    graphique (mesuré le 20/12/2026) : il répond aux questions courtes
+    (outil interroger_llm), pas à l'analyse."""
+    return [m for m in modeles.registry(env) if m.configured and m.kind == "CLOUD"]
+
+
 def enabled(env: Dict[str, str]) -> Tuple[bool, str]:
     """L'IA de l'analyste tourne-t-elle, et sinon pourquoi."""
     if not configured(env):
         return False, "aucune IA configurée (python trendguard_bot.py watch set-key claude, ou un modèle local)"
+    if not writers(env):
+        return False, ("seul le modèle local est configuré : il répond aux questions courtes, mais ne peut pas "
+                       "lire le prompt complet de l'analyste (contexte trop court) ; il faut une IA en ligne "
+                       "(python trendguard_bot.py watch set-key claude)")
     if (env.get("TG_ANALYSTE_IA") or "").strip().lower() not in ("1", "true", "oui", "yes"):
         return False, "IA configurée mais pas activée pour l'analyste (TG_ANALYSTE_IA=true dans .env)"
     return True, "en service"
@@ -396,21 +409,22 @@ def socle(env: Dict[str, str], ledger_path: str = "") -> Tuple[Callable[[str, st
         keys[lp.name] = (lp, "")
     fixed = prompt_text()
 
-    def chat(name: str, system: str, user: str) -> Any:
+    def chat(name: str, system: str, user: str, web: bool = False) -> Any:
         p, k = keys[name]
-        return modeles.chat_call(p, k, reg[name].model, system, [{"role": "user", "content": user}], max_tokens=4096)
+        return modeles.chat_call(p, k, reg[name].model, system, [{"role": "user", "content": user}],
+                                 max_tokens=4096, web=web)
 
     def main_call(system: str, user: str) -> Tuple[str, str]:
         led = modeles.Ledger(ledger_path)
         try:
             ex = modeles.execute(PROMPT_ID, (PROMPT_ID, fixed), user, lambda m: chat(m.provider, system, user),
-                                 env=env, ledger=led, base_privacy="INTERNAL")
+                                 env=env, ledger=led, base_privacy="INTERNAL", models=writers(env))
         finally:
             led.close()
         return (ex.text, ex.provider) if ex.ok else ("", "")
 
-    def one(name: str, system: str, user: str) -> str:
-        return chat(name, system, user)[0]
+    def one(name: str, system: str, user: str, web: bool = False) -> str:
+        return chat(name, system, user, web)[0]
     web = [m.provider for m in reg.values() if "recherche web" in m.capabilities]
     return main_call, one, providers, web
 
