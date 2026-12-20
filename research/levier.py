@@ -20,9 +20,10 @@ from typing import Any, Dict, List, Optional
 
 from research.commun import load_binance, study_args, write_report
 from trendguard import levier
+from trendguard import trend_strategy as ts
 from trendguard.texte import fr
 
-UNSEEN_START = "2026-05-24"
+UNSEEN_START = ts.UNSEEN_START
 STRESS_RATE = 0.20
 
 

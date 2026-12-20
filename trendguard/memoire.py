@@ -33,8 +33,6 @@ from collections import deque
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import v29
-
 from . import autorisation, contrats, controle, donnees
 from . import trend_strategy as ts
 from .contrats import MemoryHealthReport
@@ -319,15 +317,12 @@ def render(r: Dict[str, Any]) -> str:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `memoire` : santé et contenu ; avec un nom, tout sur cette
     entité."""
-    from .config import load_guard_config_from_env
-    from .systeme import read_state
+    from .systeme import current
     ap = argparse.ArgumentParser(description="Mémoire et graphe de connaissances")
     ap.add_argument("entite", nargs="?", default="")
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    r = evaluate(g, read_state(g.db_file) or {})
+    g, r = current(evaluate)
     report_of(r)
     if args.entite:
         a = about(r["graph"], args.entite)
@@ -339,8 +334,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"- {f['rel']} {f['with']} ({KIND_FR[f['kind']]}, {f['source']})")
         return 0
     text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["health"]["status"] != "NOT_READY" else 1

@@ -35,8 +35,8 @@ from .texte import fr
 
 KEY = "bibliotheque_verdicts"       # méta du noyau de savoir (à part : jamais écrasée par une lecture)
 EVERY_DAYS = 7                      # une fois par semaine : l'historique change peu
-DESIGN = ("2018-01-01", "2022-12-31")
-VERIFY_START = "2023-01-01"
+DESIGN = ts.IS_PERIOD
+VERIFY_START = ts.VERIFY_START
 
 # Thème → variantes (libellé, réglages changés). Déclarées avant toute mesure.
 FAMILIES: Dict[str, Tuple[Tuple[str, Dict[str, Any]], ...]] = {

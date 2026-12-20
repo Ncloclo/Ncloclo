@@ -216,27 +216,17 @@ def parse_indicator(raw: bytes) -> Dict[str, Tuple[float, str]]:
 
 
 def due(book: Any, now: datetime) -> bool:
-    last = (book or {}).get("tried_at") if isinstance(book, dict) else None
-    if not last:
-        return True
-    try:
-        when = datetime.fromisoformat(last)
-    except ValueError:
-        return True
-    hours = RETRY_HOURS if book.get("error") else REFRESH_DAYS * 24
-    return (now - when).total_seconds() >= 3600 * hours
+    """À relire : une fois par semaine, six heures après une panne."""
+    from .market_watch import source_due
+    return source_due(book, now, REFRESH_DAYS * 24, RETRY_HOURS)
 
 
 def refresh(memory: Any, now: datetime, fetch: Fetch, force: bool = False) -> Dict[str, Any]:
     """Relit la Banque mondiale une fois par semaine ; une panne est notée,
     jamais bloquante, et garde la lecture précédente."""
-    from .market_watch import friendly_error
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not (force or due(book, now)):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
-    try:
+    from .market_watch import refresh_book
+
+    def read(book: Dict[str, Any]) -> None:
         countries = parse_countries(fetch(WB_COUNTRIES))
         if not countries:
             raise ValueError("liste des pays vide")
@@ -248,10 +238,7 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, force: bool = False) -> Di
             iso: dict(countries.get(iso, {}), indicators={
                 k: values[k][iso] for k in values if iso in values[k] and recent(values[k][iso][1])})
             for iso in sorted(wanted)})
-    except Exception as e:
-        book["error"] = friendly_error(e)
-    memory.put(KEY, book)
-    return book
+    return refresh_book(memory, KEY, now, due, read, force)
 
 
 # ══════════════════════════════════════════════════════════════════════

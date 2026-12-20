@@ -336,7 +336,7 @@ def evaluate(gcfg: Any, st: Dict[str, Any], now: Optional[datetime] = None,
     server = (root / "panel" / "server.py").read_text(encoding="utf-8")
     js = "\n".join(p.read_text(encoding="utf-8") for p in sorted((root / "panel" / "static").rglob("*.js"))
                    if "vendor" not in p.parts)
-    rows, fam, score, p0 = porte_examen.grade(CRITERIA, _measures(server, js, st, now), FAMILY_WEIGHTS, root)
+    rows, fam, score, p0 = acceptation.grade(CRITERIA, _measures(server, js, st, now), FAMILY_WEIGHTS, root)
     ready = not p0 and score >= 95
     return {"version": VERSION, "now": now.isoformat(timespec="seconds"), "mode": getattr(gcfg, "run_mode", "paper"),
             "rows": rows, "family_scores": fam, "score": round(score, 1), "band": band(score), "p0_failures": p0,

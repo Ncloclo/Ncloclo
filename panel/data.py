@@ -300,15 +300,22 @@ class BotData:
         view = self._multi_book().get("macro")
         return dict(view, line=multi_actifs.describe_macro(view)) if isinstance(view, dict) and view else None
 
-    def _from_savoir(self, *keys: str) -> Optional[List[Any]]:
-        """Valeurs gardées dans le noyau de savoir (lecture seule) ; None sans
-        noyau de savoir ou s'il est illisible."""
+    def _open_savoir(self) -> Any:
+        """Le noyau de savoir ouvert en lecture seule (à refermer), ou None :
+        désactivé, pas encore créé ou illisible."""
         path = getattr(self.g, "savoir_db", "") or savoir.DEFAULT_DB
         if not getattr(self.g, "savoir", False) or not os.path.exists(path):
             return None
         try:
-            memory = savoir.Memory(path, readonly=True)
+            return savoir.Memory(path, readonly=True)
         except sqlite3.Error:
+            return None
+
+    def _from_savoir(self, *keys: str) -> Optional[List[Any]]:
+        """Valeurs gardées dans le noyau de savoir (lecture seule) ; None sans
+        noyau de savoir ou s'il est illisible."""
+        memory = self._open_savoir()
+        if memory is None:
             return None
         try:
             return [memory.get(k) for k in keys]
@@ -452,19 +459,10 @@ class BotData:
         """Calendrier économique (lecture seule) : annonces américaines
         importantes de la veille à dans 7 jours, réaction du bitcoin mesurée à
         la dernière décision ; None sans noyau de savoir."""
-        path = getattr(self.g, "savoir_db", "") or savoir.DEFAULT_DB
-        if not getattr(self.g, "savoir", False) or not os.path.exists(path):
+        got = self._from_savoir(evenements.KEY)
+        if got is None:
             return None
-        try:
-            memory = savoir.Memory(path, readonly=True)
-        except sqlite3.Error:
-            return None
-        try:
-            book = memory.get(evenements.KEY)
-        except (sqlite3.Error, ValueError):
-            return None
-        finally:
-            memory.close()
+        book = got[0]
         state = self.state() if state is None else state
         now = datetime.now(timezone.utc)
         book = book if isinstance(book, dict) else {}
@@ -475,12 +473,8 @@ class BotData:
     def savoir(self) -> Optional[Dict[str, Any]]:
         """Noyau de savoir (lecture seule) : taille, dernière lecture,
         fiabilité des sources, avis du bot ; None s'il n'existe pas encore."""
-        path = getattr(self.g, "savoir_db", "") or savoir.DEFAULT_DB
-        if not getattr(self.g, "savoir", False) or not os.path.exists(path):
-            return None
-        try:
-            memory = savoir.Memory(path, readonly=True)
-        except sqlite3.Error:
+        memory = self._open_savoir()
+        if memory is None:
             return None
         try:
             out = savoir.summary(memory, datetime.now(timezone.utc).date().isoformat())

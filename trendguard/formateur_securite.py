@@ -242,8 +242,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(render()) + "\n")
+        ts.write_markdown(args.out, render())
         print(f"Cours écrit dans {args.out}")
         return 0
     if args.lecon:

@@ -364,7 +364,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None,
     sans restriction)."""
     now = now or datetime.now(timezone.utc)
     rt = porte_examen.routes(root)
-    rows, fam_scores, score, p0_fail = porte_examen.grade(CRITERIA, _measures(gcfg, state, rt), FAMILY_WEIGHTS, root)
+    rows, fam_scores, score, p0_fail = acceptation.grade(CRITERIA, _measures(gcfg, state, rt), FAMILY_WEIGHTS, root)
     lad = ladder(gcfg, state, now, acceptance, gate_exam, live_gate, root)
     ready = not p0_fail and score >= 95
     return {"version": VERSION, "now": now.isoformat(timespec="seconds"), "mode": getattr(gcfg, "run_mode", "paper"),
@@ -421,15 +421,8 @@ def render(r: Dict[str, Any]) -> str:
               f"- **{'Prête pour un réel par paliers' if ready else 'PAS PRÊTE'}** ({r['status']}) : jamais une "
               "production sans restriction ; chaque palier reste à votre décision.",
               f"- Note {fr(r['score'], '.1f')}/100 ({porte_examen.BAND_FR[r['band']]}) ; critères P0 non satisfaits : "
-              f"{len(r['p0_failures'])}" + (f" ({', '.join(r['p0_failures'])})" if r["p0_failures"] else "") + ".",
-              "", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
-    for fam, w in FAMILY_WEIGHTS.items():
-        s = r["family_scores"].get(fam)
-        lines.append(f"| {FAMILY_FR[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
-    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
-    for x in r["rows"]:
-        lines.append(f"| {x['id']} {x['title']} | {x['priority']} | {acceptation.STATUS_FR[x['status']]} | "
-                     f"{x['detail']} |")
+              f"{len(r['p0_failures'])}" + (f" ({', '.join(r['p0_failures'])})" if r["p0_failures"] else "") + "."]
+    lines += acceptation.criteria_tables(r, FAMILY_WEIGHTS, FAMILY_FR)
     return "\n".join(lines)
 
 
@@ -438,7 +431,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     porte d'exécution), examen ; écrit avec --out."""
     from . import chantiers
     from .config import load_guard_config_from_env
-    from .evolution import load_history, params_for
+    from .evolution import cached_history, params_for
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Exécution réelle par paliers (AC-001 à AC-060)")
     ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
@@ -448,10 +441,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()
     state = read_state(g.db_file) or {}
-    try:
-        close, volume = load_history(args.cache, list(g.universe), max_age_days=None)
-    except (OSError, ValueError):
-        close, volume = None, None
+    close, volume = cached_history(args.cache, list(g.universe))
     acc = acceptation.evaluate(g, state, close=close, volume=volume, params=params_for(g))
     exam = porte_examen.evaluate(g, state, chaos_n=args.chaos)
     try:
@@ -465,8 +455,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Examen non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["status"] == "READY_FOR_STAGED_LIVE_EXECUTION" else 1

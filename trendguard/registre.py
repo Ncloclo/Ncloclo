@@ -35,7 +35,7 @@ from . import trend_strategy as ts
 from .texte import fr
 
 KEEP = 2000                     # expériences gardées (plusieurs années)
-PERIODS = (("2018-01-01", "2022-12-31"), ("2023-01-01", None))
+PERIODS = (ts.IS_PERIOD, (ts.VERIFY_START, None))
 PERIOD_LABELS = ("2018-2022", "depuis 2023")
 COMPARED = ("cagr_pct", "max_dd_pct", "calmar", "trades")
 TOLERANCE = 1e-6

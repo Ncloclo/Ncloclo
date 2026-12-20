@@ -18,7 +18,6 @@ son empreinte comparée aux clés exposées connues (config.is_exposed).
 
 from __future__ import annotations
 
-import argparse
 import os
 import pathlib
 import re
@@ -29,9 +28,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import v29
 
 from . import acceptation, controle, porte_examen, report_security, systeme
-from . import trend_strategy as ts
 from .config import exposed_fingerprints, is_exposed
-from .contrats import ContractError, SecurityPostureReport
+from .contrats import SecurityPostureReport
 from .texte import fr
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -397,7 +395,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None,
     sc = {"ok": None, "pinned": 0, "drift": [], "missing": [], "detail": "non mesurées (lecture légère)"} if light \
         else supply_chain(deps, root)
     ev = events(state, report)
-    rows, fam, score, p0 = porte_examen.grade(CRITERIA, _measures(inv, eg, integ, sc, ev), FAMILY_WEIGHTS, root)
+    rows, fam, score, p0 = acceptation.grade(CRITERIA, _measures(inv, eg, integ, sc, ev), FAMILY_WEIGHTS, root)
     open_p0 = any(e["severity"] == "P0" for e in ev)
     ready = not p0 and score >= 95 and not open_p0
     return {"version": VERSION, "now": now.isoformat(timespec="seconds"), "mode": getattr(gcfg, "run_mode", "paper"),
@@ -451,37 +449,14 @@ def render(r: Dict[str, Any]) -> str:
         lines += [f"- HORS liste blanche : {h} ({', '.join(eg['where'][h])})" for h in eg["unknown"]]
     lines += ["", "## Réponse prévue", "", "| Risque | ce qui se fait seul | ce qui vous revient |", "| --- | --- | --- |"]
     lines += [f"| {a} | {b} | {c} |" for a, b, c in r["responses"]]
-    lines += ["", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
-    for fam, w in FAMILY_WEIGHTS.items():
-        s = r["family_scores"].get(fam)
-        lines.append(f"| {FAMILY_FR[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
-    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
-    for x in r["rows"]:
-        lines.append(f"| {x['id']} {x['title']} | {x['priority']} | {acceptation.STATUS_FR[x['status']]} | "
-                     f"{x['detail']} |")
+    lines += acceptation.criteria_tables(r, FAMILY_WEIGHTS, FAMILY_FR)
     return "\n".join(lines)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `cyber` : l'état du jour ; écrit avec --out."""
-    from .config import load_guard_config_from_env
-    ap = argparse.ArgumentParser(description="Cybersécurité et autodéfense (AC-001 à AC-070)")
-    ap.add_argument("--out", default="")
-    args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    r = evaluate(g, systeme.read_state(g.db_file) or {})
-    try:
-        report_of(r)
-    except ContractError as e:
-        print(f"État non conforme à son contrat : {e}")
-        return 1
-    text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
-    return 0 if r["status"] != "NOT_READY" else 1
+    return systeme.exam_main(argv, "Cybersécurité et autodéfense (AC-001 à AC-070)", evaluate, report_of, render,
+                             lambda r: r["status"] != "NOT_READY", what="État")
 
 
 def offensive_capabilities() -> List[str]:

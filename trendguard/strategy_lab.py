@@ -41,8 +41,8 @@ import pandas as pd
 
 from . import trend_strategy as ts
 
-IS_PERIOD = ("2018-01-01", "2022-12-31")
-OOS_START = "2023-01-01"
+IS_PERIOD = ts.IS_PERIOD
+OOS_START = ts.VERIFY_START
 REF = "TrendGuard (référence)"
 
 

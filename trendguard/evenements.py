@@ -105,23 +105,12 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes]) -> Dict[s
     """Relit le calendrier de la semaine s'il le faut et l'ajoute à la mémoire
     des annonces (méta « evenements » du noyau de savoir). Une panne est notée,
     jamais bloquante."""
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not due(book, now):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
-    try:
-        week = parse(fetch(FEED))
-    except Exception as e:
-        book["error"] = mw.friendly_error(e)
-        memory.put(KEY, book)
-        return book
-    known = {f"{x.get('at')}|{x.get('title')}": x for x in _history(book)}
-    known.update({f"{x['at']}|{x['title']}": x for x in week})
-    book.update(fetched_at=book["tried_at"], error="",
-                history=sorted(known.values(), key=lambda x: str(x.get("at", "")))[-KEEP:])
-    memory.put(KEY, book)
-    return book
+    def read(book: Dict[str, Any]) -> None:
+        known = {f"{x.get('at')}|{x.get('title')}": x for x in _history(book)}
+        known.update({f"{x['at']}|{x['title']}": x for x in parse(fetch(FEED))})
+        book.update(fetched_at=book["tried_at"], error="",
+                    history=sorted(known.values(), key=lambda x: str(x.get("at", "")))[-KEEP:])
+    return mw.refresh_book(memory, KEY, now, due, read)
 
 
 def _history(book: Any) -> List[Dict[str, Any]]:

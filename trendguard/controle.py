@@ -675,7 +675,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None,
     slo = slos(gcfg, state, h, now)
     sup = supervisor_bounds(now)
     inc = incidents(h, state, now)
-    rows, fam, score, p0 = porte_examen.grade(CRITERIA, _measures(gcfg, state, h, slo, g, sup, d), FAMILY_WEIGHTS,
+    rows, fam, score, p0 = acceptation.grade(CRITERIA, _measures(gcfg, state, h, slo, g, sup, d), FAMILY_WEIGHTS,
                                               root)
     ready = not p0 and score >= 95
     return {"version": VERSION, "now": now.isoformat(timespec="seconds"), "mode": getattr(gcfg, "run_mode", "paper"),
@@ -748,28 +748,18 @@ def render(r: Dict[str, Any]) -> str:
               f"- Code : {ch['commit'] or 'version inconnue'}" + (" (modifications locales)" if ch["dirty"] else "")
               + f" ; configuration {ch['config']} ; " + ", ".join(f"{k} {v}" for k, v in ch["versions"].items()) + ".",
               f"- Superviseur : peut {', '.join(autorisation.ACTION_FR[a] for a in sup['allowed'])} ; refusé : "
-              f"{len(sup['refused'])} action(s) critique(s) sur {len(SUPERVISOR_FORBIDDEN)}.",
-              "", "## Familles", "", "| Famille | poids | note |", "| --- | --- | --- |"]
-    for fam, w in FAMILY_WEIGHTS.items():
-        s = r["family_scores"].get(fam)
-        lines.append(f"| {FAMILY_FR[fam]} | {fr(w * 100, '.0f')} % | {fr(s, '.0f') if s is not None else '—'} |")
-    lines += ["", "## Critères", "", "| Critère | priorité | état | preuve |", "| --- | --- | --- | --- |"]
-    for x in r["rows"]:
-        lines.append(f"| {x['id']} {x['title']} | {x['priority']} | {acceptation.STATUS_FR[x['status']]} | "
-                     f"{x['detail']} |")
+              f"{len(sup['refused'])} action(s) critique(s) sur {len(SUPERVISOR_FORBIDDEN)}."]
+    lines += acceptation.criteria_tables(r, FAMILY_WEIGHTS, FAMILY_FR)
     return "\n".join(lines)
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `controle` : l'état du jour, les incidents notés dans leur
     journal (ouverts, clos) ; écrit avec --out."""
-    from .config import load_guard_config_from_env
     ap = argparse.ArgumentParser(description="Plan de contrôle de la production (AC-001 à AC-060)")
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    r = evaluate(g, systeme.read_state(g.db_file) or {})
+    g, r = systeme.current(evaluate)
     try:
         report_of(r)
     except ContractError as e:
@@ -777,8 +767,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
     record(g, r["incidents"], datetime.fromisoformat(r["now"]))
     text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
+    ts.show_report(text, args.out)
     return 0 if r["status"] == "READY_FOR_PRODUCTION_CONTROLLED_OPERATIONS" else 1

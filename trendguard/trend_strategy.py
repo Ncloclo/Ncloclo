@@ -791,7 +791,12 @@ def walk_forward(close: pd.DataFrame, volume: pd.DataFrame, base: TrendParams,
 # RAPPORT DE RECHERCHE
 # ══════════════════════════════════════════════════════════════════════
 
+# Périodes de jugement, communes au bot et aux études : conception (règle
+# choisie puis gelée le 23/05/2026), vérification hors échantillon, et
+# période jamais vue au moment du gel.
 IS_PERIOD = ("2018-01-01", "2022-12-31")
+VERIFY_START = "2023-01-01"
+UNSEEN_START = "2026-05-24"
 
 
 def _fmt_m(m: Dict[str, float], trades: bool = True) -> str:
@@ -861,6 +866,20 @@ def format_markdown(text: str, width: int = 80) -> str:
                                 break_long_words=False, break_on_hyphens=False)
         out.extend(w.replace("\u00a0", " ") for w in wrapped)
     return "\n".join(out)
+
+
+def write_markdown(path: str, text: str) -> None:
+    """Écrit un rapport Markdown mis en forme (format_markdown), en UTF-8 avec
+    des fins de ligne LF, comme le reste du dépôt."""
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(format_markdown(text) + "\n")
+
+
+def show_report(text: str, out: str = "") -> None:
+    """Affiche un rapport et, avec `out`, l'écrit aussi en Markdown."""
+    if out:
+        write_markdown(out, text)
+    print(text)
 
 
 def research_report(data_dir: str, out_path: str,

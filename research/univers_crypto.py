@@ -43,9 +43,7 @@ NOT_CRYPTO_TAGS = ("bStocks", "tCommodities")
 EXCLUDED = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "BUSD", "EUR", "EURI", "AEUR", "XUSD", "USD1", "USDE",
             "BFUSD", "RLUSD", "PYUSD", "USDS", "FRAX", "PAXG", "XAUT", "WBTC", "WBETH", "BNSOL", "WETH",
             "STETH", "TRY", "BRL", "GBP", "JPY", "ARS", "MXN", "ZAR", "PLN", "RON", "UAH", "NGN", "COP", "CZK"}
-DESIGN = ("2018-01-01", "2022-12-31")
-VERIFY_START = "2023-01-01"
-UNSEEN_START = "2026-05-24"
+DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 
 
 def candidates(fetch: Any) -> List[Dict[str, Any]]:

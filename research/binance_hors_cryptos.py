@@ -47,9 +47,7 @@ ASSETS: Tuple[Tuple[str, str, str], ...] = tuple((c, n, s) for c, n, _k, s in ma
 EXCLUDED = ("fonds à levier : SOXLB, SOXSB, KORUB, SNXXB, TQQQB",
             "sociétés non cotées : SpaceX (SPCXB), Anthropic (ANTB)",
             "cotations trop récentes : Circle (CRCLB), Nebius (NBISB), SanDisk (SNDKB)")
-DESIGN = ("2018-01-01", "2022-12-31")
-VERIFY_START = "2023-01-01"
-UNSEEN_START = "2026-05-24"
+DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 MIXES = (("TrendGuard seule (cryptos)", 1.0), ("75 % cryptos, 25 % hors cryptos Binance", 0.75),
          ("50 % cryptos, 50 % hors cryptos Binance", 0.5))
 

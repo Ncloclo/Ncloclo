@@ -19,7 +19,6 @@ ne change rien au bot.
 
 from __future__ import annotations
 
-import argparse
 import dataclasses
 import hashlib
 import os
@@ -290,25 +289,7 @@ def render(r: Dict[str, Any]) -> str:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """Commande `causal` : graphe, interventions sur les cours en cache,
     preuves, causes racines ; écrit avec --out."""
-    from .config import load_guard_config_from_env
-    from .evolution import load_history, params_for
-    from .systeme import read_state
-    ap = argparse.ArgumentParser(description="Intelligence causale")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
-    ap.add_argument("--out", default="")
-    args = ap.parse_args(list(argv) if argv is not None else None)
-    v29.ensure_utf8_stdio()
-    g = load_guard_config_from_env()
-    g = dataclasses.replace(g, params=params_for(g))
-    try:
-        close, volume = load_history(args.cache, list(g.universe), max_age_days=None)
-    except (OSError, ValueError):
-        close, volume = None, None
-    r = evaluate(g, read_state(g.db_file) or {}, close, volume)
-    report_of(r)
-    text = render(r)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
-            fh.write(ts.format_markdown(text) + "\n")
-    print(text)
-    return 0 if r["quality"]["status"] == "READY" else 1
+    from .systeme import exam_main
+    return exam_main(argv, "Intelligence causale", evaluate, report_of, render,
+                     lambda r: r["quality"]["status"] == "READY",
+                     cache=os.path.join(v29.APP_DIR, "data_evolution"))

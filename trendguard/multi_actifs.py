@@ -382,12 +382,9 @@ def read_mark(now: datetime) -> datetime:
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, après la clôture de New York (un cours lu
     en pleine séance n'est pas une clôture) ; six heures après une panne."""
-    last = (book or {}).get("tried_at") if isinstance(book, dict) else None
-    if not last:
-        return True
-    try:
-        when = datetime.fromisoformat(last)
-    except ValueError:
+    from .market_watch import last_try
+    when = last_try(book)
+    if when is None:
         return True
     if book.get("error"):
         return (now - when).total_seconds() >= 3600 * RETRY_HOURS
@@ -425,13 +422,9 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
     note l'état de chacun pour la règle et rejoue le portefeuille fictif
     depuis son premier jour. Une panne est notée, jamais bloquante ; un
     marché illisible n'empêche pas les autres."""
-    from .market_watch import friendly_error
-    book = memory.get(KEY)
-    book = dict(book) if isinstance(book, dict) else {}
-    if not (force or due(book, now)):
-        return book
-    book["tried_at"] = now.isoformat(timespec="seconds")
-    try:
+    from .market_watch import refresh_book
+
+    def read(book: Dict[str, Any]) -> None:
         errors = download(cache, fetch, codes=ALL_CODES + INDICATOR_CODES + CURRENCY_CODES, pause=pause,
                           symbols=SYMBOL)
         close = load(cache, ALL_CODES)
@@ -442,10 +435,7 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
                     rows=summary(close), portfolio=portfolio(close, start, float(capital)),
                     binance=portfolio(close, start, float(capital), binance=True),
                     macro=macro_view(load(cache, INDICATOR_CODES + ["dxy"])))
-    except Exception as e:
-        book["error"] = friendly_error(e)
-    memory.put(KEY, book)
-    return book
+    return refresh_book(memory, KEY, now, due, read, force)
 
 
 # ══════════════════════════════════════════════════════════════════════

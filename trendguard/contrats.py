@@ -69,6 +69,36 @@ def _version(obj: Any, expected: int) -> None:
                                              "est comprise")
 
 
+def _exam_header(obj: Any, statuses: Tuple[str, ...], bands: Tuple[str, ...], modes: Tuple[str, ...]) -> None:
+    """En-tête d'un rapport d'examen : version du contrat, état, bande et
+    mode connus, identifiant et date valides."""
+    _version(obj, obj.VERSION)
+    _enum("status", obj.status, statuses)
+    _enum("band", obj.band, bands)
+    _enum("mode", obj.mode, modes)
+    check_uuid("report_id", obj.report_id)
+    check_timestamp("created_at", obj.created_at)
+
+# Seuil bas de chaque bande d'un examen noté, de la plus haute à la plus basse.
+GRADE_FLOORS = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
+PAPER_FLOORS = {"PAPER_READY": 95, "PAPER_READY_CANDIDATE": 90, "VALIDATING": 80, "DEVELOPMENT": 70, "REJECTED": 0}
+
+
+def _graded(obj: Any, total: int, floors: Dict[str, int] = GRADE_FLOORS) -> float:
+    """Note d'un examen (de 0 à 100), ses `total` critères AC tous comptés,
+    et sa bande qui suit la note (chaque bande va de son seuil à celui de la
+    bande au-dessus)."""
+    score = _number("readiness_score", obj.readiness_score, positive=False)
+    if not 0 <= score <= 100:
+        raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
+    if obj.passed + obj.failed + obj.unknown + obj.not_applicable != total:
+        raise ContractError("INCONSISTENT", f"les {total} critères AC-001 à AC-{total:03d} sont tous comptés")
+    ceilings = dict(zip(floors, [100.01, *list(floors.values())[:-1]]))
+    if not floors[obj.band] <= score < ceilings[obj.band]:
+        raise ContractError("INCONSISTENT", "la bande suit la note")
+    return score
+
+
 @dataclass(frozen=True)
 class OrderIntent:
     """Intention d'achat (OrderIntent.v1), tirée du plan du jour et
@@ -1094,24 +1124,10 @@ class PaperAcceptanceReport:
     version: int = 1
 
     def __post_init__(self) -> None:
-        _version(self, self.VERSION)
-        _enum("status", self.status, ACCEPTANCE_STATUSES)
-        _enum("band", self.band, ACCEPTANCE_BANDS)
-        _enum("mode", self.mode, ("paper", "testnet", "live"))
-        check_uuid("report_id", self.report_id)
-        check_timestamp("created_at", self.created_at)
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 44:
-            raise ContractError("INCONSISTENT", "les 44 critères AC-001 à AC-044 sont tous comptés")
+        _exam_header(self, ACCEPTANCE_STATUSES, ACCEPTANCE_BANDS, ("paper", "testnet", "live"))
+        score = _graded(self, 44, PAPER_FLOORS)
         if self.observation_days < 0 or self.observation_events < 0:
             raise ContractError("OUT_OF_RANGE", "observation : jamais négative")
-        floor = {"PAPER_READY": 95, "PAPER_READY_CANDIDATE": 90, "VALIDATING": 80, "DEVELOPMENT": 70, "REJECTED": 0}
-        upper = {"PAPER_READY": 100.01, "PAPER_READY_CANDIDATE": 95, "VALIDATING": 90, "DEVELOPMENT": 80,
-                 "REJECTED": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
         if self.status == "ACCEPTED":
             if self.p0_failures or self.missing or score < 95 or self.next_step != "POLICY_ENGINE":
                 raise ContractError("INCONSISTENT", "accepté : aucun P0 raté, note ≥ 95, rien ne manque, étape "
@@ -1280,23 +1296,10 @@ class GateReadinessReport:
     version: int = 1
 
     def __post_init__(self) -> None:
-        _version(self, self.VERSION)
-        _enum("status", self.status, GATE_READINESS_STATUSES)
-        _enum("band", self.band, GATE_BANDS)
-        _enum("mode", self.mode, ("paper", "testnet", "live"))
-        check_uuid("report_id", self.report_id)
-        check_timestamp("created_at", self.created_at)
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 50:
-            raise ContractError("INCONSISTENT", "les 50 critères AC-001 à AC-050 sont tous comptés")
+        _exam_header(self, GATE_READINESS_STATUSES, GATE_BANDS, ("paper", "testnet", "live"))
+        score = _graded(self, 50)
         if self.chaos_orders < 0 or not 0 <= self.chaos_unauthorized <= self.chaos_orders:
             raise ContractError("OUT_OF_RANGE", "chaos : des nombres d'ordres cohérents")
-        floor = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
-        upper = {"READY": 100.01, "CANDIDATE": 95, "VALIDATION": 90, "DEVELOPMENT": 80, "NOT_READY": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
         if self.status == "READY_FOR_CONTROLLED_LIVE_EXECUTION" and (
                 self.p0_failures or score < 95 or self.chaos_orders <= 0 or self.chaos_unauthorized):
             raise ContractError("INCONSISTENT", "prête : aucun P0 raté, note ≥ 95, chaos passé sans ordre non autorisé")
@@ -1350,15 +1353,7 @@ class LiveDeploymentReport:
             raise ContractError("INCONSISTENT", "un palier du réel suppose le mode réel, et l'inverse")
         if self.next_gate_open == bool(self.missing) or (self.next_gate_open and not self.next_stage):
             raise ContractError("INCONSISTENT", "une porte fermée dit ce qui manque ; une porte ouverte, rien")
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 60:
-            raise ContractError("INCONSISTENT", "les 60 critères AC-001 à AC-060 sont tous comptés")
-        floor = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
-        upper = {"READY": 100.01, "CANDIDATE": 95, "VALIDATION": 90, "DEVELOPMENT": 80, "NOT_READY": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
+        score = _graded(self, 60)
         if self.status == "READY_FOR_STAGED_LIVE_EXECUTION" and (self.p0_failures or score < 95):
             raise ContractError("INCONSISTENT", "prête : aucun P0 raté et une note d'au moins 95")
         if self.auto_promoted:
@@ -1396,25 +1391,12 @@ class ControlPlaneReport:
     version: int = 1
 
     def __post_init__(self) -> None:
-        _version(self, self.VERSION)
-        _enum("status", self.status, CONTROL_STATUSES)
-        _enum("band", self.band, GATE_BANDS)
-        _enum("mode", self.mode, ("paper", "live"))
-        check_uuid("report_id", self.report_id)
-        check_timestamp("created_at", self.created_at)
+        _exam_header(self, CONTROL_STATUSES, GATE_BANDS, ("paper", "live"))
         for _iid, sev in self.incidents:
             _enum("severity", sev, INCIDENT_SEVERITIES)
         if not 0 <= self.services_down <= self.services or self.services <= 0:
             raise ContractError("OUT_OF_RANGE", "services : des nombres cohérents")
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 60:
-            raise ContractError("INCONSISTENT", "les 60 critères AC-001 à AC-060 sont tous comptés")
-        floor = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
-        upper = {"READY": 100.01, "CANDIDATE": 95, "VALIDATION": 90, "DEVELOPMENT": 80, "NOT_READY": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
+        score = _graded(self, 60)
         if self.status != "NOT_READY" and (self.p0_failures or score < 95
                                            or any(sev == "P0" for _i, sev in self.incidents)):
             raise ContractError("INCONSISTENT", "prêt : aucun P0 raté, note ≥ 95, aucun incident P0 ouvert")
@@ -1498,23 +1480,10 @@ class LearningGovernanceReport:
     version: int = 1
 
     def __post_init__(self) -> None:
-        _version(self, self.VERSION)
-        _enum("status", self.status, LEARNING_STATUSES)
-        _enum("band", self.band, GATE_BANDS)
-        _enum("mode", self.mode, ("paper", "live"))
-        check_uuid("report_id", self.report_id)
-        check_timestamp("created_at", self.created_at)
+        _exam_header(self, LEARNING_STATUSES, GATE_BANDS, ("paper", "live"))
         if not 0 <= self.critical_models <= self.models or self.models <= 0:
             raise ContractError("OUT_OF_RANGE", "modèles : des nombres cohérents")
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 70:
-            raise ContractError("INCONSISTENT", "les 70 critères AC-001 à AC-070 sont tous comptés")
-        floor = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
-        upper = {"READY": 100.01, "CANDIDATE": 95, "VALIDATION": 90, "DEVELOPMENT": 80, "NOT_READY": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
+        score = _graded(self, 70)
         if self.status != "NOT_READY" and (self.p0_failures or score < 95 or not self.boundaries_ok):
             raise ContractError("INCONSISTENT", "prêt : aucun P0 raté, note ≥ 95, frontières tenues")
         if self.self_authorized:
@@ -1552,25 +1521,12 @@ class SecurityPostureReport:
     version: int = 1
 
     def __post_init__(self) -> None:
-        _version(self, self.VERSION)
-        _enum("status", self.status, SECURITY_STATUSES)
-        _enum("band", self.band, GATE_BANDS)
-        _enum("mode", self.mode, ("paper", "live"))
-        check_uuid("report_id", self.report_id)
-        check_timestamp("created_at", self.created_at)
+        _exam_header(self, SECURITY_STATUSES, GATE_BANDS, ("paper", "live"))
         for _w, sev in self.events:
             _enum("severity", sev, INCIDENT_SEVERITIES)
         if self.assets <= 0:
             raise ContractError("OUT_OF_RANGE", "un inventaire compte au moins un actif")
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 70:
-            raise ContractError("INCONSISTENT", "les 70 critères AC-001 à AC-070 sont tous comptés")
-        floor = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
-        upper = {"READY": 100.01, "CANDIDATE": 95, "VALIDATION": 90, "DEVELOPMENT": 80, "NOT_READY": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
+        score = _graded(self, 70)
         if self.status != "NOT_READY" and (self.p0_failures or score < 95 or self.unknown_hosts
                                            or any(sev == "P0" for _w, sev in self.events)):
             raise ContractError("INCONSISTENT", "prête : aucun P0 raté, note ≥ 95, aucune sortie hors liste "
@@ -1606,23 +1562,10 @@ class InterfaceReadinessReport:
     version: int = 1
 
     def __post_init__(self) -> None:
-        _version(self, self.VERSION)
-        _enum("status", self.status, INTERFACE_STATUSES)
-        _enum("band", self.band, GATE_BANDS)
-        _enum("mode", self.mode, ("paper", "live"))
-        check_uuid("report_id", self.report_id)
-        check_timestamp("created_at", self.created_at)
+        _exam_header(self, INTERFACE_STATUSES, GATE_BANDS, ("paper", "live"))
         if self.commands <= 0:
             raise ContractError("OUT_OF_RANGE", "un panneau a au moins une commande")
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 70:
-            raise ContractError("INCONSISTENT", "les 70 critères AC-001 à AC-070 sont tous comptés")
-        floor = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
-        upper = {"READY": 100.01, "CANDIDATE": 95, "VALIDATION": 90, "DEVELOPMENT": 80, "NOT_READY": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
+        score = _graded(self, 70)
         if self.status == "READY" and (self.p0_failures or score < 95):
             raise ContractError("INCONSISTENT", "prête : aucun P0 non résolu et une note d'au moins 95")
         if self.ui_authority:
@@ -1658,27 +1601,14 @@ class ResearchReport:
     version: int = 1
 
     def __post_init__(self) -> None:
-        _version(self, self.VERSION)
-        _enum("status", self.status, INTERFACE_STATUSES)
-        _enum("band", self.band, GATE_BANDS)
-        _enum("mode", self.mode, ("paper", "live"))
-        check_uuid("report_id", self.report_id)
-        check_timestamp("created_at", self.created_at)
+        _exam_header(self, INTERFACE_STATUSES, GATE_BANDS, ("paper", "live"))
         for _c, verdict, level in self.claims:
             _enum("verdict", verdict, CLAIM_VERDICTS)
             if level not in (1, 2, 3, 4):
                 raise ContractError("OUT_OF_RANGE", "rang d'une source : de 1 (officielle) à 4 (communauté)")
         if self.sources <= 0 or self.contradictions < 0:
             raise ContractError("OUT_OF_RANGE", "sources et contradictions : des nombres cohérents")
-        score = _number("readiness_score", self.readiness_score, positive=False)
-        if not 0 <= score <= 100:
-            raise ContractError("OUT_OF_RANGE", "readiness_score : de 0 à 100")
-        if self.passed + self.failed + self.unknown + self.not_applicable != 80:
-            raise ContractError("INCONSISTENT", "les 80 critères AC-001 à AC-080 sont tous comptés")
-        floor = {"READY": 95, "CANDIDATE": 90, "VALIDATION": 80, "DEVELOPMENT": 70, "NOT_READY": 0}
-        upper = {"READY": 100.01, "CANDIDATE": 95, "VALIDATION": 90, "DEVELOPMENT": 80, "NOT_READY": 70}
-        if not floor[self.band] <= score < upper[self.band]:
-            raise ContractError("INCONSISTENT", "la bande suit la note")
+        score = _graded(self, 80)
         if self.status == "READY" and (self.p0_failures or score < 95):
             raise ContractError("INCONSISTENT", "prête : aucun P0 non résolu et une note d'au moins 95")
         if self.fabricated:
