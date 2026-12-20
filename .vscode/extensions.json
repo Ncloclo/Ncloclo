@@ -2,7 +2,14 @@
   "recommendations": [
     "ms-python.python",
     "ms-python.debugpy",
+    "charliermarsh.ruff",
     "anthropic.claude-code",
     "davidanson.vscode-markdownlint"
+  ],
+  "unwantedRecommendations": [
+    "ms-python.black-formatter",
+    "ms-python.flake8",
+    "ms-python.isort",
+    "ms-python.mypy-type-checker"
   ]
 }

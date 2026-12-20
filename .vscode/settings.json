@@ -23,5 +23,13 @@
     "*.alertes.json": true,
     "test-results": true,
     "node_modules": true
-  }
+  },
+  // Python : Ruff est le seul outil du projet (lint + format). On le fixe
+  // comme formateur. Black, Flake8 et isort ont été désinstallés (Ruff les
+  // remplace). mypy reste installé (socle global) mais ce dépôt ne l'utilise
+  // pas : on le fait taire ici pour éviter des erreurs de types hors sujet.
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff"
+  },
+  "mypy-type-checker.ignorePatterns": ["**/*.py"]
 }
