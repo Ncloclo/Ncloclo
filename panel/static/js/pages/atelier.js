@@ -108,11 +108,23 @@ sec.dataset.title = "Atelier";
     area.setRangeText("    ", area.selectionStart, area.selectionEnd, "end");
   });
 
+  const advisor = card("Conseiller",
+    el("p", "sub", "Posez une question : le bot cherche dans sa mémoire, sur le web et auprès des autres IA (elles ne reçoivent que votre question), puis fond le tout en une réponse détaillée, avec ses questions et ses recommandations."),
+    field("textarea", "cs-q", "Votre question", { rows: 3, maxLength: 2000 }),
+    rowEnd(button("Réponse approfondie", "btn small", askDeep)),
+    el("p", "sub cs-job"), el("div", "cs-answer"),
+    el("h3", "sec-title", "Questions du bot"), el("ul", "plain cs-questions"),
+    el("h3", "sec-title", "Auto-diagnostic et propositions"),
+    el("p", "sub", "Le bot s'examine (Ruff, échecs silencieux, frontières du réel, adresses Internet, apprentissage, dépôt). Il ne change jamais son code seul : vous validez, l'éditeur protégé contrôle et garde un commit annulable."),
+    el("p", "sub cs-review-at"), rowEnd(button("Diagnostiquer maintenant", "btn small ghost", () => post("/api/conseiller/review", {}))),
+    el("ul", "plain cs-proposals"));
+  advisor.id = "cs-card";
+
   const grid = el("div", "grid-2"), left = el("div", "col"), right = el("div", "col");
   left.append(upload, note, lesson, search);
   right.append(learn, lib);
   grid.append(left, right);
-  sec.append(intro, grid, code);
+  sec.append(intro, advisor, grid, code);
   $("#pages").append(sec);
 })();
 
@@ -262,6 +274,80 @@ function renderLearning() {
   $(".at-learn-log").replaceChildren(...L.log.map((x) => el("li", "sub", `${ftime(x.at)} · ${x.text}`)));
 }
 
+// ---------- Conseiller ----------
+let C = null;
+async function askDeep() {
+  const q = $("#cs-q").value.trim();
+  if (!q) return;
+  const r = await post("/api/conseiller/ask", { question: q });
+  if (r && r.ok) $("#cs-q").value = "";
+}
+function section(sct) {
+  const d = el("div", "cs-section");
+  d.append(el("h3", "", sct.title));
+  if (sct.note) d.append(el("p", "sub", "(" + sct.note + ")"));
+  if (sct.text) d.append(el("p", "cs-text", sct.text));
+  if (sct.items) {
+    const ul = el("ul", "plain");
+    sct.items.forEach((it) => {
+      const li = el("li", "", it.text);
+      if (it.url) {
+        const a = el("a", "", " ↗");
+        a.href = it.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        li.append(a);
+      }
+      ul.append(li);
+    });
+    d.append(ul);
+  }
+  return d;
+}
+function renderAnswer(a) {
+  const box = el("div", "cs-one");
+  box.append(el("p", "at-lesson", "❓ " + a.question));
+  if (a.refused) { box.append(el("p", "", a.text)); return box; }
+  a.sections.forEach((x) => box.append(section(x)));
+  if (a.questions.length) box.append(section({ title: "Mes questions pour vous", items: a.questions.map((t) => ({ text: t })) }));
+  if (a.recommendations.length) box.append(section({ title: "Recommandations", items: a.recommendations.map((t) => ({ text: t })) }));
+  box.append(el("p", "sub", "Étapes : " + a.steps.join(" · ")));
+  return box;
+}
+function renderAdvisor() {
+  const box = $("#cs-card");
+  box.hidden = !C || !!C.disabled;
+  if (box.hidden) return;
+  const job = C.jobs[0];
+  $(".cs-job").textContent = !job ? "" : job.status === "en cours" ? `⏳ Je prépare la réponse à « ${job.question} »…`
+    : job.status === "échec" ? "✗ " + job.error : "";
+  $(".cs-answer").replaceChildren(...C.answers.slice(0, 3).map(renderAnswer));
+  const sig = C.questions.map((q) => q.id).join(",");
+  if ($(".cs-questions").dataset.sig !== sig) {            // réponse en cours de saisie : gardée
+    $(".cs-questions").dataset.sig = sig;
+    $(".cs-questions").replaceChildren(...(C.questions.length ? C.questions.map((q) => {
+    const li = el("li", "at-item"), input = el("input");
+    input.type = "text";
+    input.maxLength = 1000;
+    li.append(el("strong", "", q.text), el("p", "sub", q.why), input,
+      button("Répondre", "btn small ghost", () => post("/api/conseiller/reply", { id: q.id, answer: input.value })));
+    return li;
+    }) : [el("li", "sub", "Aucune question en attente.")]));
+  }
+  $(".cs-review-at").textContent = C.review_at ? "Dernier diagnostic : " + ftime(C.review_at) : "Pas encore de diagnostic.";
+  $(".cs-proposals").replaceChildren(...C.proposals.map((p) => {
+    const li = el("li", "at-item"), top = el("div", "at-item-top");
+    top.append(el("strong", "", p.title), el("span", "tag " + (p.status === "nouvelle" ? "watch" : "up"), p.status));
+    li.append(top, el("p", "sub", `${p.kind} · ${p.why}`), el("p", "", p.advice));
+    const acts = el("div", "at-acts");
+    if (p.status === "nouvelle" && p.fix) acts.append(button("Appliquer", "btn small", () => { if (confirm(`Appliquer « ${p.title} » ? (contrôles, commit, annulable)`)) post("/api/conseiller/apply", { id: p.id }); }));
+    if (p.path) acts.append(button("Ouvrir", "btn small ghost", () => { $("#at-path").value = p.path; openFile(); $("#at-code-card").scrollIntoView(); }));
+    if (p.status === "nouvelle") acts.append(button("Écarter", "btn small ghost", () => post("/api/conseiller/dismiss", { id: p.id })));
+    li.append(acts);
+    return li;
+  }));
+}
+
 // ---------- Code ----------
 function renderEditor() {
   const E = V.editor, box = $("#at-code-card");
@@ -318,9 +404,10 @@ async function undo(h) {
 }
 
 async function render() {
-  V = await api("/api/atelier");
+  [V, C] = await Promise.all([api("/api/atelier"), api("/api/conseiller")]);
   renderLibrary();
   renderLearning();
+  renderAdvisor();
   renderEditor();
   loadPaths().catch(() => { /* liste reprise au prochain rafraîchissement */ });
 }

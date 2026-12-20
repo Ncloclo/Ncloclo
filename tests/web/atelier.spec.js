@@ -21,6 +21,7 @@ test("atelier : ouvert depuis Réglages, fermé en démonstration", async ({ pag
   await expect(page.locator("#at-code")).toBeDisabled();
   await expect(page.locator("#page-atelier .at-notes li")).toHaveCount(5);
   await expect(page.locator("#at-learn")).toBeHidden();                    // apprentissage continu : pas en démonstration
+  await expect(page.locator("#cs-card")).toBeHidden();                     // conseiller : pas en démonstration
   await expect(page.locator(".tab[data-tab='atelier']")).toHaveAttribute("aria-current", "page");
   expect(errors).toEqual([]);
 });

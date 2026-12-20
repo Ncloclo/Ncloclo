@@ -39,9 +39,10 @@ import re
 import threading
 import time
 import urllib.parse
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import autonomy, documents
 from . import market_watch as mw
@@ -198,23 +199,8 @@ class Learner:
 
     def _local_understanding(self, text: str) -> Optional[Dict[str, Any]]:
         """Le résumé du modèle local, sur le début du document qui tient dans
-        son contexte ; None s'il n'est pas là ou répond mal. Confidentialité
-        LOCAL_ONLY : aucune IA en ligne ne peut recevoir ce texte."""
-        from . import modeles
-        lp = modeles.local_provider(self.env)
-        if lp is None:
-            return None
-        part = text[:int(modeles.local_context(self.env) * modeles.CHARS_PER_TOKEN * LOCAL_SHARE)]
-        local = [m for m in modeles.registry(self.env) if m.kind == "LOCAL"]
-
-        def call(m: Any) -> Any:
-            return modeles.chat_call(lp, "", m.model, UNDERSTAND_PROMPT, [{"role": "user", "content": part}])
-        try:
-            ex = modeles.execute("atelier", ("atelier.comprendre", UNDERSTAND_PROMPT), part, call, env=self.env,
-                                 base_privacy="LOCAL_ONLY", models=local, verify=_json_problem)
-        except Exception:
-            return None
-        return _json_of(ex.text) if ex.ok else None
+        son contexte ; None s'il n'est pas là ou répond mal."""
+        return local_json(self.env, "atelier.comprendre", UNDERSTAND_PROMPT, text)
 
     def _add_question(self, st: Dict[str, Any], q: str, r: str, source: str) -> None:
         q, r = q.strip(), r.strip()
@@ -240,12 +226,12 @@ class Learner:
             return ""
         day, found = self.day(st), 0
         tries = [" ".join(terms[:3]), " ".join(terms[:2]), terms[0]]
-        n, english = self._wikipedia("fr", WIKI_FR, tries, e["id"], day)
+        n, english = self.wikipedia("fr", WIKI_FR, tries, e["id"], day)
         found += n
         en_query = english[0] if english else " ".join(terms[:3])
-        found += self._wikipedia("en", WIKI_EN, [en_query, " ".join(en_query.split()[:2])], e["id"], day)[0]
+        found += self.wikipedia("en", WIKI_EN, [en_query, " ".join(en_query.split()[:2])], e["id"], day)[0]
         if day["web"] < WEB_CALLS_DAY:
-            found += self._arxiv(en_query, e["id"], day)
+            found += self.arxiv(en_query, e["id"], day)
         key = (self.env.get("YOUTUBE_API_KEY") or "").strip()
         if key and day["youtube"] < YOUTUBE_DAY:
             found += self._youtube(" ".join(terms), key, e["id"], day)
@@ -260,7 +246,7 @@ class Learner:
             time.sleep(self.pause)
         return self.fetch(url)
 
-    def _wikipedia(self, lang: str, base: str, tries: List[str], source: str,
+    def wikipedia(self, lang: str, base: str, tries: List[str], source: str,
                    day: Dict[str, Any]) -> Tuple[int, List[str]]:
         """Les deux meilleures pages pour la première requête qui trouve
         quelque chose (du plus précis au plus large) : leur début entre dans
@@ -295,7 +281,7 @@ class Learner:
             n += 1
         return n, [re.sub(r"\s*\(.*?\)", "", t).strip() or t for t in english]
 
-    def _arxiv(self, query: str, source: str, day: Dict[str, Any]) -> int:
+    def arxiv(self, query: str, source: str, day: Dict[str, Any]) -> int:
         from .bibliotheque import parse
         try:
             papers = parse(self._read(ARXIV + urllib.parse.urlencode(
@@ -337,11 +323,24 @@ class Learner:
         kw = list(doc.get("keywords") or [])[:6]
         if share_mode(self.env) == "rien" or not kw:
             return ""
+        answers, tried = self.consult(st, "Sujets : " + ", ".join(kw) + ".", ASK_PROMPT, e["id"],
+                                      ", ".join(kw[:4]))
+        if not tried:                                  # aucune IA permise : le document attend
+            return ""
+        doc.update(asked_at=self.clock(), answers=len(answers), agreement=agreement(list(answers.values())))
+        st["docs"][e["id"]] = doc
+        return f"interrogé {len(answers)} IA sur « {', '.join(kw[:4])} »" if answers else ""
+
+    def consult(self, st: Dict[str, Any], question: str, system: str, source: str,
+                topic: str) -> Tuple[Dict[str, str], int]:
+        """Pose `question` (et rien d'autre) à chaque IA en ligne dont la clé
+        et le prix sont déclarés, dans le budget du jour ; Claude cherche aussi
+        sur le web. Chaque réponse entre dans la bibliothèque, « à vérifier ».
+        Rend (réponses par IA, IA essayées)."""
         from . import modeles
         day, limit = self.day(st), budget(self.env)
         priced = modeles.prices(self.env)
         keys = {p.name: (p, k) for p, k, _m in mw.configured(self.env)}
-        question = "Sujets : " + ", ".join(kw) + "."
         answers: Dict[str, str] = {}
         tried = 0
         for m in modeles.registry(self.env):
@@ -355,10 +354,10 @@ class Learner:
             tried += 1
 
             def call(mm: Any, p: Any = p, key: str = key, web: bool = web) -> Any:
-                return modeles.chat_call(p, key, mm.model, ASK_PROMPT, [{"role": "user", "content": question}],
+                return modeles.chat_call(p, key, mm.model, system, [{"role": "user", "content": question}],
                                          max_tokens=1500, web=web)
             try:
-                ex = modeles.execute("atelier", ("atelier.interroger", ASK_PROMPT), question, call, env=self.env,
+                ex = modeles.execute("atelier", ("atelier.interroger", system), question, call, env=self.env,
                                      base_privacy="PUBLIC", models=[m])
             except Exception as x:                       # IA injoignable : les autres sont interrogées
                 self.note(st, f"{m.label} injoignable : {mw.friendly_error(x)}")
@@ -368,14 +367,10 @@ class Learner:
             if ex.ok:
                 day["asked"] += 1
                 answers[m.label] = ex.text
-                self.lib.add_derived("avis_ia", f"Avis de {m.label} : {', '.join(kw[:4])}",
+                self.lib.add_derived("avis_ia", f"Avis de {m.label} : {topic}"[:160],
                                      f"Question : {question}\n\nRéponse de {m.label} ({m.model}) :\n{ex.text}",
-                                     e["id"], provider=m.provider)
-        if not tried:                                  # aucune IA permise : le document attend
-            return ""
-        doc.update(asked_at=self.clock(), answers=len(answers), agreement=agreement(list(answers.values())))
-        st["docs"][e["id"]] = doc
-        return f"interrogé {len(answers)} IA sur « {', '.join(kw[:4])} »" if answers else ""
+                                     source, provider=m.provider)
+        return answers, tried
 
     # ══════════════════════════════════════════════════════════════════
     # 4. S'exercer
@@ -419,6 +414,20 @@ class Learner:
     # ══════════════════════════════════════════════════════════════════
     # 5. Un cycle
     # ══════════════════════════════════════════════════════════════════
+
+    @contextmanager
+    def session(self, wait: float = 900.0) -> Iterator[Dict[str, Any]]:
+        """L'état de l'apprentissage, prêté à un autre (le conseiller du
+        panneau) : attend la fin d'un cycle en cours, puis le garde (budget
+        et compteurs du jour partagés)."""
+        if not _RUN.acquire(timeout=wait):
+            raise ValueError("le bot apprend en ce moment : réessayez dans quelques minutes")
+        try:
+            st = self.state()
+            yield st
+            self.save(st)
+        finally:
+            _RUN.release()
 
     def cycle(self) -> Dict[str, Any]:
         """Un pas de chaque étape : un document compris, un document
@@ -580,6 +589,27 @@ def mw_key(question: str) -> str:
     """Clé d'une question (mots utiles, dans l'ordre) : la même question
     n'entre pas deux fois."""
     return " ".join(documents.words(question))[:200] or question.strip().lower()[:200]
+
+
+def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str) -> Optional[Dict[str, Any]]:
+    """Une réponse JSON du modèle local (Ollama), sur le début de `text` qui
+    tient dans son contexte ; None s'il n'est pas là ou répond mal.
+    Confidentialité LOCAL_ONLY : aucune IA en ligne ne peut recevoir ce texte."""
+    from . import modeles
+    lp = modeles.local_provider(env)
+    if lp is None:
+        return None
+    part = text[:int(modeles.local_context(env) * modeles.CHARS_PER_TOKEN * LOCAL_SHARE)]
+    local = [m for m in modeles.registry(env) if m.kind == "LOCAL"]
+
+    def call(m: Any) -> Any:
+        return modeles.chat_call(lp, "", m.model, system, [{"role": "user", "content": part}], max_tokens=1500)
+    try:
+        ex = modeles.execute("atelier", (prompt_id, system), part, call, env=env,
+                             base_privacy="LOCAL_ONLY", models=local, verify=_json_problem)
+    except Exception:                                  # modèle local injoignable : réponse sans lui
+        return None
+    return _json_of(ex.text) if ex.ok else None
 
 
 def _json_of(text: str) -> Optional[Dict[str, Any]]:
