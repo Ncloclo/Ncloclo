@@ -137,6 +137,18 @@ def friendly_error(e: BaseException) -> str:
     return f"{name} : {str(e)[:160]}"
 
 
+def cadence_due(book: Any, today: str, every_days: int) -> bool:
+    """À refaire : jamais fait, ou fait il y a au moins `every_days` jours
+    (cadence des pistes rejouées chaque semaine, levier compris)."""
+    day = (book or {}).get("day") if isinstance(book, dict) else None
+    if not day:
+        return True
+    try:
+        return (datetime.fromisoformat(today) - datetime.fromisoformat(day)).days >= every_days
+    except ValueError:
+        return True
+
+
 # ══════════════════════════════════════════════════════════════════════
 # MÉMOIRE (SQLite)
 # ══════════════════════════════════════════════════════════════════════

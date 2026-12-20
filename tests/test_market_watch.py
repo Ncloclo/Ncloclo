@@ -332,6 +332,15 @@ def test_bot_stores_vetoes_and_daily_report(logger, tmp_path, monkeypatch):
     assert f[0].level == "ALERTE" and "DOGE" in f[0].message
 
 
+def test_cadence_due_shared_by_levier_and_pistes():
+    """`cadence_due` (partagée par levier.py et pistes.py, règle identique) :
+    jamais fait, cadence normale, jour illisible."""
+    assert mw.cadence_due(None, "2026-11-24", 7) and mw.cadence_due({"day": "?"}, "2026-11-24", 7)
+    book = {"day": "2026-11-24"}
+    assert not mw.cadence_due(book, "2026-11-30", 7)
+    assert mw.cadence_due(book, "2026-12-01", 7)
+
+
 def test_set_key_is_masked_and_checked(tmp_path, capsys):
     env = tmp_path / ".env"
     env.write_text("RUN_MODE=paper\n", encoding="utf-8")
