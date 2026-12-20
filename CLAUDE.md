@@ -199,6 +199,20 @@ périodes, mais pas de plateau (12 % : 1,80 contre 1,87) et période jamais vue
 +4,4 % contre +12,1 %. Pas de proposition : l'option reste désactivée. Ne pas
 reproposer sans nouvelles données.
 
+### Formateur sécurité, éducatif (20/12/2026)
+
+Demande de l'utilisateur (ouvrages de hacking fournis) : que le bot apprenne
+ces méthodes, s'exerce « pour mieux se défendre et être un professeur », « à
+titre éducatif ». `trendguard/formateur_securite.py` (`docs/FORMATEUR_SECURITE.md`,
+commande `formateur`) : 12 leçons défensives (concept, mécanisme, défense, ce
+que ça change pour le bot), chacune reliée à une protection mesurée par
+`cyber.py`. Module de texte seul : aucune bibliothèque réseau, aucun exploit,
+rien ne s'exécute (test `test_it_imports_nothing_offensive`). Refusé, et à
+refuser de nouveau : brancher un outil d'attaque ou un « exercice »
+d'exploitation sur le bot (danger, et délit s'il vise autrui) ; on ne s'exerce
+que dans un labo à soi, hors du bot. Même esprit que `cyber.py` (jamais
+offensif, AC-055).
+
 ### Langues et paiements (25/11/2026)
 
 - Demande de l'utilisateur : reconnaître la position de l'utilisateur, lui

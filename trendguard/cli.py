@@ -695,6 +695,7 @@ TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
          "analyste": ("analyste", "analyste des matières premières (prompt v1.2) : [etat] | lire | <marché> | "
                                   "ia [etat | <tâche> <demande>]"),
          "cot": ("cot", "positionnement des fonds, rapport COT de la CFTC (information) : [etat] | lire"),
+         "formateur": ("formateur_securite", "formateur sécurité, cours défensif (éducatif) : [programme] | <leçon> | --out"),
          "courtiers": ("courtiers", "courtiers et plateformes, démonstration seulement : [etat] | annuaire | cours "
                                     "| verifier | set-key <mt5|alpaca|testnet>"),
          "registre": ("registre", "registre des expériences : [liste] | voir <n°> | rejouer <n°> | controle | carte"),

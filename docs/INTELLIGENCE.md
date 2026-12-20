@@ -39,6 +39,26 @@ fichier »). Mesuré sur le bot en marche : `diagnose`, `evolution`, `health`,
   sur 2018-2022 avec les 21 paires, sans plateau avec 46. **Pas de
   proposition** ; l'option reste désactivée.
 
+### Sécurité : apprendre pour se défendre et enseigner (demande du 20/12)
+
+L'utilisateur a fourni des ouvrages de sécurité (Erickson « The Art of
+Exploitation », guide Metasploit, « Les bases du hacking », « Sécurité
+informatique ») et demandé que le bot « apprenne ces méthodes, s'exerce pour
+mieux se défendre et être un professeur », « à titre éducatif ».
+
+Fait : un **Formateur sécurité** (`trendguard/formateur_securite.py`,
+`docs/FORMATEUR_SECURITE.md`, commande `formateur`). Douze leçons défensives —
+concept, mécanisme de l'attaque, défense, et ce que ça change pour le bot,
+chacune reliée à une protection déjà mesurée par `cyber.py`. Le module n'est
+que du texte : aucune bibliothèque réseau, aucun exploit, rien qui s'exécute.
+
+Non fait, et pourquoi : brancher un outil d'attaque ou un « exercice »
+d'exploitation. Un cours sur une attaque rend plus fort ; un outil d'attaque
+autonome sur un bot qui tient les clés Binance et lit Internet seul est un
+danger pour le propriétaire (et un délit s'il vise autrui, quel que soit le
+responsable déclaré). On ne s'exerce que dans un labo à soi (machines
+virtuelles isolées), jamais depuis le bot.
+
 ### Toujours refusé, et pourquoi
 
 - **Dark web** : contenus illégaux ou volés, sources invérifiables, risque de
