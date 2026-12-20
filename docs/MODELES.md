@@ -35,6 +35,21 @@ recherches au plus par question, sources citées) : il porte la capacité
 « recherche web » au registre, comme Perplexity. Modèle local : Ollama à
 `http://127.0.0.1:11434/v1/chat/completions` (`TG_LLM_LOCAL_URL`).
 
+Modèle local, ce qu'il peut lire (mesuré le 20/12/2026, Llama 3.1 sur ce PC
+sans carte graphique) : Ollama lit 4 096 jetons par défaut et coupe le reste
+sans prévenir ; il lit environ 26 jetons par seconde. Une demande ne lui est
+envoyée que si elle tient dans les trois quarts de son contexte
+(`modeles.fits`, contexte déclaré par `TG_LLM_LOCAL_CONTEXT`, à accorder au
+réglage « Context length » d'Ollama). Conséquences :
+
+| Usage | Taille de la demande | Modèle local |
+| --- | --- | --- |
+| Rachelle | environ 14 000 jetons | non (il faudrait 16 384 jetons de contexte) |
+| Veille quotidienne | environ 3 500 jetons, plus les rapports passés | non (clés seulement) |
+| Analyste, prompt complet | environ 15 000 jetons | non (IA en ligne seulement) |
+| Analyste, question à une autre IA | courte | oui |
+| Banc d'évaluation | courte | oui : justesse 88 %, 2,7 s |
+
 ## Ce qui passe par le socle
 
 | Usage | Comment |

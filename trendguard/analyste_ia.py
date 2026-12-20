@@ -411,6 +411,8 @@ def socle(env: Dict[str, str], ledger_path: str = "") -> Tuple[Callable[[str, st
 
     def chat(name: str, system: str, user: str, web: bool = False) -> Any:
         p, k = keys[name]
+        if not modeles.fits(reg[name], system + user, env):
+            raise ValueError(f"texte trop long pour {reg[name].label} (il lit {modeles.local_context(env)} jetons)")
         return modeles.chat_call(p, k, reg[name].model, system, [{"role": "user", "content": user}],
                                  max_tokens=4096, web=web)
 

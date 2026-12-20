@@ -222,6 +222,17 @@ def check_system(exchange: Any, state: Dict[str, Any], expected_day: str,
 # 2. DONNÉES
 # ══════════════════════════════════════════════════════════════════════
 
+def heavy_volume(vol: pd.Series, day: Any, factor: float = 3.0) -> bool:
+    """Le volume échangé ce jour-là dépasse-t-il `factor` fois sa médiane
+    des 30 jours précédents ? Une forte variation avec un tel volume est un
+    vrai mouvement (vérifié sur Binance le 20/12/2026 : QNT +89 %, ONE
+    +95 %, MUBARAK +80 %, chacun avec plus de 80 M$ échangés) ; sans
+    volume, elle peut être une erreur de cotation."""
+    v = vol.get(day)
+    base = vol[vol.index < day].tail(30).median()
+    return bool(v is not None and np.isfinite(v) and np.isfinite(base) and base > 0 and v >= factor * base)
+
+
 def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
                expected_day: str, errors: Dict[str, str],
                held: List[str]) -> List[Finding]:
@@ -235,7 +246,7 @@ def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
         out.append(Finding(S, lvl, f"{a.upper()} : historique indisponible ({err})",
                            "Paire retirée ou erreur réseau : vérifier sur Binance."))
     exp = pd.Timestamp(expected_day, tz="UTC")
-    stale, gaps, bad, jumps, illiquid = [], [], [], [], []
+    stale, gaps, bad, jumps, moves, illiquid = [], [], [], [], [], []
     for a in close.columns:
         s = close[a].dropna()
         if s.empty:
@@ -253,7 +264,9 @@ def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
         r = s.pct_change().abs()
         big = r[r.index >= exp - pd.Timedelta(days=90)]
         if (big > 0.6).any():
-            jumps.append(f"{a.upper()} ({big.max() * 100:.0f} %)")
+            vol = volume[a] if a in volume else None
+            real = vol is not None and all(heavy_volume(vol, d) for d in big[big > 0.6].index)
+            (moves if real else jumps).append(f"{a.upper()} ({big.max() * 100:.0f} %)")
         v30 = volume[a].rolling(30, min_periods=10).mean().iloc[-1] \
             if a in volume else np.nan
         if not (np.isfinite(v30) and v30 >= p.min_volume_usd):
@@ -275,6 +288,9 @@ def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
                            f"{', '.join(jumps)}",
                            "Vérifier qu'il s'agit d'un vrai mouvement et non d'une "
                            "erreur de cotation."))
+    if moves:
+        out.append(Finding(S, "INFO", f"Fortes variations confirmées par le volume (vrais mouvements, "
+                           f"90 j) : {', '.join(moves)}"))
     if illiquid:
         out.append(Finding(S, "INFO", f"Liquidité Binance < {p.min_volume_usd / 1e6:.0f} M$/j, "
                            f"exclues des achats : {', '.join(illiquid)}"))

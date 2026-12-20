@@ -220,3 +220,24 @@ def test_cmd_diagnose_end_to_end(tmp_path, logger):
     assert (tmp_path / "rapport.txt").read_text(encoding="utf-8").startswith("═")
     with pytest.raises(RuntimeError):
         fb.create_order("ETH/USDT", "market", "buy", 1)      # aucun ordre possible
+
+
+def test_a_big_move_with_heavy_volume_is_a_real_move_not_a_price_error():
+    """QNT +89 % le 27/09/2026, 211 M$ échangés : un vrai mouvement, signalé
+    pour information ; le même saut sans volume reste « à vérifier »."""
+    import pandas as pd
+
+    from trendguard import diagnostics as dg
+    from trendguard import trend_strategy as ts
+    days = pd.date_range("2026-09-01", "2026-12-19", freq="D", tz="UTC")
+    price = pd.Series(100.0, index=days)
+    price[days >= pd.Timestamp("2026-09-27", tz="UTC")] = 189.0
+    close = pd.DataFrame({"qnt": price, "odd": price})
+    vol = pd.Series(10e6, index=days)
+    volume = pd.DataFrame({"qnt": vol.where(days != pd.Timestamp("2026-09-27", tz="UTC"), 211e6), "odd": vol})
+    out = dg.check_data(close, volume, ts.TrendParams(), "2026-12-19", {}, [])
+    real = [f for f in out if "vrais mouvements" in f.message]
+    assert len(real) == 1 and real[0].level == "INFO" and "QNT (89 %)" in real[0].message
+    assert "ODD" not in real[0].message
+    alerts = [f.message for f in out if f.level == "ATTENTION"]
+    assert len(alerts) == 1 and "ODD (89 %)" in alerts[0] and "QNT" not in alerts[0]

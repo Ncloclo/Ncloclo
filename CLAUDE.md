@@ -196,6 +196,19 @@ survivant).
   `analyste` lit désormais les mêmes carnets que le cycle quotidien
   (`analyste.books_of`).
 
+### Modèle local et IA (20/12/2026)
+
+- Ollama installé avec Llama 3.1 (`TG_LLM_LOCAL_URL` dans `.env`) : banc
+  réussi (88 %, 2,7 s). Sur ce PC sans carte graphique, il lit 4 096 jetons
+  et environ 26 jetons par seconde : il ne reçoit que ce qui tient dans les
+  trois quarts de son contexte (`modeles.fits`). Rachelle (~14 000 jetons),
+  la veille et le prompt complet de l'analyste passent par les IA en ligne.
+- Claude : `claude-opus-5-5` (veille, analyse) et `claude-sonnet-5-5`
+  (Rachelle) ; recherche web par Claude pour l'analyste. Aucune clé d'IA en
+  ligne saisie à cette date.
+- Diagnostic : une variation > 60 % avec un volume ≥ 3 fois sa médiane de 30
+  jours est un vrai mouvement (information), pas une erreur de cotation.
+
 ### Profil prudent (20/12/2026)
 
 `python -m research.profil_prudent --cache data_binance --univers
