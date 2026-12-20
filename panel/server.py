@@ -350,6 +350,7 @@ class PanelApp(SecurityCenter):
         mot de passe, rien du fichier .env."""
         brokers = self.data.brokers()
         return {"status": self.status(), "news": self.news_view(), "bourses": self.data.exchanges(),
+                "analyste": self.data.analyste(),
                 "courtiers": {"accounts": brokers.get("accounts"), "prices": brokers.get("prices")},
                 "reasoning": self.data.reasoning(), "positions": self.data.positions(),
                 "anticipation": self.anticipation_view(), "security": self.security_view(),
@@ -672,6 +673,7 @@ class PanelApp(SecurityCenter):
             "/api/brvm": self.data.brvm,
             "/api/brokers": self.data.brokers,
             "/api/exchanges": self.data.exchanges,
+            "/api/analyste": self.data.analyste,
             "/api/geo": self.data.geo,
             "/api/geo/locate": lambda: self.data.locate(q("lat"), q("lon")),
             "/api/payments": lambda: self.data.payments(q("country", "")),
@@ -911,6 +913,12 @@ class PanelServer(ThreadingHTTPServer):
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
+
+    def handle_error(self, request: Any, client_address: Any) -> None:
+        """Page fermée ou quittée avant la fin d'une réponse : rien d'anormal,
+        rien à afficher. Toute autre erreur reste visible."""
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            super().handle_error(request, client_address)
 
 
 def serve(app: PanelApp, host: str, port: int) -> ThreadingHTTPServer:

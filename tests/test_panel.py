@@ -43,6 +43,20 @@ def demo_server(tmp_path):
     httpd.server_close()
 
 
+def test_closed_page_is_silent_but_real_errors_show(tmp_path, capsys):
+    """Une page quittée pendant une réponse n'affiche rien ; une vraie erreur, si."""
+    httpd = ps.serve(ps.build_app(_cfg(tmp_path), demo=True), "127.0.0.1", 0)
+    try:
+        for exc, shown in ((BrokenPipeError(), False), (ConnectionAbortedError(), False), (KeyError("x"), True)):
+            try:
+                raise exc
+            except Exception:
+                httpd.handle_error(None, ("127.0.0.1", 1))
+            assert ("Traceback" in capsys.readouterr().err) is shown
+    finally:
+        httpd.server_close()
+
+
 def _req(url, method="GET", body=None, headers=None):
     h = {"X-TrendGuard": "1"} if method == "POST" else {}
     h.update(headers or {})

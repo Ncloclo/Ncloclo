@@ -15,6 +15,8 @@ import pandas as pd
 
 import v29
 from trendguard import (
+    analyste,
+    analyste_ia,
     attribution,
     bibliotheque,
     bourses,
@@ -373,6 +375,20 @@ class BotData:
         got = self._from_savoir(courtiers.KEY, multi_actifs.KEY)
         env = dict(os.environ, TG_PAYS=getattr(self.g, "pays", "") or "", TG_FUSEAU=getattr(self.g, "fuseau", "") or "")
         return courtiers.view(got[0] if got else None, got[1] if got else None, env)
+
+    def analyste(self) -> Dict[str, Any]:
+        """Page « Analyste » (lecture seule) : la dernière vue de l'analyste des
+        matières premières, gardée par le noyau de savoir ; à défaut, l'analyse
+        du moment, sans rien enregistrer. L'état de l'IA est relu à chaque fois."""
+        got = self._from_savoir(analyste.KEY)
+        book = got[0] if got and isinstance(got[0], dict) else None
+        if not book or not book.get("analyses"):
+            close = multi_actifs.load(self.multi_cache, list(analyste.CODES) + list(analyste.SUPPORT))
+            if close.empty:
+                return {"analyses": [], "ia": {"etat": analyste_ia.enabled(dict(os.environ))[1]}}
+            state = json.loads(json.dumps(analyste.load_state()))           # copie : rien n'est écrit
+            book = analyste.run(close, datetime.now(timezone.utc), state)
+        return dict(book, ia=dict(book.get("ia") or {}, etat=analyste_ia.enabled(dict(os.environ))[1]))
 
     def geo(self) -> Dict[str, Any]:
         """Pays, fuseaux et langues officielles, pour que l'appareil reconnaisse

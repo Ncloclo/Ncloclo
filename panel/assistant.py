@@ -30,6 +30,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from trendguard import (
     acceptation,
+    analyste,
     autorisation,
     chantiers,
     courtiers,
@@ -1247,6 +1248,31 @@ def a_courtiers(ctx: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def a_analyste(ctx: Dict[str, Any]) -> str:
+    """Rachelle : l'analyste des matières premières, pour le marché nommé
+    (rapport du prompt v1.2, §9.2) ou pour tous (alertes et surveillance)."""
+    v = ctx.get("analyste") or {}
+    rows = v.get("analyses") or []
+    if not rows:
+        return ("L'analyste des matières premières n'a pas encore travaillé : il suit la lecture quotidienne des "
+                "cours (page « Analyste » du menu).")
+    wanted = analyste.named(norm(ctx.get("message", "")))
+    picked = [a for a in rows if a["marche"] in wanted][:2]
+    if picked:
+        return "\n\n".join(analyste.report(a) for a in picked) + \
+            "\nInformation seulement : aucun ordre ; la règle du bot ne change pas."
+    lines = [f"**Analyste des matières premières** (séance du {v.get('last_close') or v.get('day')}) :"]
+    for a in sorted(rows, key=lambda x: -x["probabilite"])[:5]:
+        lines.append(f"- {a['nom']} : {analyste.STATUS_FR[a['statut']]}, {a['direction']} "
+                     f"({fr(a['probabilite'] * 100, '.0f')} %), {analyste.REGIME_FR[a['regime']]}.")
+    b = v.get("bilan") or {}
+    if b.get("reussite") is not None:
+        lines.append(f"Bilan : {b['episodes_notes']} analyses notées, réussite {fr(b['reussite'] * 100, '.0f')} %.")
+    lines.append("Demandez-moi un marché (« et le café ? ») pour son rapport complet. Information seulement : aucun "
+                 "ordre.")
+    return "\n".join(lines)
+
+
 def a_paiements(ctx: Dict[str, Any]) -> str:
     """Rachelle : payer et être payé dans le pays de l'appareil (celui du
     profil sinon), famille par famille (trendguard/paiements.py)."""
@@ -1305,6 +1331,9 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("courtiers", ("courtier", "courtiers", "broker", "brokers", "metatrader", "mt5", "alpaca", "compte demo",
                    "comptes demo", "compte de demonstration", "plan miroir", "cours compares", "exness",
                    "plateformes crypto", "testnets"), a_courtiers, [{"label": "Courtiers", "href": "#brokers"}]),
+    ("analyste", ("analyste", "matieres premieres", "matiere premiere", "commodities", "commodity")
+     + tuple(w for words in analyste.ALIASES.values() for w in words), a_analyste,
+     [{"label": "Analyste", "href": "#analyst"}]),
     ("paiements", ("paiement", "paiements", "payer", "comment payer", "moyen de paiement", "moyens de paiement",
                    "mobile money", "orange money", "mtn momo", "momo", "moov money", "wave", "m pesa", "mpesa",
                    "carte bancaire", "cartes bancaires", "carte prepayee", "cartes prepayees", "carte de debit",
@@ -1463,6 +1492,8 @@ def match(message: str, lang: str = "fr") -> List[Tuple[int, str]]:
             keys = keys + en.KEYS.get(tid, ())
             score += sum(2 for k in en.WORLD_KEYS.get(tid, ()) if not k.isascii() and k in raw)
             keys = keys + tuple(k for k in en.WORLD_KEYS.get(tid, ()) if k.isascii())
+        if tid == "analyste" and analyste.named(text.strip()):
+            score += 10                               # une matière première nommée : l'analyste répond
         for k in keys:
             weak = k.startswith("~")                  # mot trop général : poids faible
             k = k.lstrip("~")

@@ -179,4 +179,6 @@ export default {
   "Ne donnez jamais votre code secret ni un code reçu par SMS, même à quelqu'un qui se dit de votre banque ou de votre opérateur.": "Никогда не сообщайте PIN-код или код из SMS, даже тому, кто называет себя сотрудником вашего банка или оператора.",
   "Vérifiez le nom du bénéficiaire avant de confirmer un envoi : un paiement mobile envoyé ne se rattrape pas.": "Проверяйте имя получателя перед подтверждением перевода: отправленный мобильный платёж нельзя вернуть.",
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "Выбирайте сервисы, лицензированные в вашей стране, и их официальные приложения; сравнивайте комиссии (обмен, снятие, отправка) перед отправкой.",
+  "Analyste": "Аналитик",
+  "Analyste des matières premières": "Аналитик сырьевых рынков",
 };

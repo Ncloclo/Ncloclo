@@ -65,7 +65,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 import v29
 
-from . import bibliotheque, bourses, brvm, courtiers, evenements, flux, multi_actifs, pays
+from . import analyste, bibliotheque, bourses, brvm, courtiers, evenements, flux, multi_actifs, pays
 from . import market_watch as mw
 from .texte import fr
 
@@ -768,6 +768,14 @@ def main(argv: Optional[List[str]] = None) -> int:
                              f"{fr(book['portfolio']['equity'], ',.2f')} USDT"))
             except Exception as e:
                 print(f"{now:%Y-%m-%d %H:%M:%S} UTC marchés hors cryptos illisibles : {e}")
+            try:            # analyste des matières premières (prompt v1.2) : une analyse par nouvelle séance
+                book = analyste.refresh(memory, now, os.path.join(v29.APP_DIR, "data_multi"))
+                if book.get("tried_at") == now.isoformat(timespec="seconds"):
+                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC analyste : {len(book.get('analyses') or [])} marchés, "
+                          f"{len(book.get('alertes') or [])} alerte(s), {len(book.get('surveillance') or [])} en "
+                          f"surveillance ; IA : {(book.get('ia') or {}).get('etat', 'aucune')}")
+            except Exception as e:
+                print(f"{now:%Y-%m-%d %H:%M:%S} UTC analyste en panne : {e}")
             try:            # BRVM (Abidjan) : ses deux pages publiques, une lecture par séance, après la clôture
                 book = brvm.refresh(memory, now, lambda url: http_get(url, 60), os.path.join(v29.APP_DIR, "data_brvm"))
                 if book.get("tried_at") == now.isoformat(timespec="seconds"):

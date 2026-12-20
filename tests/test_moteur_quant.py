@@ -183,7 +183,12 @@ def test_regression_with_its_diagnostics():
     y = 1.0 + 2.0 * x1 + RNG.normal(0, 1, n) * np.exp(0.7 * x1)
     res = mq.ols(y, np.column_stack([np.ones(n), x1, x2]), ("const", "x1", "x2"))
     assert res["vif"]["x1"] > 50 and res["breusch_pagan"]["p_value"] < 0.01
-    simple = mq.ols(y, np.column_stack([np.ones(n), x1]), ("const", "x1"))
+    # Intervalle à 95 % : il suppose un bruit constant, et son propre tirage
+    # rend ce test indépendant de l'ordre d'exécution des autres.
+    rng = np.random.default_rng(11)
+    z = rng.normal(0, 1, n)
+    y = 1.0 + 2.0 * z + rng.normal(0, 1, n)
+    simple = mq.ols(y, np.column_stack([np.ones(n), z]), ("const", "x1"))
     lo, hi = simple["coefficients"]["x1"]["ci95"]
     assert lo < 2.0 < hi and simple["r2"] > 0.3 and 1.7 < simple["durbin_watson"] < 2.3
     hac = mq.ols(y, np.column_stack([np.ones(n), x1]), ("const", "x1"), hac_lags=5)

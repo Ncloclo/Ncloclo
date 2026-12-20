@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 from trendguard import (
+    analyste,
     attribution,
     bourses,
     brvm,
@@ -426,6 +427,16 @@ class DemoData:
 
     def brokers(self) -> Dict[str, Any]:
         return courtiers.view(self._brokers_book(), self._brokers_multi(), {})
+
+    _analyste: Optional[Dict[str, Any]] = None
+
+    def analyste(self) -> Dict[str, Any]:
+        """L'analyste des matières premières sur les cours d'exemple, avec une
+        mémoire vide (aucune IA en démonstration)."""
+        if DemoData._analyste is None:
+            close = self._multi_close()
+            DemoData._analyste = analyste.run(close, close.index[-1].to_pydatetime() + timedelta(hours=20), {})
+        return DemoData._analyste
 
     def geo(self) -> Dict[str, Any]:
         return profil.geo_data(profil.profile({}))

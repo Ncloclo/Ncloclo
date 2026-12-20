@@ -179,4 +179,6 @@ export default {
   "Ne donnez jamais votre code secret ni un code reçu par SMS, même à quelqu'un qui se dit de votre banque ou de votre opérateur.": "Geben Sie niemals Ihre PIN oder einen per SMS erhaltenen Code weiter, auch nicht an jemanden, der vorgibt, von Ihrer Bank oder Ihrem Anbieter zu sein.",
   "Vérifiez le nom du bénéficiaire avant de confirmer un envoi : un paiement mobile envoyé ne se rattrape pas.": "Prüfen Sie den Namen des Empfängers, bevor Sie eine Überweisung bestätigen: Gesendetes Mobile Money lässt sich nicht zurückholen.",
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "Bevorzugen Sie in Ihrem Land zugelassene Dienste und deren offizielle Apps; vergleichen Sie die Gebühren (Wechsel, Abhebung, Versand), bevor Sie senden.",
+  "Analyste": "Analyst",
+  "Analyste des matières premières": "Rohstoff-Analyst",
 };
