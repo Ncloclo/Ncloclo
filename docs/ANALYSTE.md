@@ -40,6 +40,7 @@ chaque marché :
    | fondamental | marge de raffinage 3-2-1, ratios or/argent et cuivre/or, real brésilien, pétrole pour le sucre et le coton, calendrier cultural |
    | saisonnier | les 20 séances suivantes à la même date, 7 années sur 10 au moins |
    | positionnement | rapport COT de la CFTC (`cot.py`) : indice COT des gestionnaires de fonds sur 3 ans ; vote −0,3 au-dessus de 90, +0,3 sous 10, informe sans voter entre les deux ; s'abstient si le rapport a plus de 14 jours, et pour le Brent et l'aluminium (hors CFTC) |
+   | climat | El Niño / La Niña, indice ONI de la NOAA (`enso.py`) : la phase et son effet habituel pour le blé, le maïs, le soja, le sucre, le café, le coton et le gaz (en saison de chauffe) ; informe sans voter, affiché dans « À surveiller » |
    | géopolitique | actualités des 3 derniers jours qui touchent le marché ; baisse la confiance, ne vote pas |
 
 4. **Thèse, alternative, rupture** ; **probabilité** (score pondéré, plafonnée
@@ -125,6 +126,17 @@ qu'à l'IA choisie :
   n'empêche pas les autres) ; `python trendguard_bot.py cot` montre les
   positions, `cot lire` relit. Le poids de l'expert suit ses résultats notés,
   comme les autres ; il ne touche jamais à la règle du bot.
+- **Climat, fait le 20/12/2026** : l'oscillation ENSO (prompt §5, §8 et
+  annexe F) est lue une fois par semaine dans l'indice ONI de la NOAA
+  (domaine public, sans clé) ; définition de la NOAA (cinq trimestres au-delà
+  de ±0,5 °C). L'expert climat rappelle la phase et son effet habituel sur
+  l'offre, sans voter : cet effet n'est pas mesuré par le bot, et il peut être
+  déjà dans le prix. `python trendguard_bot.py enso` montre la phase, `enso
+  lire` relit. Premier relevé : El Niño très fort (ONI +2,73 °C, sept.-nov.
+  2026).
+- **Commande et cycle quotidien** : `analyste <marché>` lit maintenant les
+  mêmes données que le cycle quotidien du bot (actualités, calendrier, COT,
+  ENSO) ; elle les ignorait.
 - **Fondamentaux physiques** : stocks EIA, bilans USDA, courbe des futures
   (contango ou déport) : il faut des clés gratuites (EIA, USDA) ou d'autres
   sources.

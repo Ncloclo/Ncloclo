@@ -463,7 +463,8 @@ REGIMES = {"tendance_haussiere": "uptrend", "tendance_baissiere": "downtrend", "
 DIRECTIONS = {"haussier": "higher", "baissier": "lower", "neutre": "no clear direction"}
 STATUSES = {"alerte": "ALERT", "surveillance": "watch", "rien": "nothing", "suspendu": "suspended"}
 EXPERT_NAMES = {"technique": "technical", "quant": "quant", "macro": "macro", "fondamental": "fundamental",
-                "saisonnier": "seasonal", "positionnement": "positioning", "geopolitique": "geopolitics"}
+                "saisonnier": "seasonal", "positionnement": "positioning", "climat": "climate",
+                "geopolitique": "geopolitics"}
 
 
 def a_analyste(ctx: Dict[str, Any]) -> str:

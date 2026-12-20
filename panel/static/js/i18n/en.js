@@ -1164,6 +1164,7 @@ export default {
   "Fondamental": "Fundamental",
   "Saisonnier": "Seasonal",
   "Positionnement": "Positioning",
+  "Climat": "Climate",
   "Géopolitique": "Geopolitics",
   "métaux précieux": "precious metals",
   "métaux industriels": "industrial metals",
