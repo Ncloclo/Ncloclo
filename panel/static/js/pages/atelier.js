@@ -9,7 +9,7 @@ import { $, api, el, ftime, nf, toast } from "../core.js";
 import { register } from "../navigation.js";
 
 const ICON = { texte: "📄", note: "📝", lecon: "🎓", document: "📃", tableur: "📊", diaporama: "📽️", pdf: "📕",
-  page: "🌐", image: "🖼️", audio: "🎧", video: "🎬", autre: "📦" };
+  page: "🌐", image: "🖼️", audio: "🎧", video: "🎬", autre: "📦", synthese: "🧠", web: "🌍", youtube: "▶️", avis_ia: "🤖" };
 const STATE = { "lu": "up", "en attente": "watch", "lecture en cours": "watch", "à relire": "warn", "erreur": "down", "vide": "warn" };
 const TOOLS = [["pdf", "PDF"], ["ocr", "texte des images (RapidOCR)"], ["vision", "description des images (modèle local)"],
   ["whisper", "audio et vidéo (Whisper)"], ["ffmpeg", "piste son des vidéos (FFmpeg)"]];
@@ -79,6 +79,12 @@ sec.dataset.title = "Atelier";
     el("div", "at-found"));
   $("#at-q", search).addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
 
+  const learn = card("Apprentissage continu",
+    el("p", "sub", "Toutes les 20 minutes, le bot résume vos documents, cherche des cas semblables (Wikipédia, arXiv, YouTube), interroge les IA en ligne sur leurs seuls sujets, puis s'exerce. Ce qu'il rapporte du web et des IA est marqué « à vérifier »."),
+    el("p", "at-learn-sum"), el("p", "sub at-learn-quiz"), el("p", "sub at-learn-day"),
+    el("ul", "plain at-learn-log"), rowEnd(button("Apprendre maintenant", "btn small", () => post("/api/atelier/cycle", {}))));
+  learn.id = "at-learn";
+
   const lib = card("Bibliothèque", el("p", "sub at-sum"), el("ul", "plain at-list"));
 
   const code = card("Code source",
@@ -104,7 +110,7 @@ sec.dataset.title = "Atelier";
 
   const grid = el("div", "grid-2"), left = el("div", "col"), right = el("div", "col");
   left.append(upload, note, lesson, search);
-  right.append(lib);
+  right.append(learn, lib);
   grid.append(left, right);
   sec.append(intro, grid, code);
   $("#pages").append(sec);
@@ -201,6 +207,13 @@ function item(e) {
   li.append(top, el("p", "sub", facts));
   if (e.note) li.append(el("p", "sub", "Note : " + e.note));
   if (e.how) li.append(el("p", "sub", "Lu : " + e.how));
+  if (e.url) {
+    const a = el("a", "", e.url);
+    a.href = e.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    li.append(a);
+  }
   if (e.error) li.append(el("p", "sub down", e.error));
   const acts = el("div", "at-acts");
   if (e.status === "lu") {
@@ -237,6 +250,16 @@ function renderLibrary() {
   const s = L.summary;
   $(".at-sum").textContent = s.count ? `${s.count} élément(s) · ${size(s.bytes)} · ${s.passages} passage(s) retenu(s)` : "Bibliothèque vide : chargez un premier fichier.";
   $(".at-list").replaceChildren(...L.items.map(item));
+}
+
+function renderLearning() {
+  const L = V.learning, box = $("#at-learn");
+  box.hidden = !L;
+  if (!L) return;
+  $(".at-learn-sum").textContent = `${L.documents} document(s) : ${L.understood} compris, ${L.researched} cherché(s) sur le web, ${L.asked} soumis aux IA`;
+  $(".at-learn-quiz").textContent = `${L.questions} question(s) d'exercice, ${L.due} à revoir · réussite sur 7 jours : ${L.accuracy === null ? "—" : L.accuracy + " %"}`;
+  $(".at-learn-day").textContent = `Aujourd'hui : ${L.web_today} lecture(s) du web · ${L.usd_today} $ dépensé(s) sur ${L.budget} $ · modèle local : ${L.local ? "oui" : "non"} · YouTube : ${L.youtube ? "oui" : "clé absente"} · IA en ligne : ${L.clouds.length ? L.clouds.join(", ") : "aucune (clé et prix à déclarer)"}`;
+  $(".at-learn-log").replaceChildren(...L.log.map((x) => el("li", "sub", `${ftime(x.at)} · ${x.text}`)));
 }
 
 // ---------- Code ----------
@@ -297,6 +320,7 @@ async function undo(h) {
 async function render() {
   V = await api("/api/atelier");
   renderLibrary();
+  renderLearning();
   renderEditor();
   loadPaths().catch(() => { /* liste reprise au prochain rafraîchissement */ });
 }

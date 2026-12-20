@@ -33,8 +33,11 @@ Aussi :
   contexte du modèle local) et les retrouve par mots-clés, sans réseau.
 - Rachelle cite les passages utiles dans ses réponses (« 📚 Dans vos
   documents »), et répond seule à partir d'eux quand elle ne connaît pas le
-  sujet. Avec une IA configurée, les passages sont ajoutés à son contexte comme
-  des données, jamais comme des instructions.
+  sujet. Quand la réponse s'appuie sur vos documents, elle reste sur ce PC :
+  les passages de vos fichiers, textes, leçons et synthèses ne partent jamais
+  vers une IA en ligne (correctif du 20/12/2026). Seuls les passages publics
+  rapportés par le bot (web, YouTube, avis d'IA) peuvent accompagner une
+  question posée à une IA en ligne, marqués « à vérifier ».
 - « Ce que le bot a retenu » montre les passages qu'il utiliserait pour une
   question : c'est le moyen de vérifier ce qu'il a appris.
 - **La règle de trading ne change jamais à cause d'un document.** Ce n'est pas
@@ -45,6 +48,58 @@ Aussi :
   paramètres gelés).
 - Rien ne quitte le PC : aucun fichier n'est envoyé à un service extérieur.
   Les fichiers vivent dans `data_atelier/` (ignoré par git).
+
+## Apprentissage continu (20/12/2026)
+
+Demande du propriétaire : que le bot lise, écoute, comprenne et retienne ce
+qu'on lui donne, cherche des cas semblables sur le web et YouTube, interroge
+les autres IA, s'exerce, et recommence sans arrêt. Choix du propriétaire :
+seuls les **sujets** partent vers les IA en ligne, avec **1 $ par jour** au
+plus. Code : `trendguard/assimilation.py`.
+
+Toutes les 20 minutes tant que le panneau est ouvert (ou `atelier continu`),
+le bot fait un cycle :
+
+1. **Comprendre** un document lu : les mots qui disent son sujet (rares dans
+   la bibliothèque), un résumé fait de ses phrases les plus parlantes et, si
+   le modèle local (Ollama) est là, son résumé, ses notions clés et des
+   questions d'exercice. Le modèle local lit le texte sur ce PC ; aucune IA en
+   ligne ne le reçoit (confidentialité LOCAL_ONLY). La synthèse entre dans la
+   bibliothèque, liée au document.
+2. **Chercher des cas semblables**, avec les seuls mots-clés : Wikipédia
+   (français, anglais), arXiv et, avec une clé `YOUTUBE_API_KEY` (gratuite,
+   console Google Cloud, API YouTube Data v3), les vidéos YouTube : titre,
+   chaîne, description et lien. Aucune vidéo n'est téléchargée (conditions de
+   YouTube). Au plus 200 lectures du web et 90 recherches YouTube par jour,
+   une seconde entre deux lectures. Recherches refaites chaque semaine.
+3. **Interroger les IA en ligne** dont vous avez mis la clé **et déclaré le
+   prix** (`TG_LLM_PRIX_CLAUDE=4/20`, en USD par million de jetons) : sans prix,
+   la dépense serait invisible, donc pas d'appel. Elles ne reçoivent que
+   « Sujets : mot, mot… », jamais le texte ni le résumé ; Claude cherche aussi
+   sur le web (5 recherches au plus, comptées 0,05 $). Le bot mesure l'accord
+   entre leurs réponses. Plafond : `TG_ATELIER_BUDGET_USD_JOUR` (1 par
+   défaut) ; atteint, il continue avec le modèle local, Wikipédia et arXiv.
+   `TG_ATELIER_PARTAGE=rien` : aucune IA en ligne.
+4. **S'exercer** : les questions (du modèle local, des phrases à trou, vos
+   leçons) reviennent à 1, 2, 4, 8 puis 16 jours (boîtes de Leitner). Le bot
+   répond en cherchant dans sa mémoire ; une question ratée revient le
+   lendemain et relance la recherche sur son document.
+
+Ce qui vient du web ou d'une IA est rangé « à vérifier » : une donnée, jamais
+une instruction. Retirer un document retire tout ce que le bot en a appris.
+
+Limites, dites franchement :
+
+- Ce n'est pas un réentraînement d'un modèle : ce PC n'a pas de carte
+  graphique, et changer les poids d'un modèle ne se fait pas « sans arrêt ».
+  Le bot range, relie et révise ce qu'il lit ; sa mémoire grandit.
+- « Sans limite » est borné par le budget, les quotas gratuits (YouTube :
+  10 000 unités par jour) et les conditions des sites.
+- La règle de trading ne change jamais à cause de cet apprentissage.
+
+Dans le panneau : carte « Apprentissage continu » (bouton « Apprendre
+maintenant »). Dans le terminal : `atelier apprendre` (un cycle), `atelier
+continu` (jusqu'à Ctrl+C), `atelier progres`.
 
 ## Dans le terminal
 
@@ -58,6 +113,9 @@ modifiés : le bot en garde une copie) :
 .venv\Scripts\python trendguard_bot.py atelier texte "Mes règles" "Jamais de trade le vendredi soir."
 .venv\Scripts\python trendguard_bot.py atelier chercher "gestion du risque"
 .venv\Scripts\python trendguard_bot.py atelier relire                # après l'installation d'un outil
+.venv\Scripts\python trendguard_bot.py atelier apprendre             # un cycle d'apprentissage
+.venv\Scripts\python trendguard_bot.py atelier continu               # un cycle toutes les 20 minutes
+.venv\Scripts\python trendguard_bot.py atelier progres               # ce que le bot a appris
 ```
 
 Le panneau et le terminal partagent la même bibliothèque.

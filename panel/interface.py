@@ -70,6 +70,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("POST", "/api/atelier/lesson"): ("MODIFY", "apprendre une leçon à Rachelle"),
     ("POST", "/api/atelier/remove"): ("MODIFY", "retirer un élément de la bibliothèque"),
     ("POST", "/api/atelier/retry"): ("MODIFY", "relire un fichier"),
+    ("POST", "/api/atelier/cycle"): ("MODIFY", "apprendre maintenant (résumer, chercher, s'exercer)"),
     ("POST", "/api/atelier/save"): ("MODIFY", "modifier le code (contrôlé, commit annulable)"),
     ("POST", "/api/atelier/undo"): ("MODIFY", "annuler une modification du code"),
 }

@@ -61,7 +61,12 @@ VISION_MODEL = "qwen2.5vl:3b"       # modèle de vision d'Ollama, ~3 Go, lit le 
 
 KIND_FR = {"texte": "texte", "document": "document", "tableur": "tableur", "diaporama": "diaporama",
            "pdf": "PDF", "page": "page web", "image": "image", "audio": "audio", "video": "vidéo",
-           "lecon": "leçon", "note": "note", "autre": "autre"}
+           "lecon": "leçon", "note": "note", "autre": "autre",
+           "synthese": "synthèse du bot", "web": "web (à vérifier)", "youtube": "YouTube (à vérifier)",
+           "avis_ia": "avis d'une IA (à vérifier)"}
+# Ce que le bot apprend lui-même d'un document (trendguard/assimilation.py),
+# rangé avec son document d'origine (« source ») et retiré avec lui.
+DERIVED = ("synthese", "web", "youtube", "avis_ia")
 EXTENSIONS = {
     "texte": (".txt", ".md", ".csv", ".tsv", ".json", ".log", ".py", ".js", ".ts", ".css", ".xml",
               ".yaml", ".yml", ".ini", ".toml", ".cfg", ".srt", ".vtt", ".tex", ".sql", ".rst"),
@@ -506,18 +511,44 @@ class Library:
         return self._update(e["id"], status="lu", how="leçon du propriétaire",
                             **self._write_text(e["id"], f"Question : {q}\nRéponse : {a}")) or e
 
+    def add_derived(self, kind: str, name: str, text: str, source: str, url: str = "",
+                    **meta: Any) -> Dict[str, Any]:
+        """Ce que le bot a appris d'un document `source` : synthèse, page du
+        web, vidéo, avis d'une IA. Le même (genre, source, adresse ou nom)
+        remplace l'ancien : une nouvelle lecture met à jour, sans doubler."""
+        if kind not in DERIVED:
+            raise ValueError(f"genre inconnu : {kind}")
+        text = str(text or "").strip()[:MAX_TEXT]
+        if not text:
+            raise ValueError("texte vide")
+        name = str(name or "")[:160]
+        key = url or name
+        with self.lock:
+            old = next((e for e in self.entries() if e.get("kind") == kind and e.get("source") == source
+                        and (e.get("url") or e.get("name")) == key), None)
+            if old is not None:
+                return self._update(old["id"], name=name, read_at=time.time(), **meta,
+                                    **self._write_text(old["id"], text)) or old
+            e = self._new(name=name, kind=kind, source=source, url=url, status="lu", how="appris par le bot",
+                          size=len(text.encode("utf-8")), read_at=time.time(), **meta)
+            return self._update(e["id"], **self._write_text(e["id"], text)) or e
+
     def remove(self, eid: str) -> bool:
-        """Retire un élément et ses fichiers."""
+        """Retire un élément, ses fichiers et ce que le bot en avait appris."""
         with self.lock:
             items = self.entries()
             e = next((x for x in items if x["id"] == eid), None)
             if e is None:
                 return False
-            for p in (os.path.join(self.root, "fichiers", e.get("file") or ""),
-                      os.path.join(self.root, "textes", f"{eid}.txt")):
-                if os.path.isfile(p):
-                    os.remove(p)
-            self._save([x for x in items if x["id"] != eid])
+            gone = {eid} | {x["id"] for x in items if x.get("source") == eid}
+            for x in items:
+                if x["id"] not in gone:
+                    continue
+                for p in (os.path.join(self.root, "fichiers", x.get("file") or ""),
+                          os.path.join(self.root, "textes", f"{x['id']}.txt")):
+                    if os.path.isfile(p):
+                        os.remove(p)
+            self._save([x for x in items if x["id"] not in gone])
             return True
 
     # ---------- Lecture ----------
@@ -630,6 +661,12 @@ class Library:
                 break
         return out
 
+    def rarity(self) -> Tuple[Dict[str, int], int]:
+        """Pour chaque mot, le nombre de passages qui le contiennent, et le
+        nombre de passages : un mot rare dit mieux le sujet d'un texte."""
+        docs, df = self._corpus()
+        return df, len(docs)
+
     def lesson_for(self, question: str, threshold: float = 0.75) -> Optional[Dict[str, Any]]:
         """La leçon qui répond à cette question, si elle est assez proche."""
         best = self.search(question, 1, kinds=("lecon",))
@@ -739,12 +776,14 @@ def add_copies(lib: Library, paths: List[str], note: str = "",
 def main(argv: Optional[List[str]] = None) -> int:
     """`atelier` dans le terminal : [etat] | ajouter <fichiers ou dossiers> |
     lecon <question> <réponse> | texte <titre> <texte> | chercher <mots> |
-    relire."""
+    relire | apprendre (un cycle) | continu (jusqu'à Ctrl+C) | progres."""
     import argparse
 
     v29.ensure_utf8_stdio()
     ap = argparse.ArgumentParser(description="Atelier : bibliothèque du propriétaire, lue sur ce PC sans IA en ligne")
-    ap.add_argument("action", nargs="?", default="etat", choices=["etat", "ajouter", "lecon", "texte", "chercher", "relire"])
+    ap.add_argument("action", nargs="?", default="etat",
+                    choices=["etat", "ajouter", "lecon", "texte", "chercher", "relire", "apprendre", "continu",
+                             "progres"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--note", default="", help="note jointe aux fichiers ajoutés")
     a = ap.parse_args(argv)
@@ -772,6 +811,9 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"— {p['name']} ({round(p['score'] * 100)} %)\n{p['text'][:600]}\n")
         if not lesson and not lib.search(q, 1):
             print("Rien trouvé dans la bibliothèque pour cette question.")
+    elif a.action in ("apprendre", "continu", "progres"):
+        from . import assimilation
+        assimilation.learn_main(lib, a.action)
     elif a.action == "relire":
         todo = [e["id"] for e in lib.entries() if e["status"] in ("à relire", "erreur", "vide", "en attente")]
         for eid in reversed(todo):

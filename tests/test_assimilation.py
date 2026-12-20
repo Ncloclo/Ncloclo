@@ -1,0 +1,241 @@
+"""Apprentissage continu de l'Atelier (trendguard/assimilation.py) : comprendre
+un document, chercher des cas semblables (mots-clés seulement), interroger
+les IA en ligne sans leur donner le texte, dans le budget du jour, s'exercer
+(boîtes de Leitner), et ce que voient le panneau et Rachelle. Aucun accès au
+réseau : pages et IA sont simulées."""
+
+import json
+import urllib.parse
+from decimal import Decimal
+
+import trendguard_bot as tg
+from panel import assistant as pa
+from panel import server as ps
+from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
+from trendguard import assimilation as asm
+from trendguard import documents as doc
+from trendguard import modeles
+
+SECRET = "Le coffre de la tontine est chez Awa, rue des Jardins."
+COURSE = ("La gestion du risque limite chaque perte. Le stop suit la volatilité du marché et protège le "
+          "capital. Un pour cent du capital est risqué par achat : la volatilité fixe la distance du stop. "
+          "La volatilité mesure l'amplitude moyenne des mouvements du marché. " + SECRET)
+ATOM = ('<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><entry>'
+        "<id>http://arxiv.org/abs/2612.01234v1</id><title>Volatility targeting and stop losses</title>"
+        "<summary>Stops scaled by volatility reduce drawdowns.</summary><published>2026-12-01</published>"
+        "</entry></feed>").encode()
+NOW = 1_800_000_000.0
+
+
+class Web:
+    """Le web simulé : chaque adresse demandée est notée."""
+
+    def __init__(self):
+        self.urls = []
+
+    def __call__(self, url):
+        self.urls.append(url)
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+        if "wikipedia.org" in url and q.get("list") == "search":
+            return json.dumps({"query": {"search": [{"pageid": 7, "title": "Volatilité"}]}}).encode()
+        if "wikipedia.org" in url:
+            return json.dumps({"query": {"pages": {"7": {
+                "title": "Volatilité", "extract": "La volatilité mesure la dispersion des rendements.",
+                "langlinks": [{"lang": "en", "*": "Volatility (finance)"}]}}}}).encode()
+        if "arxiv.org" in url:
+            return ATOM
+        if "googleapis.com" in url:
+            return json.dumps({"items": [
+                {"id": {"videoId": "dQw4w9WgXcQ"}, "snippet": {"title": "Stop et volatilité expliqués",
+                                                               "channelTitle": "Cours", "description": "Le stop ATR."}},
+                {"id": {"videoId": "../../etc"}, "snippet": {"title": "adresse forgée"}}]}).encode()
+        raise AssertionError(url)
+
+
+def _learner(tmp_path, env=None, web=None):
+    lib = doc.Library(str(tmp_path / "lib"))
+    e = lib.add_text("Cours de risque", COURSE)
+    clock = [NOW]
+    env = {"TG_LLM_DB": str(tmp_path / "llm.db"), **(env or {})}
+    return asm.Learner(lib, env, fetch=web or Web(), clock=lambda: clock[0], pause=0), e, clock
+
+
+def test_the_bot_understands_a_document_without_any_online_ai(tmp_path):
+    lr, e, _ = _learner(tmp_path)
+    st = lr.state()
+    assert "compris" in lr.understand(st, e)
+    kw = st["docs"][e["id"]]["keywords"]
+    assert "volatilite" in kw and st["docs"][e["id"]]["how"] == "extraits du texte"
+    syn = [x for x in lr.lib.entries() if x["kind"] == "synthese"]
+    assert len(syn) == 1 and syn[0]["source"] == e["id"]
+    assert st["quiz"] and all(q["source"] == e["id"] for q in st["quiz"].values())
+    assert any(q["q"].startswith("Complétez") and "____" in q["q"] for q in st["quiz"].values())
+    # Comprendre deux fois ne double rien.
+    lr.understand(st, e)
+    assert len([x for x in lr.lib.entries() if x["kind"] == "synthese"]) == 1
+
+
+def test_research_sends_only_the_topic_and_keeps_what_it_finds_to_check(tmp_path):
+    web = Web()
+    lr, e, _ = _learner(tmp_path, {"YOUTUBE_API_KEY": "cle-de-test-youtube"}, web)
+    st = lr.state()
+    lr.understand(st, e)
+    assert "trouvaille" in lr.research(st, e)
+    hosts = {urllib.parse.urlsplit(u).hostname for u in web.urls}
+    assert hosts == {"fr.wikipedia.org", "en.wikipedia.org", "export.arxiv.org", "www.googleapis.com"}
+    for u in web.urls:                                   # jamais une phrase du document : les mots-clés
+        assert "Awa" not in u and "coffre" not in urllib.parse.unquote_plus(u)
+    assert "volatilité" in st["docs"][e["id"]]["terms"]              # écrit comme dans le document
+    queries = [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(u).query)) for u in web.urls]
+    assert any(q.get("srsearch", "").startswith("volatilité") for q in queries)
+    assert any(q.get("srsearch") == "Volatility" for q in queries)    # titre anglais de la page française
+    assert any(q.get("search_query", "").startswith("all:Volatility") for q in queries)
+    kinds = [x["kind"] for x in lr.lib.entries()]
+    assert kinds.count("web") == 3 and kinds.count("youtube") == 1      # identifiant de vidéo forgé ignoré
+    yt = next(x for x in lr.lib.entries() if x["kind"] == "youtube")
+    assert yt["url"] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ" and yt["source"] == e["id"]
+    assert all("cle-de-test-youtube" not in lr.lib.text_of(x["id"]) for x in lr.lib.entries())
+    day = lr.day(st)
+    assert day["web"] == 5 and day["youtube"] == 1
+    assert doc.KIND_FR["web"].endswith("(à vérifier)")
+    # Retirer le document retire tout ce que le bot en a appris.
+    assert lr.lib.remove(e["id"])
+    assert not lr.lib.entries()
+
+
+def test_online_ais_get_the_topic_never_the_text_within_one_dollar_a_day(tmp_path, monkeypatch):
+    env = {"ANTHROPIC_API_KEY": "k1", "OPENAI_API_KEY": "k2", "TG_LLM_PRIX_CLAUDE": "4/20",
+           "TG_LLM_PRIX_OPENAI": "1/4"}
+    lr, e, clock = _learner(tmp_path, env)
+    sent = []
+
+    def fake(purpose, prompt, user_text, call, env=None, base_privacy="", models=None, **kw):
+        sent.append((user_text, base_privacy, models[0].provider))
+        return modeles.Execution(True, "La volatilité guide le stop. Exemple : l'ATR.", models[0].provider,
+                                 models[0].model, cost_usd=Decimal("0.30"))
+    monkeypatch.setattr(modeles, "execute", fake)
+    st = lr.state()
+    lr.understand(st, e)
+    assert "interrogé 2 IA" in lr.ask_models(st, e)
+    assert all(t.startswith("Sujets : ") and "Awa" not in t and "coffre" not in t for t, _p, _m in sent)
+    assert {m for _t, _p, m in sent} == {"claude", "openai"}
+    assert Decimal(lr.day(st)["usd"]) == Decimal("0.65")              # 0,30 × 2 + recherche web de Claude
+    assert st["docs"][e["id"]]["agreement"] == 1.0
+    assert [x["kind"] for x in lr.lib.entries()].count("avis_ia") == 2
+    lr.ask_models(st, e)                                              # 1,30 $ : plafond atteint, plus d'appel
+    n = len(sent)
+    lr.ask_models(st, e)
+    assert len(sent) == n and "budget du jour atteint" in st["log"][-1]["text"]
+    clock[0] += 86400                                                 # le lendemain, de nouveau permis
+    lr.ask_models(st, e)
+    assert len(sent) > n
+    # « rien » : aucune IA en ligne ; sans prix déclaré : pas d'appel (dépense invisible).
+    sent.clear()
+    lr.env = dict(lr.env, TG_ATELIER_PARTAGE="rien")
+    assert lr.ask_models(st, e) == "" and not sent
+    lr.env = {"ANTHROPIC_API_KEY": "k1", "TG_LLM_DB": env.get("TG_LLM_DB", "")}
+    lr.ask_models(st, e)
+    assert not sent
+
+
+def q_of(st, question):
+    return st["quiz"][asm.mw_key(question)]
+
+
+def test_the_bot_practises_and_spaces_its_reviews(tmp_path):
+    lr, e, clock = _learner(tmp_path)
+    st = lr.state()
+    lr.understand(st, e)
+    lr._add_question(st, "Qui garde le coffre de la tontine ?", "Awa", e["id"])
+    lr._add_question(st, "Quelle est la capitale de la Mongolie ?", "Oulan-Bator", e["id"])
+    lr.lib.add_lesson("Combien je risque par achat ?", "Un pour cent du capital, jamais plus.")
+    lr.exercise(st)
+    assert q_of(st, "Combien je risque par achat ?")["box"] == 2           # vos leçons sont des exercices
+    q = st["quiz"]
+    good, bad = q[asm.mw_key("Qui garde le coffre de la tontine ?")], q[asm.mw_key("Quelle est la capitale de la Mongolie ?")]
+    assert good["box"] == 2 and good["due"] == NOW + 2 * 86400
+    assert bad["box"] == 1 and bad["wrong"] == 1 and bad["due"] == NOW + 86400
+    assert st["docs"][e["id"]]["researched_at"] == 0                 # ratée : le sujet sera recherché de nouveau
+    assert asm.recall("Oulan-Bator", "La capitale est Oulan-Bator.") and not asm.recall("", "x")
+    assert asm.agreement(["stop volatilite capital", "stop volatilite risque"]) == 0.5 and asm.agreement(["seul"]) is None
+
+
+def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path):
+    lr, e, clock = _learner(tmp_path)
+    done = lr.cycle()["done"]
+    assert done[0].startswith("compris") and any(d.startswith("cherché") for d in done)
+    s = lr.status()
+    assert s["documents"] == 1 and s["understood"] == 1 and s["researched"] == 1 and s["asked"] == 0
+    assert s["share"] == "sujets" and s["budget"] == "1" and not s["youtube"] and s["log"]
+    # Rien à refaire avant une semaine, sauf les exercices dus.
+    assert not any(d.startswith(("compris", "cherché")) for d in lr.cycle()["done"])
+    clock[0] += 8 * 86400
+    assert any(d.startswith("cherché") for d in lr.cycle()["done"])
+    lines = []
+    asm.show(lr.status(), lines.append)
+    assert lines[0].startswith("Documents : 1") and any("sujets" in x for x in lines)
+    assert asm.share_mode({"TG_ATELIER_PARTAGE": "tout"}) == "sujets"
+    assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "abc"}) == Decimal("1")
+    assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "0,5"}) == Decimal("0.5")
+
+
+def test_the_panel_route_learns_now_but_never_in_demo(tmp_path):
+    cfg = tg.GuardConfig(run_mode="paper", db_file=str(tmp_path / "tg.db"), log_file=str(tmp_path / "tg.log"),
+                         lock_file=str(tmp_path / "tg.lock"), auto_diagnose_days=0)
+    market = DemoMarket()
+    lib = doc.Library(str(tmp_path / "panel-lib"))
+    app = ps.PanelApp(cfg, DemoData(market), market, DemoControl(), None, False, "", True, [], news=DemoNews(),
+                      assistant=pa.Assistant(None, lib), library=lib)
+    code, view = app.api("GET", "/api/atelier", {}, {})
+    assert code == 200 and view["learning"] is None                  # pas de fil d'apprentissage ici
+    lr, _e, _c = _learner(tmp_path)
+    app.runner = asm.Runner(lr)
+    code, view = app.api("GET", "/api/atelier", {}, {})
+    assert view["learning"]["documents"] == 1
+    demo = ps.build_app(cfg, demo=True)
+    assert demo.api("POST", "/api/atelier/cycle", {}, {})[0] == 400
+
+
+class _CloudAI:
+    provider = "claude"
+    label = "Claude"
+
+    def ask(self, system, msgs):
+        raise AssertionError("vos documents ne partent jamais vers une IA en ligne")
+
+
+def test_rachelle_keeps_your_documents_on_this_pc_and_marks_the_web_to_check(tmp_path):
+    lib = doc.Library(str(tmp_path / "lib"))
+    lib.add_text("Carnet", "La tontine du quartier se réunit le premier samedi du mois.")
+    r = pa.Assistant(_CloudAI(), lib).reply("Quand se réunit la tontine du quartier ?", [], lambda: {})
+    assert r["source"] == "local" and "premier samedi" in r["answer"]
+    lib.add_derived("web", "Wikipédia (fr) : Tontine", "Une tontine est une épargne collective rotative.", "x",
+                    "https://fr.wikipedia.org/wiki/Tontine")
+    found = lib.search("épargne collective rotative", 3)
+    assert "à vérifier" in pa.documents_context(found) and "rotative" in pa.documents_context(found)
+    assert pa.documents_context([{"kind": "texte", "name": "Carnet", "text": "privé", "score": 1}]) == ""
+    assert "à vérifier" in pa.from_documents({"answer": "", "topics": []}, found)["answer"]
+
+
+def test_the_local_model_reads_the_text_and_only_it(tmp_path, monkeypatch):
+    lr, e, _ = _learner(tmp_path)
+    seen = {}
+    local = modeles.ModelManifest("local", "Llama", "LOCAL", "llama3.1", "127.0.0.1", ("texte",), "LOCAL_ONLY", True)
+    cloud = modeles.ModelManifest("claude", "Claude", "CLOUD", "claude-opus-5-5", "api.anthropic.com", ("texte",),
+                                  "PUBLIC", True)
+
+    def fake(purpose, prompt, user_text, call, env=None, base_privacy="", models=None, verify=None, **kw):
+        seen.update(privacy=base_privacy, kinds={m.kind for m in models}, text=user_text)
+        out = json.dumps({"resume": "Le stop dépend de la volatilité.", "notions": ["volatilité", "stop"],
+                          "questions": [{"q": "De quoi dépend la distance du stop ?", "r": "de la volatilité"}]})
+        assert verify(out) == "" and verify("pas du JSON")
+        return modeles.Execution(True, out, "local", "llama3.1")
+    monkeypatch.setattr(modeles, "local_provider", lambda env=None: object())
+    monkeypatch.setattr(modeles, "registry", lambda env=None: [cloud, local])
+    monkeypatch.setattr(modeles, "execute", fake)
+    st = lr.state()
+    assert "modèle local" in lr.understand(st, e)
+    assert seen["privacy"] == "LOCAL_ONLY" and seen["kinds"] == {"LOCAL"} and SECRET in seen["text"]
+    assert "De quoi dépend la distance du stop ?" in {q["q"] for q in st["quiz"].values()}
+    syn = next(x for x in lr.lib.entries() if x["kind"] == "synthese")
+    assert "Le stop dépend de la volatilité." in lr.lib.text_of(syn["id"])

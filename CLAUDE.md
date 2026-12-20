@@ -225,6 +225,15 @@ survivant).
   seulement sur 127.0.0.1 (droit `EDIT_CODE`, condition `loopback`).
   Envoi de fichiers par morceaux (`/api/atelier/upload`, 2 Go), accès vérifié
   avant de lire le corps.
+- Apprentissage continu (20/12/2026, demande de l'utilisateur) :
+  `trendguard/assimilation.py` ; toutes les 20 minutes (fil lancé par
+  `panel/server.main`, jamais par `build_app`) : comprendre (modèle local
+  seul), chercher (Wikipédia, arXiv, YouTube avec `YOUTUBE_API_KEY`, aucune
+  vidéo téléchargée), interroger les IA en ligne, s'exercer (Leitner). Choix
+  de l'utilisateur : seuls les sujets partent (`TG_ATELIER_PARTAGE`), 1 $ par
+  jour (`TG_ATELIER_BUDGET_USD_JOUR`), IA sans prix déclaré jamais appelée.
+  Rachelle ne transmet plus aucun passage de vos documents à une IA en ligne.
+  Pas un réentraînement de modèle ; jamais la règle de trading.
 
 ### Profil prudent (20/12/2026)
 
