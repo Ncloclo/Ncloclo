@@ -27,7 +27,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`STRATEGIES.md`](STRATEGIES.md) | le bot peut-il « apprendre la meilleure stratégie » ? |
 | [`COUTS_REELS.md`](COUTS_REELS.md) | combien coûtent vraiment les ordres au carnet de Binance, et jusqu'à quel capital ? |
 | [`PETIT_CAPITAL.md`](PETIT_CAPITAL.md) | le bot fait-il avec 100 USDT ce qu'il fait avec 10 000 ? |
-| [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostic expert du 24 novembre 2026 : intelligence, compétences, autonomie, performances |
+| [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostics experts du 24 novembre et du 20 décembre 2026 : intelligence, compétences, autonomie, performances |
 | [`COMBINAISONS.md`](COMBINAISONS.md) | combiner TrendGuard avec les Tortues ou la cassure de Bollinger fait-il mieux ? |
 | [`MULTI_ACTIFS.md`](MULTI_ACTIFS.md) | la règle du bot sur l'or, le pétrole, les devises, les indices, les obligations et les actions |
 | [`BINANCE_HORS_CRYPTOS.md`](BINANCE_HORS_CRYPTOS.md) | l'or tokenisé, l'euro et les actions tokenisées de Binance, avec les frais du bot |
@@ -37,8 +37,9 @@ du bot (installation, commandes, panneau) est dans le
 | [`MACRO.md`](MACRO.md) | le VIX, le dollar ou les taux américains auraient-ils aidé TrendGuard ? |
 | [`PAYS.md`](PAYS.md) | les 87 pays classés par MSCI, et la règle du bot par groupe (développés, émergents, frontières, autonomes) |
 | [`SENTIMENT.md`](SENTIMENT.md) | le financement des contrats à terme ou la peur et l'avidité auraient-ils aidé ? |
+| [`PROFIL_PRUDENT.md`](PROFIL_PRUDENT.md) | réduire les mises dans une baisse du capital rendrait-il le bot meilleur ? |
 
-Les dix-sept dernières indiquent en tête la commande qui les régénère ; le
+Les dix-huit dernières indiquent en tête la commande qui les régénère ; le
 rapport de recherche se régénère avec `python trendguard_bot.py strategy
 research --data data`. Ce sont des diagnostics : une règle du bot ne change
 qu'après l'une d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat,

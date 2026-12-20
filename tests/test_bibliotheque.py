@@ -75,6 +75,24 @@ def test_refresh_keeps_relevant_papers_once_and_survives_a_failure():
     assert not bib.due(book, NOW.replace(day=27, hour=17)) and bib.due(book, NOW.replace(day=27, hour=19))
 
 
+def test_a_new_version_replaces_the_old_one_without_a_duplicate():
+    """arXiv republie un travail en v2 : une seule entrée, la dernière version,
+    pas « nouvelle » ; les doublons déjà gardés sont fondus."""
+    assert bib.base_id("2611.01234v2") == "2611.01234" and bib.version("2611.01234v2") == 2
+    assert bib.version("2611.01234") == 1
+    memory = _Memory()
+    bib.refresh(memory, NOW, lambda url: _feed(MOMENTUM))
+    v2 = MOMENTUM.replace("2611.01234v1", "2611.01234v2")
+    book = bib.refresh(memory, NOW.replace(day=25, hour=13), lambda url: _feed(v2))
+    assert [p["id"] for p in book["papers"]] == ["2611.01234v2"] and book["new"] == []
+    assert book["papers"][0]["added"] == NOW.date().isoformat()                # date d'entrée gardée
+    old = bib.parse(_feed(MOMENTUM))[0]
+    old.update(score=9, themes=["tendance"], added="2026-11-01")
+    memory.meta[bib.KEY]["papers"].append(old)                                  # doublon d'avant le correctif
+    book = bib.refresh(memory, NOW.replace(day=27, hour=13), lambda url: _feed(MOMENTUM))
+    assert [p["id"] for p in book["papers"]] == ["2611.01234v2"]
+
+
 def test_pistes_say_which_rule_and_which_question():
     memory = _Memory()
     bib.refresh(memory, datetime.now(timezone.utc), lambda url: _feed(MOMENTUM.replace("2026-11-20", datetime.now(

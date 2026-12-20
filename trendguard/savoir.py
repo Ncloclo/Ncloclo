@@ -65,7 +65,18 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 import v29
 
-from . import analyste, bibliotheque, bourses, brvm, courtiers, evenements, flux, multi_actifs, pays
+from . import (
+    analyste,
+    bibliotheque,
+    bourses,
+    brvm,
+    cot,
+    courtiers,
+    evenements,
+    flux,
+    multi_actifs,
+    pays,
+)
 from . import market_watch as mw
 from .texte import fr
 
@@ -284,7 +295,13 @@ def http_get(url: str, timeout: float = 20.0) -> bytes:
             data = r.read()
             return gzip.decompress(data) if r.headers.get("Content-Encoding", "").lower() == "gzip" else data
     except urllib.error.HTTPError as e:
-        raise mw.HttpError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+        body = e.read()
+        if (e.headers.get("Content-Encoding") or "").lower() == "gzip":
+            try:                         # message d'erreur compressé : le rendre lisible
+                body = gzip.decompress(body)
+            except OSError:
+                pass
+        raise mw.HttpError(e.code, body[:300].decode("utf-8", "replace")) from None
 
 
 @dataclass
@@ -313,9 +330,17 @@ def _from_items(items: Sequence[mw.Item], ctx: Context, family: str, kind: str) 
 
 
 def read_press(ctx: Context) -> List[Doc]:
+    """Presse crypto spécialisée. Un flux en panne (CoinDesk répond parfois
+    429) n'empêche pas les autres : la source ne tombe que si tous échouent."""
     items: List[mw.Item] = []
+    failed: List[Exception] = []
     for name, url in mw.FEEDS:
-        items += mw.parse_rss(ctx.fetch(url), name)
+        try:
+            items += mw.parse_rss(ctx.fetch(url), name)
+        except Exception as e:           # un flux à la fois
+            failed.append(e)
+    if failed and not items:
+        raise failed[0]
     return _from_items(items, ctx, "Presse spécialisée", "presse")
 
 
@@ -768,6 +793,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                              f"{fr(book['portfolio']['equity'], ',.2f')} USDT"))
             except Exception as e:
                 print(f"{now:%Y-%m-%d %H:%M:%S} UTC marchés hors cryptos illisibles : {e}")
+            try:            # positionnement des fonds (rapport COT de la CFTC) : relu au plus une fois par jour
+                book = cot.refresh(memory, now, lambda url: http_get(url, cot.TIMEOUT))
+                if book.get("tried_at") == now.isoformat(timespec="seconds"):
+                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC rapport COT : "
+                          + (f"lecture ratée ({book['error']})" if book.get("error") else
+                             f"{len(book.get('positions') or {})} marchés lus"
+                             + (f", {len(book['errors'])} en panne" if book.get("errors") else "")))
+            except Exception as e:
+                print(f"{now:%Y-%m-%d %H:%M:%S} UTC rapport COT illisible : {e}")
             try:            # analyste des matières premières (prompt v1.2) : une analyse par nouvelle séance
                 book = analyste.refresh(memory, now, os.path.join(v29.APP_DIR, "data_multi"))
                 if book.get("tried_at") == now.isoformat(timespec="seconds"):

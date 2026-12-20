@@ -181,8 +181,23 @@ survivant).
   seulement : n'agit jamais sur la règle du bot.
 - `trendguard/analyste_ia.py` : rien ne part sans IA configurée et
   `TG_ANALYSTE_IA=true` ; outils contrôlés ; mémoire écrite par l'IA à l'essai.
-- À faire si demandé : lire le rapport COT de la CFTC (gratuit) pour l'expert
-  positionnement.
+- Rapport COT de la CFTC (20/12/2026) : `trendguard/cot.py`, API publique
+  `publicreporting.cftc.gov` (déclarée dans `cyber.ALLOWLIST`), lue une fois
+  par jour par le noyau de savoir, contrat par contrat ; indice COT des
+  gestionnaires de fonds sur 156 semaines. L'expert positionnement vote ±0,3
+  aux seuls extrêmes (≥ 90, ≤ 10), s'abstient si le rapport a plus de 14
+  jours ; Brent et aluminium hors CFTC. Commande `trendguard_bot.py cot`.
+
+### Profil prudent (20/12/2026)
+
+`python -m research.profil_prudent --cache data_binance --univers
+data_univers` (`docs/PROFIL_PRUDENT.md`) : `TG_DD_THROTTLE=0.10:0.5`, marqué
+« à étudier » par les pistes du 15/12. Pire baisse ramenée vers −21 % (contre
+−25 à −34 %), mais 9 à 11 points de rendement par an en moins ; 21 paires :
+Calmar 1,54 contre 1,62 sur 2018-2022 ; 46 paires : mieux sur les deux
+périodes, mais pas de plateau (12 % : 1,80 contre 1,87) et période jamais vue
++4,4 % contre +12,1 %. Pas de proposition : l'option reste désactivée. Ne pas
+reproposer sans nouvelles données.
 
 ### Langues et paiements (25/11/2026)
 

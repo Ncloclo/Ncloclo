@@ -39,7 +39,7 @@ chaque marché :
    | macro | dollar (DXY) et taux à 10 ans, si la mesure confirme la fiche |
    | fondamental | marge de raffinage 3-2-1, ratios or/argent et cuivre/or, real brésilien, pétrole pour le sucre et le coton, calendrier cultural |
    | saisonnier | les 20 séances suivantes à la même date, 7 années sur 10 au moins |
-   | positionnement | s'abstient : le rapport COT de la CFTC n'est pas encore lu |
+   | positionnement | rapport COT de la CFTC (`cot.py`) : indice COT des gestionnaires de fonds sur 3 ans ; vote −0,3 au-dessus de 90, +0,3 sous 10, informe sans voter entre les deux ; s'abstient si le rapport a plus de 14 jours, et pour le Brent et l'aluminium (hors CFTC) |
    | géopolitique | actualités des 3 derniers jours qui touchent le marché ; baisse la confiance, ne vote pas |
 
 4. **Thèse, alternative, rupture** ; **probabilité** (score pondéré, plafonnée
@@ -119,8 +119,12 @@ qu'à l'IA choisie :
 
 ## Ce qui manque encore
 
-- **Positionnement** : le rapport COT de la CFTC (gratuit, sans clé) n'est pas
-  encore lu ; l'expert s'abstient.
+- **Positionnement, fait le 20/12/2026** : le rapport COT de la CFTC (API
+  publique `publicreporting.cftc.gov`, gratuite, sans clé) est lu une fois par
+  jour par le noyau de savoir, contrat par contrat (un contrat en panne
+  n'empêche pas les autres) ; `python trendguard_bot.py cot` montre les
+  positions, `cot lire` relit. Le poids de l'expert suit ses résultats notés,
+  comme les autres ; il ne touche jamais à la règle du bot.
 - **Fondamentaux physiques** : stocks EIA, bilans USDA, courbe des futures
   (contango ou déport) : il faut des clés gratuites (EIA, USDA) ou d'autres
   sources.

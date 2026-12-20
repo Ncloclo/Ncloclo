@@ -546,6 +546,17 @@ def levels(ind: Dict[str, Any], direction: str) -> Dict[str, Any]:
     return {"declenchement": r(c), "invalidation": r(c - k * risk), "objectifs": [r(c + k * 2 * risk), r(c + k * 3 * risk)]}
 
 
+def expert_positionnement(code: str, cot_book: Any, now: datetime) -> Opinion:
+    """L'analyste positionnement (prompt, §5) : le rapport COT de la CFTC
+    (`cot.py`). Il ne vote qu'aux extrêmes de l'indice COT ; ailleurs il
+    informe sans voter, et s'abstient sans rapport frais."""
+    from . import cot
+    o = cot.opinion(code, cot_book, now)
+    args = (Arg("positionnement", o["texte"], "D"),) if o["texte"] else ()
+    return Opinion("positionnement", float(o["avis"]), args, o["changerait"], abstains=not o["vote"],
+                   missing=(o["manque"],) if o["manque"] else ())
+
+
 def audit(ind: Dict[str, Any], regime: str, opinions: Sequence[Opinion], direction: str) -> List[str]:
     """L'auditeur (prompt, §4, étape 6) : trois raisons concrètes d'avoir tort."""
     out = []
@@ -562,7 +573,11 @@ def audit(ind: Dict[str, Any], regime: str, opinions: Sequence[Opinion], directi
         out.append(f"RSI {_num(ind['rsi'], 0)} : mouvement déjà étendu, risque de récence")
     if abs(ind["z20"]) > 2:
         out.append("mouvement récent statistiquement rare : le prolonger serait un récit trop beau")
-    out.append("aucune donnée physique (stocks, bilans) ni de positionnement (COT) dans cette analyse")
+    pos = next((o for o in opinions if o.expert == "positionnement"), None)
+    if pos is None or pos.missing:
+        out.append("aucune donnée physique (stocks, bilans) ni de positionnement (COT) dans cette analyse")
+    else:
+        out.append("aucune donnée physique (stocks, bilans) dans cette analyse")
     return out[:3]
 
 
@@ -603,7 +618,8 @@ def summary_text(code: str, d: Dict[str, Any], lv: Dict[str, Any]) -> str:
 
 
 def analyse(code: str, close: pd.DataFrame, now: datetime, state: Dict[str, Any], headlines: Optional[Sequence[str]],
-            events_book: Any = None, contradicted: Sequence[str] = (), min_alert: float = 0.65) -> Optional[Dict[str, Any]]:
+            events_book: Any = None, contradicted: Sequence[str] = (), min_alert: float = 0.65,
+            cot_book: Any = None) -> Optional[Dict[str, Any]]:
     """L'analyse d'un marché, au format du prompt (§9.1), avec l'avis de
     chaque expert ; None sans historique suffisant."""
     if code not in close:
@@ -617,7 +633,7 @@ def analyse(code: str, close: pd.DataFrame, now: datetime, state: Dict[str, Any]
     mdl = models(close)
     opinions = [expert_technique(ind, regime), expert_quant(ind), expert_macro(code, sheet, close, contradicted),
                 expert_fondamental(code, sheet, close, mdl, month), expert_saisonnier(close[code], now),
-                Opinion("positionnement", 0.0, (), "", abstains=True, missing=("positionnement des fonds (COT, CFTC)",)),
+                expert_positionnement(code, cot_book, now),
                 expert_geopolitique(sheet, headlines)]
     geo_hits = any(a.text.startswith("actualité") for a in opinions[-1].args)
     w = weights(state, opinions, code, regime)
@@ -868,13 +884,15 @@ def _prune(state: Dict[str, Any], now: datetime) -> None:
 
 
 def run(close: pd.DataFrame, now: datetime, state: Dict[str, Any], headlines: Optional[Sequence[str]] = None,
-        events_book: Any = None, markets: Sequence[str] = CODES, min_alert: float = 0.65) -> Dict[str, Any]:
+        events_book: Any = None, markets: Sequence[str] = CODES, min_alert: float = 0.65,
+        cot_book: Any = None) -> Dict[str, Any]:
     """Une journée de l'analyste : post-mortem des épisodes échus, relations,
     analyses, épisodes, prévisions d'entraînement, lacunes ; rend la vue."""
     pm = post_mortem(state, close)
     rel = relations(close, now)
     contradicted = [f"{r['de']}>{r['vers']}" for r in rel if r["contredite"]]
-    analyses = [a for a in (analyse(c, close, now, state, headlines, events_book, contradicted, min_alert)
+    analyses = [a for a in (analyse(c, close, now, state, headlines, events_book, contradicted, min_alert,
+                                    cot_book)
                             for c in markets if c in MARKETS) if a]
     known = {e["id"] for e in state.get("episodes") or []}
     state.setdefault("episodes", []).extend(episode_of(a, now) for a in analyses
@@ -942,7 +960,8 @@ def refresh(memory: Any, now: datetime, multi_cache: str, cache: str = CACHE, ma
         return book
     state = load_state(cache)
     heads = headlines_of(memory, now)
-    v = run(close, now, state, heads, memory.get(evenements.KEY), markets, min_alert)
+    from . import cot
+    v = run(close, now, state, heads, memory.get(evenements.KEY), markets, min_alert, memory.get(cot.KEY))
     # La partie IA : rien ne part sans IA configurée et activée (TG_ANALYSTE_IA).
     from . import analyste_ia
     v["ia"] = analyste_ia.daily(v, state, dict(os.environ), now, heads or [], close, cache, min_alert, markets)

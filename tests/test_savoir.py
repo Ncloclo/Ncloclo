@@ -318,3 +318,35 @@ def test_investing_com_is_read_by_its_public_feeds_only(memory):
     assert "Investing.com" in down["errors"]
     from trendguard import cyber
     assert "www.investing.com" in cyber.ALLOWLIST and "www.tradingview.com" not in cyber.ALLOWLIST
+
+
+def test_one_press_feed_down_does_not_silence_the_press(memory):
+    """CoinDesk répond parfois 429 : les autres flux de presse sont gardés ;
+    la source ne tombe que si tous ses flux échouent."""
+    from trendguard import market_watch as mw
+    first = mw.FEEDS[0][1].split("/")[2]
+    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(broken=(first,)))
+    assert "Presse spécialisée" not in run["errors"] and run["read"]["Presse spécialisée"] == 6
+    hosts = tuple(u.split("/")[2] for _n, u in mw.FEEDS)
+    down = savoir.collect(memory, UNIVERSE, [], NOW + timedelta(hours=2), fetch=fake_internet(broken=hosts))
+    assert "Presse spécialisée" in down["errors"]
+
+
+def test_a_gzipped_error_body_is_made_readable(monkeypatch):
+    import gzip
+    import io
+    import urllib.error
+    import urllib.request
+    from email.message import Message
+
+    from trendguard import market_watch as mw
+    headers = Message()
+    headers["Content-Encoding"] = "gzip"
+
+    def refuse(req, timeout=0):
+        raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", headers,
+                                     io.BytesIO(gzip.compress(b"slow down")))
+    monkeypatch.setattr(urllib.request, "urlopen", refuse)
+    with pytest.raises(mw.HttpError) as e:
+        savoir.http_get("https://example.org/feed")
+    assert "slow down" in str(e.value) and e.value.status == 429
