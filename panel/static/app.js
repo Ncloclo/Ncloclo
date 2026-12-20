@@ -36,6 +36,7 @@ import "./js/pages/positions.js";
 import "./js/pages/veille.js";
 import "./js/pages/journal.js";
 import "./js/pages/reglages.js";
+import "./js/pages/analyste.js";
 import "./js/pages/paiements.js";
 import { startGeo } from "./js/geo.js";
 

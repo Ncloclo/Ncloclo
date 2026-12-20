@@ -169,6 +169,21 @@ survivant).
   par zone ; choix du pays sur la page. Courtiers : accueil selon le pays
   (Côte d'Ivoire : sources secondaires ; États-Unis : CFD interdits).
 
+### Analyste des matières premières (25/11/2026)
+
+- Demande de l'utilisateur : améliorer le bot avec le prompt système TrendGuard
+  v1.2 du Formateur, rangé tel quel dans `trendguard/prompts/trendguard_v1_2.md`
+  et enregistré dans le socle des IA (`analyste` 1.2.0 : le modifier demande une
+  nouvelle version).
+- `trendguard/analyste.py` (`docs/ANALYSTE.md`) : la méthode appliquée par le
+  code, sans IA, aux 17 matières premières ; chaque analyse est notée 4 semaines
+  plus tard, les prévisions à 5 séances donnent la calibration. Information
+  seulement : n'agit jamais sur la règle du bot.
+- `trendguard/analyste_ia.py` : rien ne part sans IA configurée et
+  `TG_ANALYSTE_IA=true` ; outils contrôlés ; mémoire écrite par l'IA à l'essai.
+- À faire si demandé : lire le rapport COT de la CFTC (gratuit) pour l'expert
+  positionnement.
+
 ### Langues et paiements (25/11/2026)
 
 - Demande de l'utilisateur : reconnaître la position de l'utilisateur, lui

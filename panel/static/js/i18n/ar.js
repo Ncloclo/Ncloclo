@@ -179,4 +179,6 @@ export default {
   "Ne donnez jamais votre code secret ni un code reçu par SMS, même à quelqu'un qui se dit de votre banque ou de votre opérateur.": "لا تعطِ أبدًا رمزك السري أو رمزًا وصلك عبر رسالة نصية، حتى لمن يدّعي أنه من مصرفك أو مشغّلك.",
   "Vérifiez le nom du bénéficiaire avant de confirmer un envoi : un paiement mobile envoyé ne se rattrape pas.": "تحقق من اسم المستفيد قبل تأكيد أي تحويل: الدفعة المرسلة عبر الهاتف لا يمكن استرجاعها.",
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "فضّل الخدمات المرخّصة في بلدك وتطبيقاتها الرسمية؛ وقارن الرسوم (الصرف، السحب، الإرسال) قبل الإرسال.",
+  "Analyste": "المحلل",
+  "Analyste des matières premières": "محلل المواد الأولية",
 };

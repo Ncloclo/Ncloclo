@@ -179,4 +179,6 @@ export default {
   "Ne donnez jamais votre code secret ni un code reçu par SMS, même à quelqu'un qui se dit de votre banque ou de votre opérateur.": "切勿透露您的 PIN 码或短信验证码，即使对方自称来自您的银行或运营商。",
   "Vérifiez le nom du bénéficiaire avant de confirmer un envoi : un paiement mobile envoyé ne se rattrape pas.": "确认转账前请核对收款人姓名：已发送的移动支付无法追回。",
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "优先选择在您国家获得许可的服务及其官方应用；发送前比较费用（兑换、取现、汇款）。",
+  "Analyste": "分析师",
+  "Analyste des matières premières": "大宗商品分析师",
 };

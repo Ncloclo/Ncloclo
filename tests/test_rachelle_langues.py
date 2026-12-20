@@ -125,3 +125,15 @@ def test_geo_payments_and_chat_routes(demo_server):
     assert r["lang"] == "en" and "M-Pesa" in r["answer"] and r["why"][0].startswith("answered by")
     for path in ("/api/geo", "/api/geo/locate", "/api/payments"):
         assert interface.command_class("GET", path) == "READ"
+
+
+def test_analyst_route_and_rachelle_on_commodities(demo_server):
+    code, _h, v = _get(demo_server + "/api/analyste")
+    assert code == 200 and len(v["analyses"]) == 17 and "etat" in v["ia"]
+    a = v["analyses"][0]
+    assert a["mode"] == "paper" and 0.5 <= a["probabilite"] <= 0.85 and a["resume_humain"]
+    r = _post(demo_server + "/api/assistant", {"message": "Et le café ?", "lang": "fr"})
+    assert "CAFÉ" in r["answer"] and r["actions"][0]["href"] == "#analyst"
+    r = _post(demo_server + "/api/assistant", {"message": "What about gold?", "lang": "en"})
+    assert "**Gold**" in r["answer"] and "Information only" in r["answer"]
+    assert interface.command_class("GET", "/api/analyste") == "ANALYZE"

@@ -723,6 +723,32 @@ dialog[open] { animation: pop .35s var(--ease); }
 .pay-where { margin: 10px 0 0; }
 .pay-country { max-width: 260px; }
 .pay-safety { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; }
+/* Analyste des matières premières */
+.an-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px; margin-top: 12px; }
+.an-card { display: grid; gap: 8px; align-content: start; min-width: 0; padding: 14px; border: 1px solid var(--border); border-radius: var(--ctl-r); background: var(--surface-2); }
+.an-card.alerte { border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
+.an-card p { margin: 0; }
+.an-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.an-title { display: grid; gap: 2px; min-width: 0; }
+.an-title h3 { margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.an-line { font-size: 13.5px; color: var(--ink-2); }
+.an-line .up { color: var(--up); }
+.an-line .down { color: var(--down); }
+.an-sum { font-size: 13.5px; }
+.an-dispute { font-size: 12.5px; color: var(--warn); }
+.an-experts { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.an-experts li { display: grid; grid-template-columns: 110px minmax(0, 1fr) 44px; align-items: center; gap: 8px; }
+.an-experts .num { text-align: end; font-family: var(--mono); color: var(--muted); }
+.an-bar { position: relative; height: 8px; border-radius: 4px; background: var(--surface); overflow: hidden; }
+.an-bar.off { opacity: .35; }
+.an-bar i { position: absolute; top: 0; bottom: 0; }
+.an-bar i.up { background: var(--up); }
+.an-bar i.down { background: var(--down); }
+.an-more summary { cursor: pointer; font-size: 12.5px; color: var(--muted); }
+.an-more ul { display: grid; gap: 4px; margin-top: 6px; font-size: 12.5px; }
+.an-gaps { display: grid; gap: 6px; font-size: 13.5px; }
+td.down { color: var(--down); }
+td.muted { color: var(--muted); }
 /* Langue du panneau */
 .lang-ctl { display: grid; gap: 6px; justify-items: start; margin-top: 12px; }
 .lang-pick { max-width: min(100%, 380px); }

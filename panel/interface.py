@@ -44,6 +44,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/countries"): ("READ", "pays du monde"), ("GET", "/api/brvm"): ("READ", "BRVM (Abidjan)"),
     ("GET", "/api/brokers"): ("READ", "courtiers et plateformes (démonstration seulement)"),
     ("GET", "/api/exchanges"): ("READ", "bourses du monde"),
+    ("GET", "/api/analyste"): ("ANALYZE", "analyste des matières premières (information, aucun ordre)"),
     ("GET", "/api/geo"): ("READ", "pays, fuseaux et langues officielles (l'appareil choisit sa langue)"),
     ("GET", "/api/geo/locate"): ("READ", "ville la plus proche d'une position (rien n'est gardé)"),
     ("GET", "/api/payments"): ("READ", "moyens de paiement d'un pays (information seulement)"),

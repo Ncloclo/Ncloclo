@@ -7,9 +7,10 @@ A topic without an English text is answered in French, saying so."""
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from trendguard import paiements, profil
+from trendguard import analyste, paiements, profil
 
 NAME = "Rachelle"
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
@@ -453,6 +454,43 @@ STATES = {"absent": "not connected", "attente": "not read yet", "demo": "demo co
           "erreur": "error", "ferme": "terminal closed", "indisponible": "unavailable"}
 
 
+NAMES = {"or": "Gold", "argent": "Silver", "platine": "Platinum", "palladium": "Palladium", "cuivre": "Copper",
+         "aluminium": "Aluminium", "brent": "Brent crude", "wti": "WTI crude", "gaz": "Natural gas",
+         "essence": "Gasoline", "fioul": "Heating oil (diesel)", "ble": "Wheat", "mais": "Corn", "soja": "Soybeans",
+         "cafe": "Coffee", "sucre": "Sugar", "coton": "Cotton"}
+REGIMES = {"tendance_haussiere": "uptrend", "tendance_baissiere": "downtrend", "range": "range (no direction)",
+           "volatilite_haute": "high volatility", "choc": "shock"}
+DIRECTIONS = {"haussier": "higher", "baissier": "lower", "neutre": "no clear direction"}
+STATUSES = {"alerte": "ALERT", "surveillance": "watch", "rien": "nothing", "suspendu": "suspended"}
+EXPERT_NAMES = {"technique": "technical", "quant": "quant", "macro": "macro", "fondamental": "fundamental",
+                "saisonnier": "seasonal", "positionnement": "positioning", "geopolitique": "geopolitics"}
+
+
+def a_analyste(ctx: Dict[str, Any]) -> str:
+    """The commodities analyst: the named market, or all of them."""
+    v = ctx.get("analyste") or {}
+    rows = v.get("analyses") or []
+    if not rows:
+        return "The commodities analyst has not worked yet: it follows the daily reading of prices (« Analyst » page)."
+    raw = unicodedata.normalize("NFKD", str(ctx.get("message", "")))
+    text = " ".join("".join(ch if ch.isalnum() else " " for ch in raw if not unicodedata.combining(ch)).lower().split())
+    picked = [a for a in rows if a["marche"] in analyste.named(text)][:2]
+    lines = []
+    for a in picked or sorted(rows, key=lambda x: -x["probabilite"])[:5]:
+        lv = a.get("niveaux") or {}
+        line = (f"- **{NAMES.get(a['marche'], a['nom'])}**: {STATUSES[a['statut']]}, leaning "
+                f"{DIRECTIONS[a['direction']]} over 1-6 weeks ({a['probabilite'] * 100:.0f}%), {REGIMES[a['regime']]}")
+        if picked and lv.get("invalidation") is not None:
+            line += f"; the idea fails on a close {'below' if a['direction'] == 'haussier' else 'above'} {lv['invalidation']:,.2f}"
+        lines.append(line + ".")
+        if picked:
+            votes = ", ".join(f"{EXPERT_NAMES.get(k, k)} {val:+.2f}" for k, val in (a.get("avis_experts") or {}).items()
+                              if val is not None)
+            lines.append(f"  Experts: {votes}." + (" Disputed market." if a.get("desaccords") else ""))
+    head = "**Commodities analyst**" + (f" (session of {v.get('last_close')})" if v.get("last_close") else "") + ":"
+    return "\n".join([head] + lines + ["Information only: no order; the bot's rule does not change."])
+
+
 def a_paiements(ctx: Dict[str, Any]) -> str:
     country = str(ctx.get("country") or "CI")
     v = paiements.methods(country)
@@ -474,7 +512,7 @@ EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "news": a_news, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
     "report": a_report, "advice": a_advice, "sell": a_sell, "selection": a_selection, "watch": a_watch,
-    "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements,
+    "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     **{k: gloss(k) for k in ("stop", "breakout", "regime", "r", "drawdown", "paper", "spread", "fees", "trend",
                              "fng", "dominance")},
 }
@@ -533,6 +571,7 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "trend": ("trend following", "trend"),
     "fng": ("fear", "greed", "fear and greed"),
     "dominance": ("dominance",),
+    "analyste": ("analyst", "commodities", "commodity", "raw materials"),
     "paiements": ("payment", "payments", "pay", "how to pay", "how do i pay", "payment methods", "mobile money",
                   "bank card", "prepaid card", "debit card", "credit card", "bank", "banking", "bank transfer",
                   "deposit", "withdraw money", "top up", "orange money", "mtn momo", "m pesa", "wave", "paypal",

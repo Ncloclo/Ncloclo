@@ -246,6 +246,12 @@ panneau de contrôle ») :
   bourses dans votre heure, accès aux bourses et aux courtiers depuis votre
   pays, capital dans votre monnaie (une soixantaine)
   ([`docs/PROFIL.md`](docs/PROFIL.md)) ;
+- **Analyste** (menu Analyse) : la méthode du prompt système TrendGuard v1.2
+  appliquée chaque jour aux 17 matières premières (régime, conseil d'experts,
+  probabilité, invalidation, trois raisons d'avoir tort), notée à son échéance
+  et calibrée par des prévisions d'entraînement ; avec une IA activée, le prompt
+  complet lui est envoyé. Information seulement
+  ([`docs/ANALYSTE.md`](docs/ANALYSTE.md)) ;
 - **Paiement** (menu, sous Réglages) : les moyens de payer, d'être payé et
   d'envoyer de l'argent dans le pays de l'appareil et sa zone (paiement
   mobile, cartes de débit et prépayées, passerelles en ligne, banque, envoi

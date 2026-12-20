@@ -77,6 +77,7 @@ RETRYABLE = ("délai dépassé", "réseau injoignable", "quota ou limite de déb
 POLICIES: Dict[str, Dict[str, float]] = {
     "rachelle": {"quality": 0.4, "reliability": 0.4, "speed": 0.2},    # réponse rapide
     "veille": {"quality": 0.6, "reliability": 0.4, "speed": 0.0},      # analyse de fond
+    "analyste": {"quality": 0.6, "reliability": 0.4, "speed": 0.0},    # matières premières (prompt v1.2)
     "defaut": {"quality": 0.5, "reliability": 0.5, "speed": 0.0},
 }
 SLOW_MS = 30_000                  # médiane à partir de laquelle la rapidité vaut 0
@@ -140,6 +141,8 @@ PROMPTS: Tuple[PromptVersion, ...] = (
     PromptVersion("rachelle", "1.0.0", "9f29d5a69fae", "ACTIVE", "panel/assistant.py",
                   "texte, montants vérifiés"),
     PromptVersion("banc", "2.0.0", "ba4b78a4e40b", "ACTIVE", "trendguard/modeles.py", "un mot ou un nombre"),
+    PromptVersion("analyste", "1.2.0", "8674f9a6ba11", "ACTIVE", "trendguard/prompts/trendguard_v1_2.md",
+                  "JSON (§9.1), demandes d'outils et bloc mémoire, contrôlés par trendguard/analyste_ia.py"),
 )
 
 
@@ -678,7 +681,7 @@ def invented_amounts(answer: str, sources: str, tolerance: float = 0.01) -> List
 
 def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages: List[Dict[str, str]],
               post: Callable[..., Any] = mw.http_post_json, claude_factory: Optional[Callable[[str], Any]] = None,
-              refusal: str = "") -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
+              refusal: str = "", max_tokens: int = 1024) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
     """Un appel « conversation » par l'adaptateur du fournisseur (SDK
     Anthropic pour Claude, API compatible pour les autres et le modèle
     local) : (texte, (jetons d'entrée, de sortie) quand ils sont donnés).
@@ -689,7 +692,7 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
         else:
             import anthropic
             client = anthropic.Anthropic(api_key=key, timeout=60.0, max_retries=1)
-        r = client.messages.create(model=model, max_tokens=1024, system=system, messages=messages)
+        r = client.messages.create(model=model, max_tokens=max_tokens, system=system, messages=messages)
         u = getattr(r, "usage", None)
         tokens = (getattr(u, "input_tokens", None), getattr(u, "output_tokens", None))
         if r.stop_reason == "refusal":
