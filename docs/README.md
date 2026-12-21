@@ -27,7 +27,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`STRATEGIES.md`](STRATEGIES.md) | le bot peut-il « apprendre la meilleure stratégie » ? |
 | [`COUTS_REELS.md`](COUTS_REELS.md) | combien coûtent vraiment les ordres au carnet de Binance, et jusqu'à quel capital ? |
 | [`PETIT_CAPITAL.md`](PETIT_CAPITAL.md) | le bot fait-il avec 100 USDT ce qu'il fait avec 10 000 ? |
-| [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostics experts du 24 novembre et du 20 décembre 2026 : intelligence, compétences, autonomie, performances |
+| [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostics experts du 24 novembre, du 20 et du 21 décembre 2026 : intelligence, compétences, autonomie, performances |
 | [`COMBINAISONS.md`](COMBINAISONS.md) | combiner TrendGuard avec les Tortues ou la cassure de Bollinger fait-il mieux ? |
 | [`MULTI_ACTIFS.md`](MULTI_ACTIFS.md) | la règle du bot sur l'or, le pétrole, les devises, les indices, les obligations et les actions |
 | [`BINANCE_HORS_CRYPTOS.md`](BINANCE_HORS_CRYPTOS.md) | l'or tokenisé, l'euro et les actions tokenisées de Binance, avec les frais du bot |
@@ -38,8 +38,10 @@ du bot (installation, commandes, panneau) est dans le
 | [`PAYS.md`](PAYS.md) | les 87 pays classés par MSCI, et la règle du bot par groupe (développés, émergents, frontières, autonomes) |
 | [`SENTIMENT.md`](SENTIMENT.md) | le financement des contrats à terme ou la peur et l'avidité auraient-ils aidé ? |
 | [`PROFIL_PRUDENT.md`](PROFIL_PRUDENT.md) | réduire les mises dans une baisse du capital rendrait-il le bot meilleur ? |
+| [`REGIMES.md`](REGIMES.md) | dans quels régimes de marché la stratégie gagne-t-elle, et où échoue-t-elle ? |
+| [`COMITE_ETUDE.md`](COMITE_ETUDE.md) | le comité d'agents aurait-il aidé la règle ? |
 
-Les dix-huit dernières indiquent en tête la commande qui les régénère ; le
+Les vingt dernières indiquent en tête la commande qui les régénère ; le
 rapport de recherche se régénère avec `python trendguard_bot.py strategy
 research --data data`. Ce sont des diagnostics : une règle du bot ne change
 qu'après l'une d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat,
@@ -52,13 +54,78 @@ qu'après l'une d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat
 | [`AUDIT.md`](AUDIT.md) | audit et diagnostic expert du 28 au 30 septembre 2026 : état, constats, plan d'action |
 | [`DIAGNOSTIC_CODE.md`](DIAGNOSTIC_CODE.md) | analyse du code du 30 septembre 2026 : mesures, harmonisation, structure |
 | [`revues/`](revues/) | revues hebdomadaires écrites par la routine du lundi |
+
+## Apprendre avec le bot
+
+| Document | Ce qu'on y trouve |
+| --- | --- |
+| [`ATELIER.md`](ATELIER.md) | Atelier : charger fichiers, vidéos, images et textes, apprentissage continu, programme d'études en finance, modifier le code (protégé) ; ce qui change et ce qui ne change pas |
+| [`CONSEILLER.md`](CONSEILLER.md) | Conseiller : réponses approfondies (mémoire, web, autres IA, harmonisation), questions du bot, auto-diagnostic et propositions validées par vous |
+| [`FORMATEUR_SECURITE.md`](FORMATEUR_SECURITE.md) | cours de sécurité défensif (éducatif) : comprendre une attaque pour s'en défendre, relié aux protections du bot |
+| [`SAVOIR.md`](SAVOIR.md) | noyau de savoir : ce que le bot lit sur Internet, demande aux IA, et ce qu'il en fait (ou pas) |
+| [`TRADING.md`](TRADING.md) | ce que le bot sait du trading : grands traders, stratégies publiées (testées dans son tournoi), plateformes |
+| [`LIBRE.md`](LIBRE.md) | bot libre : un second portefeuille fictif qui applique seul ce qu'il apprend, à côté du bot principal |
+
+## Marchés, bourses et courtiers
+
+| Document | Ce qu'on y trouve |
+| --- | --- |
+| [`ANALYSTE.md`](ANALYSTE.md) | l'analyste des matières premières : le prompt système v1.2, sans IA puis avec une IA |
+| [`BOURSES.md`](BOURSES.md) | bourses du monde : séances, indices, régulateurs, pages officielles lues, règle mesurée sur chaque place |
 | [`BRVM.md`](BRVM.md) | la BRVM (Abidjan) : ce que le bot lit, garde et en fait |
+| [`COURTIERS.md`](COURTIERS.md) | courtiers et plateformes : annuaire, cours comparés, comptes de démonstration, plan miroir à blanc |
+
+## Votre profil
+
+| Document | Ce qu'on y trouve |
+| --- | --- |
 | [`PROFIL.md`](PROFIL.md) | votre profil : pays, fuseau horaire et monnaie ; un bot universel |
 | [`PAIEMENTS.md`](PAIEMENTS.md) | la page Paiement : moyens de payer du pays de l'appareil, position et vie privée |
 | [`LANGUES.md`](LANGUES.md) | la langue officielle du pays de l'appareil, pour le panneau et Rachelle |
-| [`ATELIER.md`](ATELIER.md) | Atelier : charger fichiers, vidéos, images et textes, apprendre des leçons à Rachelle, modifier le code (protégé) ; ce qui change et ce qui ne change pas |
-| [`CONSEILLER.md`](CONSEILLER.md) | Conseiller : réponses approfondies (mémoire, web, autres IA, harmonisation), questions du bot, auto-diagnostic et propositions validées par vous |
-| [`FORMATEUR_SECURITE.md`](FORMATEUR_SECURITE.md) | cours de sécurité défensif (éducatif) : comprendre une attaque pour s'en défendre, relié aux protections du bot |
-| [`ANALYSTE.md`](ANALYSTE.md) | l'analyste des matières premières : le prompt système v1.2, sans IA puis avec une IA |
-| [`BOURSES.md`](BOURSES.md) | bourses du monde : séances, indices, régulateurs, pages officielles lues, règle mesurée sur chaque place |
-| [`COURTIERS.md`](COURTIERS.md) | courtiers et plateformes : annuaire, cours comparés, comptes de démonstration, plan miroir à blanc |
+
+## La plateforme, étape par étape (prompt maître)
+
+Chaque étape a son document de conception ; la plupart ont aussi un état
+mesuré, réécrit par la commande indiquée en tête.
+
+| Étape | Conception | État mesuré | Sujet |
+| --- | --- | --- | --- |
+| — | [`PLATEFORME.md`](PLATEFORME.md) | – | le prompt maître appliqué à TrendGuard : vue d'ensemble des étapes |
+| 4 | [`COGNITIF.md`](COGNITIF.md) | – | noyau cognitif : d'une demande à un résultat vérifié |
+| 5 | [`AGENTS.md`](AGENTS.md) | – | comité d'agents financiers : analyses croisées, critique, vote |
+| 6 | [`MODELES.md`](MODELES.md) | – | socle multi-modèles d'IA : registre, routage, banc d'essai, modèle local |
+| 7 | [`FINANCE.md`](FINANCE.md) | – | cœur d'intelligence financière : l'analyse de chaque nuit |
+| 8 | [`MOTEUR_QUANT.md`](MOTEUR_QUANT.md) | [`QUANT.md`](QUANT.md) | moteur quantitatif et son laboratoire sur les cours de Binance |
+| 9 | [`MOTEUR_STRATEGIE.md`](MOTEUR_STRATEGIE.md) | – | la règle écrite comme une fiche versionnée |
+| 10 | [`MOTEUR_BACKTEST.md`](MOTEUR_BACKTEST.md) | [`VALIDATION.md`](VALIDATION.md) | moteur de backtest et validation de la règle |
+| 11 | [`MOTEUR_RISQUE.md`](MOTEUR_RISQUE.md) | – | risque évalué avant et après les achats |
+| 12 | [`MOTEUR_PORTEFEUILLE.md`](MOTEUR_PORTEFEUILLE.md) | [`PORTEFEUILLE.md`](PORTEFEUILLE.md) | portefeuille : taille des achats éprouvée |
+| 13 | [`ACCEPTATION_PAPER.md`](ACCEPTATION_PAPER.md) | [`ACCEPTATION.md`](ACCEPTATION.md) | critères d'acceptation du paper |
+| 14 | [`MOTEUR_POLITIQUE.md`](MOTEUR_POLITIQUE.md) | – | quand un achat est permis, limité ou soumis à votre accord |
+| 15 | [`MOTEUR_AUTORISATION.md`](MOTEUR_AUTORISATION.md) | – | qui peut faire quoi, sur quelle ressource |
+| 16 | [`PORTE_EXECUTION.md`](PORTE_EXECUTION.md) | [`PORTE_EXAMEN.md`](PORTE_EXAMEN.md) | dernière barrière avant un ordre |
+| 17 | [`DEPLOIEMENT_REEL.md`](DEPLOIEMENT_REEL.md) | [`DEPLOIEMENT.md`](DEPLOIEMENT.md) | exécution réelle par paliers (verrous du réel) |
+| 18 | [`PLAN_DE_CONTROLE.md`](PLAN_DE_CONTROLE.md) | [`CONTROLE.md`](CONTROLE.md) | plan de contrôle de la production |
+| 19 | [`APPRENTISSAGE_CONTINU.md`](APPRENTISSAGE_CONTINU.md) | – | apprentissage continu et gouvernance des modèles |
+| 20 | [`CYBERSECURITE.md`](CYBERSECURITE.md) | [`CYBER.md`](CYBER.md) | cybersécurité et autodéfense (jamais offensive) |
+| 21 | [`INTERFACE.md`](INTERFACE.md) | – | interface humain-IA du panneau |
+| 22 | [`RECHERCHE.md`](RECHERCHE.md) | [`CONNAISSANCES.md`](CONNAISSANCES.md) | recherche et connaissances : ce que le bot lit et croit |
+| 24 | [`MEMOIRE.md`](MEMOIRE.md) | – | mémoire et graphe de connaissances |
+| 25 | [`MONDE.md`](MONDE.md) | [`MONDE_ETAT.md`](MONDE_ETAT.md) | raisonnement et modèle du monde |
+| 26 | [`CAUSAL.md`](CAUSAL.md) | [`CAUSES.md`](CAUSES.md) | intelligence causale : ce qui est prouvé |
+| 27 | [`OBJECTIFS.md`](OBJECTIFS.md) | [`PLAN.md`](PLAN.md) | mission, objectifs et plan |
+| 28 | [`JUMEAU.md`](JUMEAU.md) | [`JUMEAU_ETAT.md`](JUMEAU_ETAT.md) | jumeau numérique et simulation |
+| 29 | [`PERCEPTION.md`](PERCEPTION.md) | [`PERCEPTION_ETAT.md`](PERCEPTION_ETAT.md) | perception et observations multi-sources |
+| 30-31 | [`INGENIERIE.md`](INGENIERIE.md) | [`INGENIERIE_ETAT.md`](INGENIERIE_ETAT.md) | ingénierie et exploitation |
+| 32 | [`SRE.md`](SRE.md) | [`SRE_ETAT.md`](SRE_ETAT.md) | fiabilité et autoréparation encadrée |
+| transverse | [`GOUVERNANCE.md`](GOUVERNANCE.md) | [`GOUVERNANCE_ETAT.md`](GOUVERNANCE_ETAT.md) | gouvernance de l'architecture (RACI, décisions) |
+
+## Registres tirés du code
+
+Réécrits par leur module ; un test vérifie qu'ils sont à jour.
+
+| Document | Ce qu'on y trouve |
+| --- | --- |
+| [`CONTRATS.md`](CONTRATS.md) | contrats entre les modules (`python -m trendguard.contrats`) |
+| [`DONNEES.md`](DONNEES.md) | socle de données, journal financier (`python -m trendguard.donnees catalogue`) |
+| [`FEUILLE_DE_ROUTE.md`](FEUILLE_DE_ROUTE.md) | feuille de route : priorités, dépendances et portes (`python -m trendguard.chantiers`) |

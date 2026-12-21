@@ -46,7 +46,7 @@ from . import diagnostics as dg
 from . import market_watch as mw
 from . import trend_strategy as ts
 from .bot_types import last_closed_day
-from .texte import fr
+from .texte import fr, jour
 
 
 class RoutinesMixin:
@@ -661,7 +661,7 @@ class RoutinesMixin:
                             f"depuis {waited / 60:.0f} min")
         if waited >= 3600 and not self.state.get("decision_deferred_notified") == day:
             self.state["decision_deferred_notified"] = day
-            self.notifier(f"⚠️ TrendGuard : décision du {day} bloquée depuis "
+            self.notifier(f"⚠️ TrendGuard : décision du {jour(day)} bloquée depuis "
                           f"{fr(waited / 3600, '.1f')} h ({why}). Vérifier la connexion "
                           f"à Binance.", critical=True)
 
@@ -846,7 +846,7 @@ class RoutinesMixin:
                    and s["close"] > s["prior_high"] and s["mom"] > 0}
         n = learning.evaluate(self._learning(), day, sold, signals, not bull)
         if n:
-            self.logger.info(f"[APPRENTISSAGE] {n} prévision(s) comparée(s) à la clôture du {day}")
+            self.logger.info(f"[APPRENTISSAGE] {n} prévision(s) comparée(s) à la clôture du {jour(day)}")
 
     def _anticipate(self, now: datetime) -> None:
         """Dans les 3 h avant la clôture : prévient une fois par soir quand
@@ -901,7 +901,7 @@ class RoutinesMixin:
                 nxt += timedelta(days=1)
             h_left, rem = divmod(int((nxt - now).total_seconds()), 3600)
             day = last_closed_day(now, self.g.decision_delay_sec)
-            when = (f"décision du {day} en attente (nouvel essai à chaque cycle)"
+            when = (f"décision du {jour(day)} en attente (nouvel essai à chaque cycle)"
                     if self.state.get("last_decision_day") != day
                     else f"prochaine décision dans {h_left} h {rem // 60:02d}")
             bull = self.state.get("last_regime_bull")

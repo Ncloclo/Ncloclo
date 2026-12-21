@@ -44,7 +44,7 @@ from .cognitif import (
     uncertainty,
 )
 from .systeme import Deps, read_state
-from .texte import fr
+from .texte import fr, jour, jour_heure
 
 GOAL = "analyse et diagnostic expert du bot, de sa stratégie et de son PC"
 SAFE_MODE_ACTION = "activer le mode sûr : python trendguard_bot.py mode-sur on"
@@ -173,13 +173,13 @@ def cross_checks(runs: Dict[str, TaskRun]) -> List[Check]:
     if dec:
         ok = dec["last"] == dec["expected"]
         out.append(Check("Décision du jour à l'heure", "TEMPORAL_CHECK", "VERIFIED" if ok else "CONTRADICTED",
-                         f"dernière décision du {dec['last']}, attendue du {dec['expected']}"))
+                         f"dernière décision du {jour(dec['last'])}, attendue du {jour(dec['expected'])}"))
     if st:
         q = st.get("qualite") or {}
         if q:
             ok = q.get("day") == st.get("last_decision_day")
             out.append(Check("Données de la décision fraîches", "TEMPORAL_CHECK", "VERIFIED" if ok else "CONTRADICTED",
-                             f"qualité notée sur la bougie du {q.get('day')}, décision du {st.get('last_decision_day')}"))
+                             f"qualité notée sur la bougie du {jour(q.get('day'))}, décision du {jour(st.get('last_decision_day'))}"))
     a, j = r.get("audit"), r.get("journal")
     if a and j and j.get("verify") and j["verify"]["schema"]:
         since = j["since"]
@@ -302,7 +302,7 @@ DECISION_TEXT = {"NO_ACTION": "rien d'anormal, aucune action nécessaire",
 
 def render(t: Dict[str, Any]) -> str:
     """Le diagnostic en texte clair."""
-    lines = [f"DIAGNOSTIC EXPERT — {t['at'][:16].replace('T', ' ')} UTC (mode {t.get('mode')})",
+    lines = [f"DIAGNOSTIC EXPERT — {jour_heure(t['at'])} UTC (mode {t.get('mode')})",
              f"Décision : {t['decision']} — {DECISION_TEXT.get(t['decision'], '')}",
              f"Incertitude : {t['uncertainty']}" + (" (" + " ; ".join(t.get("uncertainty_reasons") or []) + ")"
                                                     if t.get("uncertainty_reasons") else ""), "", "Constats :"]
@@ -327,7 +327,7 @@ def summary(t: Optional[Dict[str, Any]]) -> str:
     if not t or not t.get("decision"):
         return ""
     serious = [f for f in t.get("findings") or [] if f.get("severity") != "info"]
-    text = (f"Dernier diagnostic expert ({t['at'][:16].replace('T', ' à ')} UTC) : "
+    text = (f"Dernier diagnostic expert ({jour_heure(t['at'])} UTC) : "
             f"{DECISION_TEXT.get(t['decision'], t['decision'])}, incertitude {t['uncertainty']}.")
     if serious:
         text += " Points : " + " ; ".join(f"{f['subject']} ({f['severity']})" for f in serious[:4]) + "."

@@ -49,7 +49,7 @@ from .report_health import (
     strategy_checks,
     wifi_check,
 )
-from .report_render import render_html, render_short, render_text
+from .report_render import judged, render_html, render_short, render_text
 from .report_security import (
     PINS_FILE,
     audit_check,
@@ -64,6 +64,7 @@ from .report_security import (
     library_checks,
 )
 from .systeme import Check, Deps, chk, github_json, pc_resources, read_state
+from .texte import jour
 
 REPORT_MINUTE = 30              # 00:30 UTC
 KEEP_REPORTS = 30
@@ -239,7 +240,7 @@ def save(gcfg: Any, report: Dict[str, Any], keep: int = KEEP_REPORTS) -> None:
 def deliver(report: Dict[str, Any], hub: Any) -> Dict[str, Dict[str, Any]]:
     """E-mail : rapport complet (page mise en forme, texte en secours) ;
     WhatsApp et Telegram : résumé."""
-    subject = f"TrendGuard — rapport du {report['day']} : {report['verdict']}"
+    subject = f"TrendGuard — rapport du {jour(report['day'])} : {report['verdict']}"
     res = hub.send_report(subject, report["text"], report["short"], render_html(report))
     at = time.time()
     # La cause à corriger (mot de passe refusé…) suit le résultat de l'envoi.
@@ -345,7 +346,7 @@ def _send_last(gcfg: Any, args: argparse.Namespace, stamp: str) -> int:
         print(f"{stamp} Aucun rapport à envoyer : python trendguard_bot.py rapport maintenant")
         return 1
     sent = send_again(gcfg, last, dict(os.environ))
-    print(f"{stamp} rapport du {last['day']} envoyé : " + (", ".join(
+    print(f"{stamp} rapport du {jour(last['day'])} envoyé : " + (", ".join(
         f"{n} {'✓' if d['ok'] else '✗ ' + str(d.get('error') or '')}" for n, d in sent.items())
         or "aucun canal configuré (python trendguard_bot.py alerts configurer)"))
     return 0 if sent and all(d["ok"] for d in sent.values()) else 1
@@ -373,7 +374,7 @@ def _generate(gcfg: Any, args: argparse.Namespace, stamp: str) -> int:
         print(f"{stamp} {e}")
         return 1
     sent = ", ".join(f"{n} {'✓' if d['ok'] else '✗'}" for n, d in r["delivery"].items()) or "non envoyé"
-    print(f"{stamp} {r['verdict']} ({r['score']['ok']}/{r['score']['total']}) ; envoi : {sent}")
+    print(f"{stamp} {r['verdict']} ({'{}/{}'.format(*judged(r['score']))} conformes) ; envoi : {sent}")
     return 0
 
 

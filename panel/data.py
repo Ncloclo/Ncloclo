@@ -183,10 +183,16 @@ class BotData:
             con.close()
 
     def equity(self, days: int = 90, max_points: int = 1500) -> List[Dict[str, float]]:
+        """Courbe du capital de l'essai en cours : les relevés d'avant son
+        départ (`started_at` ; un essai paper à un autre capital, par
+        exemple) n'y sont jamais mêlés."""
+        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+        born = self.state().get("started_at")
+        if isinstance(born, str) and born > since:
+            since = born
         con = _ro(self.g.db_file)
         if con is None:
             return []
-        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
         try:
             rows = con.execute("SELECT ts, equity FROM equity WHERE mode=? AND ts>=? "
                                "ORDER BY id", (self.g.run_mode, since)).fetchall()

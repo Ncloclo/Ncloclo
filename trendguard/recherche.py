@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from . import acceptation, porte_examen
 from . import trend_strategy as ts
 from .contrats import ContractError, ResearchReport
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "recherche-1.0.0"
@@ -137,7 +137,7 @@ def claims(state: Dict[str, Any], sv: Dict[str, Any], now: datetime) -> List[Dic
         live = not until or until >= today
         out.append({"claim": f"Binance retire {asset.upper()} de la cote", "source": "Annonces de Binance",
                     "level": 1, "verdict": "CONFIRMED" if live else "OUTDATED",
-                    "evidence": "annonce officielle de Binance" + (f", valable jusqu'au {until}" if until else ""),
+                    "evidence": "annonce officielle de Binance" + (f", valable jusqu'au {jour(until)}" if until else ""),
                     "action": "achats bloqués" if live else "aucune (périmée)"})
     bilan = sv.get("bilan") or {}
     proven = set(bilan.get("proven") or [])

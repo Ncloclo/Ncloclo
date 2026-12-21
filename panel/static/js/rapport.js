@@ -5,6 +5,10 @@ import { $, api, el, locale, toast } from "./core.js";
 
 let REPORT = null;
 let ALERTS = [];                       // canaux d'alerte (état du bot), pour l'envoi
+// Score d'un rapport (trendguard/report_render.judged) : conformes sur
+// contrôles vérifiés (conformes + à corriger) ; une simple information
+// n'est ni un succès ni un échec (« 31 / 79 » laissait croire à 48 échecs).
+const judged = (s) => [s.ok || 0, (s.ok || 0) + (s.warn || 0)];
 
 // Une ligne ✓ / ! / i : centre de sécurité et rapport quotidien.
 function checkRow(c) {
@@ -24,7 +28,8 @@ export async function renderSecurity() {
   if (REPORT) renderNightSecurity(REPORT);
 }
 
-const repWhen = (r) => new Date(r.generated_at).toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+// Heure du rapport en UTC, comme l'écrit son étiquette (00:30 UTC partout).
+const repWhen = (r) => new Date(r.generated_at).toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 function deliveryText(r) {
   const names = { email: "e-mail", whatsapp: "WhatsApp", telegram: "Telegram" };
   const d = Object.entries(r.delivery || {});
@@ -65,10 +70,11 @@ export async function renderReport(alerts) {
     return;
   }
   renderNightSecurity(r);
-  $("#s-rep-score").textContent = `${r.score.ok} / ${r.score.total}`;
+  const [ok, n] = judged(r.score);
+  $("#s-rep-score").textContent = `${ok} / ${n}`;
   verdict.className = "rep-verdict " + (r.score.warn ? "bad" : "good");
   verdict.textContent = r.score.warn ? `${r.score.warn} point(s) à corriger` : "✓ Tout est en ordre";
-  $("#s-rep-when").textContent = `${repWhen(r)} UTC · ${r.score.ok} contrôles conformes sur ${r.score.total}${r.running ? " · nouvelle analyse en cours" : ""}`;
+  $("#s-rep-when").textContent = `${repWhen(r)} UTC · ${ok} contrôles conformes sur ${n} vérifiés${r.running ? " · nouvelle analyse en cours" : ""}`;
   const chips = deliveryChips(r);
   $("#s-rep-chips").replaceChildren(...chips.map((c) => el("li", "chip " + (c.ok === true ? "ok" : c.ok === false ? "bad" : ""), c.text)));
   // Le rapport ne vous parvient pas : on le dit, et on dit comment y remédier.
@@ -85,7 +91,7 @@ export async function renderReport(alerts) {
   const trend = $("#s-rep-trend");
   const parts = [];
   const hist = (r.history || []).slice(-5);
-  if (hist.length > 1) parts.push("Tendance : " + hist.map((h) => `${h.ok}/${h.total}`).join(" → "));
+  if (hist.length > 1) parts.push("Tendance : " + hist.map((h) => judged(h).join("/")).join(" → "));
   const pending = r.proposals || [];
   trend.replaceChildren(parts.join(""));
   if (pending.length) {
@@ -107,10 +113,13 @@ function renderNightSecurity(r) {
   const sec = (r.sections || []).find((s) => s.title === "Sécurité");
   $("#s-sec-night-box").hidden = !sec;
   if (!sec) return;
-  const score = r.security ? ` · ${r.security.ok}/${r.security.total} conformes` : "";
+  const score = r.security ? ` · ${judged(r.security).join("/")} conformes` : "";
   $("#s-sec-night-when").textContent = `· ${repWhen(r)} UTC${score}`;
   $("#s-sec-night").replaceChildren(...sec.checks.filter((c) => !LIVE.has(c.label)).map(checkRow));
-  $("#s-sec-changes").replaceChildren(...(r.changes || []).slice(0, 6).map((t) => el("li", "", t)));
+  // Un contrôle montré en direct (mémoire, disque…) n'est pas redit ici : « corrigé »
+  // la nuit pourrait contredire son état du moment, affiché juste au-dessus.
+  const subject = (t) => t.replace(/^(corrigé|nouveau point à corriger) : /, "");
+  $("#s-sec-changes").replaceChildren(...(r.changes || []).filter((t) => !LIVE.has(subject(t))).slice(0, 6).map((t) => el("li", "", t)));
 }
 // Fenêtre du rapport complet : pourquoi, changements, actions faites seul,
 // recommandations, contrôles par section, propositions et règles de sagesse.

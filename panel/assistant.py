@@ -42,9 +42,10 @@ from trendguard import (
     politique,
     porte_examen,
     profil,
+    report_render,
 )
 from trendguard import market_watch as mw
-from trendguard.texte import fr
+from trendguard.texte import decimales_prix, fr, jour, jour_heure
 
 from . import rachelle_en as en
 
@@ -208,17 +209,20 @@ def a_objectives(ctx: Dict[str, Any]) -> str:
     r = _rules(ctx)
     return (
         "**Objectif** : capter les grandes tendances des cryptos tout en limitant chaque perte.\n"
-        f"- 21 cryptos cotées en USDT sur Binance Spot, mode actuel : {mode}.\n"
+        f"- {en.universe_size(ctx)} cryptos cotées en USDT sur Binance Spot, mode actuel : {mode}.\n"
         f"- Achat quand une crypto casse son plus haut des {r['breakout_n']} derniers jours et "
         "que sa tendance de fond (90 jours) est positive, seulement si le bitcoin est au-dessus "
         f"de sa moyenne {r['regime_sma']} jours (marché haussier).\n"
         "- Chaque achat risque 1 % du capital ; le bot peut monter à 2 % par paliers si son "
-        "analyse le justifie, et redescend à 1 % à la première alerte ; 8 positions maximum.\n"
+        "analyse le justifie, et redescend à 1 % à la première alerte ; "
+        f"{int(st.get('max_positions') or 8)} positions au plus.\n"
         "- Vente quand le cours clôture sous un stop qui monte avec le prix ; stop "
         "catastrophe posé chez Binance contre les krachs ; arrêt d'urgence à −40 %.\n"
-        "- Historique réel (frais compris) : environ +37 % par an de 2023 à 2026, avec une "
-        "pire baisse de −34 %. 35 à 50 % de trades gagnants : les gains, plus grands que "
-        "les pertes, font le résultat. Aucune garantie pour l'avenir.")
+        "- Historique sur les prix réels de Binance (frais compris), du 01/01/2023 au "
+        "22/11/2026 : environ +32 % par an, pire baisse −34 %. BTC conservé sans rien faire "
+        "sur la même période : +269 % au total (environ +40 % par an), pire baisse −53 %. "
+        "35 à 50 % de trades gagnants : les gains, plus grands que les pertes, font le "
+        "résultat. Résultats passés, aucune garantie pour l'avenir.")
 
 
 def a_status(ctx: Dict[str, Any]) -> str:
@@ -353,7 +357,8 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "clic ouvre la page), « Ce que pense le bot », positions et alertes.\n"
         "- Actualités : marchés crypto et financiers, articles filtrables.\n"
         "- Graphiques : un clic ouvre le détail (bougies, achats, ventes, stops, zoom).\n"
-        "- Cryptos : les 21 cryptos, la raison du choix du bot, filtre « Surveillées ».\n"
+        f"- Cryptos : les {en.universe_size(ctx)} cryptos suivies, la raison du choix du bot, filtre "
+        "« Surveillées ».\n"
         "- Positions, Veille, Journal ; Réglages : démarrage avec l'ordinateur, alertes, "
         "thème, téléphone.\n"
         "- Ce bouton Assistant répond à vos questions ; il ne peut rien modifier.")
@@ -565,9 +570,9 @@ def a_report(ctx: Dict[str, Any]) -> str:
                 "profonde (sécurité, santé, stratégie, compétences, code) et vous l'envoie par "
                 "e-mail et WhatsApp. Le premier n'est pas encore prêt : Réglages ▸ Rapport "
                 "quotidien ▸ Générer maintenant.")
-    s = r.get("score") or {}
-    lines = [f"**Rapport quotidien du {r.get('day')}** : {r.get('verdict', '').lower()} "
-             f"({s.get('ok', 0)} contrôles conformes sur {s.get('total', 0)})."]
+    ok, n = report_render.judged(r.get("score"))
+    lines = [f"**Rapport quotidien du {jour(r.get('day'))}** : {r.get('verdict', '').lower()} "
+             f"({ok} contrôles conformes sur {n} vérifiés)."]
     if r.get("actions"):
         lines.append("- Fait seul : " + " ; ".join(r["actions"][:3]) + ".")
     for k, reco in enumerate((r.get("recommendations") or [])[:3], 1):
@@ -593,12 +598,12 @@ def a_comite(ctx: Dict[str, Any]) -> str:
     words = set(norm(ctx.get("message", "")).split())
     named = [v for a, v in views.items() if a in words]
     if named:
-        lines = [f"**Avis du comité d'agents** (bougie du {cm.get('day')}) :"]
+        lines = [f"**Avis du comité d'agents** (bougie du {jour(cm.get('day'))}) :"]
         for v in named:
             lines.append(f"- {v['text']}")
             lines += [f"  - {r}" for r in v.get("reasons", [])[1:3]]
     elif views:
-        lines = [f"**Comité d'agents** (bougie du {cm.get('day')}), sur les cryptos que la règle proposait :"]
+        lines = [f"**Comité d'agents** (bougie du {jour(cm.get('day'))}), sur les cryptos que la règle proposait :"]
         lines += [f"- {v['text'].split(' — ')[0]}" for v in views.values()]
     else:
         lines = ["**Comité d'agents** : chaque nuit, onze agents (données, technique, quant, régime, sentiment, "
@@ -637,7 +642,7 @@ def a_analyse(ctx: Dict[str, Any]) -> str:
                 "indicateurs, régime, liens entre cryptos, prévisions de fréquence, scénarios) et dit « signal », "
                 "« à surveiller » ou « pas de trade », avec ses raisons. Pour une crypto : "
                 "python trendguard_bot.py finance aave.")
-    lines = [f"**Analyse financière** (bougie du {fi.get('day')}) :"]
+    lines = [f"**Analyse financière** (bougie du {jour(fi.get('day'))}) :"]
     for a in named or fi.get("top") or []:
         x = assets[a]
         p = (f" ; dans le passé comparable, hausse à 30 jours {fr(x['p_up'] * 100, '.0f')} % des fois "
@@ -661,7 +666,7 @@ def a_regle(ctx: Dict[str, Any]) -> str:
                 "python trendguard_bot.py regle.")
     words = set(norm(ctx.get("message", "")).split())
     named = [a for a in assets if a in words]
-    lines = [f"**La règle du bot** (bougie du {sg.get('day')}, fiche {sg.get('id')} v{sg.get('version')}) : "
+    lines = [f"**La règle du bot** (bougie du {jour(sg.get('day'))}, fiche {sg.get('id')} v{sg.get('version')}) : "
              + (f"candidates : {', '.join(a.upper() for a in sg.get('candidates') or [])}"
                 if sg.get("candidates") else "aucune crypto ne remplit toutes les conditions d'achat") + "."]
     for a in named or []:
@@ -696,8 +701,9 @@ def a_moteur_risque(ctx: Dict[str, Any]) -> str:
             "crypto, les tests de résistance et le choc qui déclencherait l'arrêt d'urgence.")
     if not view:
         return head + " Pas encore d'évaluation : la prochaine décision en fera une. Commande : python trendguard_bot.py risque."
-    lines = [head, f"Bougie du {mr.get('day')} : " + (view.get("error") and f"évaluation impossible ({view['error']})"
-                                                      or moteur_risque.describe(view))]
+    bear = ((ctx.get("reasoning") or {}).get("current") or {}).get("bull") is False
+    lines = [head, f"Bougie du {jour(mr.get('day'))} : " + (view.get("error") and f"évaluation impossible ({view['error']})"
+                                                            or moteur_risque.describe(view, bear=bear))]
     lines.append("Il n'applique qu'une chose : sans évaluation valide du jour, aucun achat (les ventes restent "
                  "permises). Le reste informe : les limites de la règle (1 % par achat, plafonds, arrêt d'urgence à "
                  "−40 %) restent celles de la porte d'exécution. Une confiance n'est pas une probabilité de gain.")
@@ -1085,18 +1091,19 @@ def a_evolution(ctx: Dict[str, Any]) -> str:
         lines.append(f"- Palier actuel : {_num(pal['pct'], 2)} % par achat ({_num(pal['max_pct'], 2)} % "
                      f"au plus)." + (f" {pal['last_text']}" if pal.get("last_text") else ""))
     if ev.get("probation"):
-        lines.append(f"- En essai depuis le {ev['probation']['since']} : {ev['probation']['text']}.")
+        lines.append(f"- En essai depuis le {jour_heure(ev['probation']['since'])} : {ev['probation']['text']}.")
     if ev.get("last_text"):
         lines.append(f"- Dernier examen : {ev['last_text']}")
     return "\n".join(lines)
 
 
 def _px(v: Any) -> str:
+    """Un prix avec ses chiffres utiles (PEPE : 0,000004600, pas 0,00000)."""
     try:
-        a = abs(float(v))
+        a = float(v)
     except (TypeError, ValueError):
         return "–"
-    return _num(v, 0 if a >= 1000 else 2 if a >= 1 else 4 if a >= 0.1 else 5)
+    return _num(a, decimales_prix(a))
 
 
 def a_sell(ctx: Dict[str, Any]) -> str:
@@ -1119,20 +1126,23 @@ def a_sell(ctx: Dict[str, Any]) -> str:
 
 def a_selection(ctx: Dict[str, Any]) -> str:
     sel = (ctx.get("status") or {}).get("selection") or {}
-    n, total = len(sel.get("active") or []), sel.get("universe") or 21
+    n, total = len(sel.get("active") or []), en.universe_size(ctx)
     mode = "sélection auto" if sel.get("mode") == "auto" else "sélection manuelle"
     return ("**Choisir les cryptos du bot** (page Cryptos) :\n"
-            "- Sélection auto : le bot peut acheter les 21 cryptos, toutes cochées. C'est le "
-            "réglage par défaut, recommandé.\n"
+            f"- Sélection auto : les {total} cryptos suivies sont toutes cochées ; le bot n'en "
+            "achète une que sur son signal, en marché haussier. C'est le réglage par défaut, "
+            "recommandé.\n"
             "- Sélection manuelle : au départ, les 10 cryptos les plus rentables sur 2 ans "
             "(bénéfice des achats et des ventes) sont cochées ; cochez ou décochez les autres "
             "(tant qu'aucune n'est cochée, le bot n'achète rien).\n"
             "- Une crypto détenue qui sort de la sélection reste gérée jusqu'à sa vente.\n"
             f"Actuellement : {mode}, {n} crypto(s) achetable(s) sur {total}.\n"
-            "Pourquoi les 21 : de 2023 à 2026, elles ont rapporté +37,2 % par an, contre "
-            "+15,5 % avec seulement les 10 plus rentables ; la prochaine grande tendance "
-            "vient souvent d'une crypto délaissée. C'est pourquoi la sélection auto, "
-            "recommandée, garde les 21.")
+            "Pourquoi toutes : sur les 21 cryptos d'origine, de 2023 au 27/09/2026, les garder "
+            "toutes a rapporté +37,2 % par an (baisse max −33,6 %), contre +15,5 % avec "
+            "seulement les 10 plus rentables ; BTC conservé sans rien faire : +54,5 % par an "
+            "(baisse max −53 %). Résultats passés, sans garantie. La prochaine grande tendance "
+            "vient souvent d'une crypto délaissée : la sélection auto, recommandée, les garde "
+            "toutes.")
 
 
 def a_watch(ctx: Dict[str, Any]) -> str:
@@ -1261,7 +1271,7 @@ def a_analyste(ctx: Dict[str, Any]) -> str:
     if picked:
         return "\n\n".join(analyste.report(a) for a in picked) + \
             "\nInformation seulement : aucun ordre ; la règle du bot ne change pas."
-    lines = [f"**Analyste des matières premières** (séance du {v.get('last_close') or v.get('day')}) :"]
+    lines = [f"**Analyste des matières premières** (séance du {jour(v.get('last_close') or v.get('day'))}) :"]
     for a in sorted(rows, key=lambda x: -x["probabilite"])[:5]:
         lines.append(f"- {a['nom']} : {analyste.STATUS_FR[a['statut']]}, {a['direction']} "
                      f"({fr(a['probabilite'] * 100, '.0f')} %), {analyste.REGIME_FR[a['regime']]}.")

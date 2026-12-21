@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 import pandas as pd
 
 from . import trend_strategy as ts
-from .texte import fr
+from .texte import decimales_prix, fr
 
 SQRT_PI_2 = math.sqrt(math.pi / 2)     # |Δ| moyen → écart-type (loi normale)
 
@@ -205,6 +205,7 @@ def forecast(basis: Dict[str, Any], prices: Dict[str, float], holdings: List[Dic
            "sells": sells, "buys": buys, "regime": regime, "risk": risk,
            "calibrated": calibrate is not None}
     out["advice"] = advice(out)
+    out["regime_tip"] = regime_tip(regime)
     return out
 
 
@@ -213,8 +214,20 @@ def _fr(x: float, d: int = 1) -> str:
 
 
 def _px(v: float) -> str:
-    a = abs(v)
-    return _fr(v, 0 if a >= 1000 else 2 if a >= 1 else 4 if a >= 0.1 else 5)
+    return _fr(v, decimales_prix(v))
+
+
+def regime_tip(r: Optional[Dict[str, Any]]) -> Optional[str]:
+    """Le conseil sur le marché : bascule proche, ou marché baissier. Le
+    panneau l'affiche à part (avec la distance au seuil) et ne le répète pas
+    dans la liste des conseils (forecast : « regime_tip »)."""
+    if r and r["bull_now"] and r["prob_bear"] >= 0.1:
+        return (f"Marché proche de basculer : sous {_px(r['threshold'])} $ à la clôture, BTC "
+                f"repasserait sous sa moyenne 150 jours et le bot n'achèterait plus "
+                f"(probabilité {round(r['prob_bear'] * 100)} %).")
+    if r and not r["bull_now"]:
+        return f"Marché baissier : aucun achat tant que BTC reste sous {_px(r['threshold'])} $."
+    return None
 
 
 def advice(f: Dict[str, Any]) -> List[str]:
@@ -239,13 +252,9 @@ def advice(f: Dict[str, Any]) -> List[str]:
         tips.append("Plafond de risque atteint : " + ", ".join(b["asset"].upper() for b in capped[:4])
                     + " attendront qu'une position soit vendue, pour ne jamais risquer plus de "
                     f"{_fr(f['risk']['budget_pct'], 0)} % du capital.")
-    r = f.get("regime")
-    if r and r["bull_now"] and r["prob_bear"] >= 0.1:
-        tips.append(f"Marché proche de basculer : sous {_px(r['threshold'])} $ à la clôture, BTC "
-                    f"repasserait sous sa moyenne 150 jours et le bot n'achèterait plus "
-                    f"(probabilité {round(r['prob_bear'] * 100)} %).")
-    elif r and not r["bull_now"]:
-        tips.append(f"Marché baissier : aucun achat tant que BTC reste sous {_px(r['threshold'])} $.")
+    tip = regime_tip(f.get("regime"))
+    if tip:
+        tips.append(tip)
     risk = f["risk"]
     if risk["positions"] and risk["all_stops_pct"] is not None:
         tips.append(f"Pire cas ce soir, si tous les stops étaient touchés : "

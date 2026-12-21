@@ -39,7 +39,7 @@ import v29
 from . import audit, donnees, porte
 from . import trend_strategy as ts
 from .contrats import ContractError, OrderIntent, PaperAcceptanceReport
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "acceptation-paper-1.0.0"
@@ -349,7 +349,7 @@ def _lineage(j: Any, state: Dict[str, Any]) -> Dict[str, Any]:
             untraced.append(asset.upper())
     for a, h in ((state.get("paper") or {}).get("holdings") or {}).items():
         if start and _parse(h.get("entry_date")) and _parse(h["entry_date"]) < start:
-            before.append(f"{a.upper()} (ouverte) achetée le {str(h['entry_date'])[:10]}")
+            before.append(f"{a.upper()} (ouverte) achetée le {jour(h['entry_date'])}")
     return {"traced": traced, "untraced": untraced, "before": before}
 
 

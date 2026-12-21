@@ -162,8 +162,9 @@ def test_one_reading_per_session_and_the_history_the_bot_builds(tmp_path, monkey
     assert len(bourses.brvm.history(str(tmp_path), "ngx_mtnn")) == 2                    # 24 et 25/11 seulement
     lagos_open = datetime(2026, 11, 26, 10, 0, tzinfo=timezone.utc)                     # 11 h à Lagos : en séance
     calls.clear()
-    assert "séance en cours" in bourses.read_official({}, "ngx", _site(pages, calls), lagos_open, str(tmp_path),
-                                                      pause=0)["error"] and calls == []    # rien n'est lu
+    waiting = bourses.read_official({}, "ngx", _site(pages, calls), lagos_open, str(tmp_path), pause=0)
+    assert "séance en cours" in waiting["waiting"] and calls == []                      # rien n'est lu,
+    assert not waiting.get("error") and not waiting.get("tried_at")                     # et ce n'est pas un échec
 
     def down(url):
         raise TimeoutError("timed out")

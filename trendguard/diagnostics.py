@@ -40,10 +40,11 @@ import pandas as pd
 
 import v29
 
+from . import qualite
 from . import strategy_lab as sl
 from . import trend_strategy as ts
 from .systeme import GB
-from .texte import fr
+from .texte import fr, jour
 
 DAY_MS = 86_400_000
 LEVELS = ("OK", "INFO", "ATTENTION", "ALERTE")
@@ -222,17 +223,6 @@ def check_system(exchange: Any, state: Dict[str, Any], expected_day: str,
 # 2. DONNÉES
 # ══════════════════════════════════════════════════════════════════════
 
-def heavy_volume(vol: pd.Series, day: Any, factor: float = 3.0) -> bool:
-    """Le volume échangé ce jour-là dépasse-t-il `factor` fois sa médiane
-    des 30 jours précédents ? Une forte variation avec un tel volume est un
-    vrai mouvement (vérifié sur Binance le 20/12/2026 : QNT +89 %, ONE
-    +95 %, MUBARAK +80 %, chacun avec plus de 80 M$ échangés) ; sans
-    volume, elle peut être une erreur de cotation."""
-    v = vol.get(day)
-    base = vol[vol.index < day].tail(30).median()
-    return bool(v is not None and np.isfinite(v) and np.isfinite(base) and base > 0 and v >= factor * base)
-
-
 def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
                expected_day: str, errors: Dict[str, str],
                held: List[str]) -> List[Finding]:
@@ -263,17 +253,17 @@ def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
             bad.append(a.upper())
         r = s.pct_change().abs()
         big = r[r.index >= exp - pd.Timedelta(days=90)]
-        if (big > 0.6).any():
+        if (big > qualite.EXTREME).any():          # même règle que la note de qualité des données
             vol = volume[a] if a in volume else None
-            real = vol is not None and all(heavy_volume(vol, d) for d in big[big > 0.6].index)
-            (moves if real else jumps).append(f"{a.upper()} ({big.max() * 100:.0f} %)")
+            real = vol is not None and all(qualite.heavy_volume(vol, d) for d in big[big > qualite.EXTREME].index)
+            (moves if real else jumps).append(f"{a.upper()} ({fr(big.max() * 100, '.0f')} %)")
         v30 = volume[a].rolling(30, min_periods=10).mean().iloc[-1] \
             if a in volume else np.nan
         if not (np.isfinite(v30) and v30 >= p.min_volume_usd):
             illiquid.append(f"{a.upper()} ({fr((v30 if np.isfinite(v30) else 0) / 1e6, '.1f')} M$)")
     n = len(close.columns)
     out.append(Finding(S, "ALERTE" if stale else "OK",
-                       f"Bougie du {expected_day} disponible pour "
+                       f"Bougie du {jour(expected_day)} disponible pour "
                        f"{n - len(stale)}/{n} paires"
                        + (f" ; en retard : {', '.join(stale)}" if stale else ""),
                        "Données en retard : la décision du jour serait faussée." if stale else ""))
@@ -284,7 +274,7 @@ def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
         out.append(Finding(S, "ALERTE", f"Prix nuls ou négatifs : {', '.join(bad)}",
                            "Données corrompues : ne pas trader ces paires."))
     if jumps:
-        out.append(Finding(S, "ATTENTION", f"Variation journalière > 60 % (90 j) : "
+        out.append(Finding(S, "ATTENTION", f"Variation journalière > {fr(qualite.EXTREME * 100, '.0f')} % (90 j) : "
                            f"{', '.join(jumps)}",
                            "Vérifier qu'il s'agit d'un vrai mouvement et non d'une "
                            "erreur de cotation."))
@@ -558,7 +548,7 @@ def check_watch(state: Dict[str, Any], held: List[str],
             continue
         lvl = "ALERTE" if a in held else "INFO"
         out.append(Finding(S, lvl, f"Achats de {a.upper()} bloqués : {v.get('reason')} "
-                           f"(jusqu'au {v.get('until')})",
+                           f"(jusqu'au {jour(v.get('until'))})",
                            f"Position détenue que Binance va retirer : la vendre avant la date "
                            f"annoncée ({v.get('url')})." if lvl == "ALERTE" else ""))
     last = state.get("last_watch")
@@ -568,7 +558,7 @@ def check_watch(state: Dict[str, Any], held: List[str],
         return out
     n, tot = last.get("providers", 0), last.get("providers_total", 0)
     who = f"{n}/{tot} IA" if tot else "mots-clés seulement (aucune IA configurée)"
-    out.append(Finding(S, "INFO", f"Dernière veille {last.get('day')} : climat "
+    out.append(Finding(S, "INFO", f"Dernière veille du {jour(last.get('day'))} : climat "
                        f"{fr(last.get('sentiment', 0), '+.2f')} ({who})"
                        + ("".join(f"\n      • {t}" for t in last.get("alerts") or []))))
     if tot and n == 0:

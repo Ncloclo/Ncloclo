@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional
 
 import pandas as pd
 
-from .texte import fr
+from .texte import fr, jour
 
 DATA_MIN_SHARE = 0.8
 BTC_MOVE_MAX = 0.15
@@ -50,7 +50,7 @@ def checks(day: str, close: pd.DataFrame, equity: Optional[float], prev_equity: 
     try:
         i = close.index.get_loc(pd.Timestamp(day, tz="UTC"))
     except KeyError:
-        return [_check("Données du jour", False, f"aucune clôture du {day}")]
+        return [_check("Données du jour", False, f"aucune clôture du {jour(day)}")]
     row = close.iloc[i]
     valid = sum(1 for v in row.values if isinstance(v, (int, float)) and math.isfinite(v) and v > 0)
     share = valid / max(1, len(row))

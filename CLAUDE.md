@@ -239,6 +239,8 @@ survivant).
   jour (`TG_ATELIER_BUDGET_USD_JOUR`), IA sans prix déclaré jamais appelée.
   Rachelle ne transmet plus aucun passage de vos documents à une IA en ligne.
   Pas un réentraînement de modèle ; jamais la règle de trading.
+  Recherche filtrée (21/12/2026) : notions du modèle local, trouvaille gardée
+  seulement si elle reprend 2 mots du sujet ; 101 sur 130 étaient hors sujet.
 - Conseiller (20/12/2026, demande de l'utilisateur) : `panel/conseiller.py`
   (`docs/CONSEILLER.md`) : réponse approfondie (mémoire, web, autres IA,
   harmonisation par le modèle local), questions du bot (réponse gardée
@@ -254,6 +256,25 @@ survivant).
   nouveau : le « dark web » (aucun savoir fiable, risque pour le PC et la
   clé Binance) et toute règle changée par un cours sans étude hors
   échantillon.
+
+### Cohérence de l'affichage (21/12/2026)
+
+Demande de l'utilisateur : « rien n'est cohérent » (`docs/INTELLIGENCE.md`,
+quatrième diagnostic). Règles désormais suivies partout :
+
+- Dates pour l'utilisateur : `texte.jour` (« 20/12/2026 ») et `texte.jour_heure`
+  (« 20/12/2026 à 00:30 ») ; `fdate` dans le panneau, année en entier. Jamais
+  l'ISO brut, sauf noms de fichiers et champs JSON relus par le code.
+- Heures : « UTC » seulement sur une heure UTC ; un jour seul (bougie) s'écrit
+  en UTC dans le panneau (`fdate`), sinon il recule d'un jour à l'ouest.
+- Nombres : `texte.fr` en Python, `nf`/`fpct`/`fR`/`fpx` de `core.js` dans le
+  panneau ; signe « − », jamais de « −0 » (la largeur d'une colonne est gardée) ;
+  prix sous 0,1 avec leurs chiffres utiles (`texte.decimales_prix`).
+- Score du rapport : conformes sur vérifiés (`report_render.judged`).
+- Nombre de cryptos suivies lu dans l'état (`rachelle_en.universe_size`),
+  jamais « 21 » en dur ; plafond de positions lu dans la configuration.
+- Mouvement extrême : une seule règle (`qualite.EXTREME`, volume
+  `qualite.heavy_volume`).
 
 ### Profil prudent (20/12/2026)
 

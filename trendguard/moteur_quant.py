@@ -43,7 +43,7 @@ from . import moteur_risque as mr
 from . import trend_strategy as ts
 from .contrats import PAST_NOT_PROMISE, QuantResult
 from .registre import fingerprint, git_version
-from .texte import fr, fr_plain
+from .texte import fr, fr_plain, jour
 
 ENGINE_VERSION = "quant-1.0.0"
 YEAR = 365                      # cryptos : cotées tous les jours
@@ -1302,7 +1302,7 @@ def render(r: Dict[str, Any]) -> str:
                      f"{fr(fm['alpha_annual'] * 100, '+.0f')} % | {_p(r['alpha_bh'][a])} |")
     co = r.get("cointegration")
     if co:
-        lines += ["", f"ETH et BTC (log des cours, depuis {ds['first']}) : statistique d'Engle-Granger "
+        lines += ["", f"ETH et BTC (log des cours, depuis le {jour(ds['first'])}) : statistique d'Engle-Granger "
                   f"{fr(co['adf'].get('statistic', 0), '.2f')} ({co['adf'].get('p_band', '—')}) : "
                   + ("cointégrés" if co["cointegrated"] else "pas de cointégration prouvée")
                   + f" ; écart actuel {fr(co['zscore'], '+.1f')} écart-type de sa moyenne d'un an. Aucune stratégie "

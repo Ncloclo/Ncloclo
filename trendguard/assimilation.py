@@ -65,6 +65,8 @@ BUDGET_USD_DAY = Decimal("1")       # IA en ligne : plafond par jour (TG_ATELIER
 WEB_SEARCH_USD = Decimal("0.05")    # recherches web de Claude : 5 au plus, comptées 0,01 $ chacune
 SHARES = ("sujets", "rien")         # TG_ATELIER_PARTAGE
 KEYWORDS = 8
+RELEVANT = 2                        # mots du sujet qu'une trouvaille du web doit reprendre
+FILTER_VERSION = 1                  # trouvailles déjà gardées repassées au filtre (une fois)
 PAUSE = 1.0                         # secondes entre deux lectures d'un même site
 TIMEOUT = 30
 LOCAL_SHARE = 0.6                   # part du contexte du modèle local donnée au document
@@ -199,7 +201,8 @@ class Learner:
         for q in questions:
             self._add_question(st, q["q"], q["r"], e["id"])
         st["docs"].setdefault(e["id"], {}).update(understood_at=self.clock(), keywords=kw, terms=terms, how=how,
-                                                  name=e.get("name", ""))
+                                                  name=e.get("name", ""),
+                                                  notions=notions if local is not None else [])
         grown = ""
         if e.get("kind") == "cours" and local is not None:       # soif d'apprendre : ses notions, sujets à venir
             n = cursus.extend(st.setdefault("cursus", {}), notions, str(e.get("theme") or "Élargi"))
@@ -298,26 +301,35 @@ class Learner:
     # ══════════════════════════════════════════════════════════════════
 
     def research(self, st: Dict[str, Any], e: Dict[str, Any]) -> str:
-        """Wikipédia, arXiv et YouTube sur les mots du sujet, tels qu'écrits
-        dans le document ; le titre anglais de la page française trouvée
-        (lien entre les langues de Wikipédia) sert à chercher en anglais et
-        sur arXiv. Chaque trouvaille entre dans la bibliothèque, « à vérifier »."""
+        """Wikipédia, arXiv et YouTube sur les notions comprises par le
+        modèle local, sinon sur les mots du sujet tels qu'écrits dans le
+        document ; le titre anglais d'une page française gardée (lien entre
+        les langues de Wikipédia) sert à chercher en anglais et sur arXiv.
+        Une trouvaille n'est gardée que si elle parle du sujet (`relevant`) ;
+        elle entre dans la bibliothèque, « à vérifier »."""
         doc = st["docs"].get(e["id"]) or {}
         terms = list(doc.get("terms") or doc.get("keywords") or [])[:4]
         if not terms:
             return ""
+        kw = list(doc.get("keywords") or [])
+        notions = [str(x) for x in doc.get("notions") or [] if str(x).strip()][:2]
+        self.prune(st, e["id"])                   # l'ancienne recherche repasse au filtre
         day, found = self.day(st), 0
-        tries = [" ".join(terms[:3]), " ".join(terms[:2]), terms[0]]
-        n, english = self.wikipedia("fr", WIKI_FR, tries, e["id"], day)
+        tries = notions + [" ".join(terms[:3]), " ".join(terms[:2])]
+        n, english = self.wikipedia("fr", WIKI_FR, tries, e["id"], day, kw)
         found += n
-        en_query = english[0] if english else " ".join(terms[:3])
-        found += self.wikipedia("en", WIKI_EN, [en_query, " ".join(en_query.split()[:2])], e["id"], day)[0]
-        if day["web"] < WEB_CALLS_DAY:
-            found += self.arxiv(en_query, e["id"], day)
+        if english:                               # pages anglaises des pages françaises gardées
+            en_query = english[0]
+            found += self.wikipedia("en", WIKI_EN, [en_query], e["id"], day)[0]
+        else:
+            en_query = " ".join(terms[:3])
+            found += self.wikipedia("en", WIKI_EN, [en_query, " ".join(terms[:2])], e["id"], day, kw)[0]
+        if day["web"] < WEB_CALLS_DAY:                # en anglais : le titre anglais compte comme mot du sujet
+            found += self.arxiv(en_query, e["id"], day, kw + (documents.words(en_query) if english else []))
         key = (self.env.get("YOUTUBE_API_KEY") or "").strip()
         if key and day["youtube"] < YOUTUBE_DAY:
-            found += self._youtube(" ".join(terms), key, e["id"], day)
-        query = " ".join(terms) + (f" / {en_query}" if en_query != " ".join(terms[:3]) else "")
+            found += self._youtube(notions[0] if notions else " ".join(terms), key, e["id"], day, kw)
+        query = (notions[0] if notions else " ".join(terms)) + (f" / {en_query}" if english else "")
         doc.update(researched_at=self.clock(), found=found, query=query)
         st["docs"][e["id"]] = doc
         return f"cherché « {query} » : {found} trouvaille(s)"
@@ -328,32 +340,37 @@ class Learner:
             time.sleep(self.pause)
         return self.fetch(url)
 
-    def wikipedia(self, lang: str, base: str, tries: List[str], source: str,
-                   day: Dict[str, Any]) -> Tuple[int, List[str]]:
-        """Les deux meilleures pages pour la première requête qui trouve
-        quelque chose (du plus précis au plus large) : leur début entre dans
-        la bibliothèque. Rend (pages gardées, titres anglais de ces pages)."""
-        ids: List[str] = []
-        try:
-            for query in dict.fromkeys(t for t in tries if t.strip()):
-                if day["web"] + 2 > WEB_CALLS_DAY:
-                    return 0, []
+    def wikipedia(self, lang: str, base: str, tries: List[str], source: str, day: Dict[str, Any],
+                  kw: Optional[List[str]] = None) -> Tuple[int, List[str]]:
+        """Les deux meilleures pages de la première requête (de la plus
+        précise à la plus large) dont une page parle du sujet `kw` (toutes
+        si `kw` est None) : leur début entre dans la bibliothèque. Rend
+        (pages gardées, titres anglais de ces pages)."""
+        for query in dict.fromkeys(t for t in tries if t.strip()):
+            if day["web"] + 2 > WEB_CALLS_DAY:
+                break
+            try:
                 hits = json.loads(self._read(base + urllib.parse.urlencode(
                     {"action": "query", "list": "search", "srsearch": query, "srlimit": 2, "format": "json"}), day))
                 ids = [str(h["pageid"]) for h in hits.get("query", {}).get("search", []) if "pageid" in h]
-                if ids:
-                    break
-            if not ids:
+                if not ids:
+                    continue
+                pages = json.loads(self._read(base + urllib.parse.urlencode(
+                    {"action": "query", "prop": "extracts|langlinks", "explaintext": 1, "exintro": 1,
+                     "exchars": 4000, "lllang": "en", "pageids": "|".join(ids), "format": "json"}), day))
+            except Exception:                     # Wikipédia injoignable ou réponse illisible : rien gardé
                 return 0, []
-            pages = json.loads(self._read(base + urllib.parse.urlencode(
-                {"action": "query", "prop": "extracts|langlinks", "explaintext": 1, "exintro": 1, "exchars": 4000,
-                 "lllang": "en", "pageids": "|".join(ids), "format": "json"}), day))
-        except Exception:
-            return 0, []
+            kept = self._keep_pages(lang, pages, source, kw)
+            if kept[0]:
+                return kept
+        return 0, []
+
+    def _keep_pages(self, lang: str, pages: Dict[str, Any], source: str,
+                    kw: Optional[List[str]]) -> Tuple[int, List[str]]:
         n, english = 0, []
         for p in (pages.get("query", {}).get("pages") or {}).values():
             title, text = str(p.get("title") or ""), str(p.get("extract") or "").strip()
-            if not title or not text:
+            if not title or not text or (kw is not None and not relevant(f"{title} {text}", kw)):
                 continue
             url = f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
             self.lib.add_derived("web", f"Wikipédia ({lang}) : {title}", f"{title}\n\n{text}\n\nSource : {url}",
@@ -363,19 +380,21 @@ class Learner:
             n += 1
         return n, [re.sub(r"\s*\(.*?\)", "", t).strip() or t for t in english]
 
-    def arxiv(self, query: str, source: str, day: Dict[str, Any]) -> int:
+    def arxiv(self, query: str, source: str, day: Dict[str, Any], kw: Optional[List[str]] = None) -> int:
         from .bibliotheque import parse
         try:
             papers = parse(self._read(ARXIV + urllib.parse.urlencode(
                 {"search_query": "all:" + " AND all:".join(query.split()[:3]), "max_results": 3}), day))
         except Exception:
             return 0
+        papers = [p for p in papers if kw is None or relevant(f"{p['title']} {p['summary']}", kw)]
         for p in papers:
             self.lib.add_derived("web", f"arXiv : {p['title'][:140]}",
                                  f"{p['title']}\n\n{p['summary']}\n\nSource : {p['link']}", source, p["link"])
         return len(papers)
 
-    def _youtube(self, query: str, key: str, source: str, day: Dict[str, Any]) -> int:
+    def _youtube(self, query: str, key: str, source: str, day: Dict[str, Any],
+                 kw: Optional[List[str]] = None) -> int:
         try:
             got = json.loads(self._read(YOUTUBE + urllib.parse.urlencode(
                 {"part": "snippet", "type": "video", "maxResults": 5, "q": query, "key": key}), day, "youtube"))
@@ -387,12 +406,27 @@ class Learner:
             sn = item.get("snippet") or {}
             if not VIDEO_ID.fullmatch(vid) or not sn.get("title"):
                 continue
+            if kw is not None and not relevant(f"{sn['title']} {sn.get('description', '')}", kw):
+                continue
             url = "https://www.youtube.com/watch?v=" + vid
             self.lib.add_derived("youtube", f"YouTube : {sn['title'][:140]}",
                                  f"{sn['title']}\nChaîne : {sn.get('channelTitle', '')}\n\n"
                                  f"{sn.get('description', '')}\n\nVidéo : {url}", source, url)
             n += 1
         return n
+
+    def prune(self, st: Dict[str, Any], source: Optional[str] = None) -> int:
+        """Retire les trouvailles du web (pages, articles, vidéos) qui ne
+        parlent pas du sujet de leur document : celles de `source`, ou
+        toutes. Rend le nombre retiré ; la recherche suivante les remplace."""
+        removed = 0
+        for e in self.lib.entries():
+            if e.get("kind") not in ("web", "youtube") or (source and e.get("source") != source):
+                continue
+            kw = (st["docs"].get(e.get("source")) or {}).get("keywords") or []
+            if kw and not relevant(self.lib.text_of(e["id"]), kw) and self.lib.remove(e["id"]):
+                removed += 1
+        return removed
 
     # ══════════════════════════════════════════════════════════════════
     # 3. Interroger les IA en ligne (sujets seulement)
@@ -519,6 +553,12 @@ class Learner:
             return {"done": [], "busy": True}
         try:
             st, now, done = self.state(), self.clock(), []
+            if st.get("filter_version") != FILTER_VERSION:  # trouvailles d'avant le filtre de pertinence
+                st["filter_version"] = FILTER_VERSION
+                gone = self.prune(st)
+                if gone:
+                    done.append(f"{gone} trouvaille(s) du web hors sujet retirée(s)")
+                    self.note(st, done[-1])
             try:
                 msg = self.study(st)                  # le programme d'abord : le nouveau cours est compris aussitôt
             except Exception as x:                    # un sujet en panne n'arrête pas le cycle
@@ -616,6 +656,13 @@ def keywords(text: str, df: Dict[str, int], n: int, k: int = KEYWORDS) -> List[s
             tf[w] = tf.get(w, 0) + 1
     score = {w: c * math.log(1 + (n + 1) / (1 + df.get(w, 0))) for w, c in tf.items()}
     return [w for w, _s in sorted(score.items(), key=lambda x: (-x[1], x[0]))[:k]]
+
+
+def relevant(text: str, kw: List[str], need: int = RELEVANT) -> bool:
+    """Une trouvaille parle du sujet quand elle reprend au moins `need` mots
+    du sujet de son document (tous, s'il en a moins)."""
+    want = set(kw)
+    return not want or len(want & set(documents.words(text))) >= min(need, len(want))
 
 
 def surface(text: str, kw: List[str]) -> List[str]:

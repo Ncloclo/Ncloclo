@@ -1,6 +1,6 @@
 # Plan de contrôle de la production (critères AC-001 à AC-060)
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py controle` (étape 18 du prompt
+Mesuré le 09/10/2026 par `python trendguard_bot.py controle` (étape 18 du prompt
 maître, [`PLAN_DE_CONTROLE.md`](PLAN_DE_CONTROLE.md)). Lecture seule : il voit,
 il n'agit pas.
 
@@ -22,18 +22,18 @@ il n'agit pas.
 | Binance (cours, bougies, ordres) | 1 (finance critique) | en bonne santé | horloge de Binance relue il y a 34 min |
 | Connexion Internet | 1 (finance critique) | en bonne santé | Binance joignable |
 | Superviseur (relance du bot) | 1 (finance critique) | en bonne santé | en marche, 0 relance(s) |
-| Données de marché du jour (qualité) | 1 (finance critique) | en bonne santé | qualité du 2026-10-08 : 100/100 |
+| Données de marché du jour (qualité) | 1 (finance critique) | en bonne santé | qualité du 08/10/2026 : 100/100 |
 | Porte d'exécution (politiques, autorisation) | 0 (sûreté critique) | en bonne santé | porte.v3, politiques-1.2.0, autorisation-1.0.0 |
 | Moteur de risque (évaluation du jour) | 0 (sûreté critique) | en bonne santé | risque normal, achats permis |
 | Arrêt d'urgence et mode sûr | 0 (sûreté critique) | en bonne santé | prêts (ni arrêt d'urgence, ni mode sûr) |
-| Journal d'audit chaîné | 0 (sûreté critique) | en bonne santé | intact : 3 événement(s), dernier le 2026-10-08 à 17:20 |
+| Journal d'audit chaîné | 0 (sûreté critique) | en bonne santé | intact : 3 événement(s), dernier le 08/10/2026 à 17:20 |
 | Journal financier | 0 (sûreté critique) | en bonne santé | schéma v5 ; 3 décision(s), 0 contrôle(s) du risque, 3 ordre(s), 3 trade(s) ; intégrité vérifiée |
 | Base du bot (état, contexte des ordres) | 0 (sûreté critique) | en bonne santé | base saine |
 | Sauvegardes et restauration d'essai | 1 (finance critique) | en bonne santé | 10 sauvegarde(s), la dernière il y a 24 h ; restauration d'essai en 0,02 s |
-| Rapport de la nuit | 3 (support) | en bonne santé | rapport du 2026-10-08 |
+| Rapport de la nuit | 3 (support) | en bonne santé | rapport du 08/10/2026 |
 | Alertes (e-mail, messages) | 2 (intelligence) | dégradé | en panne : email (cause dans le panneau) |
-| Veille des annonces de Binance | 2 (intelligence) | en bonne santé | annonces lues le 2026-10-08 |
-| Noyau de savoir | 3 (support) | en bonne santé | lu le 2026-10-08 |
+| Veille des annonces de Binance | 2 (intelligence) | en bonne santé | annonces lues le 08/10/2026 |
+| Noyau de savoir | 3 (support) | en bonne santé | lu le 08/10/2026 |
 | Panneau de contrôle | 3 (support) | en bonne santé | répond |
 
 ## Incidents

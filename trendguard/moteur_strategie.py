@@ -45,7 +45,7 @@ from . import finance
 from . import trend_strategy as ts
 from .contrats import STRATEGY_REASONS, StrategyDecision
 from .registre import fingerprint
-from .texte import fr, fr_plain
+from .texte import fr, fr_plain, jour
 
 ENGINE_VERSION = "1.0.0"
 FEATURES = {"close": "clôture du jour",
@@ -614,7 +614,7 @@ def explain(view: Dict[str, Any], asset: str) -> str:
     """Pourquoi la règle achète, n'achète pas, garde ou vend une crypto."""
     x = (view.get("assets") or {}).get(asset)
     if not x:
-        return f"{asset.upper()} : pas évaluée à la décision du {view.get('day')}."
+        return f"{asset.upper()} : pas évaluée à la décision du {jour(view.get('day'))}."
     if x["d"] == "TRADE_CANDIDATE":
         bought = asset in (view.get("bought") or [])
         return (f"{asset.upper()} : toutes les conditions d'achat remplies ; "

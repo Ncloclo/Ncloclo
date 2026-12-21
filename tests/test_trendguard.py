@@ -352,7 +352,7 @@ def test_emergency_stop_waits_for_the_market_and_the_diagnostic(logger):
     bot.state["edge_alert"] = True
     assert not bot._auto_resume("2026-06-01", 9_000.0, True) and "avantage" in bot.state["resume_note"]
     bot.state["edge_alert"] = False
-    assert not bot._auto_resume("2026-02-01", 9_000.0, True) and "2026-03-02" in bot.state["resume_note"]
+    assert not bot._auto_resume("2026-02-01", 9_000.0, True) and "02/03/2026" in bot.state["resume_note"]
     assert not bot._auto_resume("2026-06-01", 9_000.0, False) and "haussier" in bot.state["resume_note"]
     assert bot._auto_resume("2026-06-01", 9_000.0, True)
     assert not bot.state["halted"] and bot.state["peak_equity"] == 9_000.0

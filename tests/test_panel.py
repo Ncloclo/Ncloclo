@@ -5,6 +5,7 @@ import dataclasses
 import json
 import logging
 import os
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -506,6 +507,25 @@ def test_bot_data_reads_state_equity_and_log(tmp_path, logger):
     assert BotData(_cfg(tmp_path / "vide"), M()).state() == {}
 
 
+def test_capital_curve_starts_with_the_current_run(tmp_path, logger):
+    """Relevés d'un essai précédent (10 000 USDT, avant le passage à 100 USDT
+    le 24/11/2026) : jamais mêlés à la courbe de l'essai en cours, où ils
+    dessinaient une chute verticale de 10 000 à 100."""
+    g = _cfg(tmp_path)
+    v29.Store(g.db_file, logger).close()
+    now = datetime.now(timezone.utc)
+    born = now - timedelta(days=3)
+    rows = [(born - timedelta(days=1), 10_000.0), (born + timedelta(hours=1), 100.0), (now - timedelta(hours=1), 101.0)]
+    con = sqlite3.connect(g.db_file)
+    con.executemany("INSERT INTO equity(ts,equity,cash,base_qty,base_price,halted,mode) VALUES(?,?,?,0,0,0,?)",
+                    [(t.isoformat(), v, v, g.run_mode) for t, v in rows])
+    con.execute("INSERT OR REPLACE INTO kv(key, value) VALUES(?, ?)",
+                ("trendguard", json.dumps({"started_at": born.isoformat(), "start_equity": 100.0})))
+    con.commit()
+    con.close()
+    assert [p["v"] for p in BotData(g, None).equity(days=30)] == [100.0, 101.0]
+
+
 def test_market_cache_and_stale_fallback():
     calls = {"n": 0, "down": False}
 
@@ -738,6 +758,18 @@ def test_security_center_says_when_the_laptop_runs_on_battery(tmp_path):
     assert rows({"ac": True, "battery_pct": None}) == [] and rows(None) == []    # PC fixe
     ctl = BotControl(_cfg(tmp_path), power=lambda: {"ac": False, "battery_pct": 40})
     assert ctl.autonomy()["power"] == {"ac": False, "battery_pct": 40}
+
+
+def test_security_center_writes_the_guard_line_in_plain_french(tmp_path):
+    """Garde avant achat : date à la française, et un sigle garde ses
+    majuscules (« régime BTC », pas « régime btc »)."""
+    app = ps.PanelApp(_cfg(tmp_path), _Data(), None, None)
+    ok = app._garde_check({"garde": {"day": "2026-12-20", "blocked": [],
+                                     "checks": [{"label": "Régime BTC"}, {"label": "Données fraîches"}]}})
+    assert ok["ok"] is True and ok["detail"] == "décision du 20/12/2026 : régime BTC, données fraîches conformes"
+    stop = app._garde_check({"garde": {"day": "2026-12-20", "blocked": ["perte du jour de 8 %"],
+                                       "checks": [{"label": "Perte du jour"}]}})
+    assert stop["ok"] is None and stop["detail"] == "aucun achat le 20/12/2026 : perte du jour de 8 %"
 
 
 def test_security_center_watches_disk_and_memory_like_the_report(tmp_path, monkeypatch):

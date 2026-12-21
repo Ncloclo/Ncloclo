@@ -221,6 +221,10 @@ def test_alert_needs_two_ais_and_ai_never_vetoes(memory):
     assert memory.recent_reports("2026-09-28")[0]["day"] == "2026-09-27"
     text = mw.render(rep)
     assert "3 IA" in text and "aucune IA ne passe d'ordre" in text
+    assert "VEILLE DU MARCHÉ — 27/09/2026" in text                # date à la française
+    # L'indice et sa classe en français, comme dans le panneau.
+    assert "Peur & Avidité : 70 (avidité)" in text and "Greed" not in text
+    assert mw.fng_label("Extreme Fear") == "Peur extrême" and mw.fng_label("inconnu") == "inconnu"
 
 
 def test_failing_ais_never_block_the_others(memory):

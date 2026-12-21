@@ -45,7 +45,7 @@ import numpy as np
 import pandas as pd
 
 from . import trend_strategy as ts
-from .texte import fr
+from .texte import fr, jour
 
 FIXED = (1.25, 1.5, 2.0, 3.0)   # leviers fixes étudiés (sans levier : la référence)
 ADAPTIVE = 1.5                  # levier de la politique adaptative…
@@ -176,7 +176,7 @@ def render(book: Any) -> str:
     """Le dernier verdict et chaque politique, une par ligne."""
     if not isinstance(book, dict) or not book.get("rows"):
         return "Levier : pas encore étudié (aucun levier)."
-    lines = [f"Levier, étude du {book.get('day')} (coût d'emprunt {fr(book['rate'] * 100, 'g')} % par an) : "
+    lines = [f"Levier, étude du {jour(book.get('day'))} (coût d'emprunt {fr(book['rate'] * 100, 'g')} % par an) : "
              f"{book['text']}."]
     for i, r in enumerate(book["rows"]):
         state = "référence" if i == 0 else f"refusé ({r['why']})" if r["why"] else "permis"

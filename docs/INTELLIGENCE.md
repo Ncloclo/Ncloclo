@@ -1,5 +1,138 @@
 # Diagnostics experts de l'intelligence du bot
 
+## Quatrième diagnostic (21 décembre 2026) : cohérence de l'affichage
+
+Demande : « il y a trop de bugs, rien n'est cohérent ». Relevé page par page
+sur le panneau en marche, puis dans le code : chaque fois qu'un même fait était
+calculé ou écrit de deux façons, une seule a été gardée.
+
+### Incohérences corrigées
+
+- **Capital** : la courbe reprenait les lignes d'une course précédente (chute
+  verticale de 10 000 à 100 USDT). Elle commence au démarrage du bot actuel
+  (`BotData.equity`, `started_at`).
+- **Moteur de risque** : « risque normal, achats permis » s'affichait en marché
+  baissier. Il dit maintenant « rien ne bloque côté risque, mais le marché
+  baissier interdit les achats (la règle) » (`moteur_risque.describe`), sur le
+  tableau de bord, dans la santé et chez Rachelle.
+- **Anticipation** : le message du marché baissier apparaissait deux fois ;
+  « 6 places libres » contredisait « 0 / 8 positions ». Elle écrit « budget pour
+  6 positions de plus (8 au plus) », et « cassure si > … » quand l'achat serait
+  bloqué.
+- **Qualité des données** : 50 % en un jour d'un côté, 60 % confirmé par le
+  volume de l'autre. Une seule règle désormais (`qualite.EXTREME`,
+  `qualite.heavy_volume`) : un vrai mouvement est une information, pas un
+  défaut.
+- **Nombres** : PEPE s'affichait « 0,00000 », des zéros sortaient en « −0,0 % »
+  et des négatifs avec un tiret « - ». Les prix gardent leurs chiffres utiles,
+  et le signe « − » n'apparaît que devant un nombre non nul, en Python
+  (`texte.fr`, `texte.decimales_prix`) comme dans le panneau (`core.js`). Un
+  zéro sans signe garde la largeur de sa colonne (tableaux des études).
+- **Dates** : « 2026-12-20 » apparaissait dans une trentaine de textes (alertes,
+  garde, évolution, contrôle, analyste, levier, veille, comité). Tous écrivent
+  « 20/12/2026 » (`texte.jour`), et l'heure « 20/12/2026 à 00:30 »
+  (`texte.jour_heure` : rapport quotidien et son objet, diagnostic expert,
+  journal d'audit, mode sûr, registre des expériences, page de rejeu). Le
+  panneau écrit l'année en entier (« 20/12/2026 », plus « 20/12/26 »).
+- **Fuseaux horaires** : à l'ouest de Greenwich, le panneau écrivait un jour
+  de bougie (« 2026-12-21 ») un jour trop tôt, et l'heure du rapport était
+  celle de l'appareil sous l'étiquette « UTC ». Un jour seul s'écrit en UTC
+  (`fdate`), l'heure du rapport aussi (`rapport.js`, centre de sécurité).
+- **Rapport quotidien** : « 31 / 79 » comptait les simples informations comme
+  des échecs. Le score est maintenant « contrôles conformes sur contrôles
+  vérifiés », partout (`report_render.judged`). Un contrôle montré en direct
+  n'est plus contredit par un « corrigé » de la nuit.
+- **Cryptos** : le nombre de cryptos était écrit en dur (« 21 »), même quand
+  `TG_UNIVERSE` en ajoute ; le nombre réel est affiché. « Achetable » sur chaque
+  carte, en marché baissier, devient « Sélectionnée ».
+- **Veille** : « Extreme Fear » passe en « peur extrême », et « Avis des IA :
+  aucune configurée » en « aucune IA en ligne » (le modèle local a sa ligne). Le
+  titre « Climat selon les IA » devient « Climat de l'actualité ». Le calendrier
+  affiche « 0,2 % » au lieu de « 0.2% », et « nouvel essai » n'est plus écrit
+  deux fois.
+- **Sécurité** : l'antivirus affichait « signatures de 65535 jour(s) » ; il
+  affiche « âge des signatures inconnu ». La garde écrivait « régime btc » ;
+  elle écrit « régime BTC ».
+- **Chiffres de backtest** : la note de sélection et l'objectif présenté par
+  Rachelle citaient un rendement seul. Ils le comparent à BTC conservé sur la
+  même période, « résultats passés, sans garantie ». L'objectif cite le chiffre
+  officiel (du 01/01/2023 au 22/11/2026 : +32 % par an, pire baisse −34 % ; BTC
+  conservé : +269 % au total, environ +40 % par an, pire baisse −53 %), au lieu
+  d'un mélange de deux études.
+
+### Ce qui ne change pas
+
+Aucune règle de trading ni aucun paramètre gelé : seulement ce qui est affiché,
+et le calcul fait pour l'afficher. Chaque correction a son test.
+
+## Troisième diagnostic (21 décembre 2026)
+
+Demande : « analyse expert diagnostique profonde, corrige, applique les
+recommandations, harmonise et structure ». Mesuré sur le bot en marche :
+`diagnose`, `status`, `atelier progres`, `modeles banc`, journaux du bot et du
+noyau de savoir, registre des appels aux modèles (`trendguard_modeles.db`).
+
+### État mesuré
+
+- **Système** : sain. Horloge à 0,4 s de Binance, latence 312 ms, dernier
+  cycle il y a une minute, décision du 20/12 prise à l'heure, 130 Go libres.
+- **Alimentation** : le PC passe sur batterie presque chaque jour (cinq fois
+  du 19 au 21/12) ; le 20/12, le bot a été arrêté 2 h 42 (veille de Windows).
+  C'est la première cause d'arrêt du bot.
+- **Marché** : BTC sous sa moyenne de 150 jours depuis 39 jours (−34,4 %),
+  volatilité au 91ᵉ percentile ; aucun achat permis, 100 % USDT. La règle
+  protège le capital.
+- **Stratégie** (rejeu 2019-01-01 → 2026-12-20, paramètres gelés) :
+  +52,9 %/an, baisse max −31,2 %. **BTC conservé** sur la même période :
+  +1 123 % au total (environ +37 %/an), baisse max −76,6 %. Sur 12 mois :
+  stratégie +16,8 %, BTC −47,4 %. Ce sont des mesures passées, pas une
+  garantie.
+- **Espérance des 80 trades des 24 derniers mois** : +0,30 R, intervalle à
+  90 % de −0,14 à +0,82 R. L'intervalle contient zéro : l'avantage récent
+  n'est pas prouvé. Les paramètres restent gelés ; seule une étude hors
+  échantillon pourrait justifier un changement.
+- **Modèle local** (`abliterant/qwen3.5-rana`) : banc 88 % (calcul 100 %,
+  faits 100 %, finance 50 %, invention 100 %), 3,9 s en médiane. Il comprend
+  désormais un document en 3 minutes environ (179 s mesurées), au lieu
+  d'échouer à 60 s.
+- **Apprentissage** : 74 documents à vous, 21 compris, 61 questions
+  d'exercice (95 % de réussite sur 7 jours), un cours du programme étudié.
+  Mais **101 des 130 trouvailles du web étaient hors sujet** : les Scythes
+  pour « global step text intelligence », un acteur de cinéma pour la
+  consigne de TrendGuard, le GIF, les montagnes Rocheuses.
+- **Journaux** : la NGX était notée « lecture ratée » jusqu'à trois fois par
+  jour, alors qu'elle attendait seulement la clôture de Lagos. Les
+  notifications sont écrites au niveau ERROR, mais c'est voulu :
+  `report_health` et `expert` les reconnaissent et les écartent des vraies
+  erreurs.
+- **Documentation** : 54 documents sur 74 manquaient au sommaire
+  (`docs/README.md`), et cinq modules manquaient dans `ARCHITECTURE.md`.
+
+### Corrigé le 21 décembre
+
+- **Recherche de l'apprentissage** (`assimilation.py`) : elle part des
+  notions comprises par le modèle local, et une trouvaille n'est gardée que si
+  elle reprend au moins deux mots du sujet. Les 101 trouvailles hors sujet ont
+  été retirées une fois pour toutes, et chaque nouvelle recherche repasse
+  l'ancienne au filtre.
+- **NGX** (`bourses.py`) : pendant la séance, le bot attend la clôture sans
+  noter d'échec et sans lire la page.
+- **Sommaire de la documentation** : tous les documents y sont, rangés par
+  question. Les étapes du prompt maître ont chacune une ligne (conception et
+  état mesuré).
+- **Architecture** : `realisme.py`, `derives.py`, `devise.py`,
+  `rachelle_en.py` et `panel/__main__.py` sont décrits.
+- La veille (20/12) : le modèle local a 5 minutes et doit répondre en JSON ;
+  le programme d'études en finance est en place.
+
+### De votre côté
+
+- **Garder le PC branché**, mise en veille sur « Jamais » sur secteur, et
+  capot fermé = « Ne rien faire » (Paramètres Windows ▸ Alimentation).
+- Une clé d'IA en ligne avec son prix déclaré, pour que l'Atelier interroge
+  d'autres IA (1 $ par jour au plus) ; une clé `YOUTUBE_API_KEY`, si vous
+  voulez les vidéos.
+
 ## Deuxième diagnostic (20 décembre 2026)
 
 Même demande, plus le prompt système v1.2 du Formateur (« améliore avec ce

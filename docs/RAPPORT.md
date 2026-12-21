@@ -19,7 +19,10 @@ appliquées) et `trendguard/report.py` (rapport), avec ses contrôles
 ## Où le lire
 
 - **Panneau ▸ Réglages**, en tête de page : le **Rapport quotidien** montre le
-  verdict, le score, l'envoi par canal (e-mail, WhatsApp : reçu, refusé ou non
+  verdict, le score (contrôles conformes sur contrôles vérifiés : une simple
+  information n'est ni un succès ni un échec, elle ne compte pas ; même calcul
+  dans le résumé, l'e-mail et le centre de sécurité, `report_render.judged`),
+  l'envoi par canal (e-mail, WhatsApp : reçu, refusé ou non
   configuré, avec la marche à suivre si le rapport ne vous parvient pas), les
   trois premières choses à faire, la tendance des derniers jours et les
   améliorations du code qui attendent votre validation ; boutons « Rapport

@@ -37,7 +37,7 @@ from .config import (
 from .journal import silent_logger
 from .replay import replay
 from .report_security import KEY_RENEW_DAYS, key_rights
-from .texte import fr, fr_plain
+from .texte import fr, fr_plain, jour
 
 
 def _build(gcfg: GuardConfig) -> TrendGuardBot:
@@ -372,7 +372,7 @@ def _verify_decision(gcfg: GuardConfig, exchange: Any, rights: Optional[Dict[str
 
 def _report_decision(d: Dict[str, Any], say: Callable[..., None]) -> bool:
     """Affiche la décision simulée ; False si le capital est insuffisant."""
-    say(f"  Bougie du {d['day']} | régime BTC : "
+    say(f"  Bougie du {jour(d['day'])} | régime BTC : "
         f"{'HAUSSIER' if d['bull'] else 'BAISSIER (aucun achat)'}")
     say(f"  Capital géré : {fr(d['equity'], ',.2f')} USDT | USDT disponible : "
         f"{fr(d['cash'], ',.2f')}")
@@ -850,7 +850,7 @@ def _status(gcfg: GuardConfig, resume: bool) -> int:
     trades = state.get("trades", [])
     wins = [t for t in trades if t["pnl"] > 0]
     money = lambda v: f"{fr(float(v), ',.2f')} {gcfg.quote}" if v is not None else "–"  # noqa: E731
-    print(f"Dernière décision : bougie du {state.get('last_decision_day') or '–'}")
+    print(f"Dernière décision : bougie du {jour(state.get('last_decision_day')) or '–'}")
     print(f"Capital           : {money(state.get('last_equity'))}")
     local = devise.line(state.get("devise"))
     if local:

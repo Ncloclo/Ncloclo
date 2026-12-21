@@ -67,9 +67,6 @@ YAHOO_CHART = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range=1mo&in
 BINANCE_24H = "https://data-api.binance.vision/api/v3/ticker/24hr?symbols="
 FALLBACK = {"gold": "PAXGUSDT", "eurusd": "EURUSDT"}     # Binance si Yahoo échoue
 
-FNG_FR = {"extreme fear": "Peur extrême", "fear": "Peur", "neutral": "Neutre",
-          "greed": "Avidité", "extreme greed": "Avidité extrême"}
-
 TOPICS = (("hack", re.compile(r"\b(hack\w*|exploit(ed|s)?|piratage|pirat\w*|stolen|vol[ée]s?|"
                                r"drain(ed|s)?)\b", re.I)),
           ("régulation", re.compile(r"\b(SEC|AMF|MiCA|lawsuit|ban(s|ned)?|regulat\w*|r[ée]gulat\w*|"
@@ -251,8 +248,7 @@ class NewsHub:
         try:
             d = self.fetch_json("https://api.alternative.me/fng/?limit=30")["data"]
             out["fear_greed"] = {"value": int(d[0]["value"]),
-                                 "label": FNG_FR.get(d[0]["value_classification"].lower(),
-                                                     d[0]["value_classification"]),
+                                 "label": mw.fng_label(d[0]["value_classification"]),
                                  "history": [int(x["value"]) for x in reversed(d)]}
         except Exception as e:
             out["errors"].append(f"Peur & Avidité : {mw.friendly_error(e)}")

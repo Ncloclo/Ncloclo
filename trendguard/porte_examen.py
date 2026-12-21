@@ -38,7 +38,7 @@ import v29
 from . import acceptation, audit, porte
 from . import trend_strategy as ts
 from .contrats import ContractError, GateReadinessReport, OrderIntent, SafeModeState
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "examen-porte-1.0.0"
@@ -462,7 +462,7 @@ def render(r: Dict[str, Any]) -> str:
              f"- Chaos : {fr(ch['requests'], ',d')} demandes d'achat, {ch['sent']} ordre(s) envoyé(s), "
              f"{ch['unauthorized']} non autorisé(s), {ch['after_kill']} après l'arrêt d'urgence, {ch['duplicates']} "
              f"doublon ; {fr(ch['p95_ms'], '.2f')} ms au 95e centile.",
-             "- Bot " + (f"(décision du {b['day']}) : {b['approved']} achat(s) autorisé(s), {b['refused']} refusé(s), "
+             "- Bot " + (f"(décision du {jour(b['day'])}) : {b['approved']} achat(s) autorisé(s), {b['refused']} refusé(s), "
                          f"{b['final_checked']} validé(s) juste avant l'ordre, {b['final_blocked']} arrêté(s) au "
                          f"dernier moment, {b['revalidated']} recontrôlé(s)." if b.get("day")
                          else ": aucun achat contrôlé dans l'état lu."),

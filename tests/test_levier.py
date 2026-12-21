@@ -123,7 +123,7 @@ def test_evaluate_replays_the_strategy_once_per_period():
         days = [r["periods"][k]["borrow_pct"] for r in fixed]
         assert days == sorted(days)
     text = levier.render(dict(book, day="2026-11-24"))
-    assert text.startswith("Levier, étude du 2026-11-24") and "Appliqué nulle part" in text
+    assert text.startswith("Levier, étude du 24/11/2026") and "Appliqué nulle part" in text
 
 
 def test_due_once_a_week_and_render_before_any_study():

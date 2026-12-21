@@ -202,13 +202,17 @@ panneau de contrôle ») :
   que l'achat reste visible) et sur la courbe du capital ; les ventes d'une
   flèche ▼. Le bot inscrit chaque achat à l'instant où il a lieu : le panneau
   l'annonce aussitôt (« Achat en temps réel ») et redessine les graphiques ;
-- **Cryptos** : les 21 paires avec cours, variation, volume, courbe de 48 h
-  (achats ▲ et ventes ▼ du bot), la raison du choix du bot et sa rentabilité sur
-  2 ans (achats ET ventes), filtres (sélectionnées, détenues, surveillées,
-  bloquées) et recherche. **Choix des cryptos achetables** : « Sélection
-  auto » (par défaut, recommandée) : les 21 cryptos, toutes cochées, meilleur
-  résultat historique ([`docs/SELECTION.md`](docs/SELECTION.md) : +37,2 % par
-  an de 2023 à 2026, contre +15,5 % avec les 10 plus rentables) ; ou « Sélection
+- **Cryptos** : les cryptos suivies (21 par défaut) avec cours, variation,
+  volume, courbe de 48 h (achats ▲ et ventes ▼ du bot), la raison du choix du
+  bot et sa rentabilité sur 2 ans (achats ET ventes), filtres (sélectionnées,
+  détenues, surveillées, bloquées) et recherche. **Choix des cryptos du bot**
+  (il n'en achète une que sur son signal, en marché haussier) : « Sélection
+  auto » (par défaut, recommandée) : toutes les cryptos suivies, cochées,
+  meilleur résultat historique ([`docs/SELECTION.md`](docs/SELECTION.md), sur
+  les 21 cryptos d'origine, de 2023 au 27/09/2026 : +37,2 % par an, baisse max
+  −33,6 %, contre +15,5 % par an avec les 10 plus rentables ; BTC conservé
+  sur la même période : +54,5 % par an, baisse max −53 % ; résultats passés,
+  sans garantie) ; ou « Sélection
   manuelle » : les 10 cryptos les plus rentables sur 2 ans (bénéfice des achats
   et des ventes) cochées au départ, à cocher ou décocher soi-même ; le bot
   n'achète que les cryptos cochées. Une crypto décochée

@@ -167,6 +167,19 @@ def test_windows_checks_read_only():
     assert rps.check_windows(rp.Deps(run=run, platform="linux")) == []
 
 
+def test_antivirus_signature_age_unknown_is_not_a_number_of_days():
+    """Defender éteint (un autre antivirus, souvent) renvoie 65535 : l'âge
+    des signatures est inconnu, pas « 65535 jour(s) »."""
+    class Off(FakeRun):
+        def __call__(self, cmd, cwd=None, env=None, **kw):
+            if cmd[0] == "powershell" and "MpComputerStatus" in cmd[-1]:
+                self.calls.append(cmd)
+                return proc("False|65535")
+            return super().__call__(cmd, cwd=cwd, env=env, **kw)
+    av = {c["label"]: c for c in rps.check_windows(rp.Deps(run=Off(), platform="win32"))}["Antivirus"]
+    assert av["ok"] is False and "65535" not in av["detail"] and "âge des signatures inconnu" in av["detail"]
+
+
 def test_power_check_on_a_desktop_without_lid():
     def run(cmd, **kw):
         if "LIDACTION" in cmd:                                      # PC fixe : réglage absent
@@ -230,9 +243,9 @@ def test_decision_time_and_bot_health(tmp_path):
     assert "1 % par achat (2 % au plus si l'analyse du bot le justifie)" in checks["Risque configuré"]["detail"]
     assert "reprise automatique après 60 jours" in checks["Arrêt d'urgence"]["detail"]
     halted = {"halted": True, "halt_reason": "baisse de 41 %", "resume_note": "reprise automatique "
-              "possible à partir du 2026-11-29 si le marché est haussier"}
+              "possible à partir du 29/11/2026 si le marché est haussier"}
     row = {c["label"]: c for c in rph.bot_checks(g, halted, status, now)}["Arrêt d'urgence"]
-    assert row["ok"] is False and "2026-11-29" in row["detail"] and "resume" in row["reco"]
+    assert row["ok"] is False and "29/11/2026" in row["detail"] and "resume" in row["reco"]
     assert rph.check_log(str(log), now)["ok"] is True and "[CYCLE] × 1" in rph.check_log(str(log), now)["detail"]
 
 
@@ -399,7 +412,7 @@ def test_panel_shows_the_report_and_its_delivery(tmp_path):
     assert r["ready"] and r["sections"] and "CE QUE LE BOT A FAIT SEUL" in r["text"]
     assert app.api("POST", "/api/report/run", {}, {})[1]["ok"] is False    # démonstration
     row = next(c for c in app.security_view()["checks"] if c["label"] == "Rapport quotidien")
-    assert "conformes" in row["detail"]
+    assert "conformes sur" in row["detail"] and "vérifiés" in row["detail"]
     ans = pa.local_answer("Que dit le rapport du jour ?", {"report": r})["answer"]
     assert "Rapport quotidien du" in ans and "Réglages ▸ Rapport quotidien" in ans
     live = ps.build_app(_cfg(tmp_path, evolution=False), demo=False)
@@ -648,13 +661,21 @@ def test_report_says_why_scores_security_and_lists_changes(tmp_path):
          "changes": rp.changes_since(prev, now), "actions": [], "recommendations": ["Faire ceci."],
          "proposals": [], "sections": now}
     short = rpr.render_short(r)
-    assert "sécurité 12/14 ✓" in short and "Pourquoi : après une compétence acquise" in short
+    # Score sur les contrôles vérifiés (conformes + à corriger) : les informations n'y comptent pas.
+    assert "(30/32 ✓ ; sécurité 12/13 ✓)" in short and "Pourquoi : après une compétence acquise" in short
     assert "Depuis le dernier rapport : corrigé : Clé API Binance" in short
+    # Dates à la française partout où l'utilisateur les lit (texte, résumé, e-mail).
+    assert "rapport du 01/10/2026 :" in short
     text = rpr.render_text(r)
+    assert text.startswith("RAPPORT QUOTIDIEN TRENDGUARD — 01/10/2026 (01/10/2026 à 09:00 UTC, mode paper)")
     assert "Pourquoi ce rapport : après une compétence acquise" in text and "DEPUIS LE DERNIER RAPPORT" in text
-    assert "Sécurité : 12 contrôle(s) conforme(s) sur 14, 1 à corriger." in text
+    assert "Sécurité : 12 contrôle(s) conforme(s) sur 13 vérifié(s), 1 à corriger." in text
     html = rpr.render_html(r)
     assert "Depuis le dernier rapport" in html and "Sécurité : 12 contrôle(s)" in html
+    assert "30 contrôles conformes sur 32 vérifiés" in html
+    assert "rapport quotidien du 01/10/2026" in html and "01/10/2026 à 09:00 UTC" in html
+    assert rpr.judged({"ok": 31, "warn": 2, "info": 46, "total": 79}) == (31, 33)
+    assert rpr.judged(None) == (0, 0)
 
 
 def test_last_report_is_sent_again_by_email_and_whatsapp(tmp_path):

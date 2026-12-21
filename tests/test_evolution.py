@@ -254,7 +254,7 @@ def test_risk_step_climbs_slowly_on_trials_and_falls_at_once(monkeypatch):
     assert "jour 9 sur 30" in run(9)["last_text"]
     r = run(10, dd=0.12)                                   # baisse de 12 % : retour immédiat
     assert r["step"] == 1.0 and r["probation"] is None and "Retour immédiat à 1 %" in r["last_text"]
-    assert run(20)["step"] == 1.0 and "Repos jusqu'au 2026-12-10" in st["risk"]["last_text"]
+    assert run(20)["step"] == 1.0 and "Repos jusqu'au 10/12/2026" in st["risk"]["last_text"]
     assert run(71)["step"] == 1.25                         # repos fini : nouvel essai
     r = run(101, judge=RiskJudge(window=lambda p: -10.0 if p.risk_pct > 0.01 else -5.0))
     assert r["step"] == 1.0 and "Essai raté" in r["last_text"] and len(alerts) == 4

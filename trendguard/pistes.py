@@ -31,7 +31,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 
 from . import trend_strategy as ts
-from .texte import fr
+from .texte import fr, jour
 
 KEY = "bibliotheque_verdicts"       # méta du noyau de savoir (à part : jamais écrasée par une lecture)
 EVERY_DAYS = 7                      # une fois par semaine : l'historique change peu
@@ -141,7 +141,7 @@ def render(book: Any) -> str:
     from .bibliotheque import LABEL
     if not isinstance(book, dict) or not book.get("verdicts"):
         return "Pistes : pas encore testées."
-    lines = [f"Pistes testées sur les données du bot le {book['day']} :"]
+    lines = [f"Pistes testées sur les données du bot le {jour(book['day'])} :"]
     for k, v in book["verdicts"].items():
         lines.append(f"- {LABEL.get(k, k)} : {v['text']}")
     return "\n".join(lines)

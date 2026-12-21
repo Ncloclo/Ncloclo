@@ -40,7 +40,7 @@ class Web:
             return json.dumps({"query": {"search": [{"pageid": 7, "title": "Volatilité"}]}}).encode()
         if "wikipedia.org" in url:
             return json.dumps({"query": {"pages": {"7": {
-                "title": "Volatilité", "extract": "La volatilité mesure la dispersion des rendements.",
+                "title": "Volatilité", "extract": "La volatilité mesure l'amplitude des mouvements du marché.",
                 "langlinks": [{"lang": "en", "*": "Volatility (finance)"}]}}}}).encode()
         if "arxiv.org" in url:
             return ATOM
@@ -98,6 +98,56 @@ def test_research_sends_only_the_topic_and_keeps_what_it_finds_to_check(tmp_path
     day = lr.day(st)
     assert day["web"] == 5 and day["youtube"] == 1
     assert doc.KIND_FR["web"].endswith("(à vérifier)")
+
+
+def test_research_keeps_only_what_speaks_of_the_topic_and_prunes_the_rest(tmp_path):
+    """Une page qui ne reprend pas les mots du sujet n'est pas gardée ; la
+    requête suivante est essayée. Les trouvailles d'avant le filtre sont
+    retirées au premier cycle, une seule fois."""
+    off = {"title": "Scythes", "extract": "Les Scythes sont un peuple nomade de la steppe eurasienne."}
+
+    class Elsewhere(Web):
+        def __call__(self, url):
+            q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+            if "fr.wikipedia.org" in url and q.get("list") == "search":
+                hit = 8 if len([u for u in self.urls if "srsearch" in u]) == 0 else 7
+                self.urls.append(url)
+                return json.dumps({"query": {"search": [{"pageid": hit, "title": "x"}]}}).encode()
+            if "fr.wikipedia.org" in url and q.get("pageids") == "8":
+                self.urls.append(url)
+                return json.dumps({"query": {"pages": {"8": off}}}).encode()
+            return super().__call__(url)
+
+    web = Elsewhere()
+    lr, e, _ = _learner(tmp_path, web=web)
+    st = lr.state()
+    lr.understand(st, e)
+    lr.research(st, e)
+    names = [x["name"] for x in lr.lib.entries() if x["kind"] == "web"]
+    assert not any("Scythes" in n for n in names) and "Wikipédia (fr) : Volatilité" in names
+    # Une trouvaille hors sujet d'avant le filtre : retirée au premier cycle, puis plus jamais recomptée.
+    lr.lib.add_derived("web", "Wikipédia (en) : Scythians", "Scythians were nomads of the steppe.", e["id"],
+                       "https://en.wikipedia.org/wiki/Scythians")
+    lr.save(st)
+    done = lr.cycle()["done"]
+    assert any("hors sujet" in m for m in done)
+    assert not any("Scythians" in x["name"] for x in lr.lib.entries())
+    assert lr.state()["filter_version"] == asm.FILTER_VERSION
+    assert not any("hors sujet" in m for m in lr.cycle()["done"])
+
+
+def test_research_asks_for_the_notions_the_local_model_understood(tmp_path, monkeypatch):
+    web = Web()
+    lr, e, _ = _learner(tmp_path, web=web)
+    monkeypatch.setattr(asm, "local_json", lambda *a: {
+        "resume": "Le stop suit la volatilité.", "notions": ["gestion du risque", "volatilité"],
+        "questions": [{"q": "Que fixe la volatilité ?", "r": "la distance du stop"}]})
+    st = lr.state()
+    assert "modèle local" in lr.understand(st, e)
+    assert st["docs"][e["id"]]["notions"][0] == "gestion du risque"
+    lr.research(st, e)
+    first = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(web.urls[0]).query))
+    assert first["srsearch"] == "gestion du risque"
     # Retirer le document retire tout ce que le bot en a appris.
     assert lr.lib.remove(e["id"])
     assert not lr.lib.entries()

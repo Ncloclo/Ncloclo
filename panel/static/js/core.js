@@ -18,30 +18,54 @@ export const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ---------- Formats ----------
 // Dans la langue du panneau (i18n.js) : « 1 234,56 » en français,
 // « 1,234.56 » en anglais…
+// Même règle que trendguard/texte.fr côté Python : signe moins typographique
+// (« − », pas le tiret « - ») et jamais de « −0,0 » (un nombre arrondi à zéro
+// n'a pas de signe). Les chiffres sont latins dans toutes les langues (i18n.js).
+const tidy = (s) => {
+  const out = s.replace(/-/g, "−");
+  return /[1-9]/.test(out) ? out : out.replace("−", "");
+};
 const nfCache = new Map();
 export const nf = (d) => {
   const key = locale() + "|" + d;
-  if (!nfCache.has(key)) nfCache.set(key, new Intl.NumberFormat(locale(), { minimumFractionDigits: d, maximumFractionDigits: d }));
+  if (!nfCache.has(key)) {
+    const f = new Intl.NumberFormat(locale(), { minimumFractionDigits: d, maximumFractionDigits: d });
+    nfCache.set(key, { format: (v) => tidy(f.format(v)) });
+  }
   return nfCache.get(key);
 };
 // Pourcentages de risque : 1 → « 1 », 1,25 → « 1,25 ».
-export const fmax2 = { format: (v) => new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(v) };
-export const fpx = (v) => {
-  if (v == null || !isFinite(v)) return "–";
+export const fmax2 = { format: (v) => tidy(new Intl.NumberFormat(locale(), { maximumFractionDigits: 2 }).format(v)) };
+// Décimales d'un prix (trendguard/texte.decimales_prix) : sous 0,1, assez pour
+// garder 3 chiffres significatifs (PEPE : 0,000004600, pas 0,00000).
+const priceDigits = (v) => {
   const a = Math.abs(v);
-  return nf(a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.1 ? 4 : 5).format(v);
+  if (!(a > 0) || !isFinite(a)) return 4;
+  return a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.1 ? 4 : Math.min(12, Math.ceil(-Math.log10(a)) + 3);
 };
+export const fpx = (v) => (v == null || !isFinite(v) ? "–" : nf(priceDigits(v)).format(v));
 export const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
+// Signe seulement si le nombre affiché n'est pas nul (−0,004 % → « 0,00 % »).
+const signed = (v, d) => {
+  const body = nf(d).format(Math.abs(v));
+  return (/[1-9]/.test(body) ? sign(v) : "") + body;
+};
 export const fusd = (v) => (v == null || !isFinite(v) ? "–" : nf(2).format(v) + " USDT");
-export const fpct = (v, d = 2) => (v == null || !isFinite(v) ? "–" : sign(v) + nf(d).format(Math.abs(v)) + " %");
-export const fR = (v) => (v == null || !isFinite(v) ? "–" : sign(v) + nf(2).format(Math.abs(v)) + " R");
+export const fpct = (v, d = 2) => (v == null || !isFinite(v) ? "–" : signed(v, d) + " %");
+export const fR = (v) => (v == null || !isFinite(v) ? "–" : signed(v, 2) + " R");
 export const fvol = (v) => (v == null ? "–" : v >= 1e9 ? nf(2).format(v / 1e9) + (lang() === "fr" ? " Md$" : " B$") : nf(1).format(v / 1e6) + " M$");
 export const up = (s) => (s || "").toUpperCase();
-// Date et heure dans la langue du panneau.
+// Date et heure dans la langue du panneau ; l'année en entier, comme les
+// rapports et Rachelle (trendguard/texte.jour : « 21/12/2026 »).
 export const dfmt = (opts) => new Intl.DateTimeFormat(locale(), opts);
 export const fdate = (iso) => {
   const d = iso ? new Date(iso) : null;
-  return d && !isNaN(d) ? dfmt({ day: "2-digit", month: "2-digit", year: "2-digit" }).format(d) : "–";
+  if (!d || isNaN(d)) return "–";
+  // Un jour seul (« 2026-12-21 », jour de bougie en UTC) reste ce jour-là
+  // partout : lu à minuit UTC puis écrit dans l'heure de l'appareil, il
+  // reculerait d'un jour à l'ouest de Greenwich.
+  const dayOnly = typeof iso === "string" && /^\d{4}-\d{2}-\d{2}$/.test(iso);
+  return dfmt({ day: "2-digit", month: "2-digit", year: "numeric", ...(dayOnly ? { timeZone: "UTC" } : {}) }).format(d);
 };
 // Instant en secondes depuis 1970 (horodatage Python) → « 29/09 07:17 ».
 export const ftime = (sec) => (sec == null || !isFinite(sec) ? "–" : dfmt({ day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(sec * 1000)));

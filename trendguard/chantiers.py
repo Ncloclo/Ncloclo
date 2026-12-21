@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import v29
 
 from . import autonomy, contrats
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PRIORITIES = ("P0", "P1", "P2", "P3", "P4")
@@ -549,7 +549,7 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
            for c in s.get("checks") or [] if c.get("ok") is False]
     items.append(("Sécurité du dernier rapport", bool(rep) and rdays is not None and rdays <= REPORT_MAX_DAYS
                   and not bad, "aucun rapport récent" if not rep or rdays is None or rdays > REPORT_MAX_DAYS
-                  else ("à corriger : " + ", ".join(bad[:4])) if bad else f"du {rep.get('day')}, sans défaut"))
+                  else ("à corriger : " + ", ".join(bad[:4])) if bad else f"du {jour(rep.get('day'))}, sans défaut"))
     ver = autonomy.read_json(verification_path(gcfg))
     vdays = _age_days(ver.get("at"), now)
     vok = bool(ver.get("ok")) and not ver.get("testnet") and vdays is not None and vdays <= VERIFY_MAX_DAYS

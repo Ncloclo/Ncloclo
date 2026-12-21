@@ -49,6 +49,7 @@ from .texte import fr
 KEY = "bourses"                         # méta du noyau de savoir
 READ_AFTER = (17, 0)                    # heure UTC : Lagos, Nairobi, Casablanca et Douala ont clos
 RETRY_HOURS = 3                         # après une lecture ratée
+WAIT_CLOSE = "séance en cours : cours de clôture pas encore publiés"
 PAUSE = 3                               # secondes entre deux lectures d'un même site
 DESIGN, VERIFY_START = ts.IS_PERIOD, ts.VERIFY_START   # protocole de l'étude des pays (research/pays.py)
 CACHE = os.path.join(v29.APP_DIR, "data_bourses")
@@ -508,13 +509,14 @@ def read_official(memory_book: Dict[str, Any], source: str, fetch: Fetch, now: d
     book = dict(memory_book.get(source) or {})
     if not (force or due(book, now)):
         return book
+    if source == "ngx" and status(BY_ID["ngx"], now).get("open"):  # cours provisoires : attendre la clôture,
+        return dict(book, waiting=WAIT_CLOSE)                      # sans compter un échec ni lire la page
     book["tried_at"] = now.isoformat(timespec="seconds")
+    book.pop("waiting", None)
     try:
-        if source == "ngx" and status(BY_ID["ngx"], now).get("open"):     # cours provisoires : rien à lire
-            raise ValueError("séance en cours : cours de clôture pas encore publiés")
         got = read(source, fetch, book, now, pause)
         if got.get("pending"):                                     # NGX en pleine séance
-            raise ValueError("séance en cours : cours de clôture pas encore publiés")
+            raise ValueError(WAIT_CLOSE)
         if not got["indices"] and not got["stocks"]:
             if source == "bvmac" and book.get("session"):          # pas de nouveau bulletin
                 book.update(error="", read_for=session_day(now))

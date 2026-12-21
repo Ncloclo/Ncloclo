@@ -1,13 +1,22 @@
-"""Nombres écrits à la française, partagés par le bot, le panneau, les
-rapports et les études : virgule décimale, espace des milliers, vrai signe
-moins."""
+"""Nombres et dates écrits à la française, partagés par le bot, le panneau,
+les rapports et les études : virgule décimale, espace des milliers, vrai
+signe moins, jamais de « −0 », dates jour/mois/année, prix minuscules avec
+leurs chiffres significatifs."""
 
 from __future__ import annotations
 
+import math
+
 
 def fr(x: float, spec: str = ".2f") -> str:
-    """1234.5 avec ',.1f' → « 1 234,5 » ; -0.5 → « −0,50 »."""
-    return format(x, spec).replace(",", " ").replace(".", ",").replace("-", "−")
+    """1234.5 avec ',.1f' → « 1 234,5 » ; -0.5 → « −0,50 ». Un nombre arrondi
+    à zéro n'a pas de signe : -0.001 avec '.1f' → « 0,0 » (« +0,0 » avec
+    '+.1f'), en gardant la largeur demandée ('6.1f' → « ␣␣␣0,0 »)."""
+    out = format(x, spec)
+    head = out.lower().split("e")[0]                 # sans l'exposant éventuel
+    if "-" in head and any(c.isdigit() for c in head) and not any(c in "123456789" for c in head):
+        out = format(abs(x), spec)                   # même largeur, même « + »
+    return out.replace(",", " ").replace(".", ",").replace("-", "−")
 
 
 def fr_plain(x: float, digits: int = 8) -> str:
@@ -17,3 +26,38 @@ def fr_plain(x: float, digits: int = 8) -> str:
     if "," in out:
         out = out.rstrip("0").rstrip(",")
     return "0" if out == "−0" else out
+
+
+def decimales_prix(v: float) -> int:
+    """Décimales d'un cours : aucune dès 1 000, 2 dès 1, 4 dès 0,1 ; en
+    dessous, quatre chiffres significatifs (PEPE : 0,000004600, jamais
+    « 0,00000 »)."""
+    a = abs(float(v))
+    if a >= 1000:
+        return 0
+    if a >= 1:
+        return 2
+    if a >= 0.1 or not (a > 0 and math.isfinite(a)):
+        return 4
+    return min(12, math.ceil(-math.log10(a)) + 3)
+
+
+def jour(iso: object) -> str:
+    """Date ISO (« 2026-11-24 », avec ou sans heure) écrite à la française :
+    « 24/11/2026 ». Toute autre valeur est rendue telle quelle (vide pour
+    None)."""
+    s = "" if iso is None else str(iso)
+    if len(s) >= 10 and s[4] == "-" and s[7] == "-" and (s[:4] + s[5:7] + s[8:10]).isdigit():
+        return f"{s[8:10]}/{s[5:7]}/{s[:4]}"
+    return s
+
+
+def jour_heure(iso: object) -> str:
+    """Instant ISO (« 2026-11-24T17:20:05+00:00 ») écrit à la française :
+    « 24/11/2026 à 17:20 ». Sans heure : la date seule ; toute autre valeur
+    est rendue telle quelle (vide pour None)."""
+    s = "" if iso is None else str(iso)
+    d = jour(s)
+    if d != s and len(s) >= 16 and s[10] in "T " and s[13] == ":":
+        return f"{d} à {s[11:16]}"
+    return d

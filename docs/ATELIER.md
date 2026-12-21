@@ -72,6 +72,15 @@ le bot fait un cycle :
    chaîne, description et lien. Aucune vidéo n'est téléchargée (conditions de
    YouTube). Au plus 200 lectures du web et 90 recherches YouTube par jour,
    une seconde entre deux lectures. Recherches refaites chaque semaine.
+   Depuis le 21/12/2026, la recherche part des **notions** comprises par le
+   modèle local (« gestion du risque »), à défaut des mots-clés, et une
+   trouvaille n'est **gardée que si elle parle du sujet** : elle doit
+   reprendre au moins deux mots du sujet du document (la page anglaise d'une
+   page française gardée l'est d'office). Mesure du 21/12/2026 : sur 130
+   trouvailles gardées sans ce filtre, 101 étaient hors sujet (les Scythes
+   pour « global step text intelligence », un acteur de cinéma pour la
+   consigne de TrendGuard) ; elles ont été retirées au cycle suivant, une
+   fois pour toutes, et chaque nouvelle recherche repasse l'ancienne au filtre.
 3. **Interroger les IA en ligne** dont vous avez mis la clé **et déclaré le
    prix** (`TG_LLM_PRIX_CLAUDE=4/20`, en USD par million de jetons) : sans prix,
    la dépense serait invisible, donc pas d'appel. Elles ne reçoivent que

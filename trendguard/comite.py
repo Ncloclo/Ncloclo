@@ -45,7 +45,7 @@ from .agents import (
     View,
 )
 from .contrats import Confidence, Uncertainty
-from .texte import fr
+from .texte import fr, jour
 
 RECOMMENDATIONS = ("ACHAT", "CONSERVER", "ATTENDRE", "PAS_DE_TRADE", "PLUS_DE_RECHERCHE", "BLOCAGE")
 DIS_LABELS = {"LOW": "faible", "MEDIUM": "moyen", "HIGH": "fort"}
@@ -69,7 +69,7 @@ def a_donnees(v: View) -> AgentResult:
     m, q = v["marche"], v.get("qualite", {})
     ev = [f"données notées {fr(q.get('score', 0), '.0f')}/100"] if q else []
     if m["last_day"] != m["day"]:
-        return _r("donnees", "CONTRE", -60, ev + [f"dernière clôture du {m['last_day']}, attendue du {m['day']}"],
+        return _r("donnees", "CONTRE", -60, ev + [f"dernière clôture du {jour(m['last_day'])}, attendue du {jour(m['day'])}"],
                   veto="données périmées")
     if q and q.get("score", 100) < 50:
         return _r("donnees", "CONTRE", -60, ev + q.get("issues", [])[:2], veto="données abîmées")
@@ -547,7 +547,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                  float(st.get("risk_mult") or 1.0), policy, sv.get("opinion"), ranking,
                  pistes=sv.get("pistes"), contexte=contexte)
     view, res = evaluate(asset, data)
-    print(f"COMITÉ D'AGENTS — {asset.upper()}, bougie du {day} (consultatif : la règle et la porte décident)")
+    print(f"COMITÉ D'AGENTS — {asset.upper()}, bougie du {jour(day)} (consultatif : la règle et la porte décident)")
     for k, r in res.results.items():
         print(f"  {k:<12} {r.stance:<7} {fr(r.score * res.factors.get(k, 1.0), '+.0f'):>5}  "
               f"{'; '.join(r.evidence)}" + (f"  [veto : {r.veto}]" if r.veto else ""))

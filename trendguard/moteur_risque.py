@@ -46,7 +46,7 @@ from . import stress as stress_tests
 from . import trend_strategy as ts
 from .contrats import RiskAssessment
 from .registre import fingerprint
-from .texte import fr
+from .texte import fr, jour
 
 MODEL_VERSION = "risque-1.0.0"
 LIMITS_VERSION = "limites-1.0.0"
@@ -765,22 +765,29 @@ def incremental(pre: Optional[Dict[str, Any]], post: Optional[Dict[str, Any]]) -
 
 STATE_FR = {"RISK_NORMAL": "risque normal", "RISK_WARNING": "vigilance", "RISK_HIGH": "risque élevé",
             "RISK_CRITICAL": "risque critique", "RISK_BLOCKED": "bloqué", "RISK_UNKNOWN": "inconnu"}
-APPROVAL_FR = {"RISK_APPROVED": "achats permis", "RISK_APPROVED_WITH_LIMIT": "achats permis dans les limites",
-               "RISK_RESTRICTED": "achats limités au budget restant", "RISK_BLOCKED": "aucun achat"}
+# Ce que le moteur décide, lui seul : la règle (marché BTC) peut interdire
+# les achats même quand le risque ne bloque rien (describe, bear=True).
+APPROVAL_FR = {"RISK_APPROVED": "aucune limite de risque atteinte",
+               "RISK_APPROVED_WITH_LIMIT": "achats permis dans les limites de risque",
+               "RISK_RESTRICTED": "achats limités au budget de risque restant", "RISK_BLOCKED": "aucun achat"}
 COMPONENT_FR = {"market": "marché (VaR)", "volatility": "volatilité", "liquidity": "liquidité",
                 "concentration": "concentration", "leverage": "levier", "drawdown": "baisse", "tail": "queue",
                 "stress": "stress", "model": "modèle", "operational": "opérations"}
 
 
-def describe(view: Optional[Dict[str, Any]]) -> str:
+def describe(view: Optional[Dict[str, Any]], bear: bool = False) -> str:
     """Une phrase pour le raisonnement et le rapport (§76) : état, décision,
-    VaR, pire stress, budget, premier contributeur, pourquoi."""
+    VaR, pire stress, budget, premier contributeur, pourquoi. `bear` :
+    marché baissier, où la règle interdit déjà tout achat ; la phrase le dit
+    au lieu de laisser croire que le bot peut acheter."""
     if not view:
         return ""
     if view.get("error"):
         return f"Moteur de risque indisponible ({view['error']}) : aucun achat aujourd'hui (mode sûr)."
-    text = (f"Moteur de risque : {STATE_FR.get(view['state'], view['state'])}, "
-            f"{APPROVAL_FR.get(view['approval'], view['approval'])}")
+    approval = APPROVAL_FR.get(view["approval"], view["approval"])
+    if bear and view.get("approval") != "RISK_BLOCKED":
+        approval = "rien ne bloque côté risque, mais le marché baissier interdit les achats (la règle)"
+    text = f"Moteur de risque : {STATE_FR.get(view['state'], view['state'])}, {approval}"
     if view.get("var95_pct"):
         text += (f" ; VaR d'un jour {fr(view['var95_pct'], '.1f')} % (95 %), {fr(view['var99_pct'], '.1f')} % (99 %), "
                  f"perte moyenne au-delà {fr(view['es99_pct'], '.1f')} %")
@@ -831,7 +838,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         st = (read_state(g.db_file) or {}).get("moteur_risque") or {}
         for phase in ("pre", "post"):
             if st.get(phase):
-                print(f"{'Avant' if phase == 'pre' else 'Après'} les achats du {st[phase]['day']} : "
+                print(f"{'Avant' if phase == 'pre' else 'Après'} les achats du {jour(st[phase]['day'])} : "
                       + describe(st[phase]))
         for line in red_team(st.get("post") or st.get("pre") or {}):
             print(f"- {line}")

@@ -53,7 +53,7 @@ import v29
 
 from . import derives
 from .contrats import ModelConsensus, ModelDisagreement
-from .texte import fr
+from .texte import fr, jour
 
 DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_veille.db")
 UA = "Mozilla/5.0 (TrendGuard veille; lecture seule)"
@@ -311,7 +311,7 @@ def refresh_official(universe: Iterable[str], now: datetime, memory: WatchMemory
             for a in hits:
                 vetoes.setdefault(a, dict(info, until=until,
                                           reason=f"Binance retire {a.upper()} "
-                                                 f"(annonce du {known['date']})"))
+                                                 f"(annonce du {jour(known['date'])})"))
         elif known["kind"] == "monitoring":
             monitoring.append(dict(info, assets=hits))
     return vetoes, monitoring
@@ -893,22 +893,37 @@ def daily_report(universe: Iterable[str], held: Iterable[str], now: datetime, me
     return report
 
 
+# Classes de l'indice Peur & Avidité (alternative.me les donne en anglais) :
+# une seule table pour les textes du bot et du panneau.
+FNG_FR = {"extreme fear": "Peur extrême", "fear": "Peur", "neutral": "Neutre",
+          "greed": "Avidité", "extreme greed": "Avidité extrême"}
+
+
+def fng_label(label: Any) -> str:
+    """Classe de l'indice en français (« Extreme Fear » → « Peur extrême ») ;
+    une classe inconnue est rendue telle quelle."""
+    text = str(label or "")
+    return FNG_FR.get(text.lower(), text)
+
+
 def render(report: Dict[str, Any]) -> str:
     """Veille du jour en texte : climat selon les IA, Fear & Greed, vetos,
     alertes, événements, avis par crypto, état de chaque IA et sources
     indisponibles."""
     c = report["consensus"]
     ind = report["indicators"]
-    lines = [f"VEILLE DU MARCHÉ — {report['day']} ({report['items']} actualités)"]
+    lines = [f"VEILLE DU MARCHÉ — {jour(report['day'])} ({report['items']} actualités)"]
     mood = c["sentiment"]
     label = "positif" if mood > 0.2 else "négatif" if mood < -0.2 else "neutre"
     if c["providers"]:
         lines.append(f"Climat selon {c['providers']} IA : {label} ({fr(mood, '+.2f')}). "
                      f"{c['summary']}")
     else:
-        lines.append("Aucune IA configurée ou disponible : signaux par mots-clés seulement.")
+        lines.append("Aucune IA en ligne configurée ou disponible : climat lu par mots-clés "
+                     "seulement.")
     if "fear_greed" in ind:
-        lines.append(f"Fear & Greed : {ind['fear_greed']} ({ind['fear_greed_label']})"
+        lines.append(f"Peur & Avidité : {ind['fear_greed']} "
+                     f"({fng_label(ind.get('fear_greed_label')).lower()})"
                      + (f" · USDC/USDT {fr(ind['usdc_usdt'], '.4f')}" if "usdc_usdt" in ind
                         else ""))
     futures = derives.describe(ind.get("derives"))
@@ -916,7 +931,7 @@ def render(report: Dict[str, Any]) -> str:
         lines.append(futures)
     if report["vetoes"]:
         lines.append("Achats bloqués (annonces officielles Binance) : "
-                     + ", ".join(f"{a.upper()} jusqu'au {v['until']}" for a, v in sorted(report["vetoes"].items())))
+                     + ", ".join(f"{a.upper()} jusqu'au {jour(v['until'])}" for a, v in sorted(report["vetoes"].items())))
     for a in report["alerts"]:
         lines.append(f"  {'🛑' if a['level'] >= 3 else '⚠️' if a['level'] == 2 else 'ℹ️'} {a['text']}"
                      + (f" — {a['url']}" if a["url"] else ""))

@@ -54,7 +54,7 @@ from .contrats import (
     RiskDecision,
     SafeModeState,
 )
-from .texte import fr
+from .texte import fr, jour
 
 POLICY_VERSION = "porte.v3"              # v2 (étape 16) : règles de Binance, validation finale ; v3 (17) : paliers
 MARGIN = 0.10               # écart toléré entre le plan (clôture) et l'achat (prix, capital du moment)
@@ -108,7 +108,7 @@ def _limits(intent: OrderIntent, pf: Portfolio, p: Any) -> List[Tuple[str, bool,
          f"actif ({pf.safe_mode.reason or 'sans raison donnée'})" if pf.safe_mode.active else "inactif"),
         ("Garde du jour", not pf.garde_blocked, " ; ".join(pf.garde_blocked) or "aucune raison de s'abstenir"),
         ("Décision du jour", intent.decision_day == pf.expected_day,
-         f"décision du {intent.decision_day}, attendue du {pf.expected_day}"),
+         f"décision du {jour(intent.decision_day)}, attendue du {jour(pf.expected_day)}"),
         ("Crypto autorisée", intent.asset in pf.universe and intent.asset in pf.allowed
          and intent.asset not in pf.vetoed,
          "hors de la liste" if intent.asset not in pf.universe else "non choisie" if intent.asset not in pf.allowed

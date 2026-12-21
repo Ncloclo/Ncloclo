@@ -420,11 +420,15 @@ def check_windows(deps: Deps) -> List[Check]:
         out.append(chk("Antivirus", None, "état de Microsoft Defender inconnu (autre antivirus ?)"))
     else:
         rt, age = av[0].split("|", 1)
-        age_d = int(age) if age.strip().isdigit() else None
+        # 65535 (et au-delà) : valeur sentinelle de Defender quand il ne
+        # tient plus ses signatures (souvent un autre antivirus a pris le
+        # relais) ; ce n'est pas un nombre de jours.
+        age_d = int(age) if age.strip().isdigit() and int(age) < 65535 else None
         good = rt.strip().lower() == "true" and (age_d is None or age_d <= 7)
         out.append(chk("Antivirus", good,
                        f"Microsoft Defender {'actif' if rt.strip().lower() == 'true' else 'INACTIF'}"
-                       + (f", signatures de {age_d} jour(s)" if age_d is not None else ""),
+                       + (f", signatures de {age_d} jour(s)" if age_d is not None else
+                          ", âge des signatures inconnu" if age.strip() else ""),
                        "" if good else "Activez la protection en temps réel et mettez à jour "
                                        "Microsoft Defender."))
     out.append(_power_check(deps))
