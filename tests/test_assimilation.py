@@ -160,7 +160,8 @@ def test_the_bot_practises_and_spaces_its_reviews(tmp_path):
     assert asm.agreement(["stop volatilite capital", "stop volatilite risque"]) == 0.5 and asm.agreement(["seul"]) is None
 
 
-def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path):
+def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(asm.cursus, "STUDY_DAY", 0)        # programme à part (tests/test_cursus.py)
     lr, e, clock = _learner(tmp_path)
     done = lr.cycle()["done"]
     assert done[0].startswith("compris") and any(d.startswith("cherché") for d in done)

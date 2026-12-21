@@ -1714,7 +1714,7 @@ def lesson_answer(lesson: Dict[str, Any], lang: str = "fr") -> Dict[str, Any]:
 # Ce que le bot a rapporté du web ou d'une IA (trendguard/assimilation.py) :
 # public, mais à vérifier. Le reste de la bibliothèque (vos fichiers, textes,
 # leçons et les synthèses qu'en fait le bot) ne quitte jamais ce PC.
-PUBLIC_KINDS = ("web", "youtube", "avis_ia")
+PUBLIC_KINDS = ("web", "youtube", "avis_ia", "cours")       # lu sur le web public : « à vérifier »
 
 
 def _unchecked(p: Dict[str, Any], lang: str = "fr") -> str:

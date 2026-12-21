@@ -80,8 +80,8 @@ sec.dataset.title = "Atelier";
   $("#at-q", search).addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
 
   const learn = card("Apprentissage continu",
-    el("p", "sub", "Toutes les 20 minutes, le bot résume vos documents, cherche des cas semblables (Wikipédia, arXiv, YouTube), interroge les IA en ligne sur leurs seuls sujets, puis s'exerce. Ce qu'il rapporte du web et des IA est marqué « à vérifier »."),
-    el("p", "at-learn-sum"), el("p", "sub at-learn-quiz"), el("p", "sub at-learn-day"),
+    el("p", "sub", "Toutes les 20 minutes, le bot étudie un sujet de son programme de finance et de trading, résume vos documents, cherche des cas semblables (Wikipédia, arXiv, YouTube), interroge les IA en ligne sur leurs seuls sujets, puis s'exerce. Ce qu'il rapporte du web et des IA est marqué « à vérifier » et ne change jamais la règle de trading."),
+    el("p", "at-learn-sum"), el("p", "sub at-learn-cursus"), el("p", "sub at-learn-quiz"), el("p", "sub at-learn-day"),
     el("ul", "plain at-learn-log"), rowEnd(button("Apprendre maintenant", "btn small", () => post("/api/atelier/cycle", {}))));
   learn.id = "at-learn";
 
@@ -269,6 +269,8 @@ function renderLearning() {
   box.hidden = !L;
   if (!L) return;
   $(".at-learn-sum").textContent = `${L.documents} document(s) : ${L.understood} compris, ${L.researched} cherché(s) sur le web, ${L.asked} soumis aux IA`;
+  const C = L.cursus || { total: 0, studied: 0, added: 0, next: null };
+  $(".at-learn-cursus").textContent = `Programme de finance et de trading : ${C.studied} cours étudié(s) sur ${C.total} sujet(s), dont ${C.added} ajouté(s) par le bot · prochain : ${C.next || "—"}`;
   $(".at-learn-quiz").textContent = `${L.questions} question(s) d'exercice, ${L.due} à revoir · réussite sur 7 jours : ${L.accuracy === null ? "—" : L.accuracy + " %"}`;
   $(".at-learn-day").textContent = `Aujourd'hui : ${L.web_today} lecture(s) du web · ${L.usd_today} $ dépensé(s) sur ${L.budget} $ · modèle local : ${L.local ? "oui" : "non"} · YouTube : ${L.youtube ? "oui" : "clé absente"} · IA en ligne : ${L.clouds.length ? L.clouds.join(", ") : "aucune (clé et prix à déclarer)"}`;
   $(".at-learn-log").replaceChildren(...L.log.map((x) => el("li", "sub", `${ftime(x.at)} · ${x.text}`)));

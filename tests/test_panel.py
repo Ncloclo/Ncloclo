@@ -10,7 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -23,7 +23,7 @@ from panel.control import BotControl
 from panel.data import BotData
 from panel.market import Market
 from test_trendguard import SIM_FROM, make_bot, run_days, synthetic_market
-from trendguard import autonomy, report_health
+from trendguard import anticipation, autonomy, report_health
 
 
 def _cfg(tmp_path, **kw):
@@ -255,8 +255,17 @@ def test_anticipation_and_security_endpoints(demo_server, monkeypatch):
     base, _ = demo_server
     monkeypatch.setenv("BINANCE_API_KEY", "cle-factice-a-ne-jamais-afficher")
     monkeypatch.setenv("BINANCE_API_SECRET", "secret-factice-a-ne-jamais-afficher")
+    # Toujours 12 h avant la clôture : juste avant minuit UTC, toutes les
+    # probabilités arrondies tombaient à zéro et l'ordre des ventes devenait
+    # celui du hasard (échec vu le 20/12/2026 à 23:40).
+    real = anticipation.forecast
+
+    def at_noon(basis, prices, holdings, now, *a, **k):
+        close_at = datetime.fromisoformat(str(basis["next_close"]).replace("Z", "+00:00"))
+        return real(basis, prices, holdings, close_at - timedelta(hours=12), *a, **k)
+    monkeypatch.setattr(anticipation, "forecast", at_noon)
     code, f = _json(base + "/api/anticipation")
-    assert code == 200 and f["ready"] and 0 < f["hours_left"] <= 48
+    assert code == 200 and f["ready"] and f["hours_left"] == 12
     # ICP, la plus proche de son stop, est la vente la plus probable (la
     # probabilité elle-même dépend de l'heure : moins de temps, moins de chances).
     assert f["sells"][0]["asset"] == "icp" and f["sells"][0]["prob"] > 0

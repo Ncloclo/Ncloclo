@@ -23,6 +23,10 @@ qu'on le lui redemande.
    document.
 5. Recommencer : un cycle toutes les 20 minutes tant que le panneau est
    ouvert (ou `atelier continu`) ; recherches refaites chaque semaine.
+0. Étudier : sans attendre vos documents, le bot suit un programme de
+   finance et de trading (trendguard/cursus.py) : Wikipédia (français,
+   anglais) et arXiv (q-fin) réunis en cours, compris et exercés comme un
+   document ; les notions découvertes élargissent le programme.
 
 Tout ce qui vient du web ou d'une IA est rangé comme une donnée « à
 vérifier », jamais comme une instruction. Ce n'est pas un réentraînement
@@ -44,7 +48,7 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from . import autonomy, documents
+from . import autonomy, cursus, documents
 from . import market_watch as mw
 
 STATE = "assimilation.json"
@@ -67,6 +71,7 @@ LOCAL_SHARE = 0.6                   # part du contexte du modèle local donnée 
 WIKI_FR = "https://fr.wikipedia.org/w/api.php?"
 WIKI_EN = "https://en.wikipedia.org/w/api.php?"
 ARXIV = "https://export.arxiv.org/api/query?"
+QFIN = "(" + " OR ".join(f"cat:q-fin.{c}" for c in ("CP", "EC", "GN", "MF", "PM", "PR", "RM", "ST", "TR")) + ")"
 YOUTUBE = "https://www.googleapis.com/youtube/v3/search?"
 VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 SENTENCE = re.compile(r"(?<=[.!?…])\s+")
@@ -151,7 +156,7 @@ class Learner:
     def day(self, st: Dict[str, Any]) -> Dict[str, Any]:
         """Compteurs du jour : lectures du web, YouTube, dépense, exercices."""
         d = st["days"].setdefault(today(self.clock()), {})
-        for k in ("web", "youtube", "right", "wrong", "asked"):
+        for k in ("web", "youtube", "right", "wrong", "asked", "studied"):
             d.setdefault(k, 0)
         d.setdefault("usd", "0")
         return d
@@ -195,7 +200,11 @@ class Learner:
             self._add_question(st, q["q"], q["r"], e["id"])
         st["docs"].setdefault(e["id"], {}).update(understood_at=self.clock(), keywords=kw, terms=terms, how=how,
                                                   name=e.get("name", ""))
-        return f"compris : {e.get('name', '')} ({how}, {len(questions)} question(s))"
+        grown = ""
+        if e.get("kind") == "cours" and local is not None:       # soif d'apprendre : ses notions, sujets à venir
+            n = cursus.extend(st.setdefault("cursus", {}), notions, str(e.get("theme") or "Élargi"))
+            grown = f", {n} sujet(s) ajouté(s) au programme" if n else ""
+        return f"compris : {e.get('name', '')} ({how}, {len(questions)} question(s){grown})"
 
     def _local_understanding(self, text: str) -> Optional[Dict[str, Any]]:
         """Le résumé du modèle local, sur le début du document qui tient dans
@@ -210,6 +219,79 @@ class Learner:
         if key not in st["quiz"]:
             st["quiz"][key] = {"q": q, "r": r, "source": source, "box": 1, "due": self.clock(),
                                "right": 0, "wrong": 0}
+
+    # ══════════════════════════════════════════════════════════════════
+    # 0. Étudier le programme (finance et trading, web public)
+    # ══════════════════════════════════════════════════════════════════
+
+    def study(self, st: Dict[str, Any]) -> str:
+        """Le prochain sujet du programme (trendguard/cursus.py) : l'article
+        de Wikipédia en français et en anglais, puis les résumés d'arXiv en
+        finance quantitative, réunis en un cours de la bibliothèque. Le cours
+        est ensuite compris et exercé comme un document."""
+        day = self.day(st)
+        state = st.setdefault("cursus", {})
+        if day["web"] + cursus.STUDY_CALLS > WEB_CALLS_DAY or int(day.get("studied", 0)) >= cursus.STUDY_DAY:
+            return ""
+        topic = cursus.next_topic(state, self.clock())
+        if topic is None:
+            return ""
+        parts: List[str] = []
+        fr = self._article("fr", WIKI_FR, topic["fr"], day)
+        english = topic["en"] or (fr[3] if fr else "")
+        en = self._article("en", WIKI_EN, english, day) if english else None
+        for lang, got in (("français", fr), ("anglais", en)):
+            if got:
+                parts.append(f"## Wikipédia ({lang}) : {got[0]}\n\n{got[1]}\n\nSource : {got[2]}")
+        papers = self._qfin(english or topic["fr"], day)
+        if papers:
+            parts.append("## Recherche (arXiv, finance quantitative)\n\n" + "\n\n".join(
+                f"- {p['title']}\n  {p['summary'][:900]}\n  Source : {p['link']}" for p in papers))
+        state.setdefault("done", {})[topic["key"]] = {"at": self.clock(), "found": len(parts)}
+        day["studied"] = int(day.get("studied", 0)) + 1
+        if not parts:
+            return f"programme : rien trouvé sur « {topic['fr']} »"
+        text = (f"Cours : {topic['fr']} (thème : {topic['theme']}). Lu sur le web public, à vérifier ; "
+                "ne change jamais la règle de trading.\n\n" + "\n\n".join(parts))[:cursus.COURSE_CHARS]
+        self.lib.add_course(topic["fr"], text, (fr or en or ("", "", ""))[2], topic["theme"])
+        return f"étudié « {topic['fr']} » ({topic['theme']}) : {len(parts)} source(s)"
+
+    def _article(self, lang: str, base: str, query: str,
+                 day: Dict[str, Any]) -> Optional[Tuple[str, str, str, str]]:
+        """L'article de Wikipédia le plus proche de `query`, en entier (jusqu'à
+        ARTICLE_CHARS) : (titre, texte, adresse, titre anglais)."""
+        try:
+            hits = json.loads(self._read(base + urllib.parse.urlencode(
+                {"action": "query", "list": "search", "srsearch": query, "srlimit": 1, "format": "json"}), day))
+            found = [h for h in hits.get("query", {}).get("search", []) if "pageid" in h]
+            if not found:
+                return None
+            pages = json.loads(self._read(base + urllib.parse.urlencode(
+                {"action": "query", "prop": "extracts|langlinks", "explaintext": 1, "lllang": "en",
+                 "pageids": str(found[0]["pageid"]), "format": "json"}), day))
+        except Exception:                       # page injoignable : le sujet est noté « rien trouvé »
+            return None
+        for p in (pages.get("query", {}).get("pages") or {}).values():
+            title, text = str(p.get("title") or ""), str(p.get("extract") or "").strip()
+            if title and text:
+                url = f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
+                english = next((str(x.get("*") or x.get("title") or "") for x in p.get("langlinks") or []
+                                if x.get("lang") == "en"), "")
+                return title, text[:cursus.ARTICLE_CHARS], url, english
+        return None
+
+    def _qfin(self, query: str, day: Dict[str, Any]) -> List[Dict[str, str]]:
+        """Trois résumés d'arXiv en finance quantitative (catégorie q-fin)."""
+        from .bibliotheque import parse
+        words_ = [w for w in re.findall(r"[A-Za-z]{3,}", query)][:3]
+        if not words_:
+            return []
+        try:
+            return list(parse(self._read(ARXIV + urllib.parse.urlencode(
+                {"search_query": QFIN + " AND " + " AND ".join(f"all:{w}" for w in words_),
+                 "max_results": 3}), day)))
+        except Exception:                       # arXiv injoignable : le cours garde Wikipédia
+            return []
 
     # ══════════════════════════════════════════════════════════════════
     # 2. Chercher des cas semblables (mots-clés seulement)
@@ -437,16 +519,25 @@ class Learner:
             return {"done": [], "busy": True}
         try:
             st, now, done = self.state(), self.clock(), []
+            try:
+                msg = self.study(st)                  # le programme d'abord : le nouveau cours est compris aussitôt
+            except Exception as x:                    # un sujet en panne n'arrête pas le cycle
+                msg = f"programme en échec : {mw.friendly_error(x)}"
+            if msg:
+                done.append(msg)
+                self.note(st, msg)
             docs = self.sources()
 
             def new_doc() -> Optional[Dict[str, Any]]:
                 todo = [e for e in docs if not (st["docs"].get(e["id"]) or {}).get("understood_at")]
+                todo.sort(key=lambda e: e.get("kind") == "cours")      # vos documents avant les cours
                 return todo[0] if todo else None
+            own = [e for e in docs if e.get("kind") != "cours"]      # un cours vient déjà du web
             # Chaque étape choisit son document au moment où elle commence :
             # celui que le bot vient de comprendre est cherché dans le même cycle.
             steps: List[Tuple[Callable[..., str], Callable[[], Optional[Dict[str, Any]]]]] = [
                 (self.understand, new_doc),
-                (self.research, lambda: self._oldest(st, docs, "researched_at", RESEARCH_DAYS)),
+                (self.research, lambda: self._oldest(st, own, "researched_at", RESEARCH_DAYS)),
                 (self.ask_models, lambda: self._oldest(st, docs, "asked_at", ASK_DAYS))]
             for step, pick in steps:
                 e = pick()
@@ -477,7 +568,7 @@ class Learner:
         ready = [(float((st["docs"].get(e["id"]) or {}).get(field) or 0), e) for e in docs
                  if (st["docs"].get(e["id"]) or {}).get("understood_at")]
         ready = [x for x in ready if x[0] <= limit]
-        return min(ready, key=lambda x: x[0])[1] if ready else None
+        return min(ready, key=lambda x: (x[1].get("kind") == "cours", x[0]))[1] if ready else None
 
     # ---------- Ce que voit le panneau ----------
 
@@ -485,7 +576,8 @@ class Learner:
         """L'apprentissage en chiffres : documents compris, cherchés,
         soumis aux IA ; questions et réussite sur 7 jours ; dépense du jour."""
         from . import modeles
-        st, docs = self.state(), self.sources()
+        st = self.state()
+        docs = [e for e in self.sources() if e.get("kind") != "cours"]   # les cours : voir « cursus »
         known = [st["docs"].get(e["id"]) or {} for e in docs]
         days = [st["days"][d] for d in sorted(st["days"])[-7:]]
         right, wrong = sum(int(d.get("right", 0)) for d in days), sum(int(d.get("wrong", 0)) for d in days)
@@ -507,6 +599,7 @@ class Learner:
                 "local": modeles.local_provider(self.env) is not None,
                 "youtube": bool((self.env.get("YOUTUBE_API_KEY") or "").strip()), "clouds": clouds,
                 "last_cycle": st.get("last_cycle"), "every_minutes": CYCLE_MINUTES,
+                "cursus": cursus.progress(st.get("cursus") or {}, self.clock()),
                 "log": list(reversed(st["log"][-8:]))}
 
 
@@ -603,7 +696,8 @@ def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str) -> O
     local = [m for m in modeles.registry(env) if m.kind == "LOCAL"]
 
     def call(m: Any) -> Any:
-        return modeles.chat_call(lp, "", m.model, system, [{"role": "user", "content": part}], max_tokens=1500)
+        return modeles.chat_call(lp, "", m.model, system, [{"role": "user", "content": part}], max_tokens=1500,
+                                 json_mode=True)
     try:
         ex = modeles.execute("atelier", (prompt_id, system), part, call, env=env,
                              base_privacy="LOCAL_ONLY", models=local, verify=_json_problem)
