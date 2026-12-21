@@ -45,7 +45,7 @@ from .agents import (
     View,
 )
 from .contrats import Confidence, Uncertainty
-from .texte import fr, jour
+from .texte import fr, jour, prix
 
 RECOMMENDATIONS = ("ACHAT", "CONSERVER", "ATTENDRE", "PAS_DE_TRADE", "PLUS_DE_RECHERCHE", "BLOCAGE")
 DIS_LABELS = {"LOW": "faible", "MEDIUM": "moyen", "HIGH": "fort"}
@@ -83,7 +83,7 @@ def a_technique(v: View) -> AgentResult:
     gap = (s["close"] / s["prior_high"] - 1) * 100
     if gap > 0:
         return _r("technique", "POUR", min(90, 55 + gap * 3),
-                  [f"clôture {fr(s['close'], '.6g')} au-dessus du plus haut de 30 jours {fr(s['prior_high'], '.6g')} "
+                  [f"clôture {prix(s['close'])} au-dessus du plus haut de 30 jours {prix(s['prior_high'])} "
                    f"({fr(gap, '+.1f')} %)"])
     return _r("technique", "CONTRE" if gap < -5 else "NEUTRE", max(-60, gap * 4),
               [f"clôture à {fr(gap, '.1f')} % du plus haut de 30 jours : pas de cassure"])

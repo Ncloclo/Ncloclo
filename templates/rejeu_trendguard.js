@@ -18,26 +18,44 @@ try {
 const N = D.dates.length, CAP = D.capital, P = D.params;
 
 // ---------- Formats (formateurs créés une seule fois) ----------
+// Mêmes règles que le panneau (panel/static/js/core.js) : signe moins « − »,
+// jamais de « −0 », prix minuscules avec leurs chiffres utiles.
+const tidy = (s) => {
+  const out = s.replace(/-/g, "−");
+  return /[1-9]/.test(out) ? out : out.replace("−", "");
+};
 const nfCache = new Map();
 const nf = (d) => {
-  if (!nfCache.has(d)) nfCache.set(d, new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+  if (!nfCache.has(d)) {
+    const f = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+    nfCache.set(d, { format: (v) => tidy(f.format(v)) });
+  }
   return nfCache.get(d);
 };
-const f0 = nf(0), f1 = nf(1), f2 = nf(2);
-const fmax = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });   // 1 ; 0,5 ; 2,25
+const f0 = nf(0), f1 = nf(1);
+const fmaxRaw = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+const fmax = { format: (v) => tidy(fmaxRaw.format(v)) };   // 1 ; 0,5 ; 2,25
 const up = (s) => s.toUpperCase();
+// Environ quatre chiffres significatifs (trendguard/texte.decimales_prix) :
+// PEPE s'écrit 0,000004600, pas 0,00000.
 function fpx(v) {
-  if (v == null) return "–";
+  if (v == null || !isFinite(v)) return "–";
   const a = Math.abs(v);
-  return nf(a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.1 ? 4 : 5).format(v);
+  const d = !(a > 0) ? 4 : a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.1 ? 4 : Math.min(12, Math.ceil(-Math.log10(a)) + 3);
+  return nf(d).format(v);
 }
 const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
+// Signe seulement si le nombre affiché n'est pas nul (−0,004 % → « 0,0 % »).
+const signed = (v, d) => {
+  const body = nf(d).format(Math.abs(v));
+  return (/[1-9]/.test(body) ? sign(v) : "") + body;
+};
 const fusd = (v) => f0.format(v) + " USDT";
-const fpct = (v, d = 1) => sign(v) + nf(d).format(Math.abs(v * 100)) + " %";
-const fR = (v) => sign(v) + f2.format(Math.abs(v)) + " R";
-const fpnl = (v) => (v >= 0 ? "+" : "−") + f0.format(Math.abs(v)) + " USDT";
+const fpct = (v, d = 1) => signed(v * 100, d) + " %";
+const fR = (v) => signed(v, 2) + " R";
+const fpnl = (v) => signed(v, 0) + " USDT";
 const dLong = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const dShort = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "2-digit", timeZone: "UTC" });
+const dShort = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" });   // 21/12/2026, comme le panneau
 const dMonth = new Intl.DateTimeFormat("fr-FR", { month: "short", year: "2-digit", timeZone: "UTC" });
 const DT = D.dates.map((s) => new Date(s + "T00:00:00Z"));
 const REASON = { STOP: "stop de clôture", EXCHANGE_STOP: "stop catastrophe", DELISTED: "retrait de la cote", STOP_LATE: "stop (rattrapage)" };
@@ -47,7 +65,7 @@ const reason = (r) => REASON[r] || r;
 const btc = D.close.btc;
 const bh = btc.map((v) => CAP * v / btc[0]);
 const dd = [];
-{ let pk = -Infinity, worst = 0; D.equity.forEach((e, i) => { pk = Math.max(pk, e); worst = Math.min(worst, e / pk - 1); dd[i] = worst; }); }
+{ let pk = CAP, worst = 0; D.equity.forEach((e, i) => { pk = Math.max(pk, e); worst = Math.min(worst, e / pk - 1); dd[i] = worst; }); }
 const eps = D.episodes.map((e) => ({ ...e, end: e.d1 == null ? N - 1 : e.d1 }));
 const epsBy = Object.fromEntries(D.assets.map((a) => [a, []]));
 eps.forEach((e) => epsBy[e.a].push(e));

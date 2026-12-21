@@ -48,7 +48,7 @@ from .contrats import (
     Scenario,
     ScenarioSet,
 )
-from .texte import fr, jour
+from .texte import fr, jour, prix
 
 FEATURE_VERSION = "1.0.0"         # changer un calcul change la version (un test tient les valeurs)
 FORECAST_VERSION = "frequence-1.0.0"
@@ -549,8 +549,8 @@ def analyze(asset: str, close: pd.DataFrame, volume: Optional[pd.DataFrame], day
     reasons = no_trade(snap, q, bull, reg, sig, ctx)
     hard = [code for code, _w in reasons if code != "LOW_CONFIDENCE"]
     reco = "NO_TRADE" if hard else ("BUY_SIGNAL" if sig.direction == "LONG" else "WATCH")
-    evidence = [f"clôture {fr(s_snap.get('close') or 0, '.6g')}, plus haut des 30 jours "
-                f"{fr(s_snap.get('prior_high') or 0, '.6g')}" if s_snap else "pas de bougie ce jour-là"]
+    evidence = [f"clôture {prix(s_snap.get('close') or 0)}, plus haut des 30 jours "
+                f"{prix(s_snap.get('prior_high') or 0)}" if s_snap else "pas de bougie ce jour-là"]
     if snap.get("momentum_90d") is not None:
         evidence.append(f"momentum 90 jours {fr(snap['momentum_90d'] * 100, '+.1f')} %")
     if fc is not None:
@@ -577,7 +577,7 @@ def analyze(asset: str, close: pd.DataFrame, volume: Optional[pd.DataFrame], day
     if sentiment is not None and sig.direction == "LONG" and sentiment < -0.3:
         contradictions.append("sentiment des sources prouvées négatif")
     invalid = [INVALIDATION["BULL"]] if sig.direction == "LONG" else [
-        f"une clôture au-dessus de {fr(s_snap.get('prior_high') or 0, '.6g')} avec momentum positif ferait un signal"]
+        f"une clôture au-dessus de {prix(s_snap.get('prior_high') or 0)} avec momentum positif ferait un signal"]
     return FinancialAnalysis(
         instrument_id(asset), day, reco, tuple(code for code, _w in reasons),
         tuple(w for _c, w in reasons), opp["score"], _confidences(q["quality"], fc, committee, context.get("calibration")),

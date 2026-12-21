@@ -40,7 +40,7 @@ from . import moteur_backtest as mb
 from . import porte
 from . import trend_strategy as ts
 from .contrats import POLICY_ACTIONS, ContractError, OrderIntent, PolicyDecision
-from .texte import fr
+from .texte import fr, fr_plain
 
 REGISTRY_VERSION = "politiques-1.2.0"     # 1.1.0 (étape 16) : POL-EXCHANGE-RULES ; 1.2.0 (17) : POL-LIVE-STAGE
 TTL_SECONDS = porte.AUTH_SECONDS
@@ -217,7 +217,7 @@ def _show(v: Any) -> str:
     if isinstance(v, bool):
         return "oui" if v else "non"
     if isinstance(v, float):
-        return fr(v, ".4g")
+        return fr_plain(float(f"{v:.4g}"))               # jamais en puissance de dix
     return str(v)
 
 

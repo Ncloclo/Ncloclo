@@ -32,7 +32,7 @@ import v29
 
 from . import autonomy
 from . import trend_strategy as ts
-from .texte import fr, jour, jour_heure
+from .texte import fr, fr_plain, jour, jour_heure
 
 KEEP = 2000                     # expériences gardées (plusieurs années)
 PERIODS = (ts.IS_PERIOD, (ts.VERIFY_START, None))
@@ -160,7 +160,7 @@ def replay(entry: Dict[str, Any], close: pd.DataFrame, volume: Optional[pd.DataF
                     continue
                 if abs(float(a) - float(b)) > TOLERANCE * max(1.0, abs(float(a))):
                     diffs.append(f"{name}, {PERIOD_LABELS[i] if i < len(PERIOD_LABELS) else i} : {m} "
-                                 f"{fr(float(a), '.4g')} → {fr(float(b), '.4g')}")
+                                 f"{fr_plain(float(f'{float(a):.4g}'))} → {fr_plain(float(f'{float(b):.4g}'))}")
     same_data = data.get("hash") == (entry.get("data") or {}).get("hash")
     return {"same": not diffs, "same_data": same_data, "diffs": diffs, "data": data}
 

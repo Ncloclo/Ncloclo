@@ -48,7 +48,7 @@ from .bot_types import DecisionDeferred, Slot, last_closed_day  # noqa: F401  (r
 from .config import DAY_MS, GuardConfig
 from .explain import EXIT_SHORT, explain_decision
 from .selection import read_selection
-from .texte import fr, jour
+from .texte import fr, jour, prix
 
 
 class TrendGuardBot(RoutinesMixin, ExecutionMixin):
@@ -1220,7 +1220,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         for a, h in holdings.items():
             px = prices.get(a, h.entry)
             lines.append(f"  • {a.upper():<5} {fr(((px / h.entry) - 1) * 100, '+.1f')} %, "
-                         f"stop {fr(h.stop, '.6g')}")
+                         f"stop {prix(h.stop)}")
         if self.state.get("halted"):
             lines.append(f"  🛑 {self.state.get('halt_reason')}")
         text = "\n".join(lines)

@@ -37,7 +37,7 @@ from .config import (
 from .journal import silent_logger
 from .replay import replay
 from .report_security import KEY_RENEW_DAYS, key_rights
-from .texte import fr, fr_plain, jour
+from .texte import fr, fr_plain, jour, prix, quantite
 
 
 def _build(gcfg: GuardConfig) -> TrendGuardBot:
@@ -388,8 +388,8 @@ def _report_decision(d: Dict[str, Any], say: Callable[..., None]) -> bool:
     spent = 0.0
     for p in d["plans"]:
         spent += p["cost"]
-        say(f"  ↗ achat prévu {p['asset'].upper():<5} {fr(p['qty'], '.6g')} ≈ "
-            f"{fr(p['cost'], ',.2f')} USDT | stop {fr(p['stop'], '.6g')} | "
+        say(f"  ↗ achat prévu {p['asset'].upper():<5} {quantite(p['qty'])} ≈ "
+            f"{fr(p['cost'], ',.2f')} USDT | stop {prix(p['stop'])} | "
             f"risque {fr(p['risk_quote'], '.2f')} USDT")
     if d["plans"]:
         say(f"  Total : {fr(spent, ',.2f')} USDT ({spent / max(d['equity'], 1e-9) * 100:.0f} % "
@@ -579,7 +579,7 @@ def _verify_order(gcfg: GuardConfig, params: ts.TrendParams, sl: Any, plan: Dict
     else:
         say(f"  ✓ {a:<5} achat {fr_plain(qty)} ≈ {fr(notional, ',.2f')} USDT, puis stop "
             f"{stop_type} de {fr_plain(net)} à {fr_plain(stop_px)} (stop de clôture "
-            f"{fr(adj['stop'], '.6g')}, risque {fr(adj['risk_quote'], '.2f')} USDT)")
+            f"{prix(adj['stop'])}, risque {fr(adj['risk_quote'], '.2f')} USDT)")
     return not errors, adj["cost"]
 
 
@@ -798,7 +798,7 @@ def _print_replay(args: argparse.Namespace) -> int:
     res = replay(args.data, args.start, args.end, args.capital)
     m = res["metrics"]
     print("\n" + "═" * 64)
-    print(f"REJEU PAPER {args.start} → {res['last_day']} (prix réels)")
+    print(f"REJEU PAPER {jour(args.start)} → {jour(res['last_day'])} (prix réels)")
     print("═" * 64)
     print(f"Capital : {fr(args.capital, ',.2f')} → {fr(res['equity'].iloc[-1], ',.2f')} USDT "
           f"({fr(m['total_return_pct'], '+.1f')} %)")
@@ -814,8 +814,8 @@ def _print_replay(args: argparse.Namespace) -> int:
     print("Positions ouvertes :")
     for a, h in res["holdings"].items():
         px = float(res["prices"][a])
-        print(f"  {a.upper():<5} achat {fr(h['entry'], '.6g')} → {fr(px, '.6g')} "
-              f"({fr((px / h['entry'] - 1) * 100, '+.1f')} %)  stop {fr(h['stop'], '.6g')}")
+        print(f"  {a.upper():<5} achat {prix(h['entry'])} → {prix(px)} "
+              f"({fr((px / h['entry'] - 1) * 100, '+.1f')} %)  stop {prix(h['stop'])}")
     return 0
 
 

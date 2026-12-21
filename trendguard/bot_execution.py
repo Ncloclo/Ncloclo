@@ -28,7 +28,7 @@ from . import (
 from . import trend_strategy as ts
 from .bot_types import Slot, last_closed_day
 from .contrats import ContractError, Money, OrderIntent
-from .texte import fr
+from .texte import fr, prix, quantite
 
 
 class ExecutionMixin:
@@ -100,7 +100,7 @@ class ExecutionMixin:
         if hit is not None:
             t, px = hit
             self.logger.warning(
-                f"[PAPER] {s.symbol} : stop {fr(h['disaster'], '.6g')} touché dans la minute "
+                f"[PAPER] {s.symbol} : stop {prix(h['disaster'])} touché dans la minute "
                 f"de {datetime.fromtimestamp(t / 1000, tz=timezone.utc):%H:%M} UTC")
             return px, True
         if bars:
@@ -416,9 +416,9 @@ class ExecutionMixin:
         drift = px_now / plan["ref_price"] - 1
         if adj is None:
             self.logger.warning(
-                f"[ENTRY] {a.upper()} annulée : prix {fr(px_now, '.6g')} "
+                f"[ENTRY] {a.upper()} annulée : prix {prix(px_now)} "
                 f"({fr(drift * 100, '+.1f')} % vs clôture) trop proche du stop "
-                f"{fr(plan['stop'], '.6g')} ou taille sous le minimum")
+                f"{prix(plan['stop'])} ou taille sous le minimum")
             self._pending().pop(a, None)
             self._entry_notes[a] = ("cancelled", "Achat annulé : le prix est retombé près du "
                                                  "stop depuis la clôture (cassure invalidée)")
@@ -438,8 +438,8 @@ class ExecutionMixin:
         ruse_gain = (first - px_now) / first if first else None
         if abs(drift) > 0.01:
             self.logger.info(
-                f"[ENTRY] {a.upper()} : prix {fr(px_now, '.6g')} ({fr(drift * 100, '+.1f')} % "
-                f"vs clôture) → quantité {fr(plan['qty'], '.6g')} → {fr(adj['qty'], '.6g')} "
+                f"[ENTRY] {a.upper()} : prix {prix(px_now)} ({fr(drift * 100, '+.1f')} % "
+                f"vs clôture) → quantité {quantite(plan['qty'])} → {quantite(adj['qty'])} "
                 f"(risque {fr(adj['risk_quote'], '.2f')} {self.g.quote})")
         plan = adj
         if not self.live and self.g.paper_reel:

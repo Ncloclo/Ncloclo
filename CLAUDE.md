@@ -268,8 +268,13 @@ quatrième diagnostic). Règles désormais suivies partout :
 - Heures : « UTC » seulement sur une heure UTC ; un jour seul (bougie) s'écrit
   en UTC dans le panneau (`fdate`), sinon il recule d'un jour à l'ouest.
 - Nombres : `texte.fr` en Python, `nf`/`fpct`/`fR`/`fpx` de `core.js` dans le
-  panneau ; signe « − », jamais de « −0 » (la largeur d'une colonne est gardée) ;
-  prix sous 0,1 avec leurs chiffres utiles (`texte.decimales_prix`).
+  panneau ; signe « − », jamais de « −0 » (la largeur d'une colonne est gardée).
+  Prix et quantités : `texte.prix` et `texte.quantite`, environ quatre chiffres
+  significatifs comme `fpx` (PEPE : « 0,000004600 ») ; jamais `'.6g'`, qui
+  écrit « 4,6e−06 ». La page de rejeu (`templates/rejeu_trendguard.js`) suit
+  les mêmes règles que le panneau.
+- Résultats : mesurés depuis le capital de départ, comme la courbe qui les
+  montre (rejeu : `replay_animation.build_replay`).
 - Score du rapport : conformes sur vérifiés (`report_render.judged`).
 - Nombre de cryptos suivies lu dans l'état (`rachelle_en.universe_size`),
   jamais « 21 » en dur ; plafond de positions lu dans la configuration.
