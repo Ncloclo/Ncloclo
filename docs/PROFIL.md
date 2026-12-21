@@ -44,5 +44,7 @@ trade des cryptos sur Binance, en paper tant que vous ne décidez pas
 autrement. Le profil ne change que ce qu'il vous dit, jamais ce qu'il fait.
 
 Les 249 pays connus du bot viennent de la base des fuseaux horaires
-(tzdata, sur le PC) : leur nom en français pour les pays suivis et pour
-l'Afrique, en anglais pour les autres.
+(bibliothèque `tzdata`, la même partout grâce à `requirements-docker.txt` :
+sans elle, le code se rabat sur celle du système, qui peut différer) : leur
+nom en français pour les pays suivis et pour l'Afrique, en anglais pour les
+autres.

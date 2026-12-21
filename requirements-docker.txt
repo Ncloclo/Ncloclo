@@ -9,3 +9,4 @@ pypdf==7.1.1
 python-dotenv==1.2.3
 pytest==9.1.1
 anthropic==1.8.0
+tzdata==2026.6
