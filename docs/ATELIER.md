@@ -101,6 +101,44 @@ Dans le panneau : carte « Apprentissage continu » (bouton « Apprendre
 maintenant »). Dans le terminal : `atelier apprendre` (un cycle), `atelier
 continu` (jusqu'à Ctrl+C), `atelier progres`.
 
+## Programme d'études : finance et trading (20/12/2026)
+
+Demande du propriétaire : un « cerveau » d'expert en finance et en trading,
+qui a soif de connaissance et apprend seul. Sans document, l'apprentissage
+continu n'avait rien à apprendre ; il suit désormais un programme
+(`trendguard/cursus.py`), avant chaque cycle et après vos documents :
+
+- **71 sujets** de niveau universitaire, en 9 thèmes : marchés et
+  microstructure, théorie (efficience, CAPM, Fama-French, Markowitz, finance
+  comportementale), stratégies (tendance, momentum, retour à la moyenne,
+  arbitrage statistique), risque (VaR, Sharpe, Kelly, perte maximale,
+  levier), statistique (GARCH, Monte-Carlo, surapprentissage, dragage de
+  données), produits (contrats à terme, options, perpétuels), cryptoactifs,
+  macroéconomie (politique monétaire, courbe des taux, COT, El Niño) et
+  régulation (manipulation, délit d'initié).
+- **Un cours par sujet** : l'article de Wikipédia en français puis en anglais
+  (en entier, 14 000 caractères au plus chacun) et trois résumés d'arXiv en
+  finance quantitative (catégories q-fin seulement), rangés « cours du
+  programme (à vérifier) ». Le cours est ensuite compris (modèle local),
+  exercé (Leitner) et soumis aux IA en ligne s'il y en a, comme un document.
+- **Le programme grandit seul** : les notions que le modèle local relève dans
+  un cours deviennent de nouveaux sujets (300 au plus). Chaque cours est relu
+  tous les 90 jours.
+- **Bornes** : 24 cours par jour au plus, dans les 200 lectures du web du
+  jour ; vos documents passent toujours avant les cours.
+
+Ce que le programme ne fait pas, et pourquoi :
+
+- **Pas de « dark web »** : on n'y trouve pas de savoir financier fiable,
+  surtout des marchés illégaux et des escroqueries ; y aller exposerait ce PC
+  et votre clé Binance. Le « web profond » utile (articles de recherche,
+  publications) passe par arXiv.
+- **Pas de changement de la règle de trading** : un cours est une donnée « à
+  vérifier ». Une idée qui en sort passe par une étude hors échantillon
+  (`research/`) puis par votre accord, comme toute règle.
+- **Pas de réécriture du code par le bot** : le Conseiller propose, vous
+  validez (docs/CONSEILLER.md).
+
 ## Dans le terminal
 
 Pratique pour un dossier entier (les originaux ne sont ni déplacés ni

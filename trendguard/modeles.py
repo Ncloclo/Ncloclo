@@ -709,6 +709,9 @@ def invented_amounts(answer: str, sources: str, tolerance: float = 0.01) -> List
 # calcul simple (116 s contre 2 s mesurés le 20/12/2026). Ollama ignore
 # l'option pour un modèle qui ne réfléchit pas.
 LOCAL_NO_THINKING = {"reasoning_effort": "none"}
+# Un résumé en JSON d'un modèle de 9 milliards de paramètres sur ce processeur
+# prend plus d'une minute : le modèle local a 5 minutes (apprentissage en fond).
+LOCAL_TIMEOUT = 300.0
 
 
 def claude_effort(model: str) -> str:
@@ -719,13 +722,14 @@ def claude_effort(model: str) -> str:
 
 def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages: List[Dict[str, str]],
               post: Callable[..., Any] = mw.http_post_json, claude_factory: Optional[Callable[[str], Any]] = None,
-              refusal: str = "", max_tokens: int = 1024,
-              web: bool = False) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
+              refusal: str = "", max_tokens: int = 1024, web: bool = False,
+              json_mode: bool = False) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
     """Un appel « conversation » par l'adaptateur du fournisseur (SDK
     Anthropic pour Claude, API compatible pour les autres et le modèle
     local) : (texte, (jetons d'entrée, de sortie) quand ils sont donnés).
     Un refus du modèle rend `refusal`. `web` : Claude cherche sur le web
-    (outil côté serveur) et ses sources sont ajoutées à la fin du texte."""
+    (outil côté serveur) et ses sources sont ajoutées à la fin du texte.
+    `json_mode` : réponse JSON imposée (API compatible : response_format)."""
     if provider.name == "claude":
         if claude_factory is not None:
             client = claude_factory(key)
@@ -752,7 +756,10 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
     body: Dict[str, Any] = {"model": model, "messages": [{"role": "system", "content": system}] + messages}
     if provider.name == "local":
         body.update(LOCAL_NO_THINKING)
-    resp = post(provider.url, body, {"Authorization": f"Bearer {key}"} if key else {}, timeout=60.0)
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    resp = post(provider.url, body, {"Authorization": f"Bearer {key}"} if key else {},
+                timeout=LOCAL_TIMEOUT if provider.name == "local" else 60.0)
     u = resp.get("usage") or {}
     return resp["choices"][0]["message"]["content"] or "", (u.get("prompt_tokens"), u.get("completion_tokens"))
 

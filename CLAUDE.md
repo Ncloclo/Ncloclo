@@ -245,6 +245,15 @@ survivant).
   comme leçon), auto-diagnostic quotidien et propositions. Choix de
   l'utilisateur : il valide chaque modification (la règle « pas
   d'auto-modification » reste) ; seule sa question part vers les IA en ligne.
+- Programme d'études (20/12/2026, demande d'un « cerveau d'expert en finance
+  qui apprend seul ») : `trendguard/cursus.py`, 71 sujets en 9 thèmes ; un
+  cours par cycle (Wikipédia fr et en, arXiv q-fin seulement), compris et
+  exercé comme un document, après les documents du propriétaire ; les
+  notions relevées par le modèle local élargissent le programme (300 au
+  plus) ; relu tous les 90 jours ; 24 cours par jour au plus. Refusé de
+  nouveau : le « dark web » (aucun savoir fiable, risque pour le PC et la
+  clé Binance) et toute règle changée par un cours sans étude hors
+  échantillon.
 
 ### Profil prudent (20/12/2026)
 
