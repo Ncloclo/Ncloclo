@@ -63,7 +63,7 @@ KIND_FR = {"texte": "texte", "document": "document", "tableur": "tableur", "diap
            "pdf": "PDF", "page": "page web", "image": "image", "audio": "audio", "video": "vidéo",
            "lecon": "leçon", "note": "note", "autre": "autre",
            "synthese": "synthèse du bot", "web": "web (à vérifier)", "youtube": "YouTube (à vérifier)",
-           "avis_ia": "avis d'une IA (à vérifier)"}
+           "avis_ia": "avis d'une IA (à vérifier)", "cours": "cours du programme (à vérifier)"}
 # Ce que le bot apprend lui-même d'un document (trendguard/assimilation.py),
 # rangé avec son document d'origine (« source ») et retiré avec lui.
 DERIVED = ("synthese", "web", "youtube", "avis_ia")
@@ -512,6 +512,22 @@ class Library:
         e = self._new(name=q[:120], kind="lecon", question=q, size=len((q + a).encode("utf-8")))
         return self._update(e["id"], status="lu", how="leçon du propriétaire",
                             **self._write_text(e["id"], f"Question : {q}\nRéponse : {a}")) or e
+
+    def add_course(self, title: str, text: str, url: str = "", theme: str = "") -> Dict[str, Any]:
+        """Un cours du programme d'études (trendguard/cursus.py), lu sur le web
+        public par le bot. Le même sujet remplace l'ancien cours (relecture)."""
+        text = str(text or "").strip()[:MAX_TEXT]
+        if not text:
+            raise ValueError("texte vide")
+        name = ("Cours : " + str(title or "").strip())[:160]
+        with self.lock:
+            old = next((e for e in self.entries() if e.get("kind") == "cours" and e.get("name") == name), None)
+            if old is not None:
+                return self._update(old["id"], read_at=time.time(), url=url,
+                                    **self._write_text(old["id"], text)) or old
+            e = self._new(name=name, kind="cours", url=url, theme=theme, status="lu",
+                          how="étudié par le bot (programme)", size=len(text.encode("utf-8")), read_at=time.time())
+            return self._update(e["id"], **self._write_text(e["id"], text)) or e
 
     def add_derived(self, kind: str, name: str, text: str, source: str, url: str = "",
                     **meta: Any) -> Dict[str, Any]:
