@@ -54,7 +54,7 @@ from .contrats import (
     RiskDecision,
     SafeModeState,
 )
-from .texte import fr, jour
+from .texte import fr, jour, prix, quantite
 
 POLICY_VERSION = "porte.v3"              # v2 (étape 16) : règles de Binance, validation finale ; v3 (17) : paliers
 MARGIN = 0.10               # écart toléré entre le plan (clôture) et l'achat (prix, capital du moment)
@@ -125,7 +125,7 @@ def _limits(intent: OrderIntent, pf: Portfolio, p: Any) -> List[Tuple[str, bool,
          f"{fr(intent.cost, '.2f')} pour {fr(size_cap, '.2f')} permis"),
         ("Argent disponible", intent.cost <= pf.cash * (1 + 1e-9) + 1e-6,
          f"{fr(intent.cost, '.2f')} pour {fr(pf.cash, '.2f')} disponibles"),
-        ("Stop sous le prix", intent.stop < intent.entry, f"stop {fr(intent.stop, '.6g')}, achat {fr(intent.entry, '.6g')}"),
+        ("Stop sous le prix", intent.stop < intent.entry, f"stop {prix(intent.stop)}, achat {prix(intent.entry)}"),
         ("Montant minimum", intent.qty * intent.entry >= MIN_NOTIONAL * (1 - 1e-9),
          f"{fr(intent.qty * intent.entry, '.2f')} pour {fr(MIN_NOTIONAL, '.0f')} au moins"),
         ("Qualité des données", pf.data_quality is None or pf.data_quality >= QUALITY_MIN,
@@ -190,15 +190,15 @@ def instrument_check(rules: Any, qty: float, price: float, listed: bool,
     if not qty > 0 or not price > 0:
         return False, "quantité nulle une fois arrondie au pas du lot"
     if qty < min_qty:
-        return False, f"quantité {fr(qty, '.8g')} sous le minimum de Binance {fr(min_qty, '.8g')}"
+        return False, f"quantité {quantite(qty)} sous le minimum de Binance {quantite(min_qty)}"
     if max_qty and qty > float(max_qty):
-        return False, f"quantité {fr(qty, '.8g')} au-dessus du maximum de Binance {fr(float(max_qty), '.8g')}"
+        return False, f"quantité {quantite(qty)} au-dessus du maximum de Binance {quantite(float(max_qty))}"
     if qty * price < min_cost * 1.05:
         return False, f"montant {fr(qty * price, '.2f')} sous le minimum de Binance {fr(min_cost, '.2f')} (+ 5 %)"
     if stop is not None and qty * stop < min_cost:
         return False, (f"position invendable à son stop : {fr(qty * stop, '.2f')} pour "
                        f"{fr(min_cost, '.2f')} au moins chez Binance")
-    return True, f"quantité {fr(qty, '.8g')} au pas du lot, montant {fr(qty * price, '.2f')} pour {fr(min_cost, '.2f')} au moins"
+    return True, f"quantité {quantite(qty)} au pas du lot, montant {fr(qty * price, '.2f')} pour {fr(min_cost, '.2f')} au moins"
 
 
 def fingerprint(pf: Portfolio) -> str:

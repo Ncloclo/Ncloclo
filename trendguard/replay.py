@@ -19,7 +19,7 @@ from . import trend_strategy as ts
 from .bot import TrendGuardBot
 from .config import DAY_MS, GuardConfig
 from .journal import silent_logger
-from .texte import fr
+from .texte import fr, jour, prix
 
 
 class HistoricalExchange:
@@ -133,24 +133,27 @@ def replay(data_dir: str, start: str, end: Optional[str] = None,
         px = close.loc[d]
         for t in bot.state["trades"][n_tr:]:
             if verbose:
-                print(f"{d.date()}  ↘ VENTE  {t['asset'].upper():<5} "
+                print(f"{jour(d.date())}  ↘ VENTE  {t['asset'].upper():<5} "
                       f"{t['reason']:<13} PnL {fr(t['pnl'], '+9.2f')} USDT "
                       f"({fr(t['r'], '+.2f')} R)", file=out)
         for a in set(book["holdings"]) - before_h:
             h = book["holdings"][a]
             if verbose:
-                print(f"{d.date()}  ↗ ACHAT  {a.upper():<5} @ {fr(h['entry'], '.6g')} "
-                      f"stop {fr(h['stop'], '.6g')}  risque {fr(h['risk_quote'], '.2f')} USDT",
+                print(f"{jour(d.date())}  ↗ ACHAT  {a.upper():<5} @ {prix(h['entry'])} "
+                      f"stop {prix(h['stop'])}  risque {fr(h['risk_quote'], '.2f')} USDT",
                       file=out)
         eq = book["cash"] + sum(h["qty"] * float(px[a])
                                 for a, h in book["holdings"].items())
         curve.append(eq)
-        month = d.strftime("%Y-%m")
+        month = d.strftime("%m/%Y")
         if verbose and month != last_month and last_month is not None:
-            print(f"── {last_month} clôturé : equity {fr(curve[-2], ',.2f')} USDT", file=out)
+            print(f"── {last_month} clôturé : capital {fr(curve[-2], ',.2f')} USDT", file=out)
         last_month = month
     equity = pd.Series(curve, index=days)
-    metrics = ts.compute_metrics(equity, bot.state["trades"])
+    # Mesures depuis le capital de départ, celui qu'affiche « Capital : … → … » :
+    # la clôture du premier jour a déjà payé les frais des premiers achats.
+    start_point = pd.Series([capital], index=[days[0] - pd.Timedelta(days=1)])
+    metrics = ts.compute_metrics(pd.concat([start_point, equity]), bot.state["trades"])
     return {"equity": equity, "trades": bot.state["trades"],
             "holdings": bot.state["paper"]["holdings"], "metrics": metrics,
             "regime_bull": bot.state.get("last_regime_bull"),

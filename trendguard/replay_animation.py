@@ -34,7 +34,7 @@ from . import trend_strategy as ts
 from .bot import TrendGuardBot
 from .config import load_guard_config_from_env
 from .replay import simulated_bot
-from .texte import fr, jour_heure
+from .texte import fr, jour, jour_heure
 
 TEMPLATE = os.path.join(v29.APP_DIR, "templates", "rejeu_trendguard.html")
 DEFAULT_OUT = os.path.join(v29.APP_DIR, "rejeu_trendguard.html")
@@ -149,7 +149,12 @@ def build_replay(close: pd.DataFrame, volume: pd.DataFrame, start: str,
     finally:
         bot.store.close()
 
-    metrics = ts.compute_metrics(pd.Series(equity, index=days), bot.state["trades"])
+    # Mesures prises depuis le capital de départ, comme la page (« depuis le
+    # départ ») : la clôture du premier jour a déjà payé les frais des premiers
+    # achats, et le résultat annoncé différait de celui de la courbe.
+    curve = pd.concat([pd.Series([capital], index=[days[0] - pd.Timedelta(days=1)]),
+                       pd.Series(equity, index=days)])
+    metrics = ts.compute_metrics(curve, bot.state["trades"])
     last = close.index.get_loc(days[-1])
     return {
         "start": str(days[0].date()), "end": str(days[-1].date()),
@@ -254,7 +259,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         print("❌ Historique BTC indisponible : vérifier la connexion à Binance.",
               file=sys.stderr)
         return 1
-    print(f"Rejeu du bot du {args.start} à la dernière clôture…", flush=True)
+    print(f"Rejeu du bot du {jour(args.start)} à la dernière clôture…", flush=True)
     data = build_replay(close, volume, args.start, args.capital, g.params, args.end)
     data["generated"] = jour_heure(v29._utcnow_iso()) + " UTC"
     data["paper_live"] = read_paper_portfolio(args.db, close)
@@ -262,7 +267,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         fh.write(render_html(data))
     m = data["metrics"]
     btc = data["close"]["btc"]
-    print(f"✅ {args.out}\n   {data['start']} → {data['end']} : bot "
+    print(f"✅ {args.out}\n   {jour(data['start'])} → {jour(data['end'])} : bot "
           f"{fr(m['total_return_pct'], '+.1f')} % (pire baisse {fr(m['max_dd_pct'], '.1f')} %), "
           f"BTC conservé {fr((btc[-1] / btc[0] - 1) * 100, '+.1f')} %, {m['trades']} trades, "
           f"{m['win_rate_pct']:.0f} % gagnants")

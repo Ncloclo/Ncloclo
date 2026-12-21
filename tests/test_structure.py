@@ -5,7 +5,7 @@ import pathlib
 
 from research import diagnostic_code as dc
 from trendguard import trend_strategy as ts
-from trendguard.texte import decimales_prix, fr, fr_plain, jour, jour_heure
+from trendguard.texte import decimales_prix, fr, fr_plain, jour, jour_heure, prix, quantite
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECT = {"trendguard", "panel", "research", "v29"}
@@ -94,7 +94,13 @@ def test_french_number_writing():
     assert [jour_heure("2026-10-01T00:31:00+00:00"), jour_heure("2026-10-01 09:05 UTC"),
             jour_heure("2026-10-01"), jour_heure(None), jour_heure("bientôt")] == [
         "01/10/2026 à 00:31", "01/10/2026 à 09:05", "01/10/2026", "", "bientôt"]
-    assert [decimales_prix(x) for x in (84_000.0, 2.5, 0.25, 0.05, 0.0000046, 0.0)] == [0, 2, 4, 5, 9, 4]
+    # Environ quatre chiffres significatifs, comme fpx dans le panneau.
+    assert [decimales_prix(x) for x in (84_000.0, 150.0, 2.5, 0.25, 0.05, 0.0000046, 0.0)] == [
+        0, 1, 3, 4, 5, 9, 4]
+    # Jamais de puissance de dix : « 4,6e−06 » et « 2,173913e+08 » avec '.6g' et '.8g'.
+    assert [prix(x) for x in (84_123.4, 150.35, 2.5123, 0.0000046)] == [
+        "84 123", "150,3", "2,512", "0,000004600"]
+    assert [quantite(x) for x in (217_391_304.3478, 0.00012, 5.0)] == ["217 391 300", "0,00012", "5"]
     assert fr(0.0000046, f".{decimales_prix(0.0000046)}f") == "0,000004600"
     # Écrit en entier : ni décimale inutile, ni puissance de dix, ni bruit des flottants.
     assert [fr_plain(x) for x in (0.00001, 84000.10, 5.0, -0.5, -1e-12, 353.70000000000005)] == [

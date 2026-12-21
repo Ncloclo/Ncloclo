@@ -28,6 +28,16 @@ calculé ou écrit de deux façons, une seule a été gardée.
   et le signe « − » n'apparaît que devant un nombre non nul, en Python
   (`texte.fr`, `texte.decimales_prix`) comme dans le panneau (`core.js`). Un
   zéro sans signe garde la largeur de sa colonne (tableaux des études).
+- **Prix et quantités** : le journal du bot, le terminal, le comité, la porte du
+  réel et l'analyse financière écrivaient les cours en notation `'.6g'` : PEPE,
+  l'une des 46 paires du paper, sortait en « 4,6e−06 ». Ils passent tous par
+  `texte.prix` et `texte.quantite`, avec environ quatre chiffres significatifs,
+  comme `fpx` dans le panneau (« 84 123 », « 2,512 », « 0,000004600 »).
+- **Page de rejeu** : elle avait ses propres règles d'écriture (tiret « - »,
+  « −0 », année sur deux chiffres). Elle suit maintenant celles du panneau. Le
+  résultat annoncé en tête ne correspondait pas à celui de la courbe : il
+  partait de la clôture du premier jour, après les frais des premiers achats.
+  Les mesures partent désormais du capital de départ, comme la courbe.
 - **Dates** : « 2026-12-20 » apparaissait dans une trentaine de textes (alertes,
   garde, évolution, contrôle, analyste, levier, veille, comité). Tous écrivent
   « 20/12/2026 » (`texte.jour`), et l'heure « 20/12/2026 à 00:30 »

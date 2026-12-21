@@ -29,17 +29,33 @@ def fr_plain(x: float, digits: int = 8) -> str:
 
 
 def decimales_prix(v: float) -> int:
-    """Décimales d'un cours : aucune dès 1 000, 2 dès 1, 4 dès 0,1 ; en
-    dessous, quatre chiffres significatifs (PEPE : 0,000004600, jamais
-    « 0,00000 »)."""
+    """Décimales d'un cours, environ quatre chiffres significatifs, comme fpx
+    dans le panneau : aucune dès 1 000, une dès 100, trois dès 1, quatre dès
+    0,1 ; en dessous, quatre chiffres significatifs (PEPE : 0,000004600,
+    jamais « 0,00000 »)."""
     a = abs(float(v))
     if a >= 1000:
         return 0
+    if a >= 100:
+        return 1
     if a >= 1:
-        return 2
+        return 3
     if a >= 0.1 or not (a > 0 and math.isfinite(a)):
         return 4
     return min(12, math.ceil(-math.log10(a)) + 3)
+
+
+def prix(v: float) -> str:
+    """Un cours avec ses chiffres utiles, jamais en puissance de dix :
+    « 84 000 », « 150,3 », « 2,512 », « 0,000004600 » (« 4,6e−06 » avec
+    le format '.6g')."""
+    return fr(v, f",.{decimales_prix(v)}f")
+
+
+def quantite(q: float) -> str:
+    """Une quantité de crypto à huit chiffres significatifs, écrite en
+    entier : « 217 391 300 », « 0,00012 » (« 2,173913e+08 » avec '.8g')."""
+    return fr_plain(float(f"{float(q):.8g}"))
 
 
 def jour(iso: object) -> str:
