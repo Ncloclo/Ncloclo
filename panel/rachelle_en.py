@@ -10,7 +10,8 @@ from __future__ import annotations
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from trendguard import analyste, paiements, profil
+from trendguard import analyste, paiements, profil, report_render
+from trendguard.texte import decimales_prix
 
 NAME = "Rachelle"
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
@@ -49,11 +50,12 @@ def pc(v: Any, d: int = 1) -> str:
 
 
 def px(v: Any) -> str:
+    """A price with its useful digits (PEPE: 0.000004600, not 0.00000)."""
     try:
-        a = abs(float(v))
+        a = float(v)
     except (TypeError, ValueError):
         return "–"
-    return num(v, 0 if a >= 1000 else 2 if a >= 1 else 4 if a >= 0.1 else 5)
+    return num(a, decimales_prix(a))
 
 
 def hm(hours: Any) -> str:
@@ -62,6 +64,13 @@ def hm(hours: Any) -> str:
     except (TypeError, ValueError):
         return "–"
     return f"{m // 60} h {m % 60:02d}" if m >= 60 else f"{m} min"
+
+
+def universe_size(ctx: Dict[str, Any]) -> int:
+    """Nombre de cryptos suivies par le bot : 21 par défaut, plus si
+    TG_UNIVERSE en ajoute (jamais un « 21 » écrit en dur dans une réponse)."""
+    sel = (ctx.get("status") or {}).get("selection") or {}
+    return int(sel.get("universe") or 21)
 
 
 def rules(ctx: Dict[str, Any]) -> Dict[str, Any]:
@@ -140,17 +149,18 @@ def a_objectives(ctx: Dict[str, Any]) -> str:
     r = rules(ctx)
     return (
         "**Goal**: capture the big crypto trends while limiting each loss.\n"
-        f"- 21 cryptos quoted in USDT on Binance Spot, current mode: {mode}.\n"
+        f"- {universe_size(ctx)} cryptos quoted in USDT on Binance Spot, current mode: {mode}.\n"
         f"- Purchase when a crypto breaks its high of the last {r['breakout_n']} days and its underlying trend "
         "(90 days) is positive, only if bitcoin is above its "
         f"{r['regime_sma']}-day average (bull market).\n"
         "- Each purchase risks 1% of the capital; the bot can go up to 2% in steps if its analysis justifies it, "
-        "and goes back to 1% at the first warning; 8 positions at most.\n"
+        f"and goes back to 1% at the first warning; {int(st.get('max_positions') or 8)} positions at most.\n"
         "- Sale when the price closes below a stop that rises with the price; a catastrophe stop placed on "
         "Binance against crashes; emergency stop at −40%.\n"
-        "- Real history (fees included): about +37% a year from 2023 to 2026, with a worst drop of −34%. "
-        "35 to 50% winning trades: the gains, larger than the losses, make the result. No guarantee for the "
-        "future.")
+        "- History on Binance's real prices (fees included), from 1 January 2023 to 22 November 2026: about "
+        "+32% a year, worst drop −34%. BTC held without doing anything over the same period: +269% in total "
+        "(about +40% a year), worst drop −53%. 35 to 50% winning trades: the gains, larger than the losses, "
+        "make the result. Past results, no guarantee for the future.")
 
 
 def a_anticipation(ctx: Dict[str, Any]) -> str:
@@ -295,7 +305,8 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "thinks », positions and alerts.\n"
         "- News: crypto and financial markets, filterable articles.\n"
         "- Charts: a click opens the detail (candles, purchases, sales, stops, zoom).\n"
-        "- Cryptos: the 21 cryptos, the reason for the bot's choice, « Watched » filter.\n"
+        f"- Cryptos: the {universe_size(ctx)} cryptos followed, the reason for the bot's choice, « Watched » "
+        "filter.\n"
         "- Positions, Watch, Log; Settings: start with the computer, alerts, theme, language, phone; Payment: "
         "the ways to pay in your country.\n"
         "- This Assistant button answers your questions; it can't change anything.")
@@ -364,8 +375,8 @@ def a_report(ctx: Dict[str, Any]) -> str:
         return ("**Daily report**: every day at 00:30 UTC, the bot makes a deep analysis (security, health, "
                 "strategy, skills, code) and sends it to you by e-mail and WhatsApp. The first one is not ready "
                 "yet: Settings ▸ Daily report ▸ Generate now.")
-    s = r.get("score") or {}
-    return (f"**Daily report of {r.get('day')}**: {s.get('ok', 0)} compliant checks out of {s.get('total', 0)}. "
+    ok, n = report_render.judged(r.get("score"))
+    return (f"**Daily report of {r.get('day')}**: {ok} compliant checks out of {n} verified. "
             "Full report (in French): Settings ▸ Daily report ▸ Full report.")
 
 
@@ -393,10 +404,11 @@ def a_sell(ctx: Dict[str, Any]) -> str:
 
 def a_selection(ctx: Dict[str, Any]) -> str:
     sel = (ctx.get("status") or {}).get("selection") or {}
-    n, total = len(sel.get("active") or []), sel.get("universe") or 21
+    n, total = len(sel.get("active") or []), universe_size(ctx)
     mode = "auto selection" if sel.get("mode") == "auto" else "manual selection"
     return ("**Choosing the bot's cryptos** (Cryptos page):\n"
-            "- Auto selection: the bot may buy all 21 cryptos, all ticked. It is the default, recommended setting.\n"
+            f"- Auto selection: all {total} cryptos followed are ticked; the bot buys one only on its signal, in "
+            "a bull market. It is the default, recommended setting.\n"
             "- Manual selection: at first, the 10 most profitable cryptos over 2 years are ticked; tick or untick "
             "the others (as long as none is ticked, the bot buys nothing).\n"
             "- A held crypto that leaves the selection stays managed until it is sold.\n"

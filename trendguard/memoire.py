@@ -36,7 +36,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 from . import autorisation, contrats, controle, donnees
 from . import trend_strategy as ts
 from .contrats import MemoryHealthReport
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "memoire-1.0.0"
@@ -159,7 +159,7 @@ def build(gcfg: Any, state: Dict[str, Any], journal_path: Optional[str] = None, 
                         g.edge(tid, rel, oid, "journal financier")
                         if key == "entry_order" and lin.get("decision"):
                             d = lin["decision"]
-                            did = g.node(f"decision:{d['id']}", "decision", f"décision du {d.get('day')}",
+                            did = g.node(f"decision:{d['id']}", "decision", f"décision du {jour(d.get('day'))}",
                                          "journal financier", valid_from=d.get("day"))
                             g.edge(oid, "DECIDE_PAR", did, "journal financier")
         finally:

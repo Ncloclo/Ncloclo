@@ -31,7 +31,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from .texte import fr
+from .texte import fr, jour, jour_heure
 
 KEY = "cot"                                     # méta du noyau de savoir
 URL = "https://publicreporting.cftc.gov/resource/72hh-3qpy.json"   # désagrégé, contrats à terme seuls
@@ -172,7 +172,7 @@ def opinion(code: str, book: Any, now: datetime) -> Dict[str, Any]:
     idx = entry.get("indice")
     net = fr(entry["net"], "+,.0f")
     share = f", {fr(entry['part_oi'], '+.1f')} % de l'intérêt ouvert" if entry.get("part_oi") is not None else ""
-    base = f"gestionnaires de fonds nets {net} contrats{share} (CFTC, rapport du {entry['date']})"
+    base = f"gestionnaires de fonds nets {net} contrats{share} (CFTC, rapport du {jour(entry['date'])})"
     if idx is None:
         return {"avis": 0.0, "vote": False, "texte": base + " ; historique trop court pour l'indice COT",
                 "changerait": "", "manque": ""}
@@ -194,7 +194,7 @@ def render(book: Any, now: datetime) -> str:
     if not isinstance(book, dict) or not book.get("positions"):
         err = (book or {}).get("error") if isinstance(book, dict) else ""
         return "Positionnement des fonds (COT) : rien de lu pour l'instant" + (f" ({err})." if err else ".")
-    lines = [f"Positionnement des fonds (CFTC, rapport COT désagrégé) — lu le {str(book.get('fetched_at', ''))[:16]}"]
+    lines = [f"Positionnement des fonds (CFTC, rapport COT désagrégé) — lu le {jour_heure(book.get('fetched_at'))}"]
     for code in CONTRACTS:
         e = book["positions"].get(code)
         if not e:

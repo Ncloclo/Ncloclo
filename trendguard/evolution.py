@@ -58,7 +58,7 @@ import v29
 from . import autonomy, registre
 from . import diagnostics as dg
 from . import trend_strategy as ts
-from .texte import fr
+from .texte import fr, jour, jour_heure
 
 # Ce que le bot peut régler lui-même, et les seules valeurs permises.
 SPACE: Dict[str, List[float]] = {
@@ -528,7 +528,7 @@ def _risk_alarm(r: Dict[str, Any], cur: ts.TrendParams, today: date, dd: Optiona
     why = ("tempête (arrêt d'urgence ou forte baisse)" if storm else
            f"baisse de {fr(dd * 100, '.1f')} % depuis le plus haut" if alarm else "marché baissier")
     return (f"Retour immédiat à {_pct(cur, 1.0)} par achat : {why}."
-            + (f" Repos jusqu'au {r['rest_until']}." if alarm else ""), "descend", True)
+            + (f" Repos jusqu'au {jour(r['rest_until'])}." if alarm else ""), "descend", True)
 
 
 def _risk_probation(r: Dict[str, Any], cur: ts.TrendParams, today: date,
@@ -620,7 +620,7 @@ def run_risk(st: Dict[str, Any], cur: ts.TrendParams, today: date,
     found = (_risk_alarm(r, cur, today, dd, bull, storm)
              or _risk_probation(r, cur, today, judge))
     if found is None and r.get("rest_until") and day < r["rest_until"]:
-        found = (f"Repos jusqu'au {r['rest_until']} : le palier reste à {_pct(cur, r['step'])} "
+        found = (f"Repos jusqu'au {jour(r['rest_until'])} : le palier reste à {_pct(cur, r['step'])} "
                  "par achat.", "repos", False)
     found = (found or _risk_review(r, cur, today, judge, steps, kill)
              or _risk_climb(r, cur, today, judge, steps, kill, dd, bull, busy))
@@ -744,7 +744,7 @@ def run_daily(base: ts.TrendParams, path: str, today: date,
             _register(record, j, "essai", {"ancien": apply(base, pr["old"]), "nouveau": apply(base, pr["new"])},
                       st["last_text"], {"depuis": pr["since"], "rendement_nouveau": rn, "rendement_ancien": ro})
     elif st.get("rest_until") and day < st["rest_until"]:
-        note(f"Repos jusqu'au {st['rest_until']} : on laisse le marché juger le dernier "
+        note(f"Repos jusqu'au {jour(st['rest_until'])} : on laisse le marché juger le dernier "
              "changement.", "repos")
     elif risk_trial:
         note("Le palier de risque est à l'essai : un seul changement à la fois, les réglages "
@@ -978,7 +978,7 @@ def main(argv: Optional[List[str]] = None) -> int:
              if lv.promote_after else ""))
     print("Réglages changés : " + (describe(gcfg.params, st["params"]) if st["params"] else "aucun"))
     if st.get("probation"):
-        print(f"En essai depuis le {st['probation']['since']} : {st['probation']['text']}")
+        print(f"En essai depuis le {jour_heure(st['probation']['since'])} : {st['probation']['text']}")
     for h in st["history"][-10:]:
         print(f"  {h['day']} · {h['text']}")
     steps = risk_steps(gcfg.params, gcfg.risk_max_pct)

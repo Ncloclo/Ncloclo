@@ -5,7 +5,7 @@ import pathlib
 
 from research import diagnostic_code as dc
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr, fr_plain
+from trendguard.texte import decimales_prix, fr, fr_plain, jour, jour_heure
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECT = {"trendguard", "panel", "research", "v29"}
@@ -82,6 +82,20 @@ def test_french_numbers_come_from_one_function():
 
 def test_french_number_writing():
     assert fr(1234.5, ",.1f") == "1 234,5" and fr(-0.5) == "−0,50" and fr(2.1, "+.1f") == "+2,1"
+    # Un nombre arrondi à zéro n'a pas de signe : jamais « −0,0 % ».
+    assert [fr(-0.001, ".1f"), fr(-0.04, "+.1f"), fr(-0.06, ".1f"), fr(float("-inf"), ".1f")] == [
+        "0,0", "+0,0", "−0,1", "−inf"]
+    # Colonnes alignées : la largeur demandée reste la même sans le signe.
+    assert [fr(-0.04, "6.1f"), fr(-0.001, ">8.2f"), fr(-0.001, "+9.2f"), fr(-2.5, "6.1f")] == [
+        "   0,0", "    0,00", "    +0,00", "  −2,5"]
+    # Dates à la française ; prix minuscules (PEPE) avec quatre chiffres significatifs.
+    assert [jour("2026-11-24"), jour("2026-11-24T01:11:28+00:00"), jour(None), jour("hier")] == [
+        "24/11/2026", "24/11/2026", "", "hier"]
+    assert [jour_heure("2026-10-01T00:31:00+00:00"), jour_heure("2026-10-01 09:05 UTC"),
+            jour_heure("2026-10-01"), jour_heure(None), jour_heure("bientôt")] == [
+        "01/10/2026 à 00:31", "01/10/2026 à 09:05", "01/10/2026", "", "bientôt"]
+    assert [decimales_prix(x) for x in (84_000.0, 2.5, 0.25, 0.05, 0.0000046, 0.0)] == [0, 2, 4, 5, 9, 4]
+    assert fr(0.0000046, f".{decimales_prix(0.0000046)}f") == "0,000004600"
     # Écrit en entier : ni décimale inutile, ni puissance de dix, ni bruit des flottants.
     assert [fr_plain(x) for x in (0.00001, 84000.10, 5.0, -0.5, -1e-12, 353.70000000000005)] == [
         "0,00001", "84 000,1", "5", "−0,5", "0", "353,7"]

@@ -119,6 +119,9 @@ def test_a_broken_source_never_stops_the_others(memory):
     assert memory.get("last_run")["errors"] == run["errors"]
     from trendguard import market_watch as mw
     assert "limite de lecture ou blocage" in savoir.why_failed(mw.HttpError(403, "Forbidden"))
+    # La page Veille ajoute « (nouvel essai à la prochaine lecture) » : pas deux fois.
+    assert all("nouvel essai" not in savoir.why_failed(mw.HttpError(code, ""))
+               for code in (401, 403, 404, 429))
 
 
 def test_old_texts_are_pruned_but_views_are_kept(memory):

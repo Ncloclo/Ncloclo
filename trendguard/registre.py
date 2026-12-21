@@ -32,7 +32,7 @@ import v29
 
 from . import autonomy
 from . import trend_strategy as ts
-from .texte import fr
+from .texte import fr, jour, jour_heure
 
 KEEP = 2000                     # expériences gardées (plusieurs années)
 PERIODS = (ts.IS_PERIOD, (ts.VERIFY_START, None))
@@ -187,8 +187,8 @@ def control(gcfg: Any, close: pd.DataFrame, volume: Optional[pd.DataFrame],
 def describe(e: Dict[str, Any]) -> str:
     """Une ligne par expérience."""
     data = e.get("data") or {}
-    return (f"{e.get('id')} · {str(e.get('at', ''))[:16].replace('T', ' ')} · {e.get('kind')} · code "
-            f"{e.get('code')} · données {data.get('first')} → {data.get('last')} ({data.get('hash')}) · "
+    return (f"{e.get('id')} · {jour_heure(e.get('at', ''))} · {e.get('kind')} · code "
+            f"{e.get('code')} · données {jour(data.get('first'))} → {jour(data.get('last'))} ({data.get('hash')}) · "
             f"{e.get('conclusion', '')}")
 
 
@@ -209,8 +209,8 @@ def card(gcfg: Any, entries: Sequence[Dict[str, Any]]) -> str:
              f"−{fr(gcfg.kill_drawdown * 100, '.0f')} % depuis le plus haut ; garde « NO TRADE ».", ""]
     ref = next((e for e in reversed(list(entries)) if e.get("kind") in ("controle", "evolution")), None)
     if ref:
-        lines.append(f"Validation (expérience {ref['id']} du {str(ref.get('at', ''))[:10]}, données "
-                     f"{(ref.get('data') or {}).get('first')} → {(ref.get('data') or {}).get('last')}) :")
+        lines.append(f"Validation (expérience {ref['id']} du {jour(ref.get('at'))}, données "
+                     f"{jour((ref.get('data') or {}).get('first'))} → {jour((ref.get('data') or {}).get('last'))}) :")
         name = next(iter(ref.get("metrics") or {}), "")
         for lab, r in zip(PERIOD_LABELS, (ref.get("metrics") or {}).get(name) or []):
             lines.append(f"  {lab} : {fr(float(r['cagr_pct']), '+.1f')} %/an, pire baisse "

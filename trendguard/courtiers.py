@@ -46,7 +46,7 @@ import v29
 
 from . import autonomy
 from . import market_watch as mw
-from .texte import fr
+from .texte import fr, jour_heure
 
 KEY = "courtiers"                       # méta du noyau de savoir
 PRICES_EVERY_HOURS = 6                  # cours comparés : quatre lectures par jour
@@ -828,7 +828,7 @@ def view(book: Any, multi_book: Any = None, env: Optional[Dict[str, str]] = None
 
 def _when(iso: Any) -> str:
     s = str(iso or "")
-    return f"{s[8:10]}/{s[5:7]}/{s[:4]} à {s[11:16]} UTC" if len(s) >= 16 else "–"
+    return f"{jour_heure(s)} UTC" if len(s) >= 16 else "–"
 
 
 def _gap(x: Optional[float]) -> str:

@@ -34,7 +34,7 @@ from . import trend_strategy as ts
 from .bot import TrendGuardBot
 from .config import load_guard_config_from_env
 from .replay import simulated_bot
-from .texte import fr
+from .texte import fr, jour_heure
 
 TEMPLATE = os.path.join(v29.APP_DIR, "templates", "rejeu_trendguard.html")
 DEFAULT_OUT = os.path.join(v29.APP_DIR, "rejeu_trendguard.html")
@@ -256,7 +256,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 1
     print(f"Rejeu du bot du {args.start} à la dernière clôture…", flush=True)
     data = build_replay(close, volume, args.start, args.capital, g.params, args.end)
-    data["generated"] = v29._utcnow_iso()[:16].replace("T", " ") + " UTC"
+    data["generated"] = jour_heure(v29._utcnow_iso()) + " UTC"
     data["paper_live"] = read_paper_portfolio(args.db, close)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(render_html(data))

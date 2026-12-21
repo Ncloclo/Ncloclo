@@ -7,15 +7,25 @@ sécurité et ce qui a changé depuis le précédent. Aucun secret n'y figure.
 from __future__ import annotations
 
 import html
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from .systeme import Check
+from .texte import jour, jour_heure
 
 SHORT_MAX = 900                 # résumé WhatsApp
 
 
 def _icon(ok: Optional[bool]) -> str:
     return "✓" if ok is True else "✗" if ok is False else "i"
+
+
+def judged(s: Optional[Dict[str, Any]]) -> Tuple[int, int]:
+    """Contrôles conformes et contrôles vérifiés (conformes + à corriger) :
+    une simple information n'est ni un succès ni un échec, elle ne compte
+    pas dans le score (« 31/79 » laissait croire à 48 échecs)."""
+    s = s or {}
+    ok = int(s.get("ok") or 0)
+    return ok, ok + int(s.get("warn") or 0)
 
 
 def head_lines(r: Dict[str, Any]) -> List[str]:
@@ -26,7 +36,8 @@ def head_lines(r: Dict[str, Any]) -> List[str]:
         out.append(f"Pourquoi ce rapport : {r['motif']}.")
     sec = r.get("security")
     if sec and sec.get("total"):
-        out.append(f"Sécurité : {sec['ok']} contrôle(s) conforme(s) sur {sec['total']}"
+        ok, n = judged(sec)
+        out.append(f"Sécurité : {ok} contrôle(s) conforme(s) sur {n} vérifié(s)"
                    + (f", {sec['warn']} à corriger." if sec["warn"] else "."))
     return out
 
@@ -35,8 +46,7 @@ def render_text(r: Dict[str, Any]) -> str:
     """Le rapport en texte : verdict, pourquoi, sécurité, changements, ce que
     le bot a fait seul, à faire, chaque section, propositions, règles."""
     s = r["score"]
-    when = r["generated_at"][:16].replace("T", " à ")
-    lines = [f"RAPPORT QUOTIDIEN TRENDGUARD — {r['day']} ({when} UTC, mode {r['mode']})",
+    lines = [f"RAPPORT QUOTIDIEN TRENDGUARD — {jour(r['day'])} ({jour_heure(r.get('generated_at'))} UTC, mode {r['mode']})",
              "",
              f"Verdict : {r['verdict']}. {s['ok']} contrôle(s) conforme(s), {s['warn']} à corriger, "
              f"{s['info']} information(s), sur {s['total']}."] + head_lines(r) + [""]
@@ -64,11 +74,11 @@ def render_text(r: Dict[str, Any]) -> str:
 def render_short(r: Dict[str, Any]) -> str:
     """Résumé WhatsApp et Telegram : verdict, sécurité, changements, trois
     premières choses à faire."""
-    s = r["score"]
+    ok, n = judged(r["score"])
     sec = r.get("security") or {}
-    head = (f"🛡️ TrendGuard, rapport du {r['day']} : {r['verdict'].lower()} "
-            f"({s['ok']}/{s['total']} ✓"
-            + (f" ; sécurité {sec['ok']}/{sec['total']} ✓" if sec.get("total") else "") + ").")
+    head = (f"🛡️ TrendGuard, rapport du {jour(r['day'])} : {r['verdict'].lower()} "
+            f"({ok}/{n} ✓"
+            + (" ; sécurité {}/{} ✓".format(*judged(sec)) if sec.get("total") else "") + ").")
     why = [f"Pourquoi : {r['motif']}."] if r.get("motif") and "00:30" not in r["motif"] else []
     changes = (["Depuis le dernier rapport : " + " ; ".join(r["changes"][:3]) + "."]
                if r.get("changes") else [])
@@ -88,8 +98,9 @@ def render_html(r: Dict[str, Any]) -> str:
     esc = html.escape
     s = r["score"]
     bad = s["warn"] > 0
-    when = r["generated_at"][:16].replace("T", " à ")
+    when = jour_heure(r.get("generated_at"))
     head_color = "#b91c1c" if bad else "#15803d"
+    ok, n = judged(s)
 
     def items(values: List[str], ordered: bool) -> str:
         tag = "ol" if ordered else "ul"
@@ -110,9 +121,9 @@ def render_html(r: Dict[str, Any]) -> str:
         "<div style='max-width:680px;margin:0 auto;background:#ffffff;border-radius:14px;"
         "overflow:hidden;border:1px solid #e2e8f0'>",
         f"<div style='background:{head_color};color:#ffffff;padding:18px 22px'>"
-        f"<div style='font-size:13px;opacity:.9'>TrendGuard · rapport quotidien du {esc(r['day'])}</div>"
+        f"<div style='font-size:13px;opacity:.9'>TrendGuard · rapport quotidien du {esc(jour(r['day']))}</div>"
         f"<div style='font-size:22px;font-weight:700;margin-top:4px'>{esc(r['verdict'])}</div>"
-        f"<div style='font-size:13px;margin-top:4px'>{s['ok']} contrôles conformes sur {s['total']} · "
+        f"<div style='font-size:13px;margin-top:4px'>{ok} contrôles conformes sur {n} vérifiés · "
         f"{esc(when)} UTC · mode {esc(r['mode'])}</div></div>",
         "<div style='padding:6px 22px 20px;color:#0f172a'>",
         "".join(f"<p style='margin:12px 0 0;font-size:14px'>{esc(line)}</p>" for line in head_lines(r)),

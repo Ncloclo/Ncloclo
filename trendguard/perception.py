@@ -35,7 +35,7 @@ import v29
 
 from . import trend_strategy as ts
 from .contrats import ContractError, Observation, PerceptionReport
-from .texte import fr, fr_plain
+from .texte import fr, fr_plain, jour
 
 VERSION = "perception-1.0.0"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -403,7 +403,7 @@ def describe(r: Dict[str, Any]) -> str:
            f"{sum(f['state'] == 'CONFIRMED' for f in facts)} fait(s) confirmé(s) par deux sources, "
            f"{len(r['conflicts'])} conflit(s), {sum(f['state'] == 'UNKNOWN' for f in cur)} crypto(s) inconnue(s)")
     if days:
-        out += f" ; cours le plus récent : bougie du {days[-1]}"
+        out += f" ; cours le plus récent : bougie du {jour(days[-1])}"
     return out
 
 

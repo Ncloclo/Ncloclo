@@ -28,7 +28,7 @@ import v29
 from . import autorisation, chantiers
 from . import trend_strategy as ts
 from .contrats import PlanReport
-from .texte import fr
+from .texte import fr, jour
 
 VERSION = "objectifs-1.0.0"
 MISSION = "aller au réel en sécurité, quand les preuves le permettent"
@@ -222,8 +222,8 @@ def describe(r: Dict[str, Any]) -> str:
     gs, e = r["goals"], r["eta"]
     gate = [g for g in gs if g["parent"] == "porte du réel"]
     done = sum(g["status"] == "COMPLETED" for g in gate)
-    out = (f"porte du réel : {done} point(s) sur {len(gate)} ; estimation de son ouverture entre le {e['dates'][0]} et "
-           f"le {e['dates'][2]} (au plus tôt dans {e['range_days'][0]} jours ; une estimation, pas une promesse)")
+    out = (f"porte du réel : {done} point(s) sur {len(gate)} ; estimation de son ouverture entre le {jour(e['dates'][0])} et "
+           f"le {jour(e['dates'][2])} (au plus tôt dans {e['range_days'][0]} jours ; une estimation, pas une promesse)")
     if r["owner_actions"]:
         out += f" ; {len(r['owner_actions'])} action(s) à votre main"
     return out
@@ -246,8 +246,8 @@ def render(r: Dict[str, Any]) -> str:
     lines += ["", "## Chemin critique", "", " → ".join(r["critical_path"]) or "tout est atteint", "",
               "## Estimation (prévision, pas une garantie)", "",
               f"- Jours de paper restants : {fr(e['days_left'], '.0f')} ; trades clos manquants : {e['trades_left']}.",
-              f"- Ouverture de la porte du réel : au plus tôt le {e['dates'][0]}, plus probablement vers le {e['dates'][1]}, "
-              f"au plus tard le {e['dates'][2]} si le marché donne deux fois moins de trades que le backtest.",
+              f"- Ouverture de la porte du réel : au plus tôt le {jour(e['dates'][0])}, plus probablement vers le {jour(e['dates'][1])}, "
+              f"au plus tard le {jour(e['dates'][2])} si le marché donne deux fois moins de trades que le backtest.",
               f"- Ce qui décide de la date : {e['critical']}.", "", "## Ce que vous seul pouvez faire", ""]
     lines += [f"- {a}" for a in r["owner_actions"]] or ["Rien pour l'instant."]
     lines += ["- Et toujours à vous seul : " + ", ".join(label for label, _a, _h in r["safety"]["steps"]) + ".",

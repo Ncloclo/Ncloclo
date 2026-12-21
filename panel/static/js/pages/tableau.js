@@ -167,15 +167,19 @@ function renderAnticipation(f) {
   $("#a-note").textContent = f.calibrated
     ? "Probabilités corrigées par l'expérience du bot : chaque prévision passée a été comparée à la clôture. Les règles ne changent pas : c'est la clôture de 00:00 UTC qui décide."
     : "Probabilités indicatives, calculées avec les cours du moment et la volatilité de chaque crypto. Les règles ne changent pas : c'est la clôture de 00:00 UTC qui décide.";
+  // Places : la limite de risque (budget / risque par achat) peut en laisser
+  // moins que le plafond de positions ; on montre les deux, sans contradiction.
   const r = f.risk;
-  $("#a-risk").textContent = `Risque engagé ${nf(1).format(r.open_risk_pct || 0)} % / ${nf(0).format(r.budget_pct)} % · ${r.slots} place${r.slots > 1 ? "s" : ""} libre${r.slots > 1 ? "s" : ""}`;
+  $("#a-risk").textContent = `Risque engagé ${nf(1).format(r.open_risk_pct || 0)} % / ${fmax2.format(r.budget_pct)} % · budget pour ${r.slots} position${r.slots > 1 ? "s" : ""} de plus (${r.max_positions} au plus)`;
   const g = f.regime;
   $("#a-regime").textContent = !g ? "" : g.bull_now
     ? `Marché haussier : le bot n'achèterait plus si BTC clôturait sous ${fpx(g.threshold)} $ (${fpct(g.dist_pct, 1)}, probabilité ${pctRound(g.prob_bear)}).`
     : `Marché baissier : aucun achat tant que BTC reste sous ${fpx(g.threshold)} $ (${fpct(g.dist_pct, 1)}).`;
   // Rafraîchissement sans changement visible : pas de nouvelle animation.
+  // Le conseil sur le régime est déjà la ligne « Marché… » ci-dessus : pas deux fois.
+  const advice = (f.advice || []).filter((t) => t !== f.regime_tip);
   const key = JSON.stringify([f.sells.map((s) => [s.asset, Math.round(s.prob * 100), s.stop, Math.round(s.dist_pct * 10)]),
-    f.buys.map((b) => [b.asset, Math.round(b.prob * 100), b.trigger, Math.round(b.dist_pct * 10), b.blocked]), f.advice]);
+    f.buys.map((b) => [b.asset, Math.round(b.prob * 100), b.trigger, Math.round(b.dist_pct * 10), b.blocked]), advice]);
   if (key === anticipKey) return;
   // Première fois : entrée animée ; ensuite, mise à jour discrète.
   $("#d-anticip").classList.toggle("calm", anticipKey !== "");
@@ -184,9 +188,10 @@ function renderAnticipation(f) {
   $("#a-sells").replaceChildren(...(sells.length ? sells.map((s) => probRow("down", s.asset,
     `vente si < ${fpx(s.stop)} (${fpct(s.dist_pct, 1)})`, s.prob, s.locked_pct != null ? [`${s.locked_pct >= 0 ? "gain verrouillé" : "perte verrouillée"} ${fpct(s.locked_pct, 1)}`] : [])) : [el("li", "empty", "Aucune position : rien à vendre.")]));
   const buys = f.buys.slice(0, 6);
+  // Achat bloqué (marché baissier, plafond…) : la cassure ne déclencherait pas d'achat.
   $("#a-buys").replaceChildren(...(buys.length ? buys.map((b) => probRow("up", b.asset,
-    `achat si > ${fpx(b.trigger)} (${fpct(b.dist_pct, 1)})`, b.prob, b.blocked, b.blocked.length > 0)) : [el("li", "empty", "Aucune crypto proche d'un signal d'achat.")]));
-  $("#a-advice").replaceChildren(...f.advice.map((t, i) => {
+    `${b.blocked.length ? "cassure" : "achat"} si > ${fpx(b.trigger)} (${fpct(b.dist_pct, 1)})`, b.prob, b.blocked, b.blocked.length > 0)) : [el("li", "empty", "Aucune crypto proche d'un signal d'achat.")]));
+  $("#a-advice").replaceChildren(...advice.map((t, i) => {
     const li = el("li", "", t);
     li.style.animationDelay = i * 80 + "ms";
     return li;

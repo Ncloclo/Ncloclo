@@ -80,7 +80,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `bot_routines.py` | routines du cycle : disponibilité, veille, horloge, évolution et rapport lancés, anticipation, apprentissage, heartbeat |
 | `bot_execution.py` | exécution : entretien des positions, ventes, stops remontés, achats rusés (carnet anormal, achat différé) |
 | `bot_types.py` | types partagés du bot : `Slot`, `DecisionDeferred`, `last_closed_day` |
-| `selection.py` | cryptos achetables, choisies dans le panneau |
+| `selection.py` | cryptos sélectionnées pour le bot (il n'en achète une que sur son signal, en marché haussier), choisies dans le panneau |
 | `explain.py` | raisonnement du jour, en phrases simples |
 | `anticipation.py` | ventes, achats et risques probables à la prochaine clôture |
 | `autonomy.py` | superviseur, démarrage avec l'ordinateur, anti-veille, arrêt demandé |
@@ -116,7 +116,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `maintenance.py` | recommandations appliquées seules : veille du PC, mises à jour validées par le propriétaire |
 | `systeme.py` | accès au système partagé : commandes, git, GitHub, réglages de Windows, bibliothèques installées, disque et mémoire, état en lecture seule |
 | `environnement.py` | environnement propre du bot (dossier `.venv`) : commande relancée dedans s'il est complet, un seul fil de calcul, Python du démarrage avec l'ordinateur |
-| `texte.py` | nombres écrits à la française (`fr`, `fr_plain`) pour le bot, le panneau, les rapports et les études |
+| `texte.py` | nombres écrits à la française (`fr`, `fr_plain` ; jamais de « −0 »), dates (`jour` : « 24/11/2026 ») et décimales d'un prix (`decimales_prix` : PEPE garde ses chiffres utiles) pour le bot, le panneau, les rapports et les études ; `panel/static/js/core.js` applique les mêmes règles côté panneau |
 | `journal.py` | journaux muets des simulations et des vérifications (`silent_logger`) |
 | `alerts.py` | alertes Telegram, e-mail et WhatsApp ; un canal dont le mot de passe est refusé trois fois n'essaie plus qu'une fois par jour |
 | `market_watch.py` | veille : annonces officielles de Binance, actualités, avis des IA |

@@ -44,7 +44,7 @@ def _frame(days=400):
 def test_data_quality_score_names_each_defect():
     close = _frame()
     day = str(close.index[-1].date())
-    assert qualite.quality(close, day) == {"day": day, "score": 100.0, "issues": [],
+    assert qualite.quality(close, day) == {"day": day, "score": 100.0, "issues": [], "notes": [],
                                            "text": "100/100 : dates, valeurs et cours de l'année sans défaut"}
     bad = close.copy()
     bad.iloc[-10, 1] = np.nan                                     # une clôture manquante
@@ -57,7 +57,24 @@ def test_data_quality_score_names_each_defect():
     assert any("nul" in i for i in q["issues"]) and any("figé" in i for i in q["issues"])
     assert any("à vérifier (BTC)" in i for i in q["issues"])     # signalé, sans pénalité
     late = qualite.quality(close, "2099-01-01")
-    assert late["score"] == 70 and "attendue du 2099-01-01" in late["text"]
+    assert late["score"] == 70 and "attendue du 01/01/2099" in late["text"]
+
+
+def test_a_big_move_confirmed_by_its_volume_is_a_real_move():
+    """Même règle que le diagnostic : plus de 60 % en un jour avec un volume
+    d'au moins 3 fois sa médiane des 30 jours est un vrai mouvement
+    (information) ; sans ce volume, il reste « à vérifier »."""
+    close = _frame()
+    day = str(close.index[-1].date())
+    close.iloc[-30, 1] = close.iloc[-31, 1] * 1.9                 # ETH +90 % en un jour…
+    volume = pd.DataFrame(1e6, index=close.index, columns=close.columns)
+    volume.iloc[-30, 1] = 8e6                                     # …avec 8 fois son volume habituel
+    q = qualite.quality(close, day, volume=volume)
+    assert not any("à vérifier" in i for i in q["issues"])
+    assert q["notes"] and "ETH" in q["notes"][0] and "volume" in q["notes"][0] and "ETH" in q["text"]
+    assert any("à vérifier (ETH)" in i for i in qualite.quality(close, day)["issues"])   # sans volume
+    assert qualite.EXTREME == 0.6 and qualite.heavy_volume(volume["eth"], close.index[-30])
+    assert not qualite.heavy_volume(volume["btc"], close.index[-30])
 
 
 # ---------- Tests de résistance ----------

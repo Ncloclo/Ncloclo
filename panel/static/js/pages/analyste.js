@@ -5,7 +5,7 @@
 // prévisions d'entraînement donnent la calibration. La partie IA s'allume
 // quand une IA est configurée et activée. Information seulement : aucun ordre.
 
-import { $, $$, api, el, nf, table } from "../core.js";
+import { $, $$, api, el, fdate, nf, table } from "../core.js";
 import { register } from "../navigation.js";
 
 const FILTERS = [["all", "Toutes"], ["signal", "Alertes et surveillance"], ["energie", "Énergie"],
@@ -151,7 +151,7 @@ async function render() {
   const b = DATA.bilan || {}, c = DATA.calibration || {};
   kpi("done", String(b.episodes_notes || 0), b.reussite == null ? "notés 4 semaines après chaque analyse" : `réussite ${pct(b.reussite)}, Brier ${nf(3).format(b.brier)}`);
   kpi("train", String(c.notees || 0), c.brier == null ? `${c.en_attente || 0} en attente` : `Brier ${nf(3).format(c.brier)} (hasard du marché ${nf(3).format(c.brier_base)})`);
-  $(".an-sub", sec).textContent = DATA.last_close ? `séance du ${DATA.last_close}` : `analyse du ${DATA.day || ""}`;
+  $(".an-sub", sec).textContent = DATA.last_close ? `séance du ${fdate(DATA.last_close)}` : `analyse du ${fdate(DATA.day)}`;
   draw();
   table($(".an-curve", sec), ["Annoncé", "Observé", "Prévisions"],
     (c.courbe || []).map((p) => ({ cells: [pct(p.annonce), pct(p.observe), String(p.n)] })), null,
@@ -166,7 +166,7 @@ async function render() {
   $(".an-gaps", sec).replaceChildren(...(gaps.length ? gaps.map((g) => el("li", "", `${g.sujet} (priorité ${g.priorite})`))
     : [el("li", "sub", "Aucune lacune ouverte.")]));
   const ia = DATA.ia || {};
-  $(".an-ia", sec).textContent = `État : ${ia.etat || "aucune IA configurée"}` + (ia.derniere ? ` · dernière tâche : ${ia.derniere.tache} (${ia.derniere.le.slice(0, 10)})` : "");
+  $(".an-ia", sec).textContent = `État : ${ia.etat || "aucune IA configurée"}` + (ia.derniere ? ` · dernière tâche : ${ia.derniere.tache} (${fdate(ia.derniere.le)})` : "");
 }
 
 register("analyst", render, 300);

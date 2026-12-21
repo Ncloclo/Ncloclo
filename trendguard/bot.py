@@ -48,7 +48,7 @@ from .bot_types import DecisionDeferred, Slot, last_closed_day  # noqa: F401  (r
 from .config import DAY_MS, GuardConfig
 from .explain import EXIT_SHORT, explain_decision
 from .selection import read_selection
-from .texte import fr
+from .texte import fr, jour
 
 
 class TrendGuardBot(RoutinesMixin, ExecutionMixin):
@@ -705,7 +705,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                                 Dict[str, float]]:
         d = pd.Timestamp(day, tz="UTC")
         if d not in close.index:
-            raise DecisionDeferred(f"bougie du {day} absente")
+            raise DecisionDeferred(f"bougie du {jour(day)} absente")
         i = close.index.get_loc(d)
         snap: Dict[str, Dict[str, float]] = {}
         for a, f in feats.items():
@@ -822,15 +822,15 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         if wait <= 0:
             note = "levé seulement par la commande resume (TG_KILL_RESUME_DAYS=0)"
         elif last and (d - pd.Timestamp(last)).days < self.RESUME_ONCE_DAYS:
-            note = (f"deuxième arrêt en moins d'un an (reprise automatique le {last}) : levé "
+            note = (f"deuxième arrêt en moins d'un an (reprise automatique le {jour(last)}) : levé "
                     f"seulement par la commande resume")
         elif self.state.get("edge_alert"):
             note = ("le dernier auto-diagnostic conclut que la stratégie a perdu son avantage : "
                     "levé seulement par la commande resume")
         elif waited < wait:
             note = (f"reprise automatique possible à partir du "
-                    f"{(pd.Timestamp(since) + pd.Timedelta(days=wait)).date()} si le marché est "
-                    f"haussier")
+                    f"{jour((pd.Timestamp(since) + pd.Timedelta(days=wait)).date().isoformat())} si le "
+                    f"marché est haussier")
         elif not bull:
             note = "délai écoulé : reprise automatique dès que le marché redevient haussier"
         else:
@@ -839,7 +839,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                               peak_equity=equity, auto_resumed_at=day)
             text = (f"reprise automatique après {waited} jours d'arrêt, marché redevenu haussier ; "
                     f"plus haut remis au capital actuel ({fr(equity, ',.0f')} {self.g.quote}), risque "
-                    f"par achat divisé par deux jusqu'au {until}")
+                    f"par achat divisé par deux jusqu'au {jour(until)}")
             self.logger.critical(f"[KILL] {text}")
             self.notifier(f"✅ TrendGuard, arrêt d'urgence levé : {text}.", critical=True)
             self._audit("arret_urgence.leve", "portefeuille", "achats repris", reason=text,
@@ -953,7 +953,8 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         # Qualité des données du jour (information) ; la garde bloque déjà
         # les achats quand trop de clôtures manquent.
         try:
-            self.state["qualite"] = qualite.quality(close, day, getattr(self, "_ohlcv_bad", None))
+            self.state["qualite"] = qualite.quality(close, day, getattr(self, "_ohlcv_bad", None),
+                                                    getattr(self, "_last_volume", None))
         except Exception as e:
             self.logger.warning(f"[DONNÉES] qualité illisible : {e}")
             self.state["qualite"] = {}
@@ -1062,7 +1063,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             extra.append(sr["text"])
         mr = self.state.get("moteur_risque") or {}
         if mr.get("day") == day:
-            extra.append(moteur_risque.describe(mr.get("post") or mr.get("pre")))
+            extra.append(moteur_risque.describe(mr.get("post") or mr.get("pre"), bear=not bull))
         pol = self.state.get("politique") or {}
         if pol.get("day") == day and pol.get("checked"):
             extra.append("Politiques : " + politique.describe(pol) + ".")
@@ -1083,7 +1084,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             until = (pd.Timestamp(self.state["auto_resumed_at"])
                      + pd.Timedelta(days=self.GENTLE_DAYS)).date().isoformat()
             extra.append(f"Reprise en douceur après l'arrêt d'urgence : risque par achat divisé "
-                         f"par deux jusqu'au {until}.")
+                         f"par deux jusqu'au {jour(until)}.")
         if self.state.get("halted") and self.state.get("resume_note"):
             extra.append(f"Arrêt d'urgence : {self.state['resume_note']}.")
         cm = self.state.get("comite") or {}
@@ -1204,7 +1205,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                  exits: List[Tuple[str, str]], entries: List[Dict[str, Any]],
                  prices: Dict[str, float]) -> None:
         holdings = self._holdings()
-        lines = [f"TrendGuard, clôture du {day} — capital {fr(equity, ',.2f')} {self.g.quote} "
+        lines = [f"TrendGuard, clôture du {jour(day)} — capital {fr(equity, ',.2f')} {self.g.quote} "
                  f"— marché {'haussier' if bull else 'baissier (aucun achat)'}"]
         money = devise.line(self.state.get("devise"))
         if money:

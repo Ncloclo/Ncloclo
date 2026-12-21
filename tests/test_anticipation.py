@@ -95,6 +95,15 @@ def test_bear_market_and_probability_grow_as_the_close_nears():
     bear = an.forecast(basis, {"btc": 65_000.0, "dot": 4.05}, [], now, P, equity=10_000.0)
     assert not bear["regime"]["bull_now"]
     assert all("marché baissier" in b["blocked"] for b in bear["buys"])
+    # Le conseil sur le marché est nommé : le panneau l'affiche une seule
+    # fois, à part, avec la distance au seuil (il apparaissait deux fois).
+    assert bear["regime_tip"].startswith("Marché baissier : aucun achat tant que BTC reste sous")
+    assert bear["advice"].count(bear["regime_tip"]) == 1
+
+
+def test_tiny_prices_keep_their_significant_digits():
+    """PEPE vaut quelques millionièmes de dollar : jamais « 0,00000 »."""
+    assert an._px(0.0000046) == "0,000004600" and an._px(84_000.0) == "84 000" and an._px(0.25) == "0,2500"
 
 
 def test_alerts_are_sent_once_per_evening():

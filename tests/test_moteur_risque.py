@@ -145,6 +145,13 @@ def test_a_full_assessment_of_a_portfolio(market):
     assert text.startswith("Moteur de risque : ") and "VaR d'un jour" in text and "budget de risque" in text
     empty = mr.assess(day, c, volume, {}, 100.0, 100.0, 100.0, P, 1.0, {}, "PRE", "paper", [], NOW)
     assert empty.state == "RISK_NORMAL" and empty.approval == "RISK_APPROVED" and empty.score == 0.0
+    # Marché baissier : la règle interdit déjà les achats ; la phrase ne dit
+    # jamais « achats permis » (raisonnement du 20/12/2026, contradictoire).
+    calm = mr.compact(empty)
+    assert "aucune limite de risque atteinte" in mr.describe(calm)
+    for v in (view, calm):
+        bear = mr.describe(v, bear=True)
+        assert "achats permis" not in bear and "le marché baissier interdit les achats" in bear
 
 
 def test_blocked_only_for_what_already_stops_buying(market):

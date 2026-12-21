@@ -1,5 +1,6 @@
-// Panneau TrendGuard, page « Cryptos » : les 21 paires, leur courbe (24 h,
-// 48 h, 7 jours ou un mois, au choix) et le choix des cryptos achetables.
+// Panneau TrendGuard, page « Cryptos » : les cryptos suivies (21 par défaut,
+// plus si TG_UNIVERSE en ajoute), leur courbe (24 h, 48 h, 7 jours ou un mois,
+// au choix) et le choix des cryptos que le bot peut acheter.
 
 import { $, $$, api, CANDIDATE, el, fpct, fpx, fR, flashValue, fvol, prefs, STATUS, toast, up, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
@@ -99,14 +100,14 @@ function renderSelection(sel) {
   $("#sel-count").textContent = `${sel.active.length} / ${sel.universe}`;
   $("#sel-actions").hidden = sel.mode === "auto";
   $("#sel-help").textContent = sel.mode === "auto"
-    ? `Sélection auto (recommandée) : le bot peut acheter les 21 cryptos, toutes cochées. ${sel.note} Le classement de chaque carte est affiché pour information.`
-    : `Sélection manuelle : au départ, les ${sel.n_top} cryptos les plus rentables sur 2 ans (bénéfice des achats ET des ventes) sont cochées${sel.top.length ? ` (${sel.top.map(up).join(", ")})` : ", dès que le classement est calculé"} ; cochez ou décochez celles que le bot peut acheter.${sel.active.length ? "" : " Tant qu'aucune n'est cochée, le bot n'achète rien."} Une crypto décochée déjà détenue reste gérée jusqu'à sa vente. Pour mémoire, les 21 ont fait mieux par le passé (sélection auto).`;
+    ? `Sélection auto (recommandée) : les ${sel.universe} cryptos suivies sont toutes cochées ; le bot n'en achète une que sur son signal, en marché haussier. ${sel.note} Le classement de chaque carte est affiché pour information.`
+    : `Sélection manuelle : au départ, les ${sel.n_top} cryptos les plus rentables sur 2 ans (bénéfice des achats ET des ventes) sont cochées${sel.top.length ? ` (${sel.top.map(up).join(", ")})` : ", dès que le classement est calculé"} ; cochez ou décochez celles que le bot peut acheter.${sel.active.length ? "" : " Tant qu'aucune n'est cochée, le bot n'achète rien."} Une crypto décochée déjà détenue reste gérée jusqu'à sa vente. Pour mémoire, la sélection auto a fait mieux par le passé.`;
 }
 async function saveSelection(mode, manual, preset) {
   selVersion += 1;
   try {
     const r = await api("/api/selection", { body: preset ? { mode, preset } : manual ? { mode, manual } : { mode } });
-    toast(r.mode === "auto" ? `Sélection auto : les ${r.active.length} cryptos sont achetables.` : r.active.length ? `Sélection manuelle : ${r.active.length} crypto${r.active.length > 1 ? "s" : ""} achetable${r.active.length > 1 ? "s" : ""}.` : "Sélection manuelle : aucune crypto cochée, cochez celles que le bot peut acheter.", "ok");
+    toast(r.mode === "auto" ? `Sélection auto : les ${r.active.length} cryptos suivies sont sélectionnées.` : r.active.length ? `Sélection manuelle : ${r.active.length} crypto${r.active.length > 1 ? "s" : ""} sélectionnée${r.active.length > 1 ? "s" : ""}.` : "Sélection manuelle : aucune crypto cochée, cochez celles que le bot peut acheter.", "ok");
     renderSelection(r);
     syncPicks();                        // cases à jour tout de suite, sans attendre la liste
     return r;
@@ -144,7 +145,7 @@ function presetSelection(text, mode, manual, preset) {
 $$("[data-sel]").forEach((b) => b.addEventListener("click", () => {
   if (SEL.mode === b.dataset.sel) return;
   const auto = b.dataset.sel === "auto";
-  presetSelection(auto ? "Sélection auto : les 21 cryptos…" : "Sélection manuelle : les 10 cryptos les plus rentables…",
+  presetSelection(auto ? "Sélection auto : toutes les cryptos…" : "Sélection manuelle : les 10 cryptos les plus rentables…",
     b.dataset.sel, undefined, auto ? undefined : "top");          // manuel : les 10 plus rentables
 }));
 $("[data-sel-top]").addEventListener("click", () => {
@@ -152,7 +153,7 @@ $("[data-sel-top]").addEventListener("click", () => {
 });
 $$("[data-sel-all]").forEach((b) => b.addEventListener("click", () => {
   const all = b.dataset.selAll === "1";
-  presetSelection(all ? "Sélection : les 21 cryptos…" : "Sélection : aucune crypto…", "manual",
+  presetSelection(all ? "Sélection : toutes les cryptos…" : "Sélection : aucune crypto…", "manual",
     all ? ASSETS.map((a) => a.asset) : []);
 }));
 async function renderAssets() {
@@ -182,8 +183,8 @@ async function renderAssets() {
       const box = el("input");
       box.type = "checkbox";
       box.dataset.pick = r.asset;
-      box.setAttribute("aria-label", `${up(r.asset)} : le bot peut l'acheter`);
-      pick.append(box, el("span", "", "Achetable"));
+      box.setAttribute("aria-label", `${up(r.asset)} : sélectionnée pour le bot`);
+      pick.append(box, el("span", "", "Sélectionnée"));
       pick.addEventListener("click", (e) => e.stopPropagation());
       pick.addEventListener("keydown", (e) => e.stopPropagation());
       box.addEventListener("change", () => onPick(box));

@@ -272,15 +272,20 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "server_time": now.isoformat(),
         }
 
-    SELECTION_NOTE = ("Historique (docs/SELECTION.md) : de 2023 à 2026, +37,2 % par an avec les "
-                      "21 cryptos, contre +15,5 % avec seulement les 10 plus rentables.")
+    # Étude docs/SELECTION.md (sur les 21 cryptos d'origine), toujours comparée à
+    # BTC conservé sur la même période (règle du projet) ; jamais une promesse.
+    SELECTION_NOTE = ("Historique (docs/SELECTION.md, sur les 21 cryptos d'origine) : de 2023 au "
+                      "27/09/2026, +37,2 % par an en les gardant toutes (baisse max −33,6 %), "
+                      "contre +15,5 % avec seulement les 10 plus rentables ; BTC conservé sans rien "
+                      "faire : +54,5 % par an (baisse max −53 %). Résultats passés, sans garantie.")
 
     MANUAL_TOP_N = 10       # sélection manuelle : les 10 plus rentables cochées au départ
 
     def selection_view(self, st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Cryptos que le bot peut acheter : sélection auto (les 21, réglage
-        recommandé) ou sélection manuelle (cases cochées ; au départ, les 10
-        plus rentables sur 2 ans, bénéfice des achats ET des ventes)."""
+        """Cryptos que le bot peut acheter : sélection auto (toutes les cryptos
+        suivies, réglage recommandé) ou sélection manuelle (cases cochées ; au
+        départ, les 10 plus rentables sur 2 ans, bénéfice des achats ET des
+        ventes)."""
         st = self.data.state() if st is None else st
         req = self.data.selection_request()
         sel = st.get("selection") or {}

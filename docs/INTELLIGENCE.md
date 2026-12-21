@@ -1,5 +1,70 @@
 # Diagnostics experts de l'intelligence du bot
 
+## Quatrième diagnostic (21 décembre 2026) : cohérence de l'affichage
+
+Demande : « il y a trop de bugs, rien n'est cohérent ». Relevé page par page
+sur le panneau en marche, puis dans le code : chaque fois qu'un même fait était
+calculé ou écrit de deux façons, une seule a été gardée.
+
+### Incohérences corrigées
+
+- **Capital** : la courbe reprenait les lignes d'une course précédente (chute
+  verticale de 10 000 à 100 USDT). Elle commence au démarrage du bot actuel
+  (`BotData.equity`, `started_at`).
+- **Moteur de risque** : « risque normal, achats permis » s'affichait en marché
+  baissier. Il dit maintenant « rien ne bloque côté risque, mais le marché
+  baissier interdit les achats (la règle) » (`moteur_risque.describe`), sur le
+  tableau de bord, dans la santé et chez Rachelle.
+- **Anticipation** : le message du marché baissier apparaissait deux fois ;
+  « 6 places libres » contredisait « 0 / 8 positions ». Elle écrit « budget pour
+  6 positions de plus (8 au plus) », et « cassure si > … » quand l'achat serait
+  bloqué.
+- **Qualité des données** : 50 % en un jour d'un côté, 60 % confirmé par le
+  volume de l'autre. Une seule règle désormais (`qualite.EXTREME`,
+  `qualite.heavy_volume`) : un vrai mouvement est une information, pas un
+  défaut.
+- **Nombres** : PEPE s'affichait « 0,00000 », des zéros sortaient en « −0,0 % »
+  et des négatifs avec un tiret « - ». Les prix gardent leurs chiffres utiles,
+  et le signe « − » n'apparaît que devant un nombre non nul, en Python
+  (`texte.fr`, `texte.decimales_prix`) comme dans le panneau (`core.js`). Un
+  zéro sans signe garde la largeur de sa colonne (tableaux des études).
+- **Dates** : « 2026-12-20 » apparaissait dans une trentaine de textes (alertes,
+  garde, évolution, contrôle, analyste, levier, veille, comité). Tous écrivent
+  « 20/12/2026 » (`texte.jour`), et l'heure « 20/12/2026 à 00:30 »
+  (`texte.jour_heure` : rapport quotidien et son objet, diagnostic expert,
+  journal d'audit, mode sûr, registre des expériences, page de rejeu). Le
+  panneau écrit l'année en entier (« 20/12/2026 », plus « 20/12/26 »).
+- **Fuseaux horaires** : à l'ouest de Greenwich, le panneau écrivait un jour
+  de bougie (« 2026-12-21 ») un jour trop tôt, et l'heure du rapport était
+  celle de l'appareil sous l'étiquette « UTC ». Un jour seul s'écrit en UTC
+  (`fdate`), l'heure du rapport aussi (`rapport.js`, centre de sécurité).
+- **Rapport quotidien** : « 31 / 79 » comptait les simples informations comme
+  des échecs. Le score est maintenant « contrôles conformes sur contrôles
+  vérifiés », partout (`report_render.judged`). Un contrôle montré en direct
+  n'est plus contredit par un « corrigé » de la nuit.
+- **Cryptos** : le nombre de cryptos était écrit en dur (« 21 »), même quand
+  `TG_UNIVERSE` en ajoute ; le nombre réel est affiché. « Achetable » sur chaque
+  carte, en marché baissier, devient « Sélectionnée ».
+- **Veille** : « Extreme Fear » passe en « peur extrême », et « Avis des IA :
+  aucune configurée » en « aucune IA en ligne » (le modèle local a sa ligne). Le
+  titre « Climat selon les IA » devient « Climat de l'actualité ». Le calendrier
+  affiche « 0,2 % » au lieu de « 0.2% », et « nouvel essai » n'est plus écrit
+  deux fois.
+- **Sécurité** : l'antivirus affichait « signatures de 65535 jour(s) » ; il
+  affiche « âge des signatures inconnu ». La garde écrivait « régime btc » ;
+  elle écrit « régime BTC ».
+- **Chiffres de backtest** : la note de sélection et l'objectif présenté par
+  Rachelle citaient un rendement seul. Ils le comparent à BTC conservé sur la
+  même période, « résultats passés, sans garantie ». L'objectif cite le chiffre
+  officiel (du 01/01/2023 au 22/11/2026 : +32 % par an, pire baisse −34 % ; BTC
+  conservé : +269 % au total, environ +40 % par an, pire baisse −53 %), au lieu
+  d'un mélange de deux études.
+
+### Ce qui ne change pas
+
+Aucune règle de trading ni aucun paramètre gelé : seulement ce qui est affiché,
+et le calcul fait pour l'afficher. Chaque correction a son test.
+
 ## Troisième diagnostic (21 décembre 2026)
 
 Demande : « analyse expert diagnostique profonde, corrige, applique les

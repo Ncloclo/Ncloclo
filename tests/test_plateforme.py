@@ -64,7 +64,7 @@ def test_the_gate_says_no_trade_with_reasons():
     bad = garde.checks("2026-10-03", _close(btc_move=-0.18, missing=3), 9_000.0, 10_000.0, 0.4)
     reasons = garde.blocking(bad)
     assert len(reasons) == 4 and "−18,0 % en un jour" in reasons[1] and "−10,0 %" in reasons[2]
-    assert garde.blocking(garde.checks("1990-01-01", _close(), None, None, None)) == ["données du jour : aucune clôture du 1990-01-01"]
+    assert garde.blocking(garde.checks("1990-01-01", _close(), None, None, None)) == ["données du jour : aucune clôture du 01/01/1990"]
     assert [c["label"] for c in garde.checks("2026-10-03", _close(), None, None, None)] == ["Données du jour", "Mouvement de BTC"]
 
 

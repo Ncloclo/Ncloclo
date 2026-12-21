@@ -58,7 +58,8 @@ async function renderWatch() {
   const made = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/.exec(r.generated || "");
   $("#w-items-sub").textContent = made ? `rapport du ${fdate(made[1])} à ${made[2]} UTC` : "";
   const asked = r.providers || [];
-  $("#w-ai-sub").textContent = ai.configured.length ? `${ai.configured.length} configurée${ai.configured.length > 1 ? "s" : ""}` : "aucune configurée";
+  // IA en ligne seulement : le modèle local, s'il est approuvé, a sa propre ligne ci-dessous.
+  $("#w-ai-sub").textContent = ai.configured.length ? `${ai.configured.length} configurée${ai.configured.length > 1 ? "s" : ""}` : "aucune IA en ligne";
   const rows = asked.map((p) => [p.ok ? "ok" : "warn", p.ok ? `${p.label} : avis reçu` : `${p.label} : pas d'avis (${p.error || "cause inconnue"})`]);
   ai.configured.filter((name) => !asked.some((p) => p.label === name)).forEach((name) => rows.push(["ok", `${name} : consultée au prochain rapport`]));
   // Socle multi-modèles (trendguard/modeles.py) : cycle de vie, banc, santé mesurée ; jamais de chiffre sans mesure.
@@ -79,6 +80,16 @@ async function renderWatch() {
   renderKnowledge(w.savoir);
 }
 // Calendrier économique (trendguard/evenements.py) : information seulement.
+// Chiffres de la source, écrits à l'anglaise (« 0.3% », « -0.1% », « 226K ») :
+// remis au format du panneau (« 0,3 % », « −0,1 % », « 226K ») ; un texte
+// inattendu est laissé tel quel.
+function fcal(v) {
+  const m = /^([<>]?)(-?)(\d+(?:\.\d+)?)\s*(%|[KMBT])?$/i.exec(String(v).trim());
+  if (!m) return v;
+  const [, cmp, neg, num, unit] = m;
+  const body = nf((num.split(".")[1] || "").length).format(Number(num) * (neg ? -1 : 1));
+  return cmp + body + (unit === "%" ? " %" : unit ? unit.toUpperCase() : "");
+}
 const dCal = new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
 function renderCalendar(c) {
   $("#w-cal-card").hidden = !c;
@@ -86,7 +97,7 @@ function renderCalendar(c) {
   const now = Date.now();
   const rows = (c.events || []).map((e) => {
     const t = Date.parse(e.at), past = t < now, soon = !past && t - now < 48 * 3600e3;
-    const nums = [e.forecast && `prévision ${e.forecast}`, e.previous && `précédent ${e.previous}`].filter(Boolean).join(", ");
+    const nums = [e.forecast && `prévision ${fcal(e.forecast)}`, e.previous && `précédent ${fcal(e.previous)}`].filter(Boolean).join(", ");
     return [soon ? "warn" : "ok", `${dCal.format(new Date(t))} UTC — ${e.label}${nums ? ` · ${nums}` : ""}${past ? " · passée" : ""}`];
   });
   if (!rows.length) rows.push(["ok", "Aucune grande annonce américaine prévue d'ici 7 jours."]);

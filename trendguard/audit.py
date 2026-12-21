@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import v29
 
 from . import autonomy
+from .texte import jour_heure
 
 GENESIS = "0" * 64
 TAIL_BYTES = 65_536
@@ -153,7 +154,7 @@ def describe(v: Dict[str, Any]) -> str:
     if not v["events"] and v["ok"]:
         return "vide pour l'instant"
     if v["ok"]:
-        return f"intact : {v['events']} événement(s), dernier le {str(v['last'])[:16].replace('T', ' à ')}"
+        return f"intact : {v['events']} événement(s), dernier le {jour_heure(v['last'])}"
     return (f"MODIFIÉ : la ligne {v['bad_line']} ne suit plus la chaîne ({v['events']} événement(s) "
             "intacts avant elle)")
 

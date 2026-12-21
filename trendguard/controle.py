@@ -53,7 +53,7 @@ from . import (
 from . import trend_strategy as ts
 from .bot_types import last_closed_day
 from .contrats import ContractError, ControlPlaneReport
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "controle-1.0.0"
@@ -271,7 +271,7 @@ def health(gcfg: Any, state: Dict[str, Any], now: datetime, deps: Optional[syste
     deferred = bool(state.get("decision_deferred_since"))
     out["bot"] = _h("DOWN" if not alive else "HEALTHY" if decided and not deferred else "DEGRADED",
                     ("aucun cycle noté" if age is None else f"dernier cycle il y a {uptime.fdur(age)}")
-                    + ("" if decided else f" ; décision du {day} pas encore prise")
+                    + ("" if decided else f" ; décision du {jour(day)} pas encore prise")
                     + (" ; décision différée (données ou Binance)" if deferred else ""), alive, alive, decided)
     synced = state.get("clock_synced_at")
     try:
@@ -294,7 +294,7 @@ def health(gcfg: Any, state: Dict[str, Any], now: datetime, deps: Optional[syste
                           _h("UNKNOWN", "sans fichier de verrou (essai)"))
     q = state.get("qualite") or {}
     out["donnees"] = (_h("HEALTHY" if (q.get("score") or 0) >= porte.QUALITY_MIN else "DEGRADED",
-                         f"qualité du {q.get('day')} : {fr(q.get('score') or 0, '.0f')}/100", True, True,
+                         f"qualité du {jour(q.get('day'))} : {fr(q.get('score') or 0, '.0f')}/100", True, True,
                          (q.get("score") or 0) >= porte.QUALITY_MIN) if q else _h("UNKNOWN", "pas de note des données"))
     pol, aut = state.get("politique") or {}, state.get("autorisation") or {}
     bad = (pol.get("mismatch") or []) + (aut.get("mismatch") or [])
@@ -342,9 +342,9 @@ def health(gcfg: Any, state: Dict[str, Any], now: datetime, deps: Optional[syste
                             + (f" ; restauration d'essai en {fr(d['rto_s'], '.2f')} s" if d["rto_s"] is not None
                                else ""), True, True, d["ok"]))
     rday = state.get("report_day")
-    out["rapport"] = (_h("HEALTHY", f"rapport du {rday}", True, True, True)
+    out["rapport"] = (_h("HEALTHY", f"rapport du {jour(rday)}", True, True, True)
                       if rday and (now.date() - datetime.fromisoformat(str(rday)).date()).days <= 1 else
-                      _h("DEGRADED", f"dernier rapport : {rday or 'aucun'}", True, False, False))
+                      _h("DEGRADED", f"dernier rapport : {jour(rday) or 'aucun'}", True, False, False))
     al = state.get("alerts_last") or {}
     failing = sorted(ch for ch, v in al.items() if isinstance(v, dict) and v.get("error"))
     out["alertes"] = (_h("DEGRADED", "en panne : " + ", ".join(failing) + " (cause dans le panneau)", True, False,
@@ -352,11 +352,11 @@ def health(gcfg: Any, state: Dict[str, Any], now: datetime, deps: Optional[syste
                       _h("HEALTHY", "canaux en ordre : " + ", ".join(sorted(al)), True, True, True) if al else
                       _h("UNKNOWN", "aucun envoi noté"))
     wday = state.get("last_watch_day")
-    out["veille"] = (_h("HEALTHY", f"annonces lues le {wday}", True, True, True) if wday and wday >= day else
-                     _h("DEGRADED" if wday else "UNKNOWN", f"dernière veille : {wday or 'aucune'}"))
+    out["veille"] = (_h("HEALTHY", f"annonces lues le {jour(wday)}", True, True, True) if wday and wday >= day else
+                     _h("DEGRADED" if wday else "UNKNOWN", f"dernière veille : {jour(wday) or 'aucune'}"))
     sv = (state.get("savoir") or {}).get("day")
-    out["savoir"] = (_h("HEALTHY", f"lu le {sv}", True, True, True) if sv and sv >= day else
-                     _h("DEGRADED" if sv else "UNKNOWN", f"dernière lecture : {sv or 'aucune'}"))
+    out["savoir"] = (_h("HEALTHY", f"lu le {jour(sv)}", True, True, True) if sv and sv >= day else
+                     _h("DEGRADED" if sv else "UNKNOWN", f"dernière lecture : {jour(sv) or 'aucune'}"))
     port = int(deps.extra.get("panel_port", v29._env_i("PANEL_PORT", 8765)))
     up = deps.extra["panel_up"] if "panel_up" in deps.extra else _panel_up(port)
     out["panneau"] = _h("HEALTHY" if up else "DOWN", "répond" if up else "ne répond pas", up, up, up)

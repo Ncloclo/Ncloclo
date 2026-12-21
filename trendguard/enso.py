@@ -32,7 +32,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from .texte import fr
+from .texte import fr, jour_heure
 
 KEY = "enso"                                    # méta du noyau de savoir
 URL = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
@@ -212,7 +212,7 @@ def render(book: Any, now: datetime) -> str:
         err = book.get("error") if isinstance(book, dict) else ""
         return "Climat (ENSO) : rien de lu pour l'instant" + (f" ({err})." if err else ".")
     tag = "" if fresh(state, now) else " — PÉRIMÉ"
-    lines = [f"Climat : ENSO (NOAA, indice ONI) — lu le {str(book.get('fetched_at', ''))[:16]}{tag}",
+    lines = [f"Climat : ENSO (NOAA, indice ONI) — lu le {jour_heure(book.get('fetched_at'))}{tag}",
              f"  {phase_text(state)}", "  Derniers trimestres :"]
     lines += [f"    {h['libelle']:<18} {fr(h['anomalie'], '+.2f'):>6} °C" for h in state["historique"][-6:]]
     if state["phase"] != "neutre":

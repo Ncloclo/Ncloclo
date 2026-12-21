@@ -18,9 +18,19 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 import v29
-from trendguard import evolution, report, report_health, report_security, uptime
+from trendguard import evolution, report, report_health, report_render, report_security, uptime
 from trendguard.config import exposed_fingerprints, is_exposed
-from trendguard.texte import fr
+from trendguard.texte import fr, jour, jour_heure
+
+
+def _lower_first(label: str) -> str:
+    """Libellé dans une phrase : seule la première lettre passe en minuscule,
+    et pas devant un sigle (« Régime BTC » → « régime BTC », « BTC » reste
+    « BTC »)."""
+    head = label.split(" ", 1)[0]
+    if not label or (len(head) > 1 and head.isupper()):
+        return label
+    return label[0].lower() + label[1:]
 
 
 class SecurityCenter:
@@ -204,10 +214,10 @@ class SecurityCenter:
         if not g.get("checks"):
             return self._check("Garde avant achat", None, "vérifiée à chaque décision de 00:02 UTC")
         if g.get("blocked"):
-            return self._check("Garde avant achat", None, f"aucun achat le {g.get('day')} : "
+            return self._check("Garde avant achat", None, f"aucun achat le {jour(g.get('day'))} : "
                                + " ; ".join(g["blocked"]))
-        return self._check("Garde avant achat", True, f"décision du {g.get('day')} : "
-                           + ", ".join(c["label"].lower() for c in g["checks"]) + " conformes")
+        return self._check("Garde avant achat", True, f"décision du {jour(g.get('day'))} : "
+                           + ", ".join(_lower_first(c["label"]) for c in g["checks"]) + " conformes")
 
     def _crash_check(self) -> List[Dict[str, Any]]:
         """Plantages de Windows : le constat du dernier rapport quotidien
@@ -228,9 +238,10 @@ class SecurityCenter:
             age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(r["generated_at"])).total_seconds() / 3600
         except (KeyError, ValueError, TypeError):
             age_h = 0.0
-        s = r.get("score") or {}
-        detail = (f"dernier : {self._when(datetime.fromisoformat(r['generated_at']).timestamp())} "
-                  f"UTC · {s.get('ok', 0)}/{s.get('total', 0)} conformes · {r.get('verdict', '')}")
+        ok, n = report_render.judged(r.get("score"))
+        # Heure du rapport en UTC (_when donne l'heure du PC, sans étiquette).
+        detail = (f"dernier : {jour_heure(r.get('generated_at'))} UTC · {ok} conformes sur {n} vérifiés · "
+                  f"{r.get('verdict', '')}")
         if age_h > 36:
             return self._check("Rapport quotidien", False, detail + " ; plus de 36 h : PC éteint à 00:30 ?")
         return self._check("Rapport quotidien", None, detail)

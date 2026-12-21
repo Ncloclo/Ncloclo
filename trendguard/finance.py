@@ -48,7 +48,7 @@ from .contrats import (
     Scenario,
     ScenarioSet,
 )
-from .texte import fr
+from .texte import fr, jour
 
 FEATURE_VERSION = "1.0.0"         # changer un calcul change la version (un test tient les valeurs)
 FORECAST_VERSION = "frequence-1.0.0"
@@ -595,7 +595,7 @@ def render(a: FinancialAnalysis) -> str:
     d = a.details
     names = {"BUY_SIGNAL": "signal d'achat de la règle (la porte d'exécution décide)", "WATCH": "à surveiller",
              "NO_TRADE": "pas de trade"}
-    lines = [f"ANALYSE — {a.instrument_id}, bougie du {a.day} (aide à la décision, jamais une autorisation)",
+    lines = [f"ANALYSE — {a.instrument_id}, bougie du {jour(a.day)} (aide à la décision, jamais une autorisation)",
              f"Recommandation : {names[a.recommendation]}"
              + (f" — {' ; '.join(a.reason_texts)}" if a.reason_texts else ""),
              f"Qualité des données : {fr(d['quality']['quality'] * 100, '.0f')} % ; régime : "

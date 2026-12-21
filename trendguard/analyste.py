@@ -49,7 +49,7 @@ import v29
 
 from . import autonomy, evenements
 from . import multi_actifs as ma
-from .texte import fr
+from .texte import fr, jour
 
 KEY = "analyste"                                  # méta du noyau de savoir : la dernière vue
 CACHE = os.path.join(v29.APP_DIR, "data_analyste")
@@ -800,7 +800,7 @@ def training(state: Dict[str, Any], analyses: Sequence[Dict[str, Any]], close: p
                       "domaine": a["domaine"], "prix": a["prix"],
                       "enonce": f"{a['nom']} clôturera au-dessus de {_num(a['prix'])} dans {TRAINING} séances",
                       "probabilite": prob, "taux_de_base": round(base, 3),
-                      "echeance": f"{TRAINING} séances après le {a['date_cours']}",
+                      "echeance": f"{TRAINING} séances après le {jour(a['date_cours'])}",
                       "critere_de_verification": f"clôture Yahoo Finance de la {TRAINING}e séance suivante", "issue": None,
                       "brier": None})
     return calibration(preds)
@@ -1024,8 +1024,8 @@ def render(v: Dict[str, Any]) -> str:
     """Texte de la commande : chaque marché, puis le bilan."""
     if not v.get("analyses"):
         return "Analyste : pas encore d'analyse (elle suit la lecture quotidienne des cours)."
-    lines = ["Analyste des matières premières — " + (f"séance du {v['last_close']}" if v.get("last_close")
-                                                       else f"analyse du {v['day']}")]
+    lines = ["Analyste des matières premières — " + (f"séance du {jour(v['last_close'])}" if v.get("last_close")
+                                                       else f"analyse du {jour(v['day'])}")]
     for a in sorted(v["analyses"], key=lambda x: -x["probabilite"]):
         lines.append(f"  {a['nom']:<16} {STATUS_FR[a['statut']]:<13} {a['direction']:<9} "
                      f"{_num(a['probabilite'] * 100, 0):>3} %  {REGIME_FR[a['regime']]}")

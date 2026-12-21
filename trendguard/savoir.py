@@ -496,7 +496,8 @@ def read_fear_greed(ctx: Context) -> List[Doc]:
     for d in data[:1]:
         ts = float(d["timestamp"])
         out.append(Doc("Fear & Greed", "tendance", "alternative.me",
-                       f"Fear & Greed {d['value']} ({d.get('value_classification', '')})",
+                       f"Peur & Avidité {d['value']} "
+                       f"({mw.fng_label(d.get('value_classification')).lower()})",
                        "https://alternative.me/crypto/fear-and-greed-index/", ts, ("btc",),
                        _fng_view(d["value"]), key=_day(ts)))
     return out
@@ -533,14 +534,15 @@ def ai_views(watch_db: str) -> List[Tuple[str, str, str, float]]:
 def why_failed(e: BaseException) -> str:
     """Pourquoi une source n'a pas pu être lue. Ces sources se lisent sans
     clé : un refus (401, 403) vient d'une limite de lecture ou d'un blocage
-    du site, pas d'une clé."""
+    du site, pas d'une clé. Le « nouvel essai à la prochaine lecture » est
+    ajouté une seule fois, par la page qui affiche l'erreur."""
     if isinstance(e, mw.HttpError) and e.status in (401, 403):
-        return "accès refusé par le site (limite de lecture ou blocage), nouvel essai à la prochaine lecture"
+        return "accès refusé par le site (limite de lecture ou blocage)"
     if isinstance(e, mw.HttpError) and e.status == 404:
         return ("adresse refusée ou introuvable (le site a changé son flux, ou refuse les lectures "
-                "sans compte), nouvel essai à la prochaine lecture")
+                "sans compte)")
     if isinstance(e, mw.HttpError) and e.status == 429:
-        return "le site limite les lectures sans compte, nouvel essai à la prochaine lecture"
+        return "le site limite les lectures sans compte"
     return mw.friendly_error(e)
 
 

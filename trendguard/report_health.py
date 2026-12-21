@@ -61,7 +61,7 @@ from .systeme import (
     top_programs,
 )
 from .systeme import git as _git
-from .texte import fr
+from .texte import fr, jour, jour_heure
 
 _STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
 DISK_MIN_GB = 2                 # en dessous, le bot ne peut plus écrire longtemps
@@ -526,7 +526,7 @@ def strategy_checks(gcfg: Any, deps: Deps) -> List[Check]:
         return [chk("Diagnostic de la stratégie", None, f"indisponible ({type(e).__name__})")]
     n_ok = sum(1 for f in findings if f.level in ("OK", "INFO"))
     out = [chk("Diagnostic de la stratégie", not any(f.level == "ALERTE" for f in findings),
-               f"bougie du {day} : {n_ok} contrôle(s) conforme(s) sur {len(findings)}")]
+               f"bougie du {jour(day)} : {n_ok} contrôle(s) conforme(s) sur {len(findings)}")]
     for f in findings:
         if f.level in ("ATTENTION", "ALERTE"):
             out.append(chk(f.section, LEVEL_OK[f.level], f.message, f.reco))
@@ -580,7 +580,7 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     q = st.get("qualite") or {}
     if q.get("text"):
         out.append(chk("Qualité des données", True if q.get("score", 0) >= 90 else None,
-                       f"bougie du {q.get('day')} : {q['text']}"))
+                       f"bougie du {jour(q.get('day'))} : {q['text']}"))
     rj = st.get("risque_jour") or {}
     if rj.get("var_pct") is not None:
         out.append(chk("Risque d'un jour (VaR)", None, risque.describe(rj)))
@@ -600,14 +600,14 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     pt = st.get("porte") or {}
     if pt.get("day"):
         out.append(chk("Porte d'exécution", None,
-                       f"décision du {pt['day']} : {pt.get('approved', 0)} achat(s) autorisé(s), "
+                       f"décision du {jour(pt['day'])} : {pt.get('approved', 0)} achat(s) autorisé(s), "
                        f"{pt.get('refused', 0)} refusé(s)"
                        + (f", {pt['final_blocked']} arrêté(s) juste avant l'ordre" if pt.get("final_blocked") else "")
                        + (" ; " + " ; ".join(pt.get("reasons") or [])
                           if pt.get("refused") or pt.get("final_blocked") else "")))
     ms = st.get("mode_sur") or {}
     if ms.get("active"):
-        out.append(chk("Mode sûr", None, f"actif depuis le {str(ms.get('since'))[:16].replace('T', ' à ')} "
+        out.append(chk("Mode sûr", None, f"actif depuis le {jour_heure(ms.get('since'))} "
                                          f"({ms.get('reason') or 'demandé'}) : aucun achat",
                        "Pour reprendre les achats : python trendguard_bot.py mode-sur off"))
     v = audit.verify(audit.path_for(gcfg))
@@ -639,7 +639,8 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     mr = st.get("moteur_risque") or {}
     view = mr.get("post") or mr.get("pre")
     if view:
-        text = f"décision du {mr.get('day')} : " + moteur_risque.describe(view)
+        bear = (st.get("reasoning") or {}).get("bull") is False     # la règle interdit déjà les achats
+        text = f"décision du {jour(mr.get('day'))} : " + moteur_risque.describe(view, bear=bear)
         added = mr.get("added") or {}
         if added.get("var95_pct"):
             text += f" Achats du jour : VaR à 95 % {fr(added['var95_pct'], '+.1f')} point(s)."
@@ -731,22 +732,22 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     au = st.get("autorisation") or {}
     if au.get("day"):
         out.append(chk("Moteur d'autorisation", False if au.get("mismatch") else None,
-                       f"décision du {au['day']} : " + autorisation.describe(au),
+                       f"décision du {jour(au['day'])} : " + autorisation.describe(au),
                        "Écart entre la matrice des droits et la porte : à signaler (la porte reste l'autorité)."
                        if au.get("mismatch") else ""))
     pol = st.get("politique") or {}
     if pol.get("day"):
         out.append(chk("Moteur de politiques", False if pol.get("mismatch") else None,
-                       f"décision du {pol['day']} : " + politique.describe(pol),
+                       f"décision du {jour(pol['day'])} : " + politique.describe(pol),
                        "Écart entre le registre des politiques et la porte : à signaler (la porte reste "
                        "l'autorité)." if pol.get("mismatch") else ""))
     pf = st.get("portefeuille") or {}
     if pf.get("day"):
         out.append(chk("Moteur de portefeuille", False if pf.get("error") else None,
-                       f"décision du {pf['day']} : " + moteur_portefeuille.describe(pf)))
+                       f"décision du {jour(pf['day'])} : " + moteur_portefeuille.describe(pf)))
     sg = st.get("strategie") or {}
     if sg.get("day"):
-        text = (f"décision du {sg['day']} : fiche {sg.get('id')} v{sg.get('version')}, "
+        text = (f"décision du {jour(sg['day'])} : fiche {sg.get('id')} v{sg.get('version')}, "
                 f"{len(sg.get('candidates') or [])} candidate(s), {sg.get('no_trade', 0)} « pas de trade »")
         text += (" ; ÉCART avec la règle exécutée : " + ", ".join(a.upper() for a in sg["mismatch"])
                  if sg.get("mismatch") else " ; fiche fidèle à la règle exécutée")
@@ -754,7 +755,7 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     fi = st.get("finance") or {}
     if fi.get("day"):
         cal, fis = fi.get("calibration") or {}, fi.get("fis") or {}
-        text = (f"décision du {fi['day']} : {len(fi.get('assets') or {})} crypto(s) analysée(s), "
+        text = (f"décision du {jour(fi['day'])} : {len(fi.get('assets') or {})} crypto(s) analysée(s), "
                 f"{len(fi.get('signals') or [])} signal(s), {fi.get('no_trade', 0)} « pas de trade »")
         text += (f" ; prévisions évaluées : {cal['n']}, Brier {fr(cal['brier'], '.3f')} (hasard : 0,250), "
                  f"direction juste {fr(cal['hit_ratio'] * 100, '.0f')} %" if cal.get("n") else
