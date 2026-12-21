@@ -1,5 +1,73 @@
 # Diagnostics experts de l'intelligence du bot
 
+## Troisième diagnostic (21 décembre 2026)
+
+Demande : « analyse expert diagnostique profonde, corrige, applique les
+recommandations, harmonise et structure ». Mesuré sur le bot en marche :
+`diagnose`, `status`, `atelier progres`, `modeles banc`, journaux du bot et du
+noyau de savoir, registre des appels aux modèles (`trendguard_modeles.db`).
+
+### État mesuré
+
+- **Système** : sain. Horloge à 0,4 s de Binance, latence 312 ms, dernier
+  cycle il y a une minute, décision du 20/12 prise à l'heure, 130 Go libres.
+- **Alimentation** : le PC passe sur batterie presque chaque jour (cinq fois
+  du 19 au 21/12) ; le 20/12, le bot a été arrêté 2 h 42 (veille de Windows).
+  C'est la première cause d'arrêt du bot.
+- **Marché** : BTC sous sa moyenne de 150 jours depuis 39 jours (−34,4 %),
+  volatilité au 91ᵉ percentile ; aucun achat permis, 100 % USDT. La règle
+  protège le capital.
+- **Stratégie** (rejeu 2019-01-01 → 2026-12-20, paramètres gelés) :
+  +52,9 %/an, baisse max −31,2 %. **BTC conservé** sur la même période :
+  +1 123 % au total (environ +37 %/an), baisse max −76,6 %. Sur 12 mois :
+  stratégie +16,8 %, BTC −47,4 %. Ce sont des mesures passées, pas une
+  garantie.
+- **Espérance des 80 trades des 24 derniers mois** : +0,30 R, intervalle à
+  90 % de −0,14 à +0,82 R. L'intervalle contient zéro : l'avantage récent
+  n'est pas prouvé. Les paramètres restent gelés ; seule une étude hors
+  échantillon pourrait justifier un changement.
+- **Modèle local** (`abliterant/qwen3.5-rana`) : banc 88 % (calcul 100 %,
+  faits 100 %, finance 50 %, invention 100 %), 3,9 s en médiane. Il comprend
+  désormais un document en 3 minutes environ (179 s mesurées), au lieu
+  d'échouer à 60 s.
+- **Apprentissage** : 74 documents à vous, 21 compris, 61 questions
+  d'exercice (95 % de réussite sur 7 jours), un cours du programme étudié.
+  Mais **101 des 130 trouvailles du web étaient hors sujet** : les Scythes
+  pour « global step text intelligence », un acteur de cinéma pour la
+  consigne de TrendGuard, le GIF, les montagnes Rocheuses.
+- **Journaux** : la NGX était notée « lecture ratée » jusqu'à trois fois par
+  jour, alors qu'elle attendait seulement la clôture de Lagos. Les
+  notifications sont écrites au niveau ERROR, mais c'est voulu :
+  `report_health` et `expert` les reconnaissent et les écartent des vraies
+  erreurs.
+- **Documentation** : 54 documents sur 74 manquaient au sommaire
+  (`docs/README.md`), et cinq modules manquaient dans `ARCHITECTURE.md`.
+
+### Corrigé le 21 décembre
+
+- **Recherche de l'apprentissage** (`assimilation.py`) : elle part des
+  notions comprises par le modèle local, et une trouvaille n'est gardée que si
+  elle reprend au moins deux mots du sujet. Les 101 trouvailles hors sujet ont
+  été retirées une fois pour toutes, et chaque nouvelle recherche repasse
+  l'ancienne au filtre.
+- **NGX** (`bourses.py`) : pendant la séance, le bot attend la clôture sans
+  noter d'échec et sans lire la page.
+- **Sommaire de la documentation** : tous les documents y sont, rangés par
+  question. Les étapes du prompt maître ont chacune une ligne (conception et
+  état mesuré).
+- **Architecture** : `realisme.py`, `derives.py`, `devise.py`,
+  `rachelle_en.py` et `panel/__main__.py` sont décrits.
+- La veille (20/12) : le modèle local a 5 minutes et doit répondre en JSON ;
+  le programme d'études en finance est en place.
+
+### De votre côté
+
+- **Garder le PC branché**, mise en veille sur « Jamais » sur secteur, et
+  capot fermé = « Ne rien faire » (Paramètres Windows ▸ Alimentation).
+- Une clé d'IA en ligne avec son prix déclaré, pour que l'Atelier interroge
+  d'autres IA (1 $ par jour au plus) ; une clé `YOUTUBE_API_KEY`, si vous
+  voulez les vidéos.
+
 ## Deuxième diagnostic (20 décembre 2026)
 
 Même demande, plus le prompt système v1.2 du Formateur (« améliore avec ce

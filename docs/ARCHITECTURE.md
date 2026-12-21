@@ -76,6 +76,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `trend_strategy.py` | règles d'achat et de vente, backtest de recherche, sélection des cryptos |
 | `config.py` | configuration (`GuardConfig`), variables d'environnement documentées, fichier `.env`, journal |
 | `bot.py` | `TrendGuardBot` : démarrage, cycle, décision quotidienne, sélection, boucle |
+| `realisme.py` | exécution paper au plus près du réel : vrai carnet d'ordres de Binance, vrais frais, quantités aux règles de la paire, stops surveillés à la minute |
 | `bot_routines.py` | routines du cycle : disponibilité, veille, horloge, évolution et rapport lancés, anticipation, apprentissage, heartbeat |
 | `bot_execution.py` | exécution : entretien des positions, ventes, stops remontés, achats rusés (carnet anormal, achat différé) |
 | `bot_types.py` | types partagés du bot : `Slot`, `DecisionDeferred`, `last_closed_day` |
@@ -87,14 +88,16 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `bibliotheque.py` | bibliothèque de recherche : travaux d'arXiv reliés aux règles du bot, des pistes jamais appliquées seules |
 | `pistes.py` | le bot teste les pistes : variantes déclarées par thème, rejouées sur ses données, verdict par thème |
 | `flux.py` | offre de stablecoins (DefiLlama), pour l'agent flux du comité (information seulement) |
+| `derives.py` | contrats à terme perpétuels de Binance (API publique, sans clé) : positionnement des spéculateurs, pour l'agent dérivés du comité (poids nul, information) |
 | `multi_actifs.py` | tous les marchés hors cryptos (Yahoo) : règle sur les séances réelles de chaque marché, suivi quotidien après la clôture de New York, portefeuille en argent fictif, indicateurs de marché (VIX, dollar, taux), indices et devises des pays, données des pages du panneau |
 | `pays.py` | les 87 pays classés par MSCI (revue 2026), leur indice, leur devise, et la Banque mondiale (API ouverte, relue chaque semaine) |
 | `brvm.py` | la BRVM (Abidjan) : ses deux pages publiques lues après chaque séance, historique construit par le bot (data_brvm/) |
 | `profil.py` | votre profil : pays, fuseau horaire et monnaie (TG_PAYS, TG_FUSEAU, TG_DEVISE), noms et fuseaux des 249 pays (base des fuseaux, sans réseau) ; langues officielles (CLDR), groupes de fuseaux alias, ville la plus proche d'une position (villes.tsv.gz, GeoNames) |
+| `devise.py` | le capital dans votre monnaie (une soixantaine), frais de change et impôt compris : ce qu'un retrait complet rapporterait |
 | `paiements.py` | moyens de payer de chaque pays et de sa zone (paiement mobile, cartes, passerelles, banque, envoi d'argent, USDT), en français et en anglais ; information seulement |
 | `analyste.py` | analyste des 17 matières premières (méthode du prompt v1.2, sans IA) : régime, conseil d'experts, probabilité, invalidation, audit, journal et post-mortem, prévisions d'entraînement notées, relations mesurées, lacunes (data_analyste/) |
 | `documents.py` | bibliothèque du propriétaire (Atelier) : fichiers, textes et leçons lus sur ce PC sans IA en ligne (Office, PDF, images par RapidOCR et vision locale, audio et vidéo par Whisper et FFmpeg), passages et recherche ; jamais la règle de trading ; commande `atelier` |
-| `assimilation.py` | apprentissage continu de l'Atelier : comprendre un document (modèle local seul), chercher des cas semblables (Wikipédia, arXiv, YouTube ; mots-clés seulement), interroger les IA en ligne sur les seuls sujets (1 $ par jour), s'exercer (boîtes de Leitner) ; un cycle toutes les 20 minutes, lancé par le panneau ; commandes `atelier apprendre/continu/progres` |
+| `assimilation.py` | apprentissage continu de l'Atelier : comprendre un document (modèle local seul), chercher des cas semblables (Wikipédia, arXiv, YouTube ; notions ou mots-clés seulement ; seules les trouvailles qui parlent du sujet sont gardées), interroger les IA en ligne sur les seuls sujets (1 $ par jour), s'exercer (boîtes de Leitner) ; un cycle toutes les 20 minutes, lancé par le panneau ; commandes `atelier apprendre/continu/progres` |
 | `cursus.py` | programme d'études du bot en finance et trading (71 sujets, 9 thèmes) : un cours par cycle (Wikipédia fr et en, arXiv q-fin), compris et exercé comme un document ; les notions découvertes élargissent le programme ; relu tous les 90 jours ; jamais la règle de trading |
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
@@ -174,11 +177,12 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 
 | Fichier | Rôle |
 | --- | --- |
+| `__main__.py` | `python -m panel [--demo] [--host H] [--port P]` : lance le panneau |
 | `server.py` | serveur local : pages, API (une table de routes), sécurité des accès, anticipation |
 | `security.py` | centre de sécurité : état des protections en direct ; alimentation, disque et mémoire repris du rapport quotidien |
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
-| `assistant.py`, `news.py` | Rachelle ; actualités et marchés |
+| `assistant.py`, `rachelle_en.py`, `news.py` | Rachelle (en français ; en anglais hors du français) ; actualités et marchés |
 | `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |
