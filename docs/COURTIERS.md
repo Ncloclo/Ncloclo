@@ -2,7 +2,7 @@
 
 Où le bot pourrait jouer sa règle, et comment il s'y branche : en
 démonstration seulement. Module : `trendguard/courtiers.py` ; page
-« Courtiers » du panneau (menu Mon bot) ; commande
+« Courtiers » du panneau (menu Bourses et courtiers) ; commande
 `python trendguard_bot.py courtiers`.
 
 ## Les règles

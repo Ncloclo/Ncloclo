@@ -382,15 +382,18 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "**Using the panel**:\n"
         "- AUTO (top right) starts the automation; STOP stops it cleanly, with no restart. In real mode, a "
         "confirmation is asked.\n"
-        "- Dashboard: capital, news ticker (it pauses under the mouse, a click opens the page), « What the bot "
-        "thinks », positions and alerts.\n"
-        "- News: crypto and financial markets, filterable articles.\n"
-        "- Charts: a click opens the detail (candles, purchases, sales, stops, zoom).\n"
-        f"- Cryptos: the {universe_size(ctx)} cryptos followed, the reason for the bot's choice, « Watched » "
-        "filter.\n"
-        "- Positions, Watch, Log; Settings: start with the computer, alerts, theme, language, phone; Payment: "
-        "the ways to pay in your country.\n"
-        "- This Assistant button answers your questions; it can't change anything.")
+        "- The menu sorts the pages into five groups; under each page's title, what it holds.\n"
+        "- My bot: dashboard (capital, news ticker that pauses under the mouse, « What the bot thinks », "
+        f"positions and alerts), positions, the {universe_size(ctx)} cryptos followed (the reason for the "
+        "bot's choice, « Watched » filter), charts (a click opens the detail: candles, purchases, sales, "
+        "stops, zoom), log.\n"
+        "- Watch and analysis: news (crypto and financial markets, filterable articles), watch, "
+        "commodities analyst.\n"
+        "- World markets: commodities, currencies, indices, stocks, bonds, countries of the world.\n"
+        "- Exchanges and brokers: world stock exchanges, BRVM, brokers (demo accounts only).\n"
+        "- Settings and tools: settings (start with the computer, alerts, theme, language, phone), "
+        "payment (the ways to pay in your country), workshop.\n"
+        "- Rachelle (bottom right) answers your questions; she can't change anything.")
 
 
 def a_account(ctx: Dict[str, Any]) -> str:

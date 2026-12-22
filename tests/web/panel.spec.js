@@ -356,6 +356,8 @@ test("positions, veille, journal, réglages et thème", async ({ page }) => {
   await expect(page.locator("#a-list li").first()).toContainText("Résultat réalisé");
   await expect(page.locator("#a-stress tbody tr")).toHaveCount(7);              // sept tests de résistance
   await page.locator('.tab[data-tab="watch"]').click();
+  await expect(page.locator("#page-watch .page-section")).toHaveText(["Le marché aujourd'hui", "Avis et sources",
+    "Études du bot (information seulement)"]);
   await expect(page.locator("#w-report")).toContainText("VEILLE");
   await expect(page.locator("#w-fng")).toHaveText("70 · Avidité");             // indicateurs de la veille
   await expect(page.locator("#w-peg")).toHaveText("1,0002");
@@ -377,7 +379,8 @@ test("positions, veille, journal, réglages et thème", async ({ page }) => {
   await page.locator('.tab[data-tab="log"]').click();
   await expect(page.locator("#log li").first()).toBeVisible();
   await page.locator('.tab[data-tab="settings"]').click();
-  await expect(page.locator("#page-settings .col")).toHaveCount(2);             // deux colonnes sans vide
+  await expect(page.locator("#page-settings .page-section")).toHaveText(["Santé du bot", "Préférences"]);
+  await expect(page.locator("#page-settings .col")).toHaveCount(4);             // deux parties de deux colonnes
   await expect(page.locator("#s-bot dt").first()).toBeVisible();
   const sw = page.locator("#s-autostart");
   await expect(sw).toBeChecked();

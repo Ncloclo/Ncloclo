@@ -44,7 +44,7 @@
   <symbol id="i-bond" viewBox="0 0 24 24"><path d="M4 3h16v13H4zm2 2v9h12V5zm2 2h8v1.6H8zm0 3h8v1.6H8zm1 7h2v5l-1-1-1 1zm4 0h2v5l-1-1-1 1z"/></symbol>
   <symbol id="i-globe" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1.9 2.2A8 8 0 0 0 4.06 11h3.98c.13-2.53.85-4.9 2.06-6.8zM13.9 4.2c1.21 1.9 1.93 4.27 2.06 6.8h3.98a8 8 0 0 0-6.04-6.8zM12 4.3c-1.3 1.8-2.1 4.1-2.24 6.7h4.48C14.1 8.4 13.3 6.1 12 4.3zM4.06 13a8 8 0 0 0 6.04 6.8c-1.21-1.9-1.93-4.27-2.06-6.8zm5.7 0c.14 2.6.94 4.9 2.24 6.7 1.3-1.8 2.1-4.1 2.24-6.7zm6.2 0c-.13 2.53-.85 4.9-2.06 6.8a8 8 0 0 0 6.04-6.8z"/></symbol>
   <symbol id="i-candle" viewBox="0 0 24 24"><path d="M7 2h2v3h1.5v11H9v6H7v-6H5.5V5H7zm8 4h2v3h1.5v8H17v5h-2v-5h-1.5V9H15z"/></symbol>
-  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M12 2a1.5 1.5 0 0 1 1.5 1.5v.6A6 6 0 0 1 18 10v4l2 3H4l2-3v-4a6 6 0 0 1 4.5-5.9v-.6A1.5 1.5 0 0 1 12 2zm-2 17h4a2 2 0 0 1-4 0z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm-1 3h2v4.6l3.4 2-1 1.7-4.4-2.6z"/></symbol>
   <symbol id="i-card" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v2H2V6a2 2 0 0 1 2-2zM2 11h20v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm3 4v2h6v-2z"/></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><path d="M8 2h2v5h4V2h2v5h1.5a1 1 0 0 1 1 1v3.5a5.5 5.5 0 0 1-4.5 5.4V22h-4v-5.1a5.5 5.5 0 0 1-4.5-5.4V8a1 1 0 0 1 1-1H8z"/></symbol>
   <symbol id="i-tools" viewBox="0 0 24 24"><path d="M21.7 18.6 13.3 10.2a5.5 5.5 0 0 0-7.1-6.9l3.4 3.4-2.5 2.5-3.5-3.4a5.5 5.5 0 0 0 7 7.1l8.4 8.4a1 1 0 0 0 1.4 0l1.3-1.3a1 1 0 0 0 0-1.4"/></symbol>
@@ -58,31 +58,35 @@
       <img src="icon.svg" alt="" width="30" height="30">
       <div><strong>TrendGuard</strong><span id="brand-mode">Panneau de contrôle</span></div>
     </div>
-    <!-- Menu rangé par usage : le bot, les marchés (une page par classe
-         d'actifs), l'analyse, puis les réglages -->
+    <!-- Menu rangé par usage, en cinq groupes titrés : le bot (ses cryptos et
+         leurs graphiques), la veille et les analyses, les marchés mondiaux (une
+         page par classe d'actifs, puis les pays), les bourses et les courtiers,
+         les réglages et outils (Paiement juste sous Réglages). L'info-bulle
+         d'un onglet dit ce que contient sa page : elle s'écrit sous son titre. -->
     <div class="tabs" id="tabs">
       <p class="tab-group" aria-hidden="true">Mon bot</p>
       <a class="tab" href="#dash" data-tab="dash" title="Capital, régime du marché et décisions du bot"><svg><use href="#i-dash"/></svg><span>Tableau de bord</span></a>
-      <a class="tab" href="#positions" data-tab="positions" title="Positions ouvertes et trades clos"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" id="tab-pos" data-badge="pos" hidden></span></a>
-      <a class="tab" href="#log" data-tab="log" title="Journal du bot en direct"><svg><use href="#i-log"/></svg><span>Journal</span></a>
-      <a class="tab" href="#brokers" data-tab="brokers" title="Courtiers et plateformes : comptes démo, cours comparés, annuaire"><svg><use href="#i-plug"/></svg><span>Courtiers</span></a>
-      <p class="tab-group" aria-hidden="true">Marchés</p>
+      <a class="tab" href="#positions" data-tab="positions" title="Positions ouvertes, trades clos et analyse du portefeuille"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" id="tab-pos" data-badge="pos" hidden></span></a>
       <a class="tab" href="#assets" data-tab="assets" title="Les cryptos que le bot trade : courbes, détails, sélection"><svg><use href="#i-coins"/></svg><span>Cryptos</span></a>
+      <a class="tab" href="#charts" data-tab="charts" title="Capital, régime BTC et cryptos en direct : moyennes, RSI, MACD, volume"><svg><use href="#i-charts"/></svg><span>Graphiques</span></a>
+      <a class="tab" href="#log" data-tab="log" title="Ce que fait le bot, ligne par ligne, en direct"><svg><use href="#i-log"/></svg><span>Journal</span></a>
+      <p class="tab-group" aria-hidden="true">Veille et analyses</p>
+      <a class="tab" href="#news" data-tab="news" title="Capitalisation crypto, marchés financiers, plus fortes variations et actualités"><svg><use href="#i-news"/></svg><span>Actualités</span></a>
+      <a class="tab" href="#watch" data-tab="watch" title="Climat du marché, alertes et agenda, avis des IA, sources jugées, études du bot"><svg><use href="#i-watch"/></svg><span>Veille</span></a>
+      <a class="tab" href="#analyst" data-tab="analyst" title="Matières premières : régime, experts, probabilité, invalidation, calibration"><svg><use href="#i-mind"/></svg><span>Analyste</span></a>
+      <p class="tab-group" aria-hidden="true">Marchés mondiaux</p>
       <a class="tab" href="#commodities" data-tab="commodities" title="Or, argent, pétrole, gaz naturel, cuivre"><svg><use href="#i-gold"/></svg><span>Matières premières</span></a>
       <a class="tab" href="#forex" data-tab="forex" title="Euro, livre, yen, franc suisse… face au dollar"><svg><use href="#i-fx"/></svg><span>Devises</span></a>
       <a class="tab" href="#indices" data-tab="indices" title="S&amp;P 500, Nasdaq 100, Dow Jones, CAC 40, DAX…"><svg><use href="#i-index"/></svg><span>Indices</span></a>
       <a class="tab" href="#stocks" data-tab="stocks" title="Nvidia, Apple, TotalEnergies, LVMH…"><svg><use href="#i-stock"/></svg><span>Actions</span></a>
       <a class="tab" href="#bonds" data-tab="bonds" title="Obligations d'État américaines (fonds cotés)"><svg><use href="#i-bond"/></svg><span>Obligations</span></a>
       <a class="tab" href="#countries" data-tab="countries" title="Chaque pays classé (MSCI), son indice, sa devise, ses chiffres (Banque mondiale)"><svg><use href="#i-globe"/></svg><span>Pays du monde</span></a>
-      <a class="tab" href="#exchanges" data-tab="exchanges" title="Les grandes places de cotation : séance, indices, régulateur, accès depuis votre pays"><svg><use href="#i-bell"/></svg><span>Bourses du monde</span></a>
+      <p class="tab-group" aria-hidden="true">Bourses et courtiers</p>
+      <a class="tab" href="#exchanges" data-tab="exchanges" title="Les grandes places de cotation : séance, indices, régulateur, accès depuis votre pays"><svg><use href="#i-clock"/></svg><span>Bourses du monde</span></a>
       <a class="tab" href="#brvm" data-tab="brvm" title="Bourse régionale de l'UEMOA, à Abidjan : indices et actions"><svg><use href="#i-candle"/></svg><span>BRVM</span></a>
-      <p class="tab-group" aria-hidden="true">Analyse</p>
-      <a class="tab" href="#charts" data-tab="charts" title="Graphiques des cryptos en temps réel"><svg><use href="#i-charts"/></svg><span>Graphiques</span></a>
-      <a class="tab" href="#news" data-tab="news" title="Actualités du marché"><svg><use href="#i-news"/></svg><span>Actualités</span></a>
-      <a class="tab" href="#watch" data-tab="watch" title="Sentiment, IA, noyau de savoir, levier, recherche"><svg><use href="#i-watch"/></svg><span>Veille</span></a>
-      <a class="tab" href="#analyst" data-tab="analyst" title="Matières premières : régime, experts, probabilité, invalidation, calibration"><svg><use href="#i-gold"/></svg><span>Analyste</span></a>
-      <hr class="tab-sep" aria-hidden="true">
-      <a class="tab" href="#settings" data-tab="settings" title="Alertes, rapport, sécurité, thème, langue"><svg><use href="#i-cog"/></svg><span>Réglages</span></a>
+      <a class="tab" href="#brokers" data-tab="brokers" title="Courtiers et plateformes : comptes démo, cours comparés, annuaire"><svg><use href="#i-plug"/></svg><span>Courtiers</span></a>
+      <p class="tab-group" aria-hidden="true">Réglages et outils</p>
+      <a class="tab" href="#settings" data-tab="settings" title="Santé du bot (rapport, sécurité, autonomie) et préférences (alertes, affichage, langue)"><svg><use href="#i-cog"/></svg><span>Réglages</span></a>
       <a class="tab" href="#payments" data-tab="payments" title="Payer dans votre pays : paiement mobile, cartes, paiement en ligne, banque"><svg><use href="#i-card"/></svg><span>Paiement</span></a>
       <a class="tab" href="#atelier" data-tab="atelier" title="Apprendre au bot (fichiers, textes, leçons) et modifier son code"><svg><use href="#i-tools"/></svg><span>Atelier</span></a>
     </div>
@@ -101,6 +105,7 @@
     <header class="top">
       <div class="top-title">
         <h1 id="page-title">Tableau de bord</h1>
+        <p class="page-sub" id="page-sub">Capital, régime du marché et décisions du bot</p>
         <div class="top-meta">
           <span class="pill" id="st-pill"><i></i><span>Connexion…</span></span>
           <span class="badge" id="mode-badge">—</span>
@@ -314,49 +319,60 @@
 
       <!-- Veille -->
       <section class="page" id="page-watch" data-title="Veille du marché">
-        <div class="kpis">
-          <div class="kpi card"><span class="label">Climat de l'actualité</span><strong id="w-mood">—</strong><span class="sub" id="w-mood-sub"></span></div>
-          <div class="kpi card"><span class="label">Achats bloqués (Binance)</span><strong class="num" id="w-vetoes">—</strong><span class="sub">annonces officielles de retrait</span></div>
-          <div class="kpi card"><span class="label">Peur &amp; Avidité</span><strong id="w-fng">—</strong><span class="sub">0 = peur extrême, 100 = euphorie</span></div>
-          <div class="kpi card"><span class="label">Parité USDC/USDT</span><strong class="num" id="w-peg">—</strong><span class="sub" id="w-peg-sub"></span></div>
-          <div class="kpi card"><span class="label">Financement des contrats à terme</span><strong class="num" id="w-fund">—</strong><span class="sub" id="w-fund-sub"></span></div>
-          <div class="kpi card"><span class="label">Intérêt ouvert BTC (30 jours)</span><strong class="num" id="w-oi">—</strong><span class="sub" id="w-oi-sub"></span></div>
-          <div class="kpi card"><span class="label">Actualités lues</span><strong class="num" id="w-items">—</strong><span class="sub" id="w-items-sub"></span></div>
-          <div class="kpi card"><span class="label">Volatilité du S&amp;P 500 (VIX)</span><strong class="num" id="w-vix">—</strong><span class="sub" id="w-vix-sub"></span></div>
-          <div class="kpi card"><span class="label">Dollar (indice DXY)</span><strong class="num" id="w-dxy">—</strong><span class="sub" id="w-dxy-sub"></span></div>
-          <div class="kpi card"><span class="label">Taux US à 10 ans</span><strong class="num" id="w-rate">—</strong><span class="sub" id="w-rate-sub"></span></div>
-        </div>
-        <div class="card"><div class="card-head"><h2>Alertes et retraits annoncés</h2></div><ul id="w-list" class="alert-list"></ul></div>
-        <div class="card" id="w-mkt-card" hidden><div class="card-head"><h2>Tous les marchés : la règle du bot</h2><span class="sub" id="w-mkt-sub"></span></div>
-          <p class="hint">Matières premières, devises, indices, obligations et actions, suivis chaque jour avec la règle du bot (tendance propre à chaque marché). Portefeuille en argent fictif seulement : aucun ordre réel sur ces marchés (il faudrait un courtier). Étude : docs/MULTI_ACTIFS.md.</p>
-          <p class="sub" id="w-mkt-pf"></p>
-          <p class="sub" id="w-mkt-bn"></p>
-          <div class="table-wrap"><table id="w-mkt-table"></table></div>
-        </div>
-        <div class="card" id="w-lev-card" hidden><div class="card-head"><h2>Levier : l'étude du bot</h2><span class="sub" id="w-lev-sub"></span></div>
-          <p class="hint">Chaque semaine, le bot rejoue sa stratégie avec plusieurs politiques de levier, coût d'emprunt compris. Il n'en permet une que si sa règle fixée d'avance la justifie : un Calmar au moins aussi bon que sans levier sur 2018-2022 et depuis 2023, et une pire baisse au-dessus de −30 % (arrêt d'urgence à −40 %). Jamais appliqué : le bot trade au comptant, sans emprunt. Étude : docs/LEVIER.md.</p>
-          <p class="sub" id="w-lev-verdict"></p>
-          <div class="table-wrap"><table id="w-lev-table"></table></div>
-        </div>
-        <div class="card" id="w-lib-card" hidden><div class="card-head"><h2>Bibliothèque de recherche</h2><span class="sub" id="w-lib-sub"></span></div>
-          <p class="hint">Travaux récents de finance quantitative (arXiv) qui touchent aux règles du bot. Des pistes à vérifier par une étude hors échantillon : jamais appliquées telles quelles.</p>
-          <ul id="w-lib" class="alert-list"></ul>
-        </div>
-        <div class="card" id="w-cal-card" hidden><div class="card-head"><h2>Calendrier économique</h2><span class="sub" id="w-cal-sub"></span></div>
-          <ul id="w-cal" class="alert-list"></ul>
-          <p class="sub">Grandes annonces américaines (Fed, inflation, emploi), d'après le calendrier public de ForexFactory, à l'heure UTC. Information seulement : aucun achat n'est bloqué tant qu'un effet n'est pas prouvé.</p>
-        </div>
-        <div class="card"><div class="card-head"><h2>Avis des IA</h2><span class="sub" id="w-ai-sub"></span></div><ul id="w-ai" class="alert-list"></ul><p class="sub" id="w-ai-help"></p></div>
-        <div class="card" id="w-know-card"><div class="card-head"><h2>Noyau de savoir</h2><span class="sub" id="w-know-sub"></span></div>
-          <ul id="w-know" class="alert-list"></ul>
-          <div class="scroll-x" tabindex="0"><table id="w-know-table"></table></div>
-          <div id="w-free" hidden>
-            <h3 class="sec-title">Bot libre (argent fictif, à côté du bot principal)</h3>
-            <ul id="w-free-list" class="alert-list"></ul>
+        <!-- Trois parties : le marché du jour, les avis et les sources jugées,
+             les études du bot (une partie sans carte affichée disparaît) -->
+        <div class="page-part">
+          <h2 class="page-section">Le marché aujourd'hui</h2>
+          <div class="kpis">
+            <div class="kpi card"><span class="label">Climat de l'actualité</span><strong id="w-mood">—</strong><span class="sub" id="w-mood-sub"></span></div>
+            <div class="kpi card"><span class="label">Achats bloqués (Binance)</span><strong class="num" id="w-vetoes">—</strong><span class="sub">annonces officielles de retrait</span></div>
+            <div class="kpi card"><span class="label">Peur &amp; Avidité</span><strong id="w-fng">—</strong><span class="sub">0 = peur extrême, 100 = euphorie</span></div>
+            <div class="kpi card"><span class="label">Parité USDC/USDT</span><strong class="num" id="w-peg">—</strong><span class="sub" id="w-peg-sub"></span></div>
+            <div class="kpi card"><span class="label">Financement des contrats à terme</span><strong class="num" id="w-fund">—</strong><span class="sub" id="w-fund-sub"></span></div>
+            <div class="kpi card"><span class="label">Intérêt ouvert BTC (30 jours)</span><strong class="num" id="w-oi">—</strong><span class="sub" id="w-oi-sub"></span></div>
+            <div class="kpi card"><span class="label">Actualités lues</span><strong class="num" id="w-items">—</strong><span class="sub" id="w-items-sub"></span></div>
+            <div class="kpi card"><span class="label">Volatilité du S&amp;P 500 (VIX)</span><strong class="num" id="w-vix">—</strong><span class="sub" id="w-vix-sub"></span></div>
+            <div class="kpi card"><span class="label">Dollar (indice DXY)</span><strong class="num" id="w-dxy">—</strong><span class="sub" id="w-dxy-sub"></span></div>
+            <div class="kpi card"><span class="label">Taux US à 10 ans</span><strong class="num" id="w-rate">—</strong><span class="sub" id="w-rate-sub"></span></div>
           </div>
-          <p class="sub" id="w-know-help">Chaque source est jugée sur les cours réels, 7 jours après chacun de ses avis. Seule une source prouvée (20 semaines au moins, mieux que le hasard avec 99 % de certitude) peut faire reporter un achat ; jamais de vente, d'achat ni de risque en plus.</p>
+          <div class="card"><div class="card-head"><h2>Alertes et retraits annoncés</h2></div><ul id="w-list" class="alert-list"></ul></div>
+          <div class="card" id="w-cal-card" hidden><div class="card-head"><h2>Calendrier économique</h2><span class="sub" id="w-cal-sub"></span></div>
+            <ul id="w-cal" class="alert-list"></ul>
+            <p class="sub">Grandes annonces américaines (Fed, inflation, emploi), d'après le calendrier public de ForexFactory, à l'heure UTC. Information seulement : aucun achat n'est bloqué tant qu'un effet n'est pas prouvé.</p>
+          </div>
+          <div class="card"><div class="card-head"><h2>Dernier rapport</h2></div><pre id="w-report" class="report"></pre></div>
         </div>
-        <div class="card"><div class="card-head"><h2>Dernier rapport</h2></div><pre id="w-report" class="report"></pre></div>
+        <div class="page-part">
+          <h2 class="page-section">Avis et sources</h2>
+          <div class="card"><div class="card-head"><h2>Avis des IA</h2><span class="sub" id="w-ai-sub"></span></div><ul id="w-ai" class="alert-list"></ul><p class="sub" id="w-ai-help"></p></div>
+          <div class="card" id="w-know-card"><div class="card-head"><h2>Noyau de savoir</h2><span class="sub" id="w-know-sub"></span></div>
+            <ul id="w-know" class="alert-list"></ul>
+            <div class="scroll-x" tabindex="0"><table id="w-know-table"></table></div>
+            <div id="w-free" hidden>
+              <h3 class="sec-title">Bot libre (argent fictif, à côté du bot principal)</h3>
+              <ul id="w-free-list" class="alert-list"></ul>
+            </div>
+            <p class="sub" id="w-know-help">Chaque source est jugée sur les cours réels, 7 jours après chacun de ses avis. Seule une source prouvée (20 semaines au moins, mieux que le hasard avec 99 % de certitude) peut faire reporter un achat ; jamais de vente, d'achat ni de risque en plus.</p>
+          </div>
+          <div class="card" id="w-lib-card" hidden><div class="card-head"><h2>Bibliothèque de recherche</h2><span class="sub" id="w-lib-sub"></span></div>
+            <p class="hint">Travaux récents de finance quantitative (arXiv) qui touchent aux règles du bot. Des pistes à vérifier par une étude hors échantillon : jamais appliquées telles quelles.</p>
+            <ul id="w-lib" class="alert-list"></ul>
+          </div>
+        </div>
+        <div class="page-part">
+          <h2 class="page-section">Études du bot (information seulement)</h2>
+          <div class="card" id="w-mkt-card" hidden><div class="card-head"><h2>Tous les marchés : la règle du bot</h2><span class="sub" id="w-mkt-sub"></span></div>
+            <p class="hint">Matières premières, devises, indices, obligations et actions, suivis chaque jour avec la règle du bot (tendance propre à chaque marché). Portefeuille en argent fictif seulement : aucun ordre réel sur ces marchés (il faudrait un courtier). Étude : docs/MULTI_ACTIFS.md.</p>
+            <p class="sub" id="w-mkt-pf"></p>
+            <p class="sub" id="w-mkt-bn"></p>
+            <div class="table-wrap"><table id="w-mkt-table"></table></div>
+          </div>
+          <div class="card" id="w-lev-card" hidden><div class="card-head"><h2>Levier : l'étude du bot</h2><span class="sub" id="w-lev-sub"></span></div>
+            <p class="hint">Chaque semaine, le bot rejoue sa stratégie avec plusieurs politiques de levier, coût d'emprunt compris. Il n'en permet une que si sa règle fixée d'avance la justifie : un Calmar au moins aussi bon que sans levier sur 2018-2022 et depuis 2023, et une pire baisse au-dessus de −30 % (arrêt d'urgence à −40 %). Jamais appliqué : le bot trade au comptant, sans emprunt. Étude : docs/LEVIER.md.</p>
+            <p class="sub" id="w-lev-verdict"></p>
+            <div class="table-wrap"><table id="w-lev-table"></table></div>
+          </div>
+        </div>
       </section>
 
       <!-- Journal -->
@@ -381,75 +397,90 @@
           <div><strong>Atelier</strong><span class="sub"> charger des fichiers, apprendre au bot, modifier son code</span></div>
           <button class="btn small" type="button" data-go="atelier">Ouvrir l'Atelier</button>
         </div>
-        <div class="grid-2">
-          <div class="col">
-            <div class="card" id="s-report">
-              <div class="card-head"><h2>Rapport quotidien</h2><strong class="sel-count" id="s-rep-score">—</strong></div>
-              <div class="rep-verdict" id="s-rep-verdict" role="status">Sécurité et diagnostic expert, chaque jour à 00:30 UTC.</div>
-              <p class="sub" id="s-rep-when">Envoyé par e-mail (complet) et WhatsApp (résumé).</p>
-              <ul class="rep-chips" id="s-rep-chips" aria-label="Envoi du rapport"></ul>
-              <p class="rep-help" id="s-rep-help" hidden></p>
-              <ol class="rep-todo" id="s-rep-todo" aria-label="À faire"></ol>
-              <p class="rep-trend" id="s-rep-trend"></p>
-              <div class="row-end rep-actions">
-                <button class="btn small ghost" type="button" id="s-rep-run">Générer maintenant</button>
-                <button class="btn small" type="button" id="s-rep-open" disabled>Rapport complet</button>
+        <!-- Deux parties : la santé du bot (rapport quotidien, autonomie, bot ;
+             à côté, le long rapport de sécurité), puis vos préférences
+             (affichage et langue ; alertes, téléphone) -->
+        <div class="page-part">
+          <h2 class="page-section">Santé du bot</h2>
+          <div class="grid-2">
+            <div class="col">
+              <div class="card" id="s-report">
+                <div class="card-head"><h2>Rapport quotidien</h2><strong class="sel-count" id="s-rep-score">—</strong></div>
+                <div class="rep-verdict" id="s-rep-verdict" role="status">Sécurité et diagnostic expert, chaque jour à 00:30 UTC.</div>
+                <p class="sub" id="s-rep-when">Envoyé par e-mail (complet) et WhatsApp (résumé).</p>
+                <ul class="rep-chips" id="s-rep-chips" aria-label="Envoi du rapport"></ul>
+                <p class="rep-help" id="s-rep-help" hidden></p>
+                <ol class="rep-todo" id="s-rep-todo" aria-label="À faire"></ol>
+                <p class="rep-trend" id="s-rep-trend"></p>
+                <div class="row-end rep-actions">
+                  <button class="btn small ghost" type="button" id="s-rep-run">Générer maintenant</button>
+                  <button class="btn small" type="button" id="s-rep-open" disabled>Rapport complet</button>
+                </div>
               </div>
-            </div>
-            <div class="card">
-              <div class="card-head"><h2>Autonomie</h2><span class="sub" id="s-auto-os"></span></div>
-              <label class="switch">
-                <input type="checkbox" id="s-autostart" role="switch">
-                <span class="track" aria-hidden="true"><i></i></span>
-                <span><strong>Démarrer avec l'ordinateur</strong><span class="sub"> le bot et ce panneau s'ouvrent seuls à chaque session</span></span>
-              </label>
-              <dl id="s-auto" class="dl"></dl>
-            </div>
-            <div class="card">
-              <div class="card-head"><h2>Alertes</h2></div>
-              <ul id="s-alerts" class="channel-list"></ul>
-              <p class="sub">E-mail et WhatsApp : <code>python trendguard_bot.py alerts configurer</code> (tâche VS Code « Alertes — configurer »).</p>
-            </div>
-            <div class="card">
-              <div class="card-head"><h2>Affichage</h2></div>
-              <div class="seg" role="group" aria-label="Thème">
-                <button type="button" data-theme-set="auto">Automatique</button>
-                <button type="button" data-theme-set="dark">Sombre</button>
-                <button type="button" data-theme-set="light">Clair</button>
+              <div class="card">
+                <div class="card-head"><h2>Autonomie</h2><span class="sub" id="s-auto-os"></span></div>
+                <label class="switch">
+                  <input type="checkbox" id="s-autostart" role="switch">
+                  <span class="track" aria-hidden="true"><i></i></span>
+                  <span><strong>Démarrer avec l'ordinateur</strong><span class="sub"> le bot et ce panneau s'ouvrent seuls à chaque session</span></span>
+                </label>
+                <dl id="s-auto" class="dl"></dl>
               </div>
-              <p class="sub setting-label">Temps de réflexion et de chargement (rubriques, sélections, Rachelle)</p>
-              <div class="seg" role="group" aria-label="Temps de réflexion et de chargement">
-                <button type="button" data-wait="3">3 s</button>
-                <button type="button" data-wait="1">1 s</button>
-                <button type="button" data-wait="0">Aucun</button>
+              <div class="card"><div class="card-head"><h2>Bot</h2></div><dl id="s-bot" class="dl"></dl></div>
+            </div>
+            <div class="col">
+              <div class="card" id="s-security">
+                <div class="card-head"><h2>Rapport de sécurité</h2><strong class="sel-count" id="s-sec-score">—</strong></div>
+                <p class="sub sec-sub">En direct : accès, clés, autonomie, alertes.</p>
+                <ul class="sec-list" id="s-sec"></ul>
+                <div class="sec-night" id="s-sec-night-box" hidden>
+                  <h3 class="sec-title">Analyse de la nuit <span class="sub" id="s-sec-night-when"></span></h3>
+                  <ul class="sec-list" id="s-sec-night" aria-label="Sécurité, analyse de la nuit"></ul>
+                  <ul class="plain sec-changes" id="s-sec-changes" aria-label="Depuis le dernier rapport"></ul>
+                </div>
+                <div class="row-end rep-actions">
+                  <button class="btn small ghost" type="button" id="s-sec-send">Envoyer par e-mail et WhatsApp</button>
+                </div>
               </div>
-              <div id="s-lang"></div>
-              <ul class="links">
-                <li><a href="https://ncloclo.github.io/Ncloclo/" target="_blank" rel="noopener">Animation du rejeu (prix réels Binance)</a></li>
-                <li><a href="https://github.com/Ncloclo/Ncloclo/pulls" target="_blank" rel="noopener">Revues hebdomadaires de l'agent Claude Code</a></li>
-              </ul>
-              <button class="btn ghost" id="logout-btn" type="button" hidden>Se déconnecter</button>
             </div>
           </div>
-          <div class="col">
-            <div class="card" id="s-security">
-              <div class="card-head"><h2>Rapport de sécurité</h2><strong class="sel-count" id="s-sec-score">—</strong></div>
-              <p class="sub sec-sub">En direct : accès, clés, autonomie, alertes.</p>
-              <ul class="sec-list" id="s-sec"></ul>
-              <div class="sec-night" id="s-sec-night-box" hidden>
-                <h3 class="sec-title">Analyse de la nuit <span class="sub" id="s-sec-night-when"></span></h3>
-                <ul class="sec-list" id="s-sec-night" aria-label="Sécurité, analyse de la nuit"></ul>
-                <ul class="plain sec-changes" id="s-sec-changes" aria-label="Depuis le dernier rapport"></ul>
-              </div>
-              <div class="row-end rep-actions">
-                <button class="btn small ghost" type="button" id="s-sec-send">Envoyer par e-mail et WhatsApp</button>
+        </div>
+        <div class="page-part">
+          <h2 class="page-section">Préférences</h2>
+          <div class="grid-2">
+            <div class="col">
+              <div class="card">
+                <div class="card-head"><h2>Affichage</h2></div>
+                <div class="seg" role="group" aria-label="Thème">
+                  <button type="button" data-theme-set="auto">Automatique</button>
+                  <button type="button" data-theme-set="dark">Sombre</button>
+                  <button type="button" data-theme-set="light">Clair</button>
+                </div>
+                <p class="sub setting-label">Temps de réflexion et de chargement (rubriques, sélections, Rachelle)</p>
+                <div class="seg" role="group" aria-label="Temps de réflexion et de chargement">
+                  <button type="button" data-wait="3">3 s</button>
+                  <button type="button" data-wait="1">1 s</button>
+                  <button type="button" data-wait="0">Aucun</button>
+                </div>
+                <div id="s-lang"></div>
+                <ul class="links">
+                  <li><a href="https://ncloclo.github.io/Ncloclo/" target="_blank" rel="noopener">Animation du rejeu (prix réels Binance)</a></li>
+                  <li><a href="https://github.com/Ncloclo/Ncloclo/pulls" target="_blank" rel="noopener">Revues hebdomadaires de l'agent Claude Code</a></li>
+                </ul>
+                <button class="btn ghost" id="logout-btn" type="button" hidden>Se déconnecter</button>
               </div>
             </div>
-            <div class="card"><div class="card-head"><h2>Bot</h2></div><dl id="s-bot" class="dl"></dl></div>
-            <div class="card">
-              <div class="card-head"><h2>Sur votre téléphone</h2></div>
-              <div id="s-phone"></div>
-              <button class="btn" id="install-btn" type="button" hidden>Installer l'application</button>
+            <div class="col">
+              <div class="card">
+                <div class="card-head"><h2>Alertes</h2></div>
+                <ul id="s-alerts" class="channel-list"></ul>
+                <p class="sub">E-mail et WhatsApp : <code>python trendguard_bot.py alerts configurer</code> (tâche VS Code « Alertes — configurer »).</p>
+              </div>
+              <div class="card">
+                <div class="card-head"><h2>Sur votre téléphone</h2></div>
+                <div id="s-phone"></div>
+                <button class="btn" id="install-btn" type="button" hidden>Installer l'application</button>
+              </div>
             </div>
           </div>
         </div>

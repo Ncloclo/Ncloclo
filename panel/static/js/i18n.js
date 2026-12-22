@@ -271,6 +271,12 @@ function onAttr(el, name) {
   const write = (text) => { recs.set(name, { src: v, shown: text }); mine(text); if (el.getAttribute(name) !== text) el.setAttribute(name, text); };
   show(v, r, write, (shown) => recs.get(name)?.shown === shown);
 }
+// Le texte d'origine (français) d'un attribut traduit, pour le recopier
+// ailleurs : il y sera traduit comme tout texte affiché.
+export function source(el, name) {
+  const v = el.getAttribute(name), rec = ASRC.get(el)?.get(name);
+  return rec && rec.shown === v ? rec.src : v;
+}
 function walk(root) {
   if (root.nodeType === 3) { onText(root); return; }
   if (root.nodeType !== 1 || skipped(root)) return;

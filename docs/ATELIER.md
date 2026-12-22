@@ -1,6 +1,6 @@
 # Atelier : apprendre au bot, modifier son code
 
-Page « Atelier » du panneau (menu, sous Réglages ; ou Réglages ▸ « Ouvrir
+Page « Atelier » du panneau (menu Réglages et outils ; ou Réglages ▸ « Ouvrir
 l'Atelier »), et commande `atelier` dans le terminal. Tout se passe sur ce PC,
 sans IA en ligne.
 

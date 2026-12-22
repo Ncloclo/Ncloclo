@@ -68,7 +68,7 @@ sec.dataset.title = "Paiement";
   const safety = el("div", "card"), sHead = el("div", "card-head");
   sHead.append(el("h2", "", "Payer en sécurité"));
   safety.append(sHead, el("ul", "pay-safety"));
-  sec.append(head, langCard, list, safety);
+  sec.append(head, list, safety, langCard);          // les moyens de payer d'abord, la langue en dernier
   $("#pages").append(sec);
 
   pick.addEventListener("change", () => { remember(pick.value, "choix"); choose(); });

@@ -239,24 +239,24 @@ panneau de contrôle ») :
   marché et toutes les actions cotées, lus après chaque séance sur les deux
   pages publiques de brvm.org ; le bot construit l'historique séance après
   séance ([`docs/BRVM.md`](docs/BRVM.md)) ;
-- **Bourses du monde** (menu Marchés) : les 28 grandes places de cotation
-  (NYSE, Nasdaq, Euronext, Londres, Tokyo, Shanghai, Johannesburg, Lagos,
-  Casablanca, BVMAC…), chacune avec sa séance (heure locale et heure
-  de chacun), ses indices et leur tendance, son régulateur et l'accès depuis
-  votre pays ; le Nigeria, le Kenya, le Maroc et la BVMAC lus sur leurs
-  pages officielles après chaque séance, comme la BRVM ; la règle du bot
-  mesurée sur chaque place ([`docs/BOURSES.md`](docs/BOURSES.md)) ;
+- **Bourses du monde** (menu Bourses et courtiers) : les 28 grandes places de
+  cotation (NYSE, Nasdaq, Euronext, Londres, Tokyo, Shanghai, Johannesburg,
+  Lagos, Casablanca, BVMAC…), chacune avec sa séance (heure locale et heure de
+  chacun), ses indices et leur tendance, son régulateur et l'accès depuis votre
+  pays ; le Nigeria, le Kenya, le Maroc et la BVMAC lus sur leurs pages
+  officielles après chaque séance, comme la BRVM ; la règle du bot mesurée sur
+  chaque place ([`docs/BOURSES.md`](docs/BOURSES.md)) ;
 - **Votre profil** : votre pays, votre fuseau horaire et votre monnaie
   (`TG_PAYS`, `TG_FUSEAU`, `TG_DEVISE` ; Côte d'Ivoire, Abidjan et FCFA par
   défaut). Le bot parle de votre situation, où que vous soyez : heures des
   bourses dans votre heure, accès aux bourses et aux courtiers depuis votre
   pays, capital dans votre monnaie (une soixantaine)
   ([`docs/PROFIL.md`](docs/PROFIL.md)) ;
-- **Analyste** (menu Analyse) : la méthode du prompt système TrendGuard v1.2
-  appliquée chaque jour aux 17 matières premières (régime, conseil d'experts,
-  probabilité, invalidation, trois raisons d'avoir tort), notée à son échéance
-  et calibrée par des prévisions d'entraînement ; avec une IA activée, le prompt
-  complet lui est envoyé. Information seulement
+- **Analyste** (menu Veille et analyses) : la méthode du prompt système
+  TrendGuard v1.2 appliquée chaque jour aux 17 matières premières (régime,
+  conseil d'experts, probabilité, invalidation, trois raisons d'avoir tort),
+  notée à son échéance et calibrée par des prévisions d'entraînement ; avec une
+  IA activée, le prompt complet lui est envoyé. Information seulement
   ([`docs/ANALYSTE.md`](docs/ANALYSTE.md)) ;
 - **Paiement** (menu, sous Réglages) : les moyens de payer, d'être payé et
   d'envoyer de l'argent dans le pays de l'appareil et sa zone (paiement
@@ -270,7 +270,7 @@ panneau de contrôle ») :
   et arabe pour l'essentiel ; les autres langues par la traduction de
   l'appareil dans Chrome) ; autre choix dans Réglages ▸ Affichage
   ([`docs/LANGUES.md`](docs/LANGUES.md)) ;
-- **Courtiers** (menu Mon bot) : comptes de démonstration seulement
+- **Courtiers** (menu Bourses et courtiers) : comptes de démonstration seulement
   (MetaTrader 5 pour les devises, l'or et les indices ; compte papier Alpaca
   pour les actions américaines ; testnets des plateformes crypto), un compte
   réel étant refusé ; plan miroir à blanc (aucun ordre envoyé) ; cours des
@@ -280,9 +280,11 @@ panneau de contrôle ») :
   ans et courbe 10 ans − 3 mois, lus chaque jour après la clôture de New York.
   Information seulement : aucun filtre tiré d'eux n'a passé l'étude
   ([`docs/MACRO.md`](docs/MACRO.md)) ;
-- **Menu** : rangé en trois groupes (Mon bot, Marchés, Analyse), puis les
-  Réglages et Paiement ; au téléphone, quatre raccourcis en bas et « Menu »
-  pour toutes les pages ;
+- **Menu** : cinq groupes titrés (Mon bot ; Veille et analyses ; Marchés
+  mondiaux ; Bourses et courtiers ; Réglages et outils, Paiement juste sous
+  Réglages) ; sous le titre de chaque page, ce qu'elle contient ; Veille et
+  Réglages rangés en parties titrées ; au téléphone, quatre raccourcis en bas et
+  « Menu » pour toutes les pages ;
 - **Temps de réflexion** : chaque passage d'une rubrique ou d'une sélection à
   une autre (onglet, filtre, tri, graphique détaillé, intervalle) affiche une
   icône de chargement pendant au moins 3 s, avec une barre de progression,
