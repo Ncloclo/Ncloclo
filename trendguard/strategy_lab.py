@@ -103,14 +103,17 @@ def eligible(s: Dict[str, float], p: ts.TrendParams) -> bool:
 def simulate(close: pd.DataFrame, feats: Dict[str, Dict[str, np.ndarray]],
              regime: np.ndarray, p: ts.TrendParams, start: str, end: str,
              entry_fn: Callable, exit_fn: Callable, rank_fn: Callable,
-             entry_day: Optional[Callable] = None, capital: float = 10_000.0
+             entry_day: Optional[Callable] = None, capital: float = 10_000.0,
+             levels: Optional[Callable] = None
              ) -> Tuple[pd.Series, List[Dict[str, Any]]]:
     """Stratégies aux règles d'entrée et de sortie DIFFÉRENTES de
     TrendGuard (rotation, retour à la moyenne) ; les variantes de TrendGuard
     passent par ts.backtest. Portefeuille évalué à la clôture : sorties, puis
     entrées classées par rank_fn, 1 % de risque jusqu'au stop initial,
     frais + glissement, plafonds de positions et de risque, taille calculée
-    par ts.size_position comme pour le bot."""
+    par ts.size_position comme pour le bot. `levels(clôture, volatilité, p)`
+    rend (achat, stop, risque par unité) : ts.entry_levels par défaut (stop
+    à k × volatilité) ; un stop en pourcentage (agents vidéo) le remplace."""
     idx = close.index
     lo = idx.searchsorted(pd.Timestamp(start, tz="UTC"))
     hi = idx.searchsorted(pd.Timestamp(end, tz="UTC"), side="right")
@@ -155,7 +158,7 @@ def simulate(close: pd.DataFrame, feats: Dict[str, Dict[str, np.ndarray]],
                 risk_quote = p.risk_pct * equity
                 if open_risk + risk_quote > p.max_total_risk * equity + 1e-9:
                     break
-                entry, stop, unit = ts.entry_levels(s["close"], s["vol"], p)
+                entry, stop, unit = (levels or ts.entry_levels)(s["close"], s["vol"], p)
                 if stop <= 0 or unit <= 0:
                     continue
                 sized = ts.size_position(entry, unit, risk_quote, equity, cash, p)

@@ -18,7 +18,7 @@ from test_market_watch import NOW, UNIVERSE, _answer, _fetch_bytes, _fetch_json_
 from panel import assistant as asst
 from panel import orchestre
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
-from trendguard import analyste_ia, modeles
+from trendguard import analyste_ia, modeles, video_strategie
 from trendguard import market_watch as mw
 from trendguard.contrats import ContractError
 
@@ -218,7 +218,9 @@ def test_prompt_registry_refuses_silent_changes():
     assert modeles.prompt_label("rachelle_fusion", orchestre.FUSION_SYSTEM) == "1.0.0#492a4534eda3"
     assert modeles.prompt_label("banc", modeles.BENCH_SYSTEM) == "2.0.0#ba4b78a4e40b"
     assert modeles.prompt_label("analyste", analyste_ia.prompt_text()) == "1.2.0#8674f9a6ba11"
-    assert {p.prompt_id for p in modeles.PROMPTS} == {"veille", "rachelle", "rachelle_fusion", "banc", "analyste"}
+    assert modeles.prompt_label("video_strategie", video_strategie.SYSTEM) == "1.0.0#ee0b704bc8d0"
+    assert {p.prompt_id for p in modeles.PROMPTS} == {"veille", "rachelle", "rachelle_fusion", "banc", "analyste",
+                                                     "video_strategie"}
     old = next(p for p in modeles.PROMPTS if p.prompt_id == "rachelle" and p.version == "1.0.0")
     assert old.status == "DEPRECATED"                                   # l'invite d'avant l'orchestre (22/12/2026)
     assert all((ROOT / p.source).exists() for p in modeles.PROMPTS)

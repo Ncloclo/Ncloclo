@@ -39,7 +39,7 @@ import time
 from typing import Any, Callable, Dict, List, Tuple
 
 from trendguard import assimilation as asm
-from trendguard import autonomy, cyber, documents, gouvernance, modeles
+from trendguard import autonomy, cyber, documents, gouvernance, modeles, video_strategie
 
 from . import assistant as pa
 
@@ -49,6 +49,8 @@ REVIEW_HOURS = 24                     # auto-diagnostic au plus une fois par jou
 MAX_QUESTION = 2000
 MIN_SUPPORT = 0.25                    # part des mots d'une phrase reprise par les autres IA, au moins
 KEEP_ANSWERS = 30
+STUDY = "stratégie"                   # proposition des agents vidéo : gardée par le diagnostic
+KEEP_STUDIES = 20
 RUFF_DIRS = ("trendguard", "panel", "research", "tests")
 DEEP_PROMPT = (
     "Tu aides un bot à répondre en profondeur à son propriétaire. Tu ne reçois que sa question. "
@@ -334,12 +336,16 @@ class Advisor:
         if changed:
             add("code", f"{len(changed)} fichier(s) modifié(s) hors commit", ", ".join(changed[:6]),
                 "Les garder par un commit (ou les annuler) : le code en service doit être connu.")
+        for rep in video_strategie.Analyzer(self.lib).reports(video_strategie.KEEP):   # analyses du terminal aussi
+            if rep.get("status") == "fini" and (rep.get("verdict") or {}).get("code") == "a_etudier":
+                self.propose_strategy(rep)
         with self.lock:
             st = self.state()
             old = st["proposals"]
-            st["proposals"] = {p["id"]: dict(p, status=old.get(p["id"], {}).get("status", "nouvelle"),
-                                             at=old.get(p["id"], {}).get("at", self.clock()))
-                               for p in found}
+            studies = {k: p for k, p in old.items() if p.get("kind") == STUDY}   # pas un constat du diagnostic
+            st["proposals"] = dict(studies, **{p["id"]: dict(p, status=old.get(p["id"], {}).get("status", "nouvelle"),
+                                                             at=old.get(p["id"], {}).get("at", self.clock()))
+                                               for p in found})
             if not s["local"]:
                 self.ask_user(st, "Voulez-vous installer le modèle local (Ollama) pour que je résume et "
                               "fusionne mes réponses sur ce PC ?", "aucun modèle local configuré")
@@ -352,6 +358,31 @@ class Advisor:
             st["review_at"] = self.clock()
             self.save(st)
         return {"ok": True, "message": f"Diagnostic fait : {len(found)} proposition(s).", "count": len(found)}
+
+    def propose_strategy(self, rep: Dict[str, Any]) -> Dict[str, Any]:
+        """Une stratégie vue dans une vidéo qui a passé le juge des agents
+        vidéo (trendguard/video_strategie.py) : proposée à l'étude, jamais
+        appliquée. Elle reste jusqu'à ce que vous l'écartiez ; la même
+        stratégie revue garde votre décision."""
+        spec = rep.get("spec") or {}
+        rules = " ; ".join(str(e.get("texte", "")) for e in (spec.get("entree") or []) + (spec.get("sortie") or []))
+        p = {"id": _id(STUDY, str(rep.get("id", "")), rules), "kind": STUDY,
+             "title": f"Stratégie vue dans « {rep.get('name', '')} » : à étudier",
+             "why": _clip(f"{(rep.get('verdict') or {}).get('texte', '')} Règles : {rules}.", 900),
+             "advice": "Écrire une étude reproductible dans research/ (règle fixée d'avance, jugée hors échantillon, "
+                       "frais doublés, comparée à BTC conservé), la documenter dans docs/, puis décider ensemble. "
+                       "Rien ne change dans le bot sans cette étude et sans votre accord.",
+             "path": "", "fix": "", "source": str(rep.get("id", ""))}
+        with self.lock:
+            st = self.state()
+            old = st["proposals"].get(p["id"], {})
+            st["proposals"][p["id"]] = dict(p, status=old.get("status", "nouvelle"), at=old.get("at", self.clock()))
+            studies = sorted((x for x in st["proposals"].values() if x.get("kind") == STUDY),
+                             key=lambda x: float(x.get("at") or 0), reverse=True)
+            for x in studies[KEEP_STUDIES:]:
+                st["proposals"].pop(x["id"], None)
+            self.save(st)
+        return p
 
     def maybe_review(self) -> None:
         """Diagnostic du jour, dans un fil, si le panneau l'a permis."""
@@ -374,6 +405,9 @@ class Advisor:
             p = st["proposals"].get(str(pid))
             if p is None:
                 raise ValueError("proposition inconnue")
+            if p.get("kind") == STUDY:
+                raise ValueError("une stratégie ne s'applique pas d'un bouton : une étude reproductible (research/) "
+                                 "et votre accord d'abord")
             if p.get("fix") != "ruff":
                 raise ValueError("cette proposition se corrige à la main dans l'éditeur (rien n'est préparé)")
             if self.editor is None:

@@ -254,9 +254,10 @@ def ocr_text(path: str) -> str:
 
 
 def vision_text(path: str, env: Optional[Dict[str, str]] = None,
-                post: Optional[Callable[..., Any]] = None) -> str:
+                post: Optional[Callable[..., Any]] = None, prompt: str = VISION_PROMPT) -> str:
     """Description d'une image par le modèle de vision local (Ollama, adresse
-    TG_LLM_LOCAL_URL de ce PC ; aucune IA en ligne)."""
+    TG_LLM_LOCAL_URL de ce PC ; aucune IA en ligne). `prompt` : la consigne
+    (celle des agents vidéo regarde un graphique de trading)."""
     env = dict(os.environ if env is None else env)
     url, model = (env.get("TG_LLM_LOCAL_URL") or "").strip(), (env.get("TG_VISION_MODEL") or "").strip()
     if not url or not model:
@@ -272,7 +273,7 @@ def vision_text(path: str, env: Optional[Dict[str, str]] = None,
     # sur ce PC (même option que modeles.LOCAL_NO_THINKING).
     body = {"model": model, "stream": False, "temperature": 0.1, "reasoning_effort": "none",
             "messages": [{"role": "user", "content": [
-                {"type": "text", "text": VISION_PROMPT},
+                {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{data}"}}]}]}
     if post is None:
         from .market_watch import http_post_json as post
@@ -794,14 +795,15 @@ def add_copies(lib: Library, paths: List[str], note: str = "",
 def main(argv: Optional[List[str]] = None) -> int:
     """`atelier` dans le terminal : [etat] | ajouter <fichiers ou dossiers> |
     lecon <question> <réponse> | texte <titre> <texte> | chercher <mots> |
-    relire | apprendre (un cycle) | continu (jusqu'à Ctrl+C) | progres."""
+    relire | apprendre (un cycle) | continu (jusqu'à Ctrl+C) | progres |
+    strategie <élément> (agents vidéo : comprendre, rejouer, juger)."""
     import argparse
 
     v29.ensure_utf8_stdio()
     ap = argparse.ArgumentParser(description="Atelier : bibliothèque du propriétaire, lue sur ce PC sans IA en ligne")
     ap.add_argument("action", nargs="?", default="etat",
                     choices=["etat", "ajouter", "lecon", "texte", "chercher", "relire", "apprendre", "continu",
-                             "progres"])
+                             "progres", "strategie"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--note", default="", help="note jointe aux fichiers ajoutés")
     a = ap.parse_args(argv)
@@ -832,6 +834,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif a.action in ("apprendre", "continu", "progres"):
         from . import assimilation
         assimilation.learn_main(lib, a.action)
+    elif a.action == "strategie":
+        from . import video_strategie
+        return video_strategie.cli(lib, " ".join(a.args))
     elif a.action == "relire":
         todo = [e["id"] for e in lib.entries() if e["status"] in ("à relire", "erreur", "vide", "en attente")]
         for eid in reversed(todo):

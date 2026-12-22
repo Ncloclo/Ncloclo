@@ -4,8 +4,10 @@
 // et modifier son code dans un éditeur protégé (panel/editeur.py : ouvert sur
 // ce PC seulement, fichiers du réel en lecture seule, contrôles, commit
 // annulable). La règle de trading ne change jamais à cause d'un document.
+// Les agents vidéo (trendguard/video_strategie.py) comprennent la stratégie
+// d'une vidéo chargée ici, la rejouent sur les données du bot et la jugent.
 
-import { $, api, el, ftime, nf, toast } from "../core.js";
+import { $, api, el, fpct, ftime, nf, toast } from "../core.js";
 import { register } from "../navigation.js";
 
 const ICON = { texte: "📄", note: "📝", lecon: "🎓", document: "📃", tableur: "📊", diaporama: "📽️", pdf: "📕",
@@ -108,6 +110,11 @@ sec.dataset.title = "Atelier";
     area.setRangeText("    ", area.selectionStart, area.selectionEnd, "end");
   });
 
+  const strat = card("Stratégies vues dans vos vidéos",
+    el("p", "sub", "Sept agents, sur ce PC : l'oreille (transcription), l'œil (images, texte à l'écran, graphique), l'analyste (motifs et modèle local), le vérificateur (chaque règle doit avoir sa preuve dans la vidéo), le traducteur (briques testables d'une liste fermée, rien d'exécuté), le testeur (données et frais du bot) et le juge (règle fixée d'avance, face à TrendGuard et à BTC conservé). Le bot garde ce qu'il a compris dans sa bibliothèque ; une stratégie qui passe le juge devient une proposition du Conseiller. Rien ne change dans le bot sans étude et sans votre accord."),
+    el("div", "vs-list"));
+  strat.id = "at-strat";
+
   const advisor = card("Conseiller",
     el("p", "sub", "Posez une question : le bot cherche dans sa mémoire, sur le web et auprès des autres IA (elles ne reçoivent que votre question), puis fond le tout en une réponse détaillée, avec ses questions et ses recommandations."),
     field("textarea", "cs-q", "Votre question", { rows: 3, maxLength: 2000 }),
@@ -124,7 +131,7 @@ sec.dataset.title = "Atelier";
   left.append(upload, note, lesson, search);
   right.append(learn, lib);
   grid.append(left, right);
-  sec.append(intro, advisor, grid, code);
+  sec.append(intro, strat, advisor, grid, code);
   $("#pages").append(sec);
 })();
 
@@ -242,6 +249,15 @@ function item(e) {
     });
     acts.append(d);
   }
+  const S = V.strategies;
+  if (S && e.status === "lu" && !S.excluded.includes(e.kind)) {
+    const b = button(S.busy === e.id ? "Analyse en cours…" : "Analyser la stratégie", "btn small ghost", async () => {
+      const r = await post("/api/atelier/strategie", { id: e.id });
+      if (r && r.ok) $("#at-strat").scrollIntoView({ block: "start" });
+    });
+    b.disabled = !!S.busy;
+    acts.append(b);
+  }
   if (["à relire", "erreur", "vide"].includes(e.status)) acts.append(button("Relire", "btn small ghost", () => post("/api/atelier/retry", { id: e.id })));
   acts.append(button("Retirer", "btn small ghost", () => { if (confirm(`Retirer « ${e.name} » de la bibliothèque ?`)) post("/api/atelier/remove", { id: e.id }); }));
   li.append(acts);
@@ -274,6 +290,158 @@ function renderLearning() {
   $(".at-learn-quiz").textContent = `${L.questions} question(s) d'exercice, ${L.due} à revoir · réussite sur 7 jours : ${L.accuracy === null ? "—" : L.accuracy + " %"}`;
   $(".at-learn-day").textContent = `Aujourd'hui : ${L.web_today} lecture(s) du web · ${L.usd_today} $ dépensé(s) sur ${L.budget} $ · modèle local : ${L.local ? "oui" : "non"} · YouTube : ${L.youtube ? "oui" : "clé absente"} · IA en ligne : ${L.clouds.length ? L.clouds.join(", ") : "aucune (clé et prix à déclarer)"}`;
   $(".at-learn-log").replaceChildren(...L.log.map((x) => el("li", "sub", `${ftime(x.at)} · ${x.text}`)));
+}
+
+// ---------- Stratégies vues dans vos vidéos (trendguard/video_strategie.py) ----------
+const STEP = { "fait": ["✓", "up"], "en cours": ["⏳", "watch"], "sauté": ["–", "muted"], "échec": ["✗", "down"], "en attente": ["·", "muted"] };
+const RUN = { "en cours": "watch", "fini": "up", "erreur": "down", "interrompue": "warn" };
+const VERDICT = { a_etudier: ["à étudier", "up"], ne_bat_pas: ["la règle du bot tient", "muted"], trop_peu: ["trop peu de trades", "warn"], non_testable: ["rien de testable", "warn"] };
+const SIDES = [["telle_quelle", "Vidéo telle quelle"], ["avec_regime", "Vidéo + régime du bot"]];
+const BY = { "motifs": "lue par motifs", "modèle local": "lue par le modèle local", "motifs et modèle local": "lue par motifs et par le modèle local", "bot": "stop du bot" };
+const OPENED = new Set();                  // volets ouverts : gardés d'un rafraîchissement à l'autre
+let stratSig = "";
+
+function fold(key, title, ...children) {
+  const d = el("details", "vs-fold");
+  d.open = OPENED.has(key);
+  d.addEventListener("toggle", () => { if (d.open) OPENED.add(key); else OPENED.delete(key); });
+  d.append(el("summary", "", title), ...children);
+  return d;
+}
+function tagged(cls, icon, text) {
+  const t = el("span", "tag " + cls);
+  t.append(icon + " ", el("span", "", text));
+  return t;
+}
+function perf(row) {
+  const d = el("div", "vs-cell");
+  if (!row || row.cagr == null) { d.append(el("span", "sub", "—")); return d; }
+  if (row.sur_un_an === false && row.total != null) {    // moins d'un an : le total, pas un rythme annuel extrapolé
+    d.append(el("strong", "", fpct(row.total, 1) + " sur la période"), el("span", "sub", "baisse max " + fpct(row.baisse_max, 1)));
+  } else {
+    d.append(el("strong", "", "Calmar " + (row.calmar == null ? "—" : nf(2).format(row.calmar))),
+      el("span", "", fpct(row.cagr, 1) + " par an"), el("span", "sub", "baisse max " + fpct(row.baisse_max, 1)));
+  }
+  if (row.trades != null) d.append(el("span", "sub", `${row.trades} trades`));
+  return d;
+}
+function rules(list) {
+  const ul = el("ul", "plain vs-rules");
+  list.forEach((e) => {
+    const li = el("li"), head = el("div", "vs-rule");
+    head.append(el("strong", "", e.texte), el("span", "sub", BY[e.par] || e.par));
+    if (e.par !== "bot" && Object.values(e.dit).some((ok) => !ok)) head.append(el("span", "tag muted", "valeur usuelle"));
+    li.append(head);
+    if (e.note) li.append(el("p", "sub", e.note));
+    if (e.preuve) { const q = el("p", "vs-proof", e.preuve); q.setAttribute("translate", "no"); li.append(q); }
+    ul.append(li);
+  });
+  return ul;
+}
+function resultTable(r) {
+  const res = r.resultats, ref = r.reference, wrap = el("div", "table-wrap"), t = el("table", "vs-table");
+  const thead = el("thead"), head = el("tr"), tb = el("tbody");
+  ["Période", ...SIDES.map((s) => s[1]), "TrendGuard", "BTC conservé"].forEach((h) => { const th = el("th", "", h); th.scope = "col"; head.append(th); });
+  thead.append(head);
+  const line = (name, cells) => {
+    const tr = el("tr");
+    tr.append(el("td", "", name));
+    cells.forEach((c) => { const td = el("td"); td.append(c); tr.append(td); });
+    tb.append(tr);
+  };
+  Object.keys(res.telle_quelle.periodes).forEach((p) => line(p, [...SIDES.map(([k]) => perf(res[k].periodes[p])), perf(ref.trendguard[p]), perf(ref.btc[p])]));
+  Object.keys(res.telle_quelle.frais_doubles).forEach((p) => line(`${p}, frais doublés`, [...SIDES.map(([k]) => perf(res[k].frais_doubles[p])), perf(ref.trendguard_frais_doubles[p]), perf(null)]));
+  t.append(thead, tb);
+  wrap.append(t);
+  return wrap;
+}
+function judgeFlags(r, minTrades) {
+  const ul = el("ul", "plain vs-flags"), per = (r.periodes || []).map((p) => p.nom);
+  SIDES.forEach(([k, name]) => {
+    const j = (r.resultats[k] || {}).juge;
+    if (!j) return;
+    const li = el("li");
+    li.append(el("strong", "", name),
+      tagged(j.assez_de_trades ? "up" : "muted", j.assez_de_trades ? "✓" : "✗", `au moins ${minTrades} trades par période`),
+      tagged(j.bat_trendguard ? "up" : "muted", j.bat_trendguard ? "✓" : "✗", `bat TrendGuard sur ${per[0]} et ${per[1]}`),
+      tagged(j.tient_frais_doubles ? "up" : "muted", j.tient_frais_doubles ? "✓" : "✗", "tient avec des frais doublés"));
+    ul.append(li);
+  });
+  return ul;
+}
+function strategy(r, S) {
+  const li = el("li", "at-item vs-one"), top = el("div", "at-item-top"), tags = el("span", "vs-tags");
+  tags.append(el("span", "tag " + (RUN[r.status] || "muted"), r.status));
+  const v = r.verdict && VERDICT[r.verdict.code];
+  if (v && r.status === "fini") tags.append(el("span", "tag " + v[1], v[0]));
+  top.append(el("strong", "", `🎬 ${r.name}`), tags);
+  li.append(top);
+  const unit = Object.keys(r.unites || {}).sort((a, b) => r.unites[b] - r.unites[a])[0];
+  li.append(el("p", "sub", ftime(r.at) + (unit ? ` · unité de temps dite : ${unit}` : "")));
+  const ol = el("ol", "plain vs-steps");
+  r.steps.forEach((s) => {
+    const [icon, cls] = STEP[s.status] || ["·", "muted"], step = el("li", "vs-step");
+    step.append(tagged(cls, icon, s.status), el("span", "", s.label));
+    if (s.detail) step.append(el("span", "sub", s.detail));
+    ol.append(step);
+  });
+  li.append(r.status === "fini" ? fold(r.id + ":steps", "Le parcours des agents", ol) : ol);
+  if (r.error) li.append(el("p", "sub down", "Erreur : " + r.error));
+  const spec = r.spec;
+  if (spec && spec.entree.length) li.append(el("h3", "sec-title", "Achat (toutes ensemble)"), rules(spec.entree));
+  if (spec && spec.sortie.length) li.append(el("h3", "sec-title", "Vente (la première qui se produit)"), rules(spec.sortie));
+  if (r.alertes && r.alertes.length) {
+    const ul = el("ul", "alert-list");
+    r.alertes.forEach((a) => {
+      const x = el("li", "warn"), title = el("strong");
+      title.append("⚠ ", el("span", "", a.titre));
+      x.append(title, el("p", "", a.detail));
+      if (a.preuve) { const q = el("p", "vs-proof", a.preuve); q.setAttribute("translate", "no"); x.append(q); }
+      ul.append(x);
+    });
+    li.append(el("h3", "sec-title", "Alertes"), ul);
+  }
+  if (r.resultats && r.reference) {
+    li.append(el("h3", "sec-title", "Résultats sur les données du bot"), resultTable(r), judgeFlags(r, S.min_trades));
+    const w = r.resultats.frais;
+    if (w) li.append(el("p", "sub", `Frais et glissement aller-retour : ${nf(1).format(w.poids_median)} % du risque d'un trade en médiane (stop à ${nf(1).format(w.distance_mediane)} % du prix), ${nf(1).format(w.poids_serre)} % pour les stops les plus serrés ; TrendGuard : 4,6 %.`));
+  }
+  if (r.verdict) li.append(el("p", "vs-verdict " + ((v && v[1]) || "muted"), r.verdict.texte));
+  const more = [];
+  if (r.ecartees && r.ecartees.length) {
+    const ul = el("ul", "plain vs-rules");
+    r.ecartees.forEach((d) => { const x = el("li"); x.append(el("strong", "", d.regle), el("p", "sub", d.raison)); ul.append(x); });
+    more.push(fold(r.id + ":drop", `Règles écartées (${r.ecartees.length})`, ul));
+  }
+  if (r.frames && r.frames.length) {
+    const ul = el("ul", "plain vs-rules");
+    r.frames.forEach((f) => {
+      const x = el("li");
+      x.append(el("strong", "", f.t));
+      [["texte", "texte à l'écran"], ["vision", "vu par le modèle de vision"]].forEach(([k, what]) => {
+        if (!f[k]) return;
+        const p = el("p", "vs-proof", f[k]);
+        p.setAttribute("translate", "no");
+        x.append(el("span", "sub", what), p);
+      });
+      ul.append(x);
+    });
+    more.push(fold(r.id + ":frames", `Images lues (${r.frames.length})`, ul));
+  }
+  if (r.remarques && r.remarques.length) more.push(fold(r.id + ":rem", "Remarques du modèle local", ...r.remarques.map((t) => el("p", "sub", t))));
+  if (r.notes && r.notes.length) more.push(fold(r.id + ":notes", "Notes", ...r.notes.map((t) => el("p", "sub", t))));
+  if (more.length) { const acts = el("div", "at-acts"); acts.append(...more); li.append(acts); }
+  return li;
+}
+function renderStrategies() {
+  const S = V.strategies, box = $("#at-strat");
+  box.hidden = !S;
+  if (!S) return;
+  const sig = JSON.stringify(S);
+  if (sig === stratSig) return;                          // rien de neuf : volets et lecture gardés
+  stratSig = sig;
+  $(".vs-list").replaceChildren(...(S.items.length ? S.items.map((r) => strategy(r, S))
+    : [el("p", "sub", "Aucune analyse : chargez une vidéo de trading (ou un document), attendez qu'elle soit lue, puis « Analyser la stratégie » dans la bibliothèque.")]));
 }
 
 // ---------- Conseiller ----------
@@ -408,6 +576,7 @@ async function undo(h) {
 async function render() {
   [V, C] = await Promise.all([api("/api/atelier"), api("/api/conseiller")]);
   renderLibrary();
+  renderStrategies();
   renderLearning();
   renderAdvisor();
   renderEditor();

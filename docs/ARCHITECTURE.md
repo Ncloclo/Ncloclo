@@ -99,6 +99,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `documents.py` | bibliothèque du propriétaire (Atelier) : fichiers, textes et leçons lus sur ce PC sans IA en ligne (Office, PDF, images par RapidOCR et vision locale, audio et vidéo par Whisper et FFmpeg), passages et recherche ; jamais la règle de trading ; commande `atelier` |
 | `assimilation.py` | apprentissage continu de l'Atelier : comprendre un document (modèle local seul), chercher des cas semblables (Wikipédia, arXiv, YouTube ; notions ou mots-clés seulement ; seules les trouvailles qui parlent du sujet sont gardées), interroger les IA en ligne sur les seuls sujets (1 $ par jour), s'exercer (boîtes de Leitner) ; un cycle toutes les 20 minutes, lancé par le panneau ; commandes `atelier apprendre/continu/progres` |
 | `cursus.py` | programme d'études du bot en finance et trading (71 sujets, 9 thèmes) : un cours par cycle (Wikipédia fr et en, arXiv q-fin), compris et exercé comme un document ; les notions découvertes élargissent le programme ; relu tous les 90 jours ; jamais la règle de trading |
+| `video_strategie.py` | agents vidéo de l'Atelier (`docs/VIDEOS.md`) : l'oreille (transcription), l'œil (FFmpeg, RapidOCR, vision locale), l'analyste (motifs et modèle local), le vérificateur (preuve dans la vidéo, bon sens de la phrase), le traducteur (22 briques d'une liste fermée), le testeur (`strategy_lab.simulate`, frais du bot, face à TrendGuard et à BTC conservé) et le juge (règle fixée d'avance) ; leçon dans la bibliothèque, proposition « à étudier » au Conseiller ; jamais la règle de trading ; commande `atelier strategie` |
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
@@ -260,9 +261,11 @@ recopier :
 | idées des meilleurs suiveurs de tendance : cible de volatilité, filtres, renforts, cash rémunéré (`research/meilleurs.py`) | `risk_scale`, `choose`, `add_on`, `cash_yield` |
 | variantes de tendance et de régime (`trendguard/strategy_lab.py`) | paramètres et régime |
 
-Seules les deux stratégies aux règles différentes du laboratoire (rotation,
-retour à la moyenne) ont leur simulateur (`strategy_lab.simulate`), qui
-calcule la taille des positions avec la même formule. Une correction faite
+Seules les stratégies aux règles différentes (rotation et retour à la
+moyenne du laboratoire, stratégies vues dans une vidéo) ont leur simulateur
+(`strategy_lab.simulate` ; crochet `levels` : niveaux d'achat et de stop,
+ceux du bot par défaut), qui calcule la taille des positions avec la même
+formule. Une correction faite
 dans la boucle vaut ainsi pour le bot, le backtest et toutes les études :
 les trois rapports régénérés après cette unification sont identiques, à
 l'octet près.

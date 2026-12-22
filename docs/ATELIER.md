@@ -110,6 +110,17 @@ Dans le panneau : carte « Apprentissage continu » (bouton « Apprendre
 maintenant »). Dans le terminal : `atelier apprendre` (un cycle), `atelier
 continu` (jusqu'à Ctrl+C), `atelier progres`.
 
+## Agents vidéo : la stratégie d'une vidéo, étudiée (22/12/2026)
+
+Sur un élément lu de la bibliothèque (vidéo, audio, document, texte),
+« Analyser la stratégie » lance sept agents, tous sur ce PC : ils écoutent
+et regardent la vidéo, relèvent les règles avec leur preuve, les rejouent
+sur les données du bot face à TrendGuard et à BTC conservé, et les jugent
+par une règle fixée d'avance. Le bot garde ce qu'il a compris dans sa
+bibliothèque ; une stratégie « à étudier » devient une proposition du
+Conseiller, jamais un changement du bot. Aucune vidéo n'est téléchargée :
+seulement les fichiers que vous chargez. Détails : `docs/VIDEOS.md`.
+
 ## Programme d'études : finance et trading (20/12/2026)
 
 Demande du propriétaire : un « cerveau » d'expert en finance et en trading,
@@ -163,6 +174,7 @@ modifiés : le bot en garde une copie) :
 .venv\Scripts\python trendguard_bot.py atelier apprendre             # un cycle d'apprentissage
 .venv\Scripts\python trendguard_bot.py atelier continu               # un cycle toutes les 20 minutes
 .venv\Scripts\python trendguard_bot.py atelier progres               # ce que le bot a appris
+.venv\Scripts\python trendguard_bot.py atelier strategie "ma vidéo"   # agents vidéo (docs/VIDEOS.md)
 ```
 
 Le panneau et le terminal partagent la même bibliothèque.

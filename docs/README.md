@@ -61,6 +61,7 @@ qu'après l'une d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat
 | Document | Ce qu'on y trouve |
 | --- | --- |
 | [`ATELIER.md`](ATELIER.md) | Atelier : charger fichiers, vidéos, images et textes, apprentissage continu, programme d'études en finance, modifier le code (protégé) ; ce qui change et ce qui ne change pas |
+| [`VIDEOS.md`](VIDEOS.md) | agents vidéo : comprendre la stratégie d'une vidéo de trading (ou d'un document), la vérifier, la rejouer sur les données du bot face à TrendGuard et à BTC conservé, la juger ; ce que le bot en apprend, ce qu'il n'en fait jamais seul |
 | [`RACHELLE.md`](RACHELLE.md) | Rachelle : réponse immédiate, puis ses agents (faits et cerveau du bot, vos documents, web, vidéos, pièces jointes, IA locale et en ligne) qui vérifient, corrigent, fusionnent et notent la réponse ; ce que le bot en apprend, ce qu'elle ne fait pas |
 | [`CONSEILLER.md`](CONSEILLER.md) | Conseiller : réponses approfondies (mémoire, web, autres IA, harmonisation), questions du bot, auto-diagnostic et propositions validées par vous |
 | [`FORMATEUR_SECURITE.md`](FORMATEUR_SECURITE.md) | cours de sécurité défensif (éducatif) : comprendre une attaque pour s'en défendre, relié aux protections du bot |

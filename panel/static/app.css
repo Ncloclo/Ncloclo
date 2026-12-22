@@ -836,3 +836,20 @@ td.muted { color: var(--muted); }
 .at-protected { color: var(--warn); font-size: 13.5px; margin: 8px 0 0; }
 .at-history { display: grid; gap: 6px; font-size: 13px; }
 .at-hist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* Agents vidéo : stratégies vues dans vos vidéos (pages/atelier.js) */
+.vs-list { display: grid; gap: 12px; margin-top: 10px; }
+.vs-list > p { margin: 0; }
+.vs-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.vs-steps, .vs-rules, .vs-flags { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 13.5px; }
+.vs-step, .vs-rule, .vs-flags li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.vs-rules p { margin: 2px 0 0; }
+.vs-proof { color: var(--ink-2); font-style: italic; overflow-wrap: anywhere; }
+.vs-table td:first-child { white-space: normal; min-width: 110px; }
+.vs-table td { vertical-align: top; }
+.vs-cell { display: grid; gap: 1px; justify-items: end; }
+.vs-verdict { margin: 12px 0 0; padding: 9px 12px; border-radius: var(--ctl-r); background: var(--surface-2); border-left: 3px solid var(--muted); font-size: 14px; }
+.vs-verdict.up { border-left-color: var(--up); }
+.vs-verdict.warn { border-left-color: var(--warn); }
+.vs-fold summary { cursor: pointer; color: var(--accent-2); font-size: 13px; }
+.vs-one .alert-list { margin-top: 6px; }
+.vs-one .alert-list p { margin: 4px 0 0; }

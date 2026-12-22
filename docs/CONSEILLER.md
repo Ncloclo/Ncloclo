@@ -61,6 +61,15 @@ maintenant » :
 
 Une proposition écartée ne revient pas tant que le constat ne change pas.
 
+## Stratégies vues dans vos vidéos
+
+Une stratégie que le juge des agents vidéo (`docs/VIDEOS.md`) déclare « à
+étudier » devient une proposition « stratégie » : son verdict, ses règles,
+et ce qu'il reste à faire (une étude reproductible dans `research/`, jugée
+hors échantillon, puis votre accord). Elle n'a pas de bouton « Appliquer » :
+le bot refuse de l'appliquer d'un clic. Les 20 dernières sont gardées ; une
+proposition écartée le reste quand la même analyse est refaite.
+
 ## Ce qui ne change pas
 
 - La règle de trading et ses paramètres gelés : une idée passe par une étude
