@@ -257,6 +257,7 @@ recopier :
 | profil prudent, espérance récente, corrélation, entrées par jour (`research/adaptation.py`) | `risk_cap`, `filter_plans` |
 | auto-sélection des plus rentables, prise de bénéfice (`research/selection.py`) | `choose`, `take_profit` |
 | palier de risque rejoué pas à pas, arrêt d'urgence levé seul (`research/palier.py`) | `risk_scale` |
+| idées des meilleurs suiveurs de tendance : cible de volatilité, filtres, renforts, cash rémunéré (`research/meilleurs.py`) | `risk_scale`, `choose`, `add_on`, `cash_yield` |
 | variantes de tendance et de régime (`trendguard/strategy_lab.py`) | paramètres et régime |
 
 Seules les deux stratégies aux règles différentes du laboratoire (rotation,

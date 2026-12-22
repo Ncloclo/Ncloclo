@@ -29,6 +29,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`PETIT_CAPITAL.md`](PETIT_CAPITAL.md) | le bot fait-il avec 100 USDT ce qu'il fait avec 10 000 ? |
 | [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostics experts du 24 novembre, du 20 et du 21 décembre 2026 : intelligence, compétences, autonomie, performances |
 | [`COMBINAISONS.md`](COMBINAISONS.md) | combiner TrendGuard avec les Tortues ou la cassure de Bollinger fait-il mieux ? |
+| [`MEILLEURS.md`](MEILLEURS.md) | les idées des meilleurs suiveurs de tendance (cible de volatilité, ensemble de vitesses, renforts…) améliorent-elles la règle ? Et faire rapporter le cash inemployé ? |
 | [`MULTI_ACTIFS.md`](MULTI_ACTIFS.md) | la règle du bot sur l'or, le pétrole, les devises, les indices, les obligations et les actions |
 | [`BINANCE_HORS_CRYPTOS.md`](BINANCE_HORS_CRYPTOS.md) | l'or tokenisé, l'euro et les actions tokenisées de Binance, avec les frais du bot |
 | [`UNIVERS_CRYPTO.md`](UNIVERS_CRYPTO.md) | plus de cryptos que les 21 du bot (Solana, NEAR, Sui, Avalanche…) ? |
