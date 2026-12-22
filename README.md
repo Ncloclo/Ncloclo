@@ -910,7 +910,8 @@ docker compose up -d --build      # construit l'image (tests inclus) et démarre
 | Lever l'arrêt d'urgence | `docker compose stop && docker compose run --rm trendguard resume && docker compose start` |
 | Repartir de zéro (efface le portefeuille paper) | `docker compose down -v` |
 
-- L'image ne se construit que si toute la suite de tests passe.
+- L'image ne se construit que si les tests du noyau passent (règle, moteur
+  d'exécution, conditions réelles) ; la suite complète tourne sur GitHub.
 - Le conteneur redémarre tout seul après un crash ou un redémarrage du serveur.
   L'état (base SQLite, logs) est conservé dans le volume `trendguard-data`.
 - Docker considère le bot en mauvaise santé (`unhealthy`) si aucun cycle n'a

@@ -942,3 +942,52 @@ def test_bot_warns_when_the_laptop_runs_on_battery(logger, monkeypatch):
     bot._watch_power(now=2_000.0)
     bot._watch_power(now=2_100.0)
     assert len(sent) == 2                               # PC fixe (sans batterie) : rien
+
+
+@pytest.mark.parametrize("fault", ["lecture", "rejet"])
+def test_a_failed_closing_sale_is_retried_until_it_goes_through(logger, fault):
+    """Réel : une vente décidée à la clôture que Binance ne confirme pas (ordre
+    illisible, vente rejetée) était abandonnée jusqu'à la décision du lendemain
+    et annoncée « vendue ». Elle reste due, est dite comme telle, compte dans
+    les plafonds, et part au cycle suivant."""
+    close, volume = synthetic_market()
+    ref, fb0 = make_bot("live", close, logger)
+    feed(fb0, close, volume)
+    assert ref.boot()
+    run_days(ref, fb0, close, volume, SIM_FROM, N_DAYS)
+    trade = next(t for t in ref.state["trades"] if t["reason"] == "TREND_STOP")
+    i = [str(d.date()) for d in close.index].index(trade["date"][:10]) - 1
+    bot, fb = make_bot("live", close, logger)
+    feed(fb, close, volume)
+    assert bot.boot()
+    run_days(bot, fb, close, volume, SIM_FROM, i)
+    slot, fake = bot.slots[trade["asset"].upper()], fb.fakes[trade["asset"].upper() + "/USDT"]
+    assert slot.ctx.position.in_position
+    d, real_exit, real_sell = close.index[i], bot._execute_exit, slot.ex.market_sell
+
+    def outage(a, reason, px):
+        if fault == "lecture":
+            fake.fail_fetch_order_n = 50
+        else:
+            slot.ex.market_sell = lambda *x, **k: (_ for _ in ()).throw(ccxt.InvalidOrder("-1013"))
+        try:
+            return real_exit(a, reason, px)
+        finally:
+            fake.fail_fetch_order_n, slot.ex.market_sell = 0, real_sell
+
+    for a in close.columns:
+        fb.set_price(f"{a.upper()}/USDT", float(close[a].loc[d]))
+    now = d.to_pydatetime() + DAY + timedelta(minutes=5)
+    bot._execute_exit = outage
+    bot.run_cycle(now=now)
+    bot._execute_exit = real_exit
+    assert slot.ctx.position.in_position and trade["asset"] in bot.state["pending_exits"]
+    assert bot.state["reasoning"]["assets"][trade["asset"]]["status"] != "sold"
+    assert any("encore due" in x for x in bot.state["reasoning"]["lines"])
+    stops = [o for o in fake.orders.values() if o["status"] == "NEW" and o["side"] == "sell"]
+    assert len(stops) == 1                                    # toujours protégée chez Binance
+    n = len(bot.state["trades"])
+    bot.run_cycle(now=now + timedelta(minutes=1))
+    assert not slot.ctx.position.in_position and not bot.state["pending_exits"]
+    assert len(bot.state["trades"]) == n + 1
+    assert not [o for o in fake.orders.values() if o["status"] == "NEW" and o["side"] == "sell"]

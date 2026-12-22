@@ -200,7 +200,10 @@ def test_the_editor_never_writes_the_real_money_guards_or_outside_the_repo(repo,
         with pytest.raises(ValueError):
             ed.read(bad)
     for path in ("v29/execution.py", ".github/workflows/ci.yml", ".env.local", "panel/editeur.py",
-                 "trendguard/autorisation.py", "trendguard/bot_execution.py"):
+                 "trendguard/autorisation.py", "trendguard/bot_execution.py", "trendguard/chantiers.py",
+                 "trendguard/trend_strategy.py", "trendguard/bot.py", "trendguard/garde.py",
+                 "trendguard/evolution.py", "trendguard/audit.py", "trendguard/donnees.py",
+                 "trendguard/maintenance.py", "trendguard/realisme.py", "trendguard_bot.py"):
         assert editeur.is_protected(path), path
     assert not editeur.is_protected("trendguard/analyste.py")
 
