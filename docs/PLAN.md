@@ -1,13 +1,13 @@
 # Mission, objectifs et plan
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py objectifs` (étape 27 du
+Mesuré le 09/10/2026 par `python trendguard_bot.py objectifs` (étape 27 du
 prompt maître, [`OBJECTIFS.md`](OBJECTIFS.md)). Un plan n'est pas une
 exécution ; une estimation n'est pas une promesse.
 
 **Mission** : aller au réel en sécurité, quand les preuves le permettent.
 
 - porte du réel : 6 point(s) sur 10 ; estimation de son ouverture entre le
-  2026-12-04 et le 2027-01-21 (au plus tôt dans 57 jours ; une estimation, pas
+  04/12/2026 et le 21/01/2027 (au plus tôt dans 57 jours ; une estimation, pas
   une promesse) ; 2 action(s) à votre main.
 - **Prête** (READY_FOR_AUTONOMOUS_PLANNING) ; note 100/100.
 
@@ -20,7 +20,7 @@ exécution ; une estimation n'est pas une promesse.
 | Essai paper : trades clos | 3 sur 10 au moins | en cours | le marché | P0 | 30 % |
 | Stratégie validée | aucun réglage à l'essai | atteint | le bot (fin des essais de l'évolution) | P1 | 100 % |
 | Arrêt d'urgence et mode sûr | prêts | atteint | vous | P0 | 100 % |
-| Journal d'audit intact | intact : 3 événement(s), dernier le 2026-10-08 à 17:20 | atteint | le bot | P0 | 100 % |
+| Journal d'audit intact | intact : 3 événement(s), dernier le 08/10/2026 à 17:20 | atteint | le bot | P0 | 100 % |
 | Journal financier intact | schéma v5 ; 3 décision(s), 0 contrôle(s) du risque, 3 ordre(s), 3 trade(s) ; intégrité vérifiée | atteint | le bot | P0 | 100 % |
 | Alertes configurées | au moins un canal | atteint | vous | P1 | 100 % |
 | Sécurité du dernier rapport | à corriger : Alertes | attend une action | vous | P1 | 0 % |
@@ -38,8 +38,8 @@ Essai paper : durée → Vérification sans ordre → porte du réel → réel s
 ## Estimation (prévision, pas une garantie)
 
 - Jours de paper restants : 56 ; trades clos manquants : 7.
-- Ouverture de la porte du réel : au plus tôt le 2026-12-04, plus probablement
-  vers le 2026-12-04, au plus tard le 2027-01-21 si le marché donne deux fois
+- Ouverture de la porte du réel : au plus tôt le 04/12/2026, plus probablement
+  vers le 04/12/2026, au plus tard le 21/01/2027 si le marché donne deux fois
   moins de trades que le backtest.
 - Ce qui décide de la date : durée de l'essai paper.
 

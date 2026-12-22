@@ -285,7 +285,7 @@ def test_anticipation_and_security_endpoints(demo_server, monkeypatch):
     else:                                                            # (peu avant minuit UTC)
         assert "Aucune vente probable" in ans["answer"]
     ans = _json(base + "/api/assistant", method="POST", body={"message": "Suis-je en sécurité ?"})[1]
-    assert "protections sur" in ans["answer"] and ans["actions"][0]["href"] == "#settings"
+    assert "protections au vert sur" in ans["answer"] and ans["actions"][0]["href"] == "#settings"
 
 
 def test_manual_default_skips_cryptos_the_bot_cannot_buy(tmp_path):

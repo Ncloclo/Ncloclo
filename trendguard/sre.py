@@ -26,7 +26,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import autonomy, controle, systeme, uptime
 from .contrats import SREReport
-from .texte import fr
+from .texte import fr, jour
 
 VERSION = "sre-1.0.0"
 HISTORY_DAYS = 120
@@ -320,7 +320,7 @@ def render(r: Dict[str, Any]) -> str:
     qualité."""
     q, cap = r["quality"], r["capacity"]
     lines = ["# Fiabilité et autoréparation encadrée", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py sre` (étape 32 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py sre` (étape 32 du prompt maître, "
              "[`SRE.md`](SRE.md)). Une prévision n'est pas une certitude ; une cause soupçonnée n'est pas prouvée.", "",
              f"- **{q['status']}** ; note {fr(q['score'], '.0f')}/100.", f"- {describe(r)}."]
     lines += ["", "## Anomalies", ""]

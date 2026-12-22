@@ -1,6 +1,6 @@
 # Fiabilité et autoréparation encadrée
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py sre` (étape 32 du prompt
+Mesuré le 09/10/2026 par `python trendguard_bot.py sre` (étape 32 du prompt
 maître, [`SRE.md`](SRE.md)). Une prévision n'est pas une certitude ; une cause
 soupçonnée n'est pas prouvée.
 

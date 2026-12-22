@@ -772,7 +772,7 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
         last = entries[-1]
         out.append(chk("Registre des expériences", None,
                        f"{len(entries)} expérience(s) notée(s) ; dernière : {last.get('id')} du "
-                       f"{str(last.get('at', ''))[:10]} ({last.get('kind')})"))
+                       f"{jour(last.get('at'))} ({last.get('kind')})"))
     return out
 
 

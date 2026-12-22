@@ -338,7 +338,7 @@ def render(r: Dict[str, Any]) -> str:
     """docs/CONNAISSANCES.md : sources, affirmations, contradictions,
     verdict, critères."""
     lines = ["# Recherche et connaissances (critères AC-001 à AC-080)", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py recherche` (étape 22 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py recherche` (étape 22 du prompt maître, "
              "[`RECHERCHE.md`](RECHERCHE.md)). Une information extérieure n'est jamais tenue pour vraie d'office.", "",
              "## Verdict", "", f"- **{'PRÊT' if r['status'] == 'READY' else 'REJETÉ'}** ({r['status']}).",
              f"- Note {fr(r['score'], '.1f')}/100 ({porte_examen.BAND_FR[r['band']]}) ; critères P0 non satisfaits : "

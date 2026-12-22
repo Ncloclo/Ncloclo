@@ -1,6 +1,6 @@
 # Intelligence causale
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py causal` (étape 26 du prompt
+Mesuré le 09/10/2026 par `python trendguard_bot.py causal` (étape 26 du prompt
 maître, [`CAUSAL.md`](CAUSAL.md)). Corrélation n'est pas causalité ; une
 intervention dans le simulateur n'est pas une expérience réelle.
 

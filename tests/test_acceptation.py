@@ -51,6 +51,16 @@ def test_the_44_criteria_each_have_their_evidence():
     assert ac.band(96) == "PAPER_READY" and ac.band(92) == "PAPER_READY_CANDIDATE" and ac.band(50) == "REJECTED"
 
 
+def test_the_band_follows_the_rounded_score():
+    """La note est arrondie au dixième avant d'être classée : la note gardée
+    et sa bande ne se contredisent jamais (89,97 s'écrit 90,0 : « presque
+    prêt », pas « en validation » ; le contrat refusait ce rapport)."""
+    crit = [ac.Criterion("AC-001", "a", "P1", "a"), ac.Criterion("AC-002", "b", "P1", "b")]
+    measured = {"AC-001": ("PASS", "mesuré"), "AC-002": ("FAIL", "mesuré")}
+    _rows, _fam, score, p0 = ac.grade(crit, measured, {"a": 0.8997, "b": 0.1003})
+    assert score == 90.0 and ac.band(score) == "PAPER_READY_CANDIDATE" and not p0
+
+
 # ---------- Mesures sur un bot paper ----------
 
 def test_a_paper_bot_is_measured_and_matches_its_backtest(paper_run):

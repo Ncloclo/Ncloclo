@@ -234,7 +234,7 @@ def render(r: Dict[str, Any]) -> str:
     actions, qualité."""
     q, e = r["quality"], r["eta"]
     lines = ["# Mission, objectifs et plan", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py objectifs` (étape 27 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py objectifs` (étape 27 du prompt maître, "
              "[`OBJECTIFS.md`](OBJECTIFS.md)). Un plan n'est pas une exécution ; une estimation n'est pas une promesse.",
              "", f"**Mission** : {r['mission']}.", "", f"- {describe(r)}.",
              f"- **{'Prête' if q['status'] != 'NOT_READY' else 'PAS PRÊTE'}** ({q['status']}) ; note "

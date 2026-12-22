@@ -69,6 +69,20 @@ def test_render_html_is_a_standalone_page(replay):
     assert _payload(page)["dates"] == data["dates"]
 
 
+def test_render_html_writes_strict_json_without_losing_trade(replay):
+    """Sans trade perdant (période calme, aucun trade), le facteur de profit
+    vaut l'infini : la page doit rester du JSON strict, sinon JSON.parse
+    échoue et la page se croit sans données."""
+    *_, data = replay
+    metrics = {**data["metrics"], "profit_factor": float("inf"), "sharpe": float("nan")}
+    page = _page(data, metrics=metrics)
+    block = page.split('<script type="application/json" id="replay-data">', 1)[1]
+    block = block.split("</script>", 1)[0]
+    assert "Infinity" not in block and "NaN" not in block
+    payload = json.loads(block, parse_constant=lambda c: pytest.fail(f"constante {c}"))
+    assert payload["metrics"]["profit_factor"] is None and payload["metrics"]["sharpe"] is None
+
+
 def test_render_html_data_cannot_inject_markup(replay):
     """Un texte des données (nom, date…) ne peut ni fermer le bloc JSON ni
     ajouter une balise à la page."""

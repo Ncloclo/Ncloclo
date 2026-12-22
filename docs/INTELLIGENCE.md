@@ -70,6 +70,45 @@ calculé ou écrit de deux façons, une seule a été gardée.
   conservé : +269 % au total, environ +40 % par an, pire baisse −53 %), au lieu
   d'un mélange de deux études.
 
+### Audit du code (22 décembre 2026)
+
+Suite de la même demande. Les pistes relevées dans le code ont été vérifiées
+une à une. Chaque défaut confirmé est corrigé, avec son test.
+
+- **Page de rejeu vide** : sans trade perdant (par exemple aucun trade en
+  marché baissier), le facteur de profit vaut l'infini. Le bloc de données
+  contenait alors « Infinity », qui n'est pas du JSON, et la page affichait
+  « Données du rejeu absentes ». Elle écrit maintenant du JSON strict
+  (`null`), comme le panneau.
+- **Verdict du backtest** : le palier de déploiement et l'acceptation
+  cherchaient le mot « VALIDE » dans les 3 000 premiers caractères de
+  `docs/VALIDATION.md`. Un verdict « INVALIDE » contient « VALIDE » et aurait
+  donc compté comme validé. Seul le verdict du résumé est lu désormais
+  (`moteur_backtest.report_accepted`) : « VALIDE » ou « VALIDE AVEC
+  RÉSERVES », comme la commande `validation`.
+- **Notes des examens** (acceptation, apprentissage, contrôle, cybersécurité,
+  déploiement, porte, recherche) : la bande était calculée sur la note non
+  arrondie. Une note de 89,97 s'affichait « 90,0/100 » avec la bande « en
+  validation », et le contrat refusait ce rapport. La note est arrondie au
+  dixième avant d'être classée (`acceptation.grade`).
+- **Comité** : quatre agents enregistrés (chercheur, macro, dérivés, flux)
+  n'entraient jamais dans l'équipe, alors que `docs/AGENTS.md` en annonce
+  quinze. Leurs relevés étaient préparés chaque nuit pour rien. Ils siègent
+  maintenant (`comite-1.1.0`), sans voter. Le banc d'essai rend les mêmes
+  recommandations, avec le même consensus et le même désaccord (8 scénarios).
+- **Dates des rapports générés** : « Mesuré le 2026-10-09 » dans 16 rapports,
+  ainsi que les périodes, les dates des données de validation et des commits.
+  Les générateurs écrivent « 09/10/2026 » (`texte.jour`). Les rapports déjà
+  écrits sont convertis, sans être recalculés : leurs chiffres ne changent pas.
+- **Veille** : Rachelle disait que le bot lit les annonces de Binance « chaque
+  jour ». Il les lit toutes les heures, et juste avant chaque décision si la
+  dernière lecture a plus de 10 minutes.
+- **Score de sécurité du panneau** : « x / 15 » comptait les simples
+  informations comme des échecs, ce qui avait déjà été corrigé dans le rapport
+  quotidien. Le panneau affiche maintenant les contrôles conformes sur les
+  contrôles vérifiés. Rachelle dit « x protections au vert sur y vérifiées,
+  z pour information ».
+
 ### Ce qui ne change pas
 
 Aucune règle de trading ni aucun paramètre gelé : seulement ce qui est affiché,

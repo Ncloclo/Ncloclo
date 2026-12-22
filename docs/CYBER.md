@@ -1,6 +1,6 @@
 # Cybersécurité et autodéfense (critères AC-001 à AC-070)
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py cyber` (étape 20 du prompt
+Mesuré le 09/10/2026 par `python trendguard_bot.py cyber` (étape 20 du prompt
 maître, [`CYBERSECURITE.md`](CYBERSECURITE.md)). Jamais offensif ; aucun secret
 lu.
 

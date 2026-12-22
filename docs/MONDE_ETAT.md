@@ -1,6 +1,6 @@
 # Modèle du monde et raisonnement
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py monde` (étape 25 du prompt
+Mesuré le 09/10/2026 par `python trendguard_bot.py monde` (étape 25 du prompt
 maître, [`MONDE.md`](MONDE.md)). Une hypothèse n'est jamais un fait ; une
 simulation jamais une observation.
 

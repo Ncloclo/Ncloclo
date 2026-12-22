@@ -1,6 +1,6 @@
 # Exécution réelle par paliers (critères AC-001 à AC-060)
 
-Mesuré le 2026-10-08 par `python trendguard_bot.py deploiement` (étape 17 du
+Mesuré le 08/10/2026 par `python trendguard_bot.py deploiement` (étape 17 du
 prompt maître, [`DEPLOIEMENT_REEL.md`](DEPLOIEMENT_REEL.md)). Aucune promotion
 automatique : seul un réglage que vous changez fait monter d'un palier.
 

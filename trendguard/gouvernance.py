@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import audit, chantiers, contrats, controle, cyber, jumeau, perception, porte_examen, uptime
 from .contrats import GovernanceReport
-from .texte import fr
+from .texte import fr, jour
 
 VERSION = "gouvernance-1.0.0"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -400,7 +400,7 @@ def render(r: Dict[str, Any]) -> str:
     frontières."""
     rd = r["readiness"]
     lines = ["# Gouvernance de l'architecture", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py gouvernance` (documents transverses du prompt "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py gouvernance` (documents transverses du prompt "
              "maître, [`GOUVERNANCE.md`](GOUVERNANCE.md)). Lecture seule.", "",
              f"- **{rd['status']}** ; note {fr(rd['score'], '.0f')}/100" + (f" ; P0 en échec : {', '.join(rd['p0'])}"
                                                                           if rd["p0"] else "") + ".",

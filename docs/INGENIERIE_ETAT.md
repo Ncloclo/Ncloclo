@@ -1,6 +1,6 @@
 # Ingénierie et exploitation
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py ingenierie` (étapes 30 et 31
+Mesuré le 09/10/2026 par `python trendguard_bot.py ingenierie` (étapes 30 et 31
 du prompt maître, [`INGENIERIE.md`](INGENIERIE.md)).
 
 - **READY** ; note 100/100.
@@ -12,16 +12,16 @@ du prompt maître, [`INGENIERIE.md`](INGENIERIE.md)).
 
 | Version | date | changement | IA |
 | --- | --- | --- | --- |
-| `21bbe45` | 2026-10-09 | Étapes 30 et 31 du prompt : ingénierie et exploitation ; changements du code tracés, tests | oui |
-| `e9d9f96` | 2026-10-09 | Documents transverses : gouvernance de l'architecture ; RACI normalisée (un seul responsab | oui |
-| `e155935` | 2026-10-09 | Étape 29 du prompt et ses corrections : perception multi-sources ; observations datées et  | oui |
-| `80fc439` | 2026-10-09 | Étape 28 du prompt : jumeau numérique ; le paper rejoué par la boucle de backtest, Monte-C | oui |
-| `e166f46` | 2026-10-09 | Étape 27 du prompt : mission et objectifs ; la porte du réel en objectifs mesurables, qui  | oui |
-| `dc15a44` | 2026-10-09 | Étape 26 du prompt : intelligence causale ; graphe de la règle éprouvé par intervention da | oui |
-| `457b1c6` | 2026-10-09 | Étape 25 du prompt : raisonnement et modèle du monde ; état classé et daté, ce qui a chang | oui |
-| `546ef7c` | 2026-10-09 | Étape 24 du prompt : mémoire et graphe de connaissances ; reconstruits depuis les sources  | oui |
-| `6006520` | 2026-10-09 | Étape 22 du prompt : recherche et connaissances ; rang, confiance et validité de chaque so | oui |
-| `7b977f6` | 2026-10-09 | Étape 21 du prompt : interface humain-IA ; commandes classées (aucune n'exécute un ordre), | oui |
+| `21bbe45` | 09/10/2026 | Étapes 30 et 31 du prompt : ingénierie et exploitation ; changements du code tracés, tests | oui |
+| `e9d9f96` | 09/10/2026 | Documents transverses : gouvernance de l'architecture ; RACI normalisée (un seul responsab | oui |
+| `e155935` | 09/10/2026 | Étape 29 du prompt et ses corrections : perception multi-sources ; observations datées et  | oui |
+| `80fc439` | 09/10/2026 | Étape 28 du prompt : jumeau numérique ; le paper rejoué par la boucle de backtest, Monte-C | oui |
+| `e166f46` | 09/10/2026 | Étape 27 du prompt : mission et objectifs ; la porte du réel en objectifs mesurables, qui  | oui |
+| `dc15a44` | 09/10/2026 | Étape 26 du prompt : intelligence causale ; graphe de la règle éprouvé par intervention da | oui |
+| `457b1c6` | 09/10/2026 | Étape 25 du prompt : raisonnement et modèle du monde ; état classé et daté, ce qui a chang | oui |
+| `546ef7c` | 09/10/2026 | Étape 24 du prompt : mémoire et graphe de connaissances ; reconstruits depuis les sources  | oui |
+| `6006520` | 09/10/2026 | Étape 22 du prompt : recherche et connaissances ; rang, confiance et validité de chaque so | oui |
+| `7b977f6` | 09/10/2026 | Étape 21 du prompt : interface humain-IA ; commandes classées (aucune n'exécute un ordre), | oui |
 
 Étapes du prompt maître retrouvées dans l'historique : 2, 3, 4, 5, 6, 7, 8, 9,
 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 25, 26, 27, 28, 29.

@@ -1,6 +1,6 @@
 # Recherche et connaissances (critères AC-001 à AC-080)
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py recherche` (étape 22 du
+Mesuré le 09/10/2026 par `python trendguard_bot.py recherche` (étape 22 du
 prompt maître, [`RECHERCHE.md`](RECHERCHE.md)). Une information extérieure n'est
 jamais tenue pour vraie d'office.
 

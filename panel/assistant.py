@@ -531,8 +531,14 @@ def a_risk(ctx: Dict[str, Any]) -> str:
 def a_security(ctx: Dict[str, Any]) -> str:
     sec = ctx.get("security") or {}
     checks = sec.get("checks") or []
-    lines = ["**Votre sécurité**" + (f" : {sec.get('ok', 0)} protections sur {sec.get('total', 0)} "
-                                     "au vert." if checks else ".")]
+    # Conformes sur vérifiés, comme le panneau et le rapport : une simple
+    # information n'est ni un succès ni un échec.
+    ok = sum(1 for c in checks if c.get("ok") is True)
+    warn = sum(1 for c in checks if c.get("ok") is False)
+    info = len(checks) - ok - warn
+    lines = ["**Votre sécurité**" + (f" : {ok} protections au vert sur {ok + warn} vérifiées"
+                                     + (f", {info} pour information" if info else "") + "."
+                                     if checks else ".")]
     icon = {True: "✅", False: "⚠️", None: "ℹ️"}
     for c in checks:
         lines.append(f"- {icon.get(c.get('ok'), 'ℹ️')} {c['label']} : {c['detail']}.")
@@ -606,9 +612,10 @@ def a_comite(ctx: Dict[str, Any]) -> str:
         lines = [f"**Comité d'agents** (bougie du {jour(cm.get('day'))}), sur les cryptos que la règle proposait :"]
         lines += [f"- {v['text'].split(' — ')[0]}" for v in views.values()]
     else:
-        lines = ["**Comité d'agents** : chaque nuit, onze agents (données, technique, quant, régime, sentiment, "
-                 "risque, portefeuille, « pas de trade », critique, équipe rouge, vérificateur) donnent leur avis "
-                 "sur les cryptos que la règle propose d'acheter. Aucune n'était proposée à la dernière décision. "
+        lines = ["**Comité d'agents** : chaque nuit, quinze agents donnent leur avis sur les cryptos que la "
+                 "règle propose d'acheter : onze jugent (données, technique, quant, régime, sentiment, risque, "
+                 "portefeuille, « pas de trade », critique, équipe rouge, vérificateur) et quatre informent sans "
+                 "voter (chercheur, macro, dérivés, flux). Aucune n'était proposée à la dernière décision. "
                  "Pour une crypto précise : python trendguard_bot.py comite aave."]
     lines.append("Leur avis est consultatif : la règle du bot et la porte d'exécution décident, jamais un agent.")
     return "\n".join(lines)
@@ -1146,9 +1153,9 @@ def a_selection(ctx: Dict[str, Any]) -> str:
 
 
 def a_watch(ctx: Dict[str, Any]) -> str:
-    return ("**Veille** : chaque jour, le bot lit les annonces officielles de Binance (une "
-            "crypto que Binance retire n'est plus achetée) et, si des IA sont configurées, "
-            "leur avis sur l'actualité, à titre de conseil seulement. Le détail est dans "
+    return ("**Veille** : toutes les heures, et juste avant chaque décision, le bot lit les annonces "
+            "officielles de Binance (une crypto que Binance retire n'est plus achetée) et, si des IA sont "
+            "configurées, leur avis sur l'actualité, à titre de conseil seulement. Le détail est dans "
             "l'onglet Veille.")
 
 

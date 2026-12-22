@@ -343,7 +343,11 @@ def a_keys(ctx: Dict[str, Any]) -> str:
 def a_security(ctx: Dict[str, Any]) -> str:
     sec = ctx.get("security") or {}
     checks = sec.get("checks") or []
-    lines = ["**Your security**" + (f": {sec.get('ok', 0)} protections out of {sec.get('total', 0)} are green."
+    ok = sum(1 for c in checks if c.get("ok") is True)          # passed out of checked, as in the panel
+    warn = sum(1 for c in checks if c.get("ok") is False)
+    info = len(checks) - ok - warn
+    lines = ["**Your security**" + (f": {ok} protections green out of {ok + warn} checked"
+                                    + (f", {info} for information" if info else "") + "."
                                     if checks else ".")]
     lines += ["My advice:",
               "- Never type a key, a password or a code in a message, even here.",
@@ -416,9 +420,9 @@ def a_selection(ctx: Dict[str, Any]) -> str:
 
 
 def a_watch(ctx: Dict[str, Any]) -> str:
-    return ("**Watch**: every day, the bot reads Binance's official announcements (a crypto that Binance delists "
-            "is no longer bought) and, if AIs are configured, their opinion on the news, as advice only. The "
-            "details are in the Watch tab.")
+    return ("**Watch**: every hour, and just before each decision, the bot reads Binance's official announcements "
+            "(a crypto that Binance delists is no longer bought) and, if AIs are configured, their opinion on "
+            "the news, as advice only. The details are in the Watch tab.")
 
 
 def a_risk(ctx: Dict[str, Any]) -> str:

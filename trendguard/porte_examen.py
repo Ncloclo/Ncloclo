@@ -451,7 +451,7 @@ def render(r: Dict[str, Any]) -> str:
     ch, b = r["chaos"], r["bot"]
     ready = r["status"] == "READY_FOR_CONTROLLED_LIVE_EXECUTION"
     lines = ["# Examen de la porte d'exécution (critères AC-001 à AC-050)", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py porte` (étape 16 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py porte` (étape 16 du prompt maître, "
              "[`PORTE_EXECUTION.md`](PORTE_EXECUTION.md)). L'examen juge la porte, pas le réel : il n'autorise rien. "
              "Le réel reste fermé tant que la porte du réel ne s'ouvre pas, et l'armer reste à vous seul.", "",
              "## Verdict", "",

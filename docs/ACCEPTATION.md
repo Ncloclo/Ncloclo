@@ -1,6 +1,6 @@
 # Acceptation du paper (critères AC-001 à AC-044)
 
-Mesuré le 2026-10-08 par `python trendguard_bot.py acceptation` (étape 13 du
+Mesuré le 08/10/2026 par `python trendguard_bot.py acceptation` (étape 13 du
 prompt maître, [`ACCEPTATION_PAPER.md`](ACCEPTATION_PAPER.md)). Le paper valide
 la préparation ; il n'autorise jamais le réel.
 
@@ -33,7 +33,7 @@ la préparation ; il n'autorise jamais le réel.
 
 | Critère | priorité | état | preuve |
 | --- | --- | --- | --- |
-| AC-001 Démarrage contrôlé (compte, capital, essai daté) | P0 | conforme | essai commencé le 2026-10-05, capital de départ connu ; 1 test(s) du dépôt |
+| AC-001 Démarrage contrôlé (compte, capital, essai daté) | P0 | conforme | essai commencé le 05/10/2026, capital de départ connu ; 1 test(s) du dépôt |
 | AC-002 Aucun accès financier réel | P0 | conforme | mode paper : argent fictif, les clés Binance ne servent pas ; 2 test(s) du dépôt |
 | AC-003 États du compte et transitions | P0 | conforme | compte actif ; 3 test(s) du dépôt |
 | AC-004 Journal (ledger) en ajout seul | P0 | conforme | schéma v5 ; 2 décision(s), 0 contrôle(s) du risque, 1 ordre(s), 1 trade(s) ; intégrité vérifiée ; 1 test(s) du dépôt |
@@ -63,11 +63,11 @@ la préparation ; il n'autorise jamais le réel.
 | AC-028 Attendu et observé (calibrage) | P1 | conforme | glissement des sorties (%) : attendu 0,10, observé 3,35 sur 1 sortie(s) |
 | AC-029 Latence du contrôle | P1 | conforme | contrôle du risque d'un achat : 0,14 ms au 95e centile (cible 50 ms) |
 | AC-030 Disponibilité ≥ 99,9 % | P1 | non conforme | 88,0 % sur 7 jours (cible 99,9 %) |
-| AC-031 Traçabilité de chaque ordre | P0 | conforme | 0 trade(s) remontent à leur ordre, leur contrôle du risque et leur décision ; antérieurs au journal financier, signalés et exclus : ICP acheté le 2026-10-06, AAVE (ouverte) achetée le 2026-10-06, ADA (ouverte) achetée le 2026-10-06 ; 1 test(s) du dépôt |
-| AC-032 Audit complet | P0 | conforme | intact : 1 événement(s), dernier le 2026-10-07 à 02:01 ; 1 test(s) du dépôt |
+| AC-031 Traçabilité de chaque ordre | P0 | conforme | 0 trade(s) remontent à leur ordre, leur contrôle du risque et leur décision ; antérieurs au journal financier, signalés et exclus : ICP acheté le 06/10/2026, AAVE (ouverte) achetée le 06/10/2026, ADA (ouverte) achetée le 06/10/2026 ; 1 test(s) du dépôt |
+| AC-032 Audit complet | P0 | conforme | intact : 1 événement(s), dernier le 07/10/2026 à 02:01 ; 1 test(s) du dépôt |
 | AC-033 Comptes isolés | P0 | conforme | une base par mode (paper, testnet, réel) : trendguard_paper.db |
 | AC-034 Portefeuilles isolés | P0 | conforme | bot libre dans sa propre base (savoir) : il ne touche jamais le portefeuille principal ; 1 test(s) du dépôt |
-| AC-035 Qualité des données avant usage | P0 | conforme | qualité des données du 2026-10-07 : 100/100 (achat refusé sous 50) ; 1 test(s) du dépôt |
+| AC-035 Qualité des données avant usage | P0 | conforme | qualité des données du 07/10/2026 : 100/100 (achat refusé sous 50) ; 1 test(s) du dépôt |
 | AC-036 Donnée manquante jamais transformée en zéro | P0 | conforme | prouvé par 2 test(s) du dépôt |
 | AC-037 Scénarios extrêmes | P0 | conforme | prouvé par 2 test(s) du dépôt |
 | AC-038 Pannes de composants (chaos) | P0 | conforme | prouvé par 3 test(s) du dépôt |
@@ -80,5 +80,5 @@ la préparation ; il n'autorise jamais le réel.
 
 ## Paper et backtest de la même période
 
-Du 2026-10-05 au 2026-10-07 : 3 achat(s) en paper, 3 au backtest, 3
+Du 05/10/2026 au 07/10/2026 : 3 achat(s) en paper, 3 au backtest, 3
 identique(s).

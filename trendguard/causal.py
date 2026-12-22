@@ -35,7 +35,7 @@ import v29
 from . import controle
 from . import trend_strategy as ts
 from .contrats import CausalReport
-from .texte import fr
+from .texte import fr, jour
 
 VERSION = "causal-1.0.0"
 LEVEL_FR = {0: "aucune preuve", 1: "association", 2: "association dans le temps", 3: "hypothèse causale",
@@ -256,7 +256,7 @@ def render(r: Dict[str, Any]) -> str:
     qualité."""
     q = r["quality"]
     lines = ["# Intelligence causale", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py causal` (étape 26 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py causal` (étape 26 du prompt maître, "
              "[`CAUSAL.md`](CAUSAL.md)). Corrélation n'est pas causalité ; une intervention dans le simulateur n'est "
              "pas une expérience réelle.", "",
              f"- **{'PRÊT' if q['status'] == 'READY' else 'REJETÉ'}** ({q['status']}) ; note {fr(q['score'], '.0f')}/100.",
