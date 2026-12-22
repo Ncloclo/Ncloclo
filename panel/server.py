@@ -53,6 +53,7 @@ from trendguard import (
     objectifs,
     report,
     uptime,
+    video_strategie,
 )
 from trendguard import market_watch as mw
 from trendguard import trend_strategy as ts
@@ -147,7 +148,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                  demo: bool = False, password: str = "", loopback: bool = True,
                  lan_urls: Optional[List[str]] = None, news: Any = None,
                  assistant: Any = None, library: Any = None, editor: Any = None, runner: Any = None,
-                 advisor: Any = None):
+                 advisor: Any = None, videos: Any = None):
         self.g = gcfg
         self.data, self.market, self.control, self.hub = data, market, control, hub
         self.news = news
@@ -155,6 +156,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         self.library, self.editor = library, editor          # Atelier (absent en démonstration)
         self.runner = runner                                  # apprentissage continu, lancé par main()
         self.advisor = advisor                                # conseiller de l'Atelier
+        self.videos = videos                                  # agents vidéo de l'Atelier
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -752,6 +754,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/atelier/remove": lambda: self.atelier_remove(body),
             "/api/atelier/retry": lambda: self.atelier_retry(body),
             "/api/atelier/cycle": lambda: self.atelier_cycle(body),
+            "/api/atelier/strategie": lambda: self.atelier_strategy(body),
             "/api/atelier/save": lambda: self.atelier_save(body),
             "/api/atelier/undo": lambda: self.atelier_undo(body),
             "/api/conseiller/ask": lambda: self.conseiller_ask(body),
@@ -788,6 +791,7 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/atelier/upload": "TEACH_BOT", "/api/atelier/note": "TEACH_BOT",
                 "/api/atelier/lesson": "TEACH_BOT", "/api/atelier/remove": "TEACH_BOT",
                 "/api/atelier/retry": "TEACH_BOT", "/api/atelier/cycle": "TEACH_BOT",
+                "/api/atelier/strategie": "TEACH_BOT",
                 "/api/atelier/save": "EDIT_CODE",
                 "/api/atelier/undo": "EDIT_CODE",
                 "/api/conseiller/ask": "TEACH_BOT", "/api/conseiller/review": "TEACH_BOT",
@@ -1016,12 +1020,13 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
     editor = Editor()
     learner = assimilation.Learner(library)
     ai = AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db))
+    advisor = Advisor(learner, editor)
     return PanelApp(gcfg, BotData(gcfg, market), market, BotControl(gcfg),
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=tuple(gcfg.universe)),
                     assistant=Assistant(ai, library, Orchestra(ai, library)),
                     library=library, editor=editor, runner=assimilation.Runner(learner),
-                    advisor=Advisor(learner, editor))
+                    advisor=advisor, videos=video_strategie.Analyzer(library, on_pass=advisor.propose_strategy))
 
 
 class PanelServer(ThreadingHTTPServer):

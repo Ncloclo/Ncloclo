@@ -286,6 +286,30 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
 - Refusé : que le bot réorganise seul son code (pas d'auto-modification) ;
   il propose dans le Conseiller, l'utilisateur valide.
 
+### Agents vidéo (22/12/2026)
+
+Demande de l'utilisateur : des agents qui regardent et écoutent une vidéo de
+trading (ou d'autres documents), comprennent la stratégie, l'apprennent,
+l'étudient et l'appliquent pour améliorer celle du bot (`docs/VIDEOS.md`).
+
+- `trendguard/video_strategie.py` : sept agents sur ce PC (oreille Whisper,
+  œil FFmpeg + RapidOCR + vision locale, analyste par motifs et modèle local,
+  vérificateur, traducteur en 22 briques d'une liste fermée, testeur
+  `strategy_lab.simulate` aux frais et plafonds du bot, juge). Bouton
+  « Analyser la stratégie » de l'Atelier, commande `atelier strategie`.
+- Seules les vidéos chargées dans l'Atelier : aucun téléchargement (conditions
+  de YouTube). Vidéo, transcription et images au modèle local seulement.
+- Juge fixé d'avance, celui des études : Calmar meilleur que TrendGuard sur
+  2018-2022 ET depuis 2023, encore avec des frais doublés, au moins 30 trades
+  par période ; période jamais vue pour information, en rendement total.
+- « À étudier » : proposition « stratégie » du Conseiller, sans bouton
+  Appliquer (refusée par `apply`) ; étude `research/` puis accord de
+  l'utilisateur. La leçon entre dans la bibliothèque ; jamais la règle.
+- Essais : repères retrouvés (Calmar 1,62 puis 0,95 ; +9,5 % sur la période
+  jamais vue, contre −20,5 % pour BTC). Vérificateur durci après de fausses
+  règles du vrai modèle local et du modèle de vision : bon sens de la phrase,
+  lecture des motifs, forme négative. Vision : 172 s par image sur ce PC.
+
 ### Cohérence de l'affichage (21/12/2026)
 
 Demande de l'utilisateur : « rien n'est cohérent » (`docs/INTELLIGENCE.md`,

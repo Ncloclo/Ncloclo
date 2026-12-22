@@ -27,6 +27,9 @@ NOTES = [
     "IA en ligne (1 $ par jour au plus) ; ce qu'il en rapporte est marqué « à vérifier ».",
     "Code : les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est "
     "contrôlée, gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage.",
+    "Vidéos de trading : seulement les fichiers que vous chargez (aucune vidéo n'est téléchargée sur YouTube ou "
+    "ailleurs). Les agents les écoutent et les regardent sur ce PC, rejouent la stratégie sur les données du bot "
+    "et la jugent ; rien ne change dans le bot sans étude et sans votre accord.",
 ]
 
 
@@ -37,6 +40,7 @@ class AtelierRoutes:
     editor: Any
     runner: Any                                     # apprentissage continu (trendguard/assimilation.py)
     advisor: Any                                    # conseiller (panel/conseiller.py)
+    videos: Any                                     # agents vidéo (trendguard/video_strategie.py)
     loopback: bool
     demo: bool
 
@@ -77,6 +81,8 @@ class AtelierRoutes:
                               "kinds": documents.KIND_FR}
         runner = getattr(self, "runner", None)
         out["learning"] = runner.learner.status() if runner is not None else None
+        videos = getattr(self, "videos", None)
+        out["strategies"] = videos.view() if videos is not None and not self.demo else None
         return out
 
     # ---------- Bibliothèque ----------
@@ -120,6 +126,14 @@ class AtelierRoutes:
         started = runner.now()
         return {"ok": started, "message": "Cycle d'apprentissage lancé : le résultat s'affiche dans un moment."
                 if started else "Un cycle d'apprentissage est déjà en cours."}
+
+    def atelier_strategy(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Les agents vidéo sur un élément lu de la bibliothèque : comprendre
+        la stratégie, la rejouer sur les données du bot, la juger (dans un fil)."""
+        videos = getattr(self, "videos", None)
+        if self.demo or videos is None:
+            raise ValueError(DEMO)
+        return videos.start(str(body.get("id") or ""))
 
     # ---------- Conseiller ----------
 
