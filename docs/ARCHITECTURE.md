@@ -182,7 +182,8 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `security.py` | centre de sécurité : état des protections en direct ; alimentation, disque et mémoire repris du rapport quotidien |
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
-| `assistant.py`, `rachelle_en.py`, `news.py` | Rachelle (en français ; en anglais hors du français) ; actualités et marchés |
+| `assistant.py`, `rachelle_en.py`, `news.py` | Rachelle (en français ; en anglais hors du français) : réponse immédiate tirée des données du bot, IA consultées par le socle (`AIHelper.consult`) ; actualités et marchés |
+| `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, vos documents, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
 | `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |
@@ -197,7 +198,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `static/js/detail.js` | fenêtre de détail d'un graphique |
 | `static/js/connexion.js` | mot de passe du panneau |
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, cryptos, positions, veille, journal, réglages) ; `marches.js` : une page par classe d'actifs hors cryptos (matières premières, devises, indices, actions, obligations) ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
-| `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur |
+| `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, bouton « Approfondir », pièces jointes, liens des sources |
 | `static/js/rapport.js` | rapport quotidien et centre de sécurité (onglet Réglages) |
 | `static/app.css` | une feuille, en 12 sections numérotées (sommaire en tête) |
 

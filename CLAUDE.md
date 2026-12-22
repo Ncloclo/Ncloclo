@@ -206,8 +206,9 @@ survivant).
   réflexion, d'où `modeles.LOCAL_NO_THINKING` (`reasoning_effort: none`) sur
   tout appel local. PC : Core Ultra 5 135U, 16 Go (13,7 utilisables), sans
   carte graphique. Le modèle ne reçoit que ce qui tient dans les trois quarts
-  de son contexte (`modeles.fits`). Rachelle (~14 000 jetons), la veille et
-  le prompt complet de l'analyste passent par les IA en ligne.
+  de son contexte (`modeles.fits`). La veille et le prompt complet de
+  l'analyste passent par les IA en ligne ; Rachelle lui donne un dossier à
+  sa taille (voir « Orchestre de Rachelle »).
 - Claude : `claude-opus-5-5` (veille, analyse) et `claude-sonnet-5-5`
   (Rachelle) ; recherche web par Claude pour l'analyste. Aucune clé d'IA en
   ligne saisie à cette date.
@@ -256,6 +257,34 @@ survivant).
   nouveau : le « dark web » (aucun savoir fiable, risque pour le PC et la
   clé Binance) et toute règle changée par un cours sans étude hors
   échantillon.
+
+### Orchestre de Rachelle (22/12/2026)
+
+Demande de l'utilisateur : Rachelle donnait des réponses erronées et ne
+parlait à aucune IA ; elle doit consulter en même temps modèle local, IA en
+ligne, web et fichiers, par des agents qui vérifient, corrigent, fusionnent ;
+le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
+
+- Cause mesurée : 18 réponses sur 40 hors sujet (batterie de questions), et
+  aucune IA appelée (contexte de ~14 000 jetons, modèle local à 4 096, aucune
+  clé en ligne).
+- `panel/orchestre.py` : réponse immédiate d'abord, puis, si le répartiteur
+  le juge utile (notion, crypto, explication, question inconnue, pièce
+  jointe, bouton « Approfondir » ; jamais l'état du bot sans demande, ni la
+  météo), agents en parallèle : faits du bot, cerveau du bot (ses autres
+  analyses), vos documents, actualités, Wikipédia/arXiv, YouTube, pièces
+  jointes ; IA locale (dossier de 4 500 caractères, 600 jetons) et IA en
+  ligne approuvées ; vérificateur phrase par phrase (`orchestre.check`),
+  correcteur, fusion, auditeur. Itinéraire affiché dans le chat
+  (`/api/assistant/job`). Invites `rachelle` 2.0.0 et `rachelle_fusion`
+  1.0.0.
+- Vos documents et pièces jointes : modèle local seulement ; s'ils servent la
+  réponse, aucune IA en ligne n'est appelée.
+- Le bot apprend : une réponse de solidité élevée sur une notion générale
+  entre dans la bibliothèque (« avis d'une IA ») ; jamais l'état du bot, une
+  crypto, vos documents.
+- Refusé : que le bot réorganise seul son code (pas d'auto-modification) ;
+  il propose dans le Conseiller, l'utilisateur valide.
 
 ### Cohérence de l'affichage (21/12/2026)
 

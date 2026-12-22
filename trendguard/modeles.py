@@ -144,8 +144,12 @@ class PromptVersion:
 PROMPTS: Tuple[PromptVersion, ...] = (
     PromptVersion("veille", "1.0.0", "e131eba32e6a", "ACTIVE", "trendguard/market_watch.py",
                   "objet JSON (market_watch.SCHEMA), validé et sourcé"),
-    PromptVersion("rachelle", "1.0.0", "9f29d5a69fae", "ACTIVE", "panel/assistant.py",
-                  "texte, montants vérifiés"),
+    PromptVersion("rachelle", "1.0.0", "9f29d5a69fae", "DEPRECATED", "panel/assistant.py",
+                  "texte, montants vérifiés (remplacée le 22/12/2026 par l'orchestre)"),
+    PromptVersion("rachelle", "2.0.0", "314caea1810e", "ACTIVE", "panel/orchestre.py",
+                  "texte sourcé [n], vérifié phrase par phrase (orchestre.check)"),
+    PromptVersion("rachelle_fusion", "1.0.0", "492a4534eda3", "ACTIVE", "panel/orchestre.py",
+                  "texte fusionné, vérifié phrase par phrase (orchestre.check)"),
     PromptVersion("banc", "2.0.0", "ba4b78a4e40b", "ACTIVE", "trendguard/modeles.py", "un mot ou un nombre"),
     PromptVersion("analyste", "1.2.0", "8674f9a6ba11", "ACTIVE", "trendguard/prompts/trendguard_v1_2.md",
                   "JSON (§9.1), demandes d'outils et bloc mémoire, contrôlés par trendguard/analyste_ia.py"),
@@ -723,13 +727,16 @@ def claude_effort(model: str) -> str:
 def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages: List[Dict[str, str]],
               post: Callable[..., Any] = mw.http_post_json, claude_factory: Optional[Callable[[str], Any]] = None,
               refusal: str = "", max_tokens: int = 1024, web: bool = False,
-              json_mode: bool = False) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
+              json_mode: bool = False, out_tokens: Optional[int] = None
+              ) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
     """Un appel « conversation » par l'adaptateur du fournisseur (SDK
     Anthropic pour Claude, API compatible pour les autres et le modèle
     local) : (texte, (jetons d'entrée, de sortie) quand ils sont donnés).
     Un refus du modèle rend `refusal`. `web` : Claude cherche sur le web
     (outil côté serveur) et ses sources sont ajoutées à la fin du texte.
-    `json_mode` : réponse JSON imposée (API compatible : response_format)."""
+    `json_mode` : réponse JSON imposée (API compatible : response_format).
+    `out_tokens` : longueur maximale de la réponse (API compatible ; pour
+    Claude, la réflexion compte en plus : 16 000 jetons au moins)."""
     if provider.name == "claude":
         if claude_factory is not None:
             client = claude_factory(key)
@@ -738,7 +745,7 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
             client = anthropic.Anthropic(api_key=key, timeout=180.0 if web else 90.0, max_retries=1)
         # Les modèles Claude actuels réfléchissent toujours : la réflexion compte
         # dans max_tokens, d'où la marge ; effort bas pour une réponse rapide.
-        kw: Dict[str, Any] = {"model": model, "max_tokens": max(max_tokens, 16000), "system": system,
+        kw: Dict[str, Any] = {"model": model, "max_tokens": max(max_tokens, out_tokens or 0, 16000), "system": system,
                               "messages": messages, "output_config": {"effort": claude_effort(model)}}
         if web:
             kw["tools"] = [CLAUDE_WEB_SEARCH]
@@ -758,6 +765,8 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
         body.update(LOCAL_NO_THINKING)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
+    if out_tokens:
+        body["max_tokens"] = int(out_tokens)
     resp = post(provider.url, body, {"Authorization": f"Bearer {key}"} if key else {},
                 timeout=LOCAL_TIMEOUT if provider.name == "local" else 60.0)
     u = resp.get("usage") or {}

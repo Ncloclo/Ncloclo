@@ -183,6 +183,10 @@ def test_report_and_command_line(tmp_path, capsys):
     a = an.analyse("cafe", close, NOW, {}, None)
     text = an.report(a)
     assert text.startswith("CAFÉ — ") and "EN UNE PHRASE" in text and "CE QUI ME FERAIT CHANGER D'AVIS" in text
+    assert text.split("\n", 1)[0] == f"CAFÉ — {a['date_cours'][8:10]}/{a['date_cours'][5:7]}/{a['date_cours'][:4]}"
+    a["a_surveiller"] = [{"quoi": "Inflation PCE", "quand": "2026-12-23T13:30"},
+                         {"quoi": "Récolte", "quand": "en ce moment"}]
+    assert "Inflation PCE (23/12/2026 à 13:30 UTC); Récolte (en ce moment)" in an.report(a)
     data = tmp_path / "multi"
     data.mkdir()
     for code in close.columns:

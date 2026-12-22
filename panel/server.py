@@ -68,6 +68,7 @@ from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
 from .editeur import Editor
 from .market import INTERVALS, Market
 from .news import NewsHub
+from .orchestre import Orchestra
 from .security import SecurityCenter
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
@@ -232,7 +233,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "mode": self.g.run_mode, "demo": self.demo,
             "testnet": bool(self.g.binance_testnet and self.g.run_mode == "live"),
             "state": self.control.state(),
-            "equity": eq, "start_equity": start, "peak": shown_peak(eq, peak),
+            "equity": eq, "start_equity": start, "peak": shown_peak(eq, peak), "started_at": st.get("started_at"),
             # Capital dans votre monnaie et retrait complet (trendguard/devise.py).
             "devise": st.get("devise"),
             "drawdown_pct": drawdown_pct(eq, peak),
@@ -361,9 +362,16 @@ class PanelApp(SecurityCenter, AtelierRoutes):
 
     def assistant_context(self) -> Dict[str, Any]:
         """Données PUBLIQUES transmises à l'assistant : aucune clé, aucun
-        mot de passe, rien du fichier .env."""
+        mot de passe, rien du fichier .env. `rachelle` : les IA que son
+        orchestre peut consulter, avec leur état mesuré."""
         brokers = self.data.brokers()
+        st = self.data.state()
+        models = modeles.status(path=modeles.ledger_path(getattr(self.g, "watch_db", "")))
+        orchestra = getattr(self.assistant, "orchestra", None)
         return {"status": self.status(), "news": self.news_view(), "bourses": self.data.exchanges(),
+                "assets": self.assets()["assets"], "trades": self.data.trades(st)[:200],
+                "btc_since": self.btc_since(st),
+                "rachelle": orchestra.describe(models) if orchestra is not None else {},
                 "analyste": self.data.analyste(),
                 "courtiers": {"accounts": brokers.get("accounts"), "prices": brokers.get("prices")},
                 "reasoning": self.data.reasoning(), "positions": self.data.positions(),
@@ -371,7 +379,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                 "report": self.report_view(),
                 "expert": autonomy.read_json(expert.path_for(self.g)) if expert.path_for(self.g) else {},
                 "comite": self.data.state().get("comite") or {},
-                "modeles": modeles.status(path=modeles.ledger_path(getattr(self.g, "watch_db", ""))),
+                "modeles": models,
                 "chantiers": chantiers.summary(self.g, self.data.state()),
                 "finance": self.data.state().get("finance") or {},
                 "strategie": self.data.state().get("strategie") or {},
@@ -393,6 +401,26 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                 "sre": self.report_line("Fiabilité (SRE)"),
                 "deploiement": {"text": deploiement.describe(self.g), "stage": deploiement.current(self.g),
                                 "quality": deploiement.describe_quality(self.data.state().get("qualite_execution"))}}
+
+    def btc_since(self, st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Le bitcoin conservé sans rien faire depuis le départ du bot (règle
+        du projet : tout résultat se compare à lui) : sa clôture du jour du
+        départ et son cours du moment ; {} si l'un manque."""
+        st = self.data.state() if st is None else st
+        born = _ts(st.get("started_at"))
+        if not born:
+            return {}
+        try:
+            rows, _stale = self.market.klines("btc", "1d", min(1000, int((time.time() - born) // 86400) + 3))
+            tick, _stale = self.market.tickers(["btc"])
+        except Exception:                             # Binance injoignable : Rachelle dit que le cours manque
+            return {}
+        day0 = born // 86400 * 86400
+        if not rows or int(rows[0][0]) > day0:        # départ plus ancien que l'historique lu
+            return {}
+        start = next((float(r[4]) for r in rows if int(r[0]) >= day0), None)
+        now = (tick.get("btc") or {}).get("price")
+        return {"start": start, "now": float(now), "since": st.get("started_at")} if start and now else {}
 
     def interface_view(self) -> Dict[str, Any]:
         """Commandes du panneau et leur classe, état global (dix domaines),
@@ -516,9 +544,11 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                 return 429, {"error": "Trop de questions d'un coup : réessayez dans une minute."}
             self._chat_times.append(now)
         lang = str(body.get("lang") or "fr")[:12]
+        files = body.get("files") if isinstance(body.get("files"), list) else []
         r = self.assistant.reply(body.get("message"), body.get("history"), self.assistant_context,
                                  lang=lang, country=str(body.get("country") or "")[:2],
-                                 message_en=body.get("message_en"))
+                                 message_en=body.get("message_en"), files=[str(f)[:40] for f in files[:5]],
+                                 deep=body.get("deep") is True)
         if isinstance(r, dict) and r.get("answer") and not r.get("refused"):
             r["why"] = interface.why(r, self.data.state(), lang=lang)   # « Pourquoi ? » : d'où vient la réponse
         return 200, r
@@ -695,6 +725,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/reasoning": self.data.reasoning,
             "/api/news": self.news_view,
             "/api/assistant": lambda: self.assistant.info(q("lang", "fr")),
+            "/api/assistant/job": lambda: self.assistant.job(q("id")),
             "/api/anticipation": self.anticipation_view,
             "/api/security": self.security_view,
             "/api/report": self.report_view,
@@ -977,16 +1008,18 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
     if demo:
         market = DemoMarket()
         return PanelApp(gcfg, DemoData(market), market, DemoControl(), None, True,
-                        password, loopback, lan_urls, news=DemoNews())
+                        password, loopback, lan_urls, news=DemoNews(),
+                        assistant=Assistant(None, None, Orchestra(demo=True)))
     from trendguard import alerts
     market = Market(quote=gcfg.quote)
     library = documents.Library()
     editor = Editor()
     learner = assimilation.Learner(library)
+    ai = AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db))
     return PanelApp(gcfg, BotData(gcfg, market), market, BotControl(gcfg),
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=tuple(gcfg.universe)),
-                    assistant=Assistant(AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db)), library),
+                    assistant=Assistant(ai, library, Orchestra(ai, library)),
                     library=library, editor=editor, runner=assimilation.Runner(learner),
                     advisor=Advisor(learner, editor))
 

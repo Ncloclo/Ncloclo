@@ -159,15 +159,17 @@ panneau de contrôle ») :
   fenêtre de dialogue polie et chaleureuse sur les objectifs du bot, les marchés
   crypto et financiers (avec les chiffres du moment), le trading, la connexion
   et la configuration d'un téléphone, l'utilisation de l'interface et l'accès au
-  panneau. Réponses intégrées, sans clé ; si une IA de la veille est configurée
-  (Claude de préférence), elle rédige les réponses dans le même périmètre, avec
-  la même personnalité (`PANEL_ASSISTANT_IA=false` pour s'en passer). Garde-fou
-  appliqué avant toute réponse : une clé, un mot de passe, un code ou une phrase
-  de récupération collés sont masqués sans jamais quitter la page, avec le
-  conseil de les révoquer ; toute demande qui toucherait à la sécurité (révéler
-  une clé ou le `.env`, contourner une protection, ouvrir un port, activer les
-  retraits, déplacer des fonds) est refusée poliment en une phrase. Rachelle ne
-  voit que des données publiques et ne peut rien modifier ;
+  panneau. Réponse immédiate tirée des données du bot ; quand la question le
+  mérite, ses agents l'approfondissent (`docs/RACHELLE.md`) : faits et cerveau
+  du bot, vos documents, Wikipédia, arXiv, YouTube, pièces jointes, modèle local
+  et IA en ligne approuvées, chaque phrase vérifiée, réponses fusionnées et
+  notées, itinéraire affiché (`PANEL_ASSISTANT_IA=false` pour s'en passer).
+  Garde-fou appliqué avant toute réponse : une clé, un mot de passe, un code ou
+  une phrase de récupération collés sont masqués sans jamais quitter la page,
+  avec le conseil de les révoquer ; toute demande qui toucherait à la sécurité
+  (révéler une clé ou le `.env`, contourner une protection, ouvrir un port,
+  activer les retraits, déplacer des fonds) est refusée poliment en une phrase.
+  Rachelle ne voit que des données publiques et ne peut rien modifier ;
 - **Anticipation** (tableau de bord) : ce que le bot fera probablement à la
   prochaine clôture, avec les cours du moment et les mêmes règles que le bot
   (`anticipation.py`). Ventes possibles : niveau exact du stop, distance au

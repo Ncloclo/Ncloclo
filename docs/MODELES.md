@@ -44,7 +44,7 @@ réglage « Context length » d'Ollama). Conséquences :
 
 | Usage | Taille de la demande | Modèle local |
 | --- | --- | --- |
-| Rachelle | environ 14 000 jetons | non (il faudrait 16 384 jetons de contexte) |
+| Rachelle (orchestre, depuis le 22/12/2026) | un dossier à sa taille : 4 500 caractères au plus, réponse en 600 jetons | oui (1 à 4 minutes sur ce PC) |
 | Veille quotidienne | environ 3 500 jetons, plus les rapports passés | non (clés seulement) |
 | Analyste, prompt complet | environ 15 000 jetons | non (IA en ligne seulement) |
 | Analyste, question à une autre IA | courte | oui |
@@ -54,7 +54,7 @@ réglage « Context length » d'Ollama). Conséquences :
 
 | Usage | Comment |
 | --- | --- |
-| Rachelle (panneau) | le modèle approuvé le mieux noté répond (politique « réponse rapide ») ; une réponse qui cite un montant absent des données du bot est rejetée ; si le modèle échoue ou est rejeté, le suivant ; si aucun ne répond, Rachelle répond elle-même ; le panneau dit quelle IA a répondu |
+| Rachelle (panneau, `docs/RACHELLE.md`) | réponse immédiate tirée des données du bot ; quand la question le mérite, ses agents consultent en même temps chaque IA approuvée (modèle local compris, sur un dossier à sa taille ; les IA en ligne jamais sur vos documents) ; chaque phrase est vérifiée (montant, pourcentage ou lien absents des sources, promesse, conseil, prévision : retirés), puis les réponses sont fusionnées et notées ; une IA non évaluée ou en échec est tracée dans l'itinéraire |
 | Veille quotidienne | toutes les IA approuvées en parallèle ; une IA non évaluée ou au disjoncteur ouvert n'est pas appelée ; une réponse hors schéma est redemandée une fois puis revalidée ; désaccords détectés, jamais moyennés |
 | Banc d'évaluation | lancé à la saisie d'une clé, ou par `python trendguard_bot.py modeles banc` : questions à réponse connue, justesse et durée mesurées, régression bloquée |
 
@@ -112,7 +112,7 @@ bien, à 25 points près, que le précédent.
 | Routeur et politique (§7-10 ; §8-11) | note pondérée par usage (Rachelle : justesse, réussite, rapidité ; veille : justesse, réussite), sur mesures réelles seulement, « non mesurée » comptant pour neutre ; raison notée à chaque appel |
 | Santé, disjoncteur, repli, mode dégradé (§11-13, §53, §63-64 ; §12-15, §70) | réussite, médiane et 95e centile ; disjoncteur fermé, ouvert, demi-ouvert ; repli tracé ; aucun modèle permis : MODEL_UNAVAILABLE, jamais un modèle non permis à la place ; réponse intégrée |
 | Invites versionnées (§17-18 ; §27-28) | chaque invite a une version et l'empreinte exacte de son texte ; changée sans nouvelle version : refusée, l'IA n'est pas appelée ; version notée avec chaque appel |
-| Sorties vérifiées, invention (§16, §57-58 ; §21) | veille : JSON exigé, redemandé une fois, événements sans source réelle écartés ; Rachelle : un montant absent des données du bot rejette la réponse ; le calcul de référence reste celui du bot |
+| Sorties vérifiées, invention (§16, §57-58 ; §21) | veille : JSON exigé, redemandé une fois, événements sans source réelle écartés ; Rachelle : chaque phrase confrontée au dossier (montant, pourcentage, lien), réponse écartée si plus de la moitié est fautive ; le calcul de référence reste celui du bot |
 | Jetons, coût, budgets (§22-23 ; §31-33) | jetons notés quand ils sont donnés (jamais estimés) ; coût = jetons × prix que vous déclarez ; plafonds de jetons et de coût par jour |
 | Confidentialité, modèle local, sécurité (§31-34 ; §38-43) | un texte qui ressemble à un secret est LOCAL_ONLY : jamais envoyé dehors ; « modèle local » vers Internet refusé ; liste fermée des fournisseurs et de leurs adresses ; aucune IA n'a d'outil ; clés seulement dans `.env` |
 | Plusieurs modèles, consensus, désaccord (§25-27 ; §16-19, §65) | la veille interroge toutes les IA approuvées ; consensus avec état (fort, modéré, faible, aucun, conflit) et scores ; un désaccord net est un contrat (positions de chacun, gravité, issue NO_DECISION) : pas d'avis moyen, alerte d'information pour une crypto détenue |

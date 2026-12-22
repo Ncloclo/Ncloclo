@@ -141,29 +141,43 @@ def test_refusal_never_reaches_the_ai_nor_the_context():
     assert calls == []
 
 
-def test_ai_answer_is_filtered_and_history_cleaned():
-    seen = {}
+def _approved(tmp_path, *models):
+    """Un journal des IA où ces modèles ont réussi leur banc."""
+    from trendguard import modeles
+    path = str(tmp_path / "trendguard_modeles.db")
+    led = modeles.Ledger(path)
+    for provider, model in models:
+        led.bench_record("essai", modeles.bench_version(), {
+            "provider": provider, "model": model, "accuracy": 1.0, "categories": {"faits": 1.0}, "p50_ms": 500,
+            "cases": 8, "errors": 0, "passed": True, "note": ""})
+    led.close()
+    return path
 
-    class AI:
-        provider = object()
-        label = "Claude"
 
-        def ask(self, system, messages):
-            seen["system"], seen["messages"] = system, messages
-            return "Voici : sk-ant-abcdefghijklmnopqrstu et AbCdEf0123456789AbCdEf0123456789AbCd."
+def test_ai_answer_is_filtered_and_history_cleaned(tmp_path):
+    """Rachelle répond tout de suite, puis ses agents consultent l'IA : la
+    conversation transmise est nettoyée (un secret collé n'y est pas) et la
+    réponse de l'IA filtrée (secrets masqués)."""
+    from panel import orchestre
+    path = _approved(tmp_path, ("mistral", "mistral-medium-latest"))
+    seen = []
 
-    a = asst.Assistant(AI())
+    def post(url, payload, headers, timeout):
+        seen.append(payload["messages"][-1]["content"])
+        return {"choices": [{"message": {"content": "Le RSI compare les hausses et les baisses récentes. "
+                                                    "Voici : sk-ant-abcdefghijklmnopqrstu."}}]}
+    ai = asst.AIHelper({"MISTRAL_API_KEY": "k" * 20, "TG_RACHELLE_WEB": "false"}, post=post, ledger_path=path)
+    a = asst.Assistant(ai, None, orchestre.Orchestra(ai, sync=True))
     hist = [{"role": "assistant", "text": "Bonjour"},
             {"role": "user", "text": "mon mot de passe est Soleil2024!"},
             {"role": "assistant", "text": asst.MASKED},
             {"role": "user", "text": "Et la bourse ?"}, {"role": "assistant", "text": "Le CAC…"}]
-    r = a.reply("Quel est l'objectif du bot ?", hist, ctx)
-    assert r["source"] == "Claude" and "sk-ant" not in r["answer"] and "•••" in r["answer"]
-    flat = " ".join(m["content"] for m in seen["messages"])
-    assert "Soleil2024" not in flat and seen["messages"][0]["role"] == "user"
-    assert seen["messages"][-1]["content"].endswith("Quel est l'objectif du bot ?")
-    assert asst.REFUSED in seen["system"] and "84 000" in seen["system"]
-    assert "Rachelle" in seen["system"] and "polie" in seen["system"]
+    r = a.reply("Qu'est-ce que le RSI ?", hist, ctx)
+    assert r["source"] == "local" and "RSI" in r["answer"] and r["job"]["id"]     # la réponse immédiate d'abord
+    snap = a.job(r["job"]["id"])
+    assert snap["state"] == "fini" and "sk-ant" not in snap["answer"] and "•••" in snap["answer"]
+    assert len(seen) == 1 and "Soleil2024" not in seen[0] and "Vous : Et la bourse ?" in seen[0]
+    assert seen[0].startswith("QUESTION : Qu'est-ce que le RSI ?")
 
 
 def test_ai_failure_falls_back_to_local_answer():
@@ -178,6 +192,7 @@ def test_ai_failure_falls_back_to_local_answer():
 
 
 def test_ai_helper_prefers_claude_and_can_be_disabled(tmp_path):
+    from panel import orchestre
     from trendguard import modeles
     path = str(tmp_path / "trendguard_modeles.db")
     led = modeles.Ledger(path)
@@ -201,12 +216,29 @@ def test_ai_helper_prefers_claude_and_can_be_disabled(tmp_path):
                 assert kw["model"] == "claude-sonnet-5-5" and kw["messages"][-1]["role"] == "user"
                 return Resp()
     h.claude_factory = lambda key: Client()
-    assert h.ask("système", [{"role": "user", "content": "salut"}]) == "Bonjour"
+    prompt = ("rachelle", orchestre.EXPERT_SYSTEM)
+    ex = h.consult(["claude"], prompt, "système", [{"role": "user", "content": "salut"}])
+    assert ex.ok and ex.text == "Bonjour" and ex.provider == "claude"
+    assert not h.consult(["openai"], prompt, "s", [{"role": "user", "content": "x"}]).ok   # jamais évaluée
     assert asst.AIHelper(dict(env, PANEL_ASSISTANT_IA="false")).label is None
     assert asst.AIHelper({}).label is None
     other = asst.AIHelper({"MISTRAL_API_KEY": "k"}, post=lambda url, payload, headers, timeout: {
         "choices": [{"message": {"content": "ok"}}]}, ledger_path=path)
-    assert other.label == "Mistral" and other.ask("s", [{"role": "user", "content": "x"}]) == "ok"
+    assert other.label == "Mistral" and other.consult(["mistral"], prompt, "s", [{"role": "user", "content": "x"}]).text == "ok"
+
+
+def test_news_and_night_report_follow_the_question():
+    news = {"items": [{"title": "Le CAC 40 en hausse", "source": "Zonebourse", "category": "finance"},
+                      {"title": "Le bitcoin recule", "source": "Cryptoast", "category": "crypto"}]}
+    crypto = asst.local_answer("Quelles sont les dernières actualités crypto ?", {"news": news})
+    assert crypto["topics"][0] == "news" and "Dernières actualités crypto" in crypto["answer"]
+    assert "Le bitcoin recule" in crypto["answer"] and "CAC 40" not in crypto["answer"]
+    every = asst.local_answer("Quelles sont les dernières actualités ?", {"news": news})["answer"]
+    assert "CAC 40" in every and "Le bitcoin recule" in every
+    assert asst.en.news_kind("latest stock market news") == "finance"
+    assert asst.match("Résume le rapport de cette nuit")[0][1] == "report"
+    assert asst.match("Que va faire le bot cette nuit ?")[0][1] == "anticipation"
+    assert asst.match("Summarize last night's report", "en")[0][1] == "report"
 
 
 def test_anticipation_security_and_advice_answers():
@@ -235,19 +267,22 @@ def test_anticipation_security_and_advice_answers():
         "answer"]
 
 
-def test_rachelle_skips_a_local_model_too_small_for_her_context():
-    """Le contexte de Rachelle fait environ 14 000 jetons : un modèle local
-    réglé à 4 096 la ferait attendre une minute pour rien (mesuré le
-    20/12/2026) ; il n'est pris que s'il peut tout lire."""
+def test_rachelle_gives_the_local_model_only_a_dossier_its_size():
+    """Le modèle local (4 096 jetons par défaut) ne lit qu'un dossier à sa
+    taille : l'orchestre le raccourcit pour lui, et un dossier trop long
+    n'est jamais envoyé (Ollama le couperait sans prévenir)."""
+    from panel import orchestre
     local = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions"}
-    assert asst.AIHelper(local).label is None
     seen = []
 
     def post(url, payload, headers, timeout):
-        seen.append(len(payload["messages"][0]["content"]))
+        seen.append(len(payload["messages"][-1]["content"]))
         return {"choices": [{"message": {"content": "Réponse du modèle local"}}], "usage": {}}
+    prompt = ("rachelle", orchestre.EXPERT_SYSTEM)
+    small = asst.AIHelper(local, post=post)
+    assert small.label == "Modèle local"
+    ex = small.consult(["local"], prompt, orchestre.EXPERT_SYSTEM, [{"role": "user", "content": "x" * 20000}])
+    assert not ex.ok and ex.attempts[0]["refused"] == "dossier trop long pour ce modèle"
     big = asst.AIHelper(dict(local, TG_LLM_LOCAL_CONTEXT="32768"), post=post)
-    assert big.label == "Modèle local"
-    with pytest.raises(RuntimeError):
-        big.ask("x" * 90000, [{"role": "user", "content": "salut"}])  # trop long même pour 32 768 jetons
-    assert seen == []                                                 # rien n'est parti
+    ex = big.consult(["local"], prompt, orchestre.EXPERT_SYSTEM, [{"role": "user", "content": "x" * 90000}])
+    assert not ex.ok and seen == []                                   # trop long même pour 32 768 jetons : rien n'est parti
