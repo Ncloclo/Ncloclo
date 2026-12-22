@@ -28,8 +28,8 @@ frontières (« WAEMU »). Module : `trendguard/brvm.py`.
 
 ## Ce qu'il en fait
 
-- Page « BRVM » du panneau (menu Marchés) : indices, activité du marché, et
-  toutes les actions cotées, avec filtres et recherche.
+- Page « BRVM » du panneau (menu Bourses et courtiers) : indices, activité du
+  marché, et toutes les actions cotées, avec filtres et recherche.
 - Page « Pays du monde » : les huit pays de l'UEMOA montrent le BRVM
   Composite.
 - Sa règle de tendance s'appliquera quand l'historique sera assez long : 150

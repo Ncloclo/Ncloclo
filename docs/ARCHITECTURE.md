@@ -194,7 +194,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `static/js/indicateurs.js` | calculs des indicateurs techniques, purs et testés |
 | `static/js/analyse.js` | graphique d'analyse : prix, indicateurs, panneaux synchronisés, lectures technique et rapide |
 | `static/js/etat.js` | état du bot, barre du haut, bouton AUTO, achat en temps réel |
-| `static/js/navigation.js` | onglets, rafraîchissement de la page affichée |
+| `static/js/navigation.js` | onglets, titre et sous-titre de la page (l'info-bulle de son onglet), rafraîchissement de la page affichée |
 | `static/js/detail.js` | fenêtre de détail d'un graphique |
 | `static/js/connexion.js` | mot de passe du panneau |
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, cryptos, positions, veille, journal, réglages) ; `marches.js` : une page par classe d'actifs hors cryptos (matières premières, devises, indices, actions, obligations) ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
@@ -208,7 +208,10 @@ connaît pas les autres pages ; ce qu'une page doit annoncer passe par un
 `textContent` ; un contrôle (bouton, groupe de boutons, liste, recherche) a la
 hauteur `--ctl-h` ; une couleur d'indicateur vient de la palette validée
 (`--s1` à `--s6`) ; une courbe a sa barre de zoom (`zoom.js`), et un
-rafraîchissement ne défait jamais un zoom fait à la main.
+rafraîchissement ne défait jamais un zoom fait à la main. Un onglet se range
+dans un des cinq groupes du menu, et son info-bulle dit ce que contient sa
+page (écrite sous son titre) ; une page longue se range en parties titrées
+(`.page-part`, `.page-section`).
 
 ## Le paquet `v29/`
 

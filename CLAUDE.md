@@ -153,7 +153,7 @@ survivant).
   réel (il faudrait un courtier). Le XOF a une parité fixe avec l'euro.
 - Panneau : une page par classe d'actifs (`panel/static/js/pages/marches.js`,
   `/api/markets`, `/api/market`), lue dans `data_multi/` et le noyau de
-  savoir ; menu en trois groupes (Mon bot, Marchés, Analyse).
+  savoir ; menu rangé en groupes (voir « Menu et pages »).
 
 ### Profil universel (25/11/2026)
 
@@ -319,6 +319,25 @@ quatrième diagnostic). Règles désormais suivies partout :
   jamais « 21 » en dur ; plafond de positions lu dans la configuration.
 - Mouvement extrême : une seule règle (`qualite.EXTREME`, volume
   `qualite.heavy_volume`).
+
+### Menu et pages (22/12/2026)
+
+Demande de l'utilisateur : réorganiser le menu « de façon logique, bien
+distinguée », ainsi que toutes les pages.
+
+- Menu en cinq groupes titrés, chacun détaché par un trait : Mon bot
+  (tableau de bord, positions, cryptos, graphiques, journal) ; Veille et
+  analyses (actualités, veille, analyste) ; Marchés mondiaux (les cinq
+  classes d'actifs, pays du monde) ; Bourses et courtiers (bourses du monde,
+  BRVM, courtiers) ; Réglages et outils (Réglages, Paiement juste dessous
+  comme demandé le 25/11, Atelier). Au téléphone, les quatre raccourcis
+  restent ceux de Mon bot.
+- Sous le titre de chaque page : ce qu'elle contient, l'info-bulle de son
+  onglet (`i18n.source`, traduite comme tout texte ; cachée au téléphone).
+- Veille en trois parties (le marché aujourd'hui ; avis et sources ; études
+  du bot), Réglages en deux (santé du bot ; préférences) : `.page-part` et
+  `.page-section` ; une partie sans carte affichée disparaît avec son titre.
+  Paiement : les moyens de payer d'abord, la langue en dernier.
 
 ### Profil prudent (20/12/2026)
 

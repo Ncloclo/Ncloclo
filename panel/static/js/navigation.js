@@ -3,6 +3,7 @@
 
 import { $, $$, fdur, toast, withLoader } from "./core.js";
 import { lastOk, nextDecisionAt, refreshStatus, S, statusErr } from "./etat.js";
+import { source } from "./i18n.js";
 
 const PAGES = new Map();            // onglet → { render, period (s) }
 let current = null, lastTab = 0, lastStatus = 0, busy = false;
@@ -40,6 +41,10 @@ export function route() {
   menuBtn.classList.toggle("current", !BAR.has(t));             // page rangée dans le menu
   const title = $("#page-" + t).dataset.title;
   $("#page-title").textContent = title;
+  // Sous le titre : ce que contient la page, l'info-bulle de son onglet (son
+  // texte d'origine, que le panneau traduit comme tout texte affiché).
+  const tab = $(`.tab[data-tab="${t}"]`, sheet);
+  $("#page-sub").textContent = tab ? source(tab, "title") : "";
   window.scrollTo({ top: 0 });
   withLoader(`Chargement : ${title}…`, () => refreshTab(true));
 }

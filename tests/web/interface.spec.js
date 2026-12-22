@@ -20,17 +20,21 @@ function watchErrors(page) {
 test("onglets rangés par usage, nombre de positions sur l'onglet", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#dash");
-  await expect(page.locator(".tab-group")).toHaveText(["Mon bot", "Marchés", "Analyse"]);
-  // Le bot d'abord, puis les marchés (une page par classe d'actifs), l'analyse, Réglages à part en bas,
-  // et Paiement juste en dessous.
-  await expect(page.locator(".tab")).toHaveText(["Tableau de bord", /^Positions/, "Journal", "Courtiers", "Cryptos",
-    "Matières premières",
-    "Devises", "Indices", "Actions", "Obligations", "Pays du monde", "Bourses du monde", "BRVM", "Graphiques", "Actualités", "Veille", "Analyste",
+  await expect(page.locator(".tab-group")).toHaveText(["Mon bot", "Veille et analyses", "Marchés mondiaux",
+    "Bourses et courtiers", "Réglages et outils"]);
+  // Le bot (ses cryptos, leurs graphiques), la veille, les marchés mondiaux (une page par classe
+  // d'actifs, puis les pays), les bourses et courtiers, puis Réglages, Paiement juste en dessous.
+  await expect(page.locator(".tab")).toHaveText(["Tableau de bord", /^Positions/, "Cryptos", "Graphiques", "Journal",
+    "Actualités", "Veille", "Analyste",
+    "Matières premières", "Devises", "Indices", "Actions", "Obligations", "Pays du monde",
+    "Bourses du monde", "BRVM", "Courtiers",
     "Réglages", "Paiement", "Atelier"]);
+  await expect(page.locator("#page-sub")).toHaveText("Capital, régime du marché et décisions du bot");
   await expect(page.locator("#tab-pos")).toHaveText("6");
   await page.locator('.tab[data-tab="positions"]').click();
   await expect(page.locator('.tab[data-tab="positions"]')).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#page-title")).toHaveText("Positions et trades");
+  await expect(page.locator("#page-sub")).toHaveText("Positions ouvertes, trades clos et analyse du portefeuille");
   expect(errors).toEqual([]);
 });
 

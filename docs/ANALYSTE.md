@@ -65,8 +65,8 @@ chaque marché :
 10. **Lacunes** : données qui manquent souvent, relations contredites, experts
    en échec, pour guider l'auto-formation.
 
-Où le voir : la page « Analyste » du panneau (menu Analyse), Rachelle (« que
-penses-tu de l'or ? », « et le café ? »), et la commande :
+Où le voir : la page « Analyste » du panneau (menu Veille et analyses),
+Rachelle (« que penses-tu de l'or ? », « et le café ? »), et la commande :
 
 ```bash
 python trendguard_bot.py analyste          # l'analyse du moment, sans rien garder

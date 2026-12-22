@@ -83,13 +83,14 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .brand { display: flex; gap: 10px; align-items: center; padding: 0 8px; }
 .brand strong { display: block; font-size: 16px; }
 .brand span { display: block; font-size: 12px; color: var(--muted); }
-/* Onglets rangés par usage : un titre par groupe, Réglages à part en bas. */
+/* Onglets rangés par usage, en cinq groupes : chaque titre de groupe est
+   suivi d'un trait qui le détache nettement du groupe précédent. */
 .tabs { display: grid; gap: 2px; align-content: start; overflow-y: auto; min-height: 0; }
 .tab-bar { display: none; }
-.tab-group { margin: 14px 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.tab-group { display: flex; align-items: center; gap: 8px; margin: 14px 12px 4px; font-size: 11px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.tab-group::after { content: ""; flex: 1; min-width: 12px; height: 1px; background: var(--border-2); }
 .tab-group:first-child { margin-top: 0; }
-.tab-sep { width: 100%; margin: 10px 0; border: 0; border-top: 1px solid var(--border); }
-.tab { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--ctl-r); color: var(--ink-2); text-decoration: none; font-weight: 550; position: relative; transition: background .2s, color .2s; }
+.tab { display: flex; align-items: center; gap: 12px; padding: 7px 12px; border-radius: var(--ctl-r); color: var(--ink-2); text-decoration: none; font-weight: 550; position: relative; transition: background .2s, color .2s; }
 .tab:hover { background: var(--surface-2); color: var(--ink); }
 .tab[aria-current="page"] { background: var(--accent-wash); color: var(--ink); }
 .tab[aria-current="page"]::before { content: ""; position: absolute; left: -12px; top: 8px; bottom: 8px; width: 3px; border-radius: 3px; background: var(--accent); }
@@ -99,12 +100,20 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .main { min-width: 0; display: flex; flex-direction: column; }
 .top { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: 12px 20px; flex-wrap: wrap; padding: 14px 24px; background: color-mix(in srgb, var(--bg) 86%, transparent); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
 .top-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.page-sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); max-width: 80ch; }   /* ce que contient la page */
 .top-actions { display: flex; align-items: center; gap: 10px; }
 .updated { font-size: 12px; color: var(--muted); }
 #pages { padding: 22px 24px 40px; max-width: 1400px; width: 100%; }
 .page { display: none; flex-direction: column; gap: 16px; }
 .page.active { display: flex; animation: page-in .45s var(--ease); }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+/* Parties d'une page (Veille, Réglages) : un titre suivi d'un trait, puis
+   ses cartes ; une partie dont aucune carte n'est affichée disparaît. */
+.page-part { display: grid; gap: 16px; min-width: 0; }
+.page-part:not(:has(> :not(.page-section):not([hidden]))) { display: none; }
+.page-section { display: flex; align-items: center; gap: 10px; margin: 8px 0 -4px; font-size: 12px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.page-section::after { content: ""; flex: 1; min-width: 12px; height: 1px; background: var(--border-2); }
+.page-part:first-child > .page-section { margin-top: 0; }
 
 /* ===== 4. Composants : cartes, libellés, pastilles, badges, étiquettes ===== */
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; min-width: 0; }
@@ -692,18 +701,19 @@ dialog[open] { animation: pop .35s var(--ease); }
   .side.open .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; position: fixed; left: 8px; right: 8px; bottom: calc(66px + env(safe-area-inset-bottom, 0px)); z-index: 31; max-height: calc(100dvh - 150px); padding: 10px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius); box-shadow: var(--shadow); animation: pop .25s var(--ease); }
   .side.open .tab-group { grid-column: 1 / -1; margin: 10px 8px 2px; }
   .side.open .tab-group:first-child { margin-top: 2px; }
-  .side.open .tab-sep { grid-column: 1 / -1; margin: 6px 0; }
   .side.open .tab { padding: 9px 10px; font-size: 13.5px; }
   .side.open .tab[aria-current="page"]::before { display: none; }
   .side.open .tab .tab-badge { position: static; margin-left: auto; }
   .menu-open .fab { visibility: hidden; }
   .top { padding: 10px 16px; top: 0; }
   h1 { font-size: 18px; }
+  .page-sub { display: none; }                      /* barre du haut compacte */
   #pages { padding: 14px 16px 96px; }
   .hero { grid-template-columns: minmax(0, 1fr); }
   .big { font-size: 32px; }
   .grid-2 { grid-template-columns: minmax(0, 1fr); }
-  /* Réglages sur une colonne : rapport, sécurité, puis le reste en alternance */
+  /* Réglages sur une colonne, partie par partie : les deux rapports d'abord,
+     puis le reste en alternance */
   #page-settings .col { display: contents; }
   #page-settings .col:nth-child(1) > .card:nth-child(1) { order: 1; }
   #page-settings .col:nth-child(2) > .card:nth-child(1) { order: 2; }
@@ -794,6 +804,7 @@ td.muted { color: var(--muted); }
 
 /* Atelier : apprendre au bot, modifier son code (pages/atelier.js) */
 .at-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 16px; }
+#page-settings .at-bar { margin-bottom: 0; }        /* l'écart des parties suffit */
 .atelier-page .card + .card, .atelier-page .grid-2 { margin-top: 16px; }
 .atelier-page .col { display: grid; gap: 16px; align-content: start; }
 .atelier-page .col .card + .card { margin-top: 0; }

@@ -372,15 +372,22 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "**Utiliser le panneau** :\n"
         "- AUTO (en haut à droite) démarre l'automatisation ; ARRÊTER l'arrête proprement, "
         "sans relance. En mode réel, une confirmation est demandée.\n"
-        "- Tableau de bord : capital, bandeau d'actualités (il s'arrête sous la souris, un "
-        "clic ouvre la page), « Ce que pense le bot », positions et alertes.\n"
-        "- Actualités : marchés crypto et financiers, articles filtrables.\n"
-        "- Graphiques : un clic ouvre le détail (bougies, achats, ventes, stops, zoom).\n"
-        f"- Cryptos : les {en.universe_size(ctx)} cryptos suivies, la raison du choix du bot, filtre "
-        "« Surveillées ».\n"
-        "- Positions, Veille, Journal ; Réglages : démarrage avec l'ordinateur, alertes, "
-        "thème, téléphone.\n"
-        "- Ce bouton Assistant répond à vos questions ; il ne peut rien modifier.")
+        "- Le menu range les pages en cinq groupes ; sous le titre de chaque page "
+        "s'écrit ce qu'elle contient.\n"
+        "- Mon bot : tableau de bord (capital, bandeau d'actualités qui s'arrête sous la "
+        "souris, « Ce que pense le bot », positions et alertes), positions, "
+        f"les {en.universe_size(ctx)} cryptos suivies (raison du choix du bot, filtre "
+        "« Surveillées »), graphiques (un clic ouvre le détail : bougies, achats, ventes, "
+        "stops, zoom), journal.\n"
+        "- Veille et analyses : actualités (marchés crypto et financiers, articles "
+        "filtrables), veille, analyste des matières premières.\n"
+        "- Marchés mondiaux : matières premières, devises, indices, actions, obligations, "
+        "pays du monde.\n"
+        "- Bourses et courtiers : bourses du monde, BRVM, courtiers (comptes de "
+        "démonstration seulement).\n"
+        "- Réglages et outils : réglages (démarrage avec l'ordinateur, alertes, thème, "
+        "langue, téléphone), paiement, atelier.\n"
+        "- Rachelle (en bas à droite) répond à vos questions ; elle ne peut rien modifier.")
 
 
 def a_account(ctx: Dict[str, Any]) -> str:
