@@ -7,11 +7,12 @@ A topic without an English text is answered in French, saying so."""
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from trendguard import analyste, paiements, profil, report_render
-from trendguard.texte import decimales_prix
+from trendguard.texte import decimales_prix, jour
 
 NAME = "Rachelle"
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
@@ -86,6 +87,21 @@ def headlines(news: Dict[str, Any], category: Optional[str], n: int) -> List[str
     return [f"- {i['title']} ({i['source']})" for i in items[:n]]
 
 
+# Famille d'actualités que nomme la question (« actualités crypto », "crypto
+# news") : ses titres d'abord ; aucun mot reconnu, tous les titres.
+NEWS_KINDS = (("crypto", ("crypto", "cryptos", "cryptomonnaie", "cryptomonnaies", "bitcoin", "btc", "ethereum",
+                          "altcoin", "altcoins", "cryptocurrency", "cryptocurrencies")),
+              ("finance", ("bourse", "bourses", "finance", "financiere", "financieres", "economie",
+                           "economique", "actions", "wall street", "stock", "stocks", "economy")))
+
+
+def news_kind(message: str) -> Optional[str]:
+    """La famille d'actualités que nomme la question (crypto, finance), ou None."""
+    t = unicodedata.normalize("NFKD", message or "")
+    t = " " + re.sub(r"[^a-z0-9]+", " ", "".join(c for c in t if not unicodedata.combining(c)).lower()) + " "
+    return next((kind for kind, words in NEWS_KINDS if any(f" {w} " in t for w in words)), None)
+
+
 GLOSSARY = {
     "stop": ("**Stop**: the price level where the bot sells to limit the loss. The closing stop rises with the "
              "price ({trail} × the volatility below the high; {bear}) and is only checked at the daily close, to "
@@ -118,6 +134,67 @@ GLOSSARY = {
             "(euphoria). The bot does not use it to decide; it is shown for information."),
     "dominance": ("**Bitcoin dominance**: bitcoin's share of the total value of cryptos. When it rises, other "
                   "cryptos often do less well."),
+    "rsi": ("**RSI (relative strength index)**: an oscillator from 0 to 100 comparing the size of recent rises and "
+            "falls, most often over 14 periods. Above 70 the market is called « overbought », below 30 « oversold »; "
+            "a strong trend can stay there for a long time. The bot does not use it: it buys the breakout of the "
+            "{breakout_n}-day high, in a bull market, and sells on a trailing stop."),
+    "macd": ("**MACD**: the gap between two exponential moving averages (often 12 and 26 periods), compared with "
+             "its own average (9 periods); their crossings signal a change of momentum, often late. The bot does "
+             "not use it: its rule relies on the breakout, bitcoin's regime and a trailing stop."),
+    "sma": ("**Moving average**: the average of the last N daily closes, which smooths the variations (the "
+            "exponential average gives more weight to recent days). The bot follows only one: bitcoin's "
+            "{regime_sma}-day average. Above it, a bull market: purchases allowed; below it, no purchase."),
+    "bollinger": ("**Bollinger Bands**: a moving average (often 20 days) between two bands two standard deviations "
+                  "away; they widen when volatility rises. The bot does not use them: a combination with a "
+                  "Bollinger strategy, studied (research.combinaisons), did better since 2023 but worse over "
+                  "2018-2022; it was not kept."),
+    "atr": ("**Volatility (ATR)**: the average range of a day (high minus low, opening gap included), over several "
+            "days. The bot uses it for its stops: initial stop at 3 × the volatility, trailing stop at {trail} × the "
+            "volatility below the high ({bear}). A volatile crypto therefore gets a smaller position, for the same "
+            "1% risk."),
+    "volume": ("**Volume**: the quantity traded over a period (in USDT on Binance). A move carried by high volume "
+               "is more significant. The bot checks the bid/ask spread and the order book before buying; a rise of "
+               "more than 60% with a volume at least three times its 30-day median is taken as a real move, not as "
+               "a quotation error."),
+    "support": ("**Support and resistance**: levels where the price has often bounced (support) or stalled "
+                "(resistance). The bot draws none: it buys when the close goes above the {breakout_n}-day high, "
+                "that is, when a resistance is crossed."),
+    "chandelier": ("**Candlestick**: each candle of a chart shows the open, high, low and close of a period. The "
+                   "bot decides on daily candles (close at 00:00 UTC); the panel's charts also show hourly "
+                   "candles."),
+    "capitalisation": ("**Market capitalisation**: the price multiplied by the number of tokens in circulation; it "
+                       "measures the size of a crypto. The crypto market's capitalisation is shown with the "
+                       "markets and news. The bot does not use it to choose."),
+    "stablecoin": ("**Stablecoin**: a token whose price follows a currency (USDT and USDC follow the dollar). The "
+                   "bot's capital is counted in USDT. The risk: a stablecoin losing its peg; the bot's watch "
+                   "monitors this kind of announcement."),
+    "halving": ("**Bitcoin halving**: about every four years, the miners' reward is halved; the last one took place "
+                "in April 2024. The bot does not use it: its rule follows prices only."),
+    "dca": ("**DCA (regular purchases)**: investing the same amount at fixed intervals, whatever the price. It is "
+            "not the bot's method: it only buys on a breakout, in a bull market, risking 1% of the capital per "
+            "purchase."),
+    "levier": ("**Leverage**: borrowing to buy more than one's capital; gains and losses are multiplied accordingly. "
+               "The bot trades spot, without leverage: its leverage study (docs/LEVIER.md) allows none; at 1.25×, "
+               "the worst drop since 2023 would go from −33.6% to −40.3% (emergency stop hit)."),
+    "short": ("**Short selling**: betting on a fall by selling a borrowed asset. The bot does not do it: on Binance "
+              "Spot it only buys, and stays in USDT in a bear market."),
+    "liquidite": ("**Liquidity**: how easily one can buy or sell without moving the price. Before each purchase, the "
+                  "bot checks the bid/ask spread (0.5% at most) and the offers near the price; otherwise it "
+                  "postpones the purchase."),
+    "slippage": ("**Slippage**: the gap between the price wanted and the price obtained. The bot's historical "
+                 "results count 0.1% slippage per order on top of fees: a round trip costs about 0.4% of the "
+                 "price."),
+    "ordre": ("**Orders**: a market order executes at once at the best available price; a limit order waits for a "
+              "given price; a stop order triggers at a threshold. The bot decides once a day, after the 00:00 UTC "
+              "close, and places its catastrophe stop on Binance. In paper mode, no real order is sent."),
+    "sharpe": ("**Sharpe ratio**: the return above the risk-free rate divided by the volatility of returns; the "
+               "higher it is, the steadier the gain. The bot rather judges its studies by the Calmar ratio (annual "
+               "return divided by the worst drop): 1.62 over 2018-2022 and 0.95 since 2023 for the current rule "
+               "(docs/LEVIER.md)."),
+    "backtest": ("**Backtest**: replaying a rule on price history. The bot's (Binance prices, fees and slippage "
+                 "included): from 01/01/2023 to 22/11/2026, about +32% a year, worst drop −34%; BTC simply held "
+                 "over the same period: +269% in total, worst drop −53%. The settings were chosen over 2018-2022 "
+                 "and frozen on 23/05/2026. Past results, no guarantee."),
 }
 
 
@@ -260,10 +337,14 @@ def a_finance(ctx: Dict[str, Any]) -> str:
 
 
 def a_news(ctx: Dict[str, Any]) -> str:
-    heads = headlines(ctx.get("news") or {}, None, 5)
+    news = ctx.get("news") or {}
+    kind = news_kind(ctx.get("message", ""))
+    heads = headlines(news, kind, 5) if kind else []
+    title = {"crypto": "Latest crypto news", "finance": "Latest financial news"}.get(kind or "") if heads else None
+    heads = heads or headlines(news, None, 5)
     if not heads:
         return "The news is loading: try again in a minute."
-    return "\n".join(["**Latest news** (third-party information, not verified):"] + heads)
+    return "\n".join([f"**{title or 'Latest news'}** (third-party information, not verified):"] + heads)
 
 
 def a_phone(ctx: Dict[str, Any]) -> str:
@@ -523,6 +604,305 @@ def a_paiements(ctx: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+BOT_STATES = {"running": "running", "stopped": "stopped", "starting": "starting", "stopping": "stopping",
+              "restarting": "restarting automatically"}      # the bot itself (STATES: broker accounts)
+REASONS = {"STOP": "closing stop hit", "EXCHANGE_STOP": "catastrophe stop (placed on Binance) hit",
+           "DELISTED": "delisted by Binance", "STOP_LATE": "closing stop (catch-up)", "TP": "profit taken"}
+FCFA_PER_EUR = 655.957                  # fixed parity of the CFA franc (BCEAO, BEAC)
+
+
+def _since(st: Dict[str, Any]) -> str:
+    return f" since the start on {jour(st['started_at'])}" if st.get("started_at") else ""
+
+
+def a_positions(ctx: Dict[str, Any]) -> str:
+    """Open positions, their result and their stop."""
+    st = ctx.get("status") or {}
+    view = ctx.get("positions") or {}
+    pos = view.get("positions") or []
+    most = int(st.get("max_positions") or 8)
+    if not pos:
+        bear = (f" The market is bearish (bitcoin below its {rules(ctx)['regime_sma']}-day average): no purchase "
+                "while it lasts." if st.get("regime_bull") is False else "")
+        cash = f" ({num(st['equity'])} USDT)" if st.get("equity") is not None else ""
+        return f"**No open position**: the bot is entirely in USDT{cash}.{bear} It can hold {most} positions at most."
+    lines = [f"**{len(pos)} open position(s)** out of {most} at most:"]
+    for p in pos[:8]:
+        parts = [f"bought at {px(p.get('entry'))}"]
+        if p.get("price") is not None:
+            parts.append(f"price {px(p['price'])}")
+        if p.get("pnl_pct") is not None:
+            parts.append(pc(p["pnl_pct"]))
+        if p.get("r") is not None:
+            parts.append(f"{float(p['r']):+.2f} R")
+        if p.get("stop") is not None:
+            dist = f" ({pc(p['stop_dist_pct'])} from the price)" if p.get("stop_dist_pct") is not None else ""
+            parts.append(f"stop {px(p['stop'])}{dist}")
+        since = f", since {jour(p['entry_date'])}" if p.get("entry_date") else ""
+        lines.append(f"- {str(p.get('asset', '')).upper()}: " + ", ".join(parts) + since + ".")
+    if view.get("stale"):
+        lines.append("(Current prices unavailable: results may be missing.)")
+    lines.append("Each position is sold if the daily close falls below its stop; a catastrophe stop placed on Binance "
+                 "protects it between two closes.")
+    return "\n".join(lines)
+
+
+def _trade_line(t: Dict[str, Any]) -> str:
+    parts = []
+    if t.get("entry") and t.get("exit"):
+        parts.append(f"bought {px(t['entry'])} → sold {px(t['exit'])}")
+    if t.get("r") is not None:
+        parts.append(f"{float(t['r']):+.2f} R")
+    if t.get("pnl") is not None:
+        parts.append(f"{float(t['pnl']):+,.2f} USDT")
+    if t.get("days") is not None:
+        parts.append(f"{t['days']} d")
+    code = str(t.get("reason") or "")
+    why = REASONS.get(code, code.lower() or "reason not recorded")
+    return f"- {str(t.get('asset', '')).upper()} on {jour(t.get('date'))}: " + ", ".join(parts) + f" ({why})."
+
+
+def a_trades(ctx: Dict[str, Any]) -> str:
+    """Closed trades (count, success, latest), and why a named crypto was sold."""
+    from .assistant import assets_named  # late import: assistant imports this module
+    st = ctx.get("status") or {}
+    trades = list(ctx.get("trades") or [])
+    since = _since(st)
+    named = assets_named(ctx.get("message", ""), ctx)
+    rule = (f"The bot sells when the daily close falls below its trailing stop, which rises with the price "
+            f"({rules(ctx)['trail']} × the volatility below the high): it is its rule, applied without exception.")
+    if named:
+        mine = [t for t in trades if t.get("asset") in named]
+        names = ", ".join(a.upper() for a in named)
+        if not mine:
+            total = f"It has made {len(trades)} trade(s) in all." if trades else "It has not made any trade yet."
+            return f"The bot has sold no {names} position{since}: it did not buy any. {total}\n{rule}"
+        return "\n".join([f"**Trades on {names}**{since}:"] + [_trade_line(t) for t in mine[:5]] + [rule])
+    if not trades:
+        bear = (f" The market is bearish (bitcoin below its {rules(ctx)['regime_sma']}-day average): the rule does "
+                "not buy while it lasts." if st.get("regime_bull") is False else "")
+        return (f"**No closed trade{since}**: the bot has not bought or sold anything yet.{bear} In the long run, "
+                "expect 35 to 50% winning trades: a few big gains make the result.")
+    wins = [t for t in trades if float(t.get("pnl") or 0) > 0]
+    pnl = sum(float(t.get("pnl") or 0) for t in trades)
+    total_r = sum(float(t.get("r") or 0) for t in trades)
+    return "\n".join([f"**{len(trades)} closed trade(s){since}**: {len(wins)} winning "
+                      f"({len(wins) / len(trades) * 100:.0f}%), result {pnl:+,.2f} USDT, i.e. {total_r:+.2f} R.",
+                      "Latest trades:"] + [_trade_line(t) for t in trades[:5]]
+                     + ["Details: Positions page."])
+
+
+def a_performance(ctx: Dict[str, Any]) -> str:
+    """The bot's result since its start, against bitcoin simply held over the same period, then the history."""
+    st = ctx.get("status") or {}
+    lines = [f"**The bot's performance**{_since(st)}:"]
+    eq, start = st.get("equity"), st.get("start_equity")
+    if eq is not None and start:
+        lines.append(f"- The bot: {num(start)} → {num(eq)} USDT, i.e. {pc((eq / start - 1) * 100)}.")
+    btc = ctx.get("btc_since") or {}
+    if btc.get("start") and btc.get("now"):
+        lines.append(f"- BTC simply held over the same period: {px(btc['start'])} → {px(btc['now'])} USDT, i.e. "
+                     f"{pc((btc['now'] / btc['start'] - 1) * 100)}.")
+    else:
+        lines.append("- BTC held over the same period: starting price unavailable for now.")
+    if not ctx.get("trades"):
+        lines.append("- No closed trade: the capital has not moved yet"
+                     + (" (bear market: the rule does not buy)." if st.get("regime_bull") is False else "."))
+    lines.append("History on Binance's real prices (fees included): from 01/01/2023 to 22/11/2026, about +32% a year "
+                 "(worst drop −34%) against +269% in total for BTC held (worst drop −53%); over 2018-2022, +41% a "
+                 "year (worst drop −25%) against +24% in total for BTC. Past results, no guarantee: in a strong rise, "
+                 "holding bitcoin has often done better; the bot's interest is to limit the drops.")
+    return "\n".join(lines)
+
+
+def a_asset(ctx: Dict[str, Any]) -> str:
+    """The card of a named crypto, all the bot knows of it (price, position, today's reason, its financial
+    analysis, the committee, news), with no price forecast."""
+    from .assistant import asset_label, assets_named  # late import: assistant imports this module
+    named = assets_named(ctx.get("message", ""), ctx)
+    if not named:
+        return a_crypto_market(ctx)
+    rows = {r.get("asset"): r for r in ctx.get("assets") or []}
+    held = {p.get("asset"): p for p in (ctx.get("positions") or {}).get("positions") or []}
+    views = (ctx.get("comite") or {}).get("views") or {}
+    fi = ctx.get("finance") or {}
+    news = (ctx.get("news") or {}).get("items") or []
+    cards = []
+    for a in named[:3]:
+        r = rows.get(a) or {}
+        lines = [f"**{asset_label(a)}**"]
+        if r.get("price") is not None:
+            ch = f", {pc(r['change_pct'])} over 24 h" if r.get("change_pct") is not None else ""
+            span = (f" (high {px(r['high'])}, low {px(r['low'])})"
+                    if r.get("high") is not None and r.get("low") is not None else "")
+            lines.append(f"- Price: {px(r['price'])} USDT{ch}{span}.")
+        else:
+            lines.append("- Price unavailable for now (Binance unreachable or crypto outside the universe).")
+        if r.get("volume_quote"):
+            lines.append(f"- Volume traded over 24 h: {num(float(r['volume_quote']) / 1e6, 1)} million USDT.")
+        p = held.get(a)
+        if p:
+            gain = f", {pc(p['pnl_pct'])}" if p.get("pnl_pct") is not None else ""
+            dist = f" ({pc(p['stop_dist_pct'])} from the price)" if p.get("stop_dist_pct") is not None else ""
+            lines.append(f"- Held by the bot: bought at {px(p.get('entry'))}{gain}, stop at {px(p.get('stop'))}{dist}.")
+        elif r:
+            lines.append("- The bot does not hold it at the moment.")
+        if r.get("vetoed"):
+            lines.append(f"- Blocked by the watch: {r.get('veto_reason') or 'official Binance announcement'}.")
+        if r.get("why"):
+            lines.append(f"- Today's reason (in French): {r['why']}")
+        fa = (fi.get("assets") or {}).get(a) or {}
+        if fa.get("reco"):
+            reco = {"BUY_SIGNAL": "the rule's buy signal", "WATCH": "to watch", "NO_TRADE": "no trade"}
+            why = f" ({' ; '.join(fa['reasons'][:2])}, in French)" if fa.get("reasons") else ""
+            past = (f"; in comparable past cases, up after 30 days {num(fa['p_up'] * 100, 0)}% of the time "
+                    f"({fa.get('cases')} cases)" if fa.get("p_up") is not None else "")
+            lines.append(f"- Financial analysis (candle of {jour(fi.get('day'))}) — {a.upper()}: "
+                         f"{reco.get(fa['reco'], fa['reco'])}{why}{past}. It helps to understand; it does not "
+                         "decide.")
+        if a in views and views[a].get("text"):
+            lines.append(f"- Agent committee (advisory, in French): {views[a]['text']}")
+            lines += [f"  - {r}" for r in views[a].get("reasons", [])[1:3]]
+        lines += [f"- News: {i['title']} ({i.get('source', '')})"
+                  for i in [i for i in news if a in (i.get("assets") or [])][:2]]
+        cards.append("\n".join(lines))
+    cards.append("I give neither personal investment advice nor price forecasts: the bot only buys a crypto if its "
+                 f"close breaks its {rules(ctx)['breakout_n']}-day high, in a bull market.")
+    return "\n\n".join(cards)
+
+
+def a_universe(ctx: Dict[str, Any]) -> str:
+    """How many cryptos the bot follows, and which."""
+    st = ctx.get("status") or {}
+    uni = [str(a).upper() for a in st.get("universe") or []]
+    n = len(uni) or universe_size(ctx)
+    sel = st.get("selection") or {}
+    lines = [f"**The bot follows {n} cryptos** quoted in USDT on Binance Spot" + (f": {', '.join(uni)}." if uni else ".")]
+    lines.append("- " + ("Auto selection: all can be bought" if sel.get("mode") != "manual"
+                         else f"Manual selection: {len(sel.get('active') or [])} can be bought")
+                 + "; the bot only buys one on its signal, in a bull market.")
+    if n > 21:
+        lines.append("- The original 21, plus those added by TG_UNIVERSE (research.univers_crypto study, in paper "
+                     "only).")
+    lines.append("To choose: Cryptos page ▸ selection.")
+    return "\n".join(lines)
+
+
+def a_sante(ctx: Dict[str, Any]) -> str:
+    """Is the bot well? State, report, incidents, reliability."""
+    st = ctx.get("status") or {}
+    state = BOT_STATES.get(st.get("state"), st.get("state") or "unknown")
+    lines = [f"**The bot's health**: it is {state} ({'real' if st.get('mode') == 'live' else 'paper'} mode)."]
+    r = ctx.get("report") or {}
+    if r.get("ready"):
+        ok, n = report_render.judged(r.get("score"))
+        lines.append(f"- Report of {jour(r.get('day'))}: {ok} compliant checks out of {n} verified.")
+        lines += [f"- To do (in French): {reco}" for reco in (r.get("recommendations") or [])[:2]]
+    view = ctx.get("controle") or {}
+    if view.get("text"):
+        lines.append(f"- Control plane (in French): {view['text']}.")
+    incidents = view.get("incidents") or []
+    lines += [f"- Incident {i.get('severity', '')}: {i.get('what', '')} ({i.get('detail', '')})."
+              for i in incidents[:3]]
+    if view and not incidents:
+        lines.append("- No open incident.")
+    if (ctx.get("sre") or {}).get("text"):
+        lines.append(f"- Reliability (in French): {ctx['sre']['text']}.")
+    lines.append("Every change to the code first passes its automatic checks (tests, Ruff, web pages in Chrome). Full "
+                 "diagnosis: python trendguard_bot.py expert. If a figure seems wrong to you, tell me which one: the "
+                 "« Why? » button shows where it comes from.")
+    return "\n".join(lines)
+
+
+def a_rachelle(ctx: Dict[str, Any]) -> str:
+    """How Rachelle answers, which AIs she consults (measured state), how to add one."""
+    r = ctx.get("rachelle") or {}
+    lines = ["**How I answer**: first at once, on this PC, with my written rules and the bot's data; then, for a "
+             "question that deserves it, my orchestra of agents goes deeper in parallel and the answer is enriched in "
+             "the chat, with each agent's itinerary:",
+             "- collecting: bot facts, the bot's brain (its analyses close to the question), your documents and what "
+             "it has learned, news, web (Wikipedia, arXiv), videos (YouTube), attachments;"]
+    if r.get("demo"):
+        lines.append("- in the demo, the agents are simulated: no AI and no web reading.")
+    else:
+        loc = r.get("local")
+        lines.append(f"- local AI: {loc['label']} ({loc['model']}), {loc['state']}; only it reads your documents and "
+                     "attachments;" if loc else
+                     "- local AI: none (TG_LLM_LOCAL_URL and TG_LLM_LOCAL_MODEL in .env, with Ollama);")
+        cloud = r.get("cloud") or []
+        lines.append("- online AIs: " + ", ".join(f"{c['label']} ({c['state']})" for c in cloud)
+                     + "; they receive the question, the bot's facts and public sources, never your documents;"
+                     if cloud else
+                     "- online AIs: no key yet; to add one: python trendguard_bot.py watch set-key claude (masked "
+                     "entry, benchmark run automatically);")
+        if r.get("ai_enabled") is False:
+            lines.append("- PANEL_ASSISTANT_IA=false: no AI is consulted.")
+    lines.append("- finally a checker (amounts, percentages and links absent from the sources, promises of gains, "
+                 "personal advice), a corrector, the merger and an auditor that rates the answer's reliability; a "
+                 "reliable answer on a notion enters my memory (Workshop): I learn.")
+    lines.append("If an answer seems wrong to you, tell me which one: « Why? » shows where it comes from, and you can "
+                 "teach me the right answer in the Workshop (lesson).")
+    return "\n".join(lines)
+
+
+def a_capacites(ctx: Dict[str, Any]) -> str:
+    """What Rachelle can read (documents, images, audio, video)."""
+    r = ctx.get("rachelle") or {}
+    tools = r.get("tools") or {}
+    if r.get("attach") is False:
+        return ("I read your files on this PC (documents, images, audio, video), but not in the demo: open the real "
+                "panel, then the chat's paperclip 📎 or the Workshop.")
+    return "\n".join([
+        "**Yes, I read your files, on this PC**: attach them with the chat's paperclip 📎 (or in the Workshop), then "
+        "ask your question:",
+        "- documents: PDF, Word, Excel, PowerPoint, texts, web pages"
+        + ("" if tools.get("pdf", True) else " (PDF: install pypdf)") + ";",
+        "- images: text read by OCR" + (" and description by the local vision model" if tools.get("vision") else "")
+        + ";",
+        "- audio and video: speech transcribed by Whisper"
+        + ("" if tools.get("whisper", True) and tools.get("ffmpeg", True) else " (install faster-whisper and FFmpeg)")
+        + "; I do not watch a video's images;",
+        "- everything is read on this PC: your files' content only goes to the local model, never to an online AI."])
+
+
+def a_conversion(ctx: Dict[str, Any]) -> str:
+    """Euro, dollar, USDT and CFA franc, at the current rate."""
+    from .assistant import AMOUNT_ASKED  # late import: assistant imports this module
+    d = (ctx.get("status") or {}).get("devise") or {}
+    eurusd = d.get("eurusdt")
+    lines = ["**Conversions** (current rates, for information):",
+             "- 1 euro = 655.957 CFA francs (fixed parity of the BCEAO and the BEAC)."]
+    if eurusd:
+        lines.append(f"- 1 dollar ≈ {FCFA_PER_EUR / eurusd:,.1f} CFA francs (1 euro ≈ {eurusd:.4f} dollar, Binance "
+                     f"rate of {jour(d.get('at'))}).")
+    if d.get("rate") and d.get("code") not in (None, "USDT", "USD", "FCFA", "XOF"):
+        lines.append(f"- 1 USDT ≈ {float(d['rate']):,.2f} {d.get('label') or d['code']}.")
+    m = AMOUNT_ASKED.search(ctx.get("message", "") or "")
+    if m and eurusd:
+        raw = re.sub(r"[ \u00a0\u202f]", "", m.group(1))
+        raw = raw.replace(",", ".") if re.fullmatch(r"\d+,\d{1,2}", raw) else raw.replace(",", "")
+        try:
+            v = float(raw)
+        except ValueError:
+            v = 0.0
+        unit = m.group(2).lower()
+        if v > 0 and unit in ("$", "usdt", "usd", "dollar", "dollars"):
+            lines.append(f"- {v:,.2f} dollars ≈ {v * FCFA_PER_EUR / eurusd:,.0f} CFA francs ≈ {v / eurusd:,.2f} euros.")
+        elif v > 0 and unit in ("€", "euro", "euros"):
+            lines.append(f"- {v:,.2f} euros = {v * FCFA_PER_EUR:,.0f} CFA francs ≈ {v * eurusd:,.2f} dollars.")
+        elif v > 0:
+            lines.append(f"- {v:,.0f} CFA francs ≈ {v / FCFA_PER_EUR:,.2f} euros ≈ {v / FCFA_PER_EUR * eurusd:,.2f} "
+                         "dollars.")
+    if not eurusd:
+        lines.append("- The dollar rate is not known to the bot yet (read from Binance at each cycle).")
+    lines.append("The real rate of a transaction depends on your bank or payment service (exchange fees on top).")
+    return "\n".join(lines)
+
+
+def a_meteo(ctx: Dict[str, Any]) -> str:
+    return "I don't check the weather: it is not my field. " + SCOPE
+
+
 EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "hello": a_hello, "who": a_who, "thanks": a_thanks, "bye": a_bye, "objectives": a_objectives,
     "anticipation": a_anticipation, "status": a_status, "crypto_market": a_crypto_market, "finance": a_finance,
@@ -530,8 +910,10 @@ EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
     "report": a_report, "advice": a_advice, "sell": a_sell, "selection": a_selection, "watch": a_watch,
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
-    **{k: gloss(k) for k in ("stop", "breakout", "regime", "r", "drawdown", "paper", "spread", "fees", "trend",
-                             "fng", "dominance")},
+    "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
+    "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,
+    "conversion": a_conversion, "meteo": a_meteo,
+    **{k: gloss(k) for k in GLOSSARY},
 }
 # English keywords of each topic (normalised: lower case, no accents nor
 # punctuation) ; the French ones still count, a person may mix both.
@@ -546,7 +928,25 @@ KEYS: Dict[str, Tuple[str, ...]] = {
                      "will buy", "next sale", "next purchase", "probability", "probable", "next decision",
                      "worst case"),
     "status": ("status", "state", "bot state", "state of the bot", "balance", "capital", "how much", "profit",
-               "loss", "result", "running", "positions", "is the bot running", "portfolio value"),
+               "loss", "result", "running", "is the bot running", "portfolio value", "how is the bot"),
+    "positions": ("positions", "open positions", "my positions", "what does the bot hold", "holdings",
+                  "what is held", "stops"),
+    "trades": ("trades", "closed trades", "trade history", "last trades", "why did the bot sell", "why sold",
+               "sales history", "sold"),
+    "performance": ("performance", "how much has the bot made", "how much did the bot make", "compared to bitcoin",
+                    "versus bitcoin", "vs bitcoin", "beat bitcoin",
+                    "compare to bitcoin", "compare with bitcoin", "compared with bitcoin", "against bitcoin",
+                    "better than bitcoin", "worse than bitcoin", "since the start", "return so far"),
+    "universe": ("which cryptos", "how many cryptos", "cryptos followed", "list of cryptos", "universe",
+                 "coins followed"),
+    "sante": ("health", "is the bot ok", "is everything ok", "bug", "bugs", "errors", "incidents", "malfunction"),
+    "rachelle": ("how do you answer", "which ai", "local ai", "local model", "ollama", "llm", "online ai",
+                 "cloud ai", "are you connected", "your sources", "wrong answers"),
+    "capacites": ("can you read", "read a file", "read an image", "read a pdf", "image", "images", "video",
+                  "videos", "audio", "attachment", "attach a file", "upload a file"),
+    "conversion": ("convert", "conversion", "exchange rate", "cfa", "cfa franc", "cfa francs", "fcfa", "xof",
+                   "in euros", "in dollars"),
+    "meteo": ("weather", "temperature", "rain", "sunny"),
     "crypto_market": ("crypto market", "~crypto", "~cryptos", "~bitcoin", "~btc", "~ethereum", "how is the market",
                       "~market", "market trend", "altcoins"),
     "finance": ("stock market", "stocks", "shares", "s p 500", "nasdaq", "dow jones", "gold", "oil", "~dollar",
@@ -570,7 +970,8 @@ KEYS: Dict[str, Tuple[str, ...]] = {
                "sms"),
     "autonomy": ("autonomous", "autonomy", "restart", "reboot", "computer", "start with the computer", "crash",
                  "supervisor"),
-    "report": ("report", "daily report", "security report", "backup", "backups"),
+    "report": ("report", "daily report", "security report", "backup", "backups", "last night s report",
+               "report from last night", "tonight s report", "nightly report", "summarize the report"),
     "advice": ("should i", "advice", "prediction", "forecast", "will it go up", "will it go down", "best crypto",
                "what to buy", "invest"),
     "sell": ("sell", "selling", "sold", "sale", "sales", "take profit", "profits", "gains", "when does it sell"),
@@ -578,7 +979,7 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "watch": ("watch", "~ai", "announcements", "delisting", "delisted", "blocked"),
     "stop": ("stop", "stop loss", "trailing stop", "catastrophe stop"),
     "breakout": ("breakout", "new high"),
-    "regime": ("regime", "moving average", "bull market", "bear market", "bullish", "bearish"),
+    "regime": ("regime", "bull market", "bear market", "bullish", "bearish"),
     "risk": ("risk", "risks", "position size", "1 percent", "how much does it bet"),
     "r": ("r multiple", "what does r mean", "in r"),
     "drawdown": ("drawdown", "emergency stop", "kill switch"),
@@ -588,6 +989,25 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "trend": ("trend following", "trend"),
     "fng": ("fear", "greed", "fear and greed"),
     "dominance": ("dominance",),
+    "rsi": ("rsi", "relative strength", "overbought", "oversold"),
+    "macd": ("macd",),
+    "sma": ("moving average", "moving averages", "sma", "ema", "exponential moving average"),
+    "bollinger": ("bollinger", "bollinger bands"),
+    "atr": ("atr", "average true range", "volatility"),
+    "volume": ("volume", "trading volume"),
+    "support": ("support", "resistance", "support and resistance"),
+    "chandelier": ("candle", "candles", "candlestick", "candlesticks"),
+    "capitalisation": ("market cap", "capitalization", "capitalisation", "market capitalization"),
+    "stablecoin": ("stablecoin", "stablecoins", "usdc", "tether"),
+    "halving": ("halving",),
+    "dca": ("dca", "dollar cost averaging", "regular purchases"),
+    "levier": ("leverage", "leveraged", "margin trading"),
+    "short": ("short selling", "shorting", "go short"),
+    "liquidite": ("liquidity",),
+    "slippage": ("slippage",),
+    "ordre": ("market order", "limit order", "stop order", "order types", "types of orders"),
+    "sharpe": ("sharpe", "sharpe ratio", "calmar"),
+    "backtest": ("backtest", "backtests", "backtesting", "historical results"),
     "analyste": ("analyst", "commodities", "commodity", "raw materials"),
     "paiements": ("payment", "payments", "pay", "how to pay", "how do i pay", "payment methods", "mobile money",
                   "bank card", "prepaid card", "debit card", "credit card", "bank", "banking", "bank transfer",

@@ -10,7 +10,7 @@ import pytest
 
 import trendguard_bot as tg
 from panel import assistant as asst
-from panel import interface
+from panel import interface, orchestre
 from panel import rachelle_en as en
 from panel import server as ps
 from trendguard import courtiers
@@ -74,8 +74,8 @@ def test_welcome_ai_instructions_and_why_follow_the_language():
     a = asst.Assistant()
     assert a.info("ru")["welcome"] == en.WELCOME and a.info("ru")["lang"] == "en"
     assert a.info("fr")["welcome"] == asst.WELCOME
-    assert asst.system_for("fr") == asst.SYSTEM
-    es = asst.system_for("es")
+    assert orchestre.system_for("fr") == orchestre.EXPERT_SYSTEM
+    es = orchestre.system_for("es")
     assert "espagnol" in es and "español" in es
     lines = interface.why({"source": "local", "topics": []}, {}, lang="en")
     assert lines[0].startswith("answered by") and lines[-1].startswith("she does not act")

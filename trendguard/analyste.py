@@ -49,7 +49,7 @@ import v29
 
 from . import autonomy, evenements
 from . import multi_actifs as ma
-from .texte import fr, jour
+from .texte import fr, jour, jour_heure
 
 KEY = "analyste"                                  # méta du noyau de savoir : la dernière vue
 CACHE = os.path.join(v29.APP_DIR, "data_analyste")
@@ -1005,14 +1005,21 @@ def refresh(memory: Any, now: datetime, multi_cache: str, cache: str = CACHE, ma
 STATUS_FR = {"alerte": "ALERTE", "surveillance": "surveillance", "rien": "rien", "suspendu": "suspendu"}
 
 
+def _quand(q: str) -> str:
+    """Heure d'une annonce (« 2026-12-23T13:30 », en UTC) écrite pour
+    l'utilisateur : « 23/12/2026 à 13:30 UTC » ; un texte reste tel quel."""
+    w = jour_heure(q)
+    return f"{w} UTC" if w != q and " à " in w else w
+
+
 def report(a: Dict[str, Any]) -> str:
     """Le rapport pour Rachelle (prompt, §9.2), en français simple."""
     main = a["resume_humain"]
-    lines = [f"{a['nom'].upper()} — {a['date_cours']}", f"EN UNE PHRASE : {main}",
+    lines = [f"{a['nom'].upper()} — {jour(a['date_cours'])}", f"EN UNE PHRASE : {main}",
              f"RÉGIME : {REGIME_FR[a['regime']]} ; statut {STATUS_FR[a['statut']]}",
              f"SCÉNARIOS : principal ({_num(a['probabilite'] * 100, 0)} %) / alternatif : {a['scenario_alternatif']} / "
              f"rupture : {a['scenario_rupture']}",
-             "À SURVEILLER : " + "; ".join(f"{x['quoi']} ({x['quand']})" for x in a["a_surveiller"][:4]),
+             "À SURVEILLER : " + "; ".join(f"{x['quoi']} ({_quand(x['quand'])})" for x in a["a_surveiller"][:4]),
              f"CONFIANCE : {a['confiance']}" + (f", {a['desaccords']}" if a["desaccords"] else ""),
              "CE QUI ME FERAIT CHANGER D'AVIS : " + "; ".join(f"{k} : {v}" for k, v in a["changerait_d_avis"].items())]
     if a["contre_arguments"]:

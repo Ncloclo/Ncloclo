@@ -50,6 +50,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/payments"): ("READ", "moyens de paiement d'un pays (information seulement)"),
     ("GET", "/api/watch"): ("READ", "veille"), ("GET", "/api/reasoning"): ("ANALYZE", "raisonnement du bot"),
     ("GET", "/api/news"): ("READ", "actualités"), ("GET", "/api/assistant"): ("READ", "accueil de Rachelle"),
+    ("GET", "/api/assistant/job"): ("READ", "réponse approfondie de Rachelle (itinéraire de ses agents)"),
     ("GET", "/api/anticipation"): ("SIMULATE", "prochaine clôture (probabilités, sans effet)"),
     ("GET", "/api/security"): ("ANALYZE", "centre de sécurité"), ("GET", "/api/report"): ("READ", "rapport"),
     ("GET", "/api/log"): ("READ", "journal du bot"), ("GET", "/api/interface"): ("READ", "commandes et état global"),
@@ -89,6 +90,12 @@ TOPIC_SOURCES = {
     "controle": "plan de contrôle (controle.py)", "apprentissage": "gouvernance des modèles (apprentissage.py)",
     "cyber": "cybersécurité (cyber.py)", "portefeuille": "moteur de portefeuille (moteur_portefeuille.py)",
     "risque": "moteur de risque (moteur_risque.py)", "acceptation": "acceptation du paper (acceptation.py)",
+    "positions": "positions du bot (état du bot, cours Binance)", "trades": "trades clos (état du bot)",
+    "performance": "capital du bot et cours du bitcoin (Binance)",
+    "asset": "cours Binance, raison du jour, comité et actualités", "universe": "cryptos suivies (configuration)",
+    "sante": "rapport quotidien et plan de contrôle", "rachelle": "état mesuré des IA (trendguard/modeles.py)",
+    "capacites": "outils de lecture de ce PC (trendguard/documents.py)",
+    "conversion": "monnaie du profil (trendguard/devise.py)",
 }
 
 

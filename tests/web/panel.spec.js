@@ -157,6 +157,31 @@ test("temps de chargement : 3 s entre rubriques et sélections, réflexion de Ra
   expect(errors).toEqual([]);
 });
 
+test("Rachelle : ses agents approfondissent, avec leur itinéraire", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(BASE + "/#dash");
+  await page.locator("#chat-fab").click();
+  await expect(page.locator("#chat-log .msg.bot").first()).toContainText("Je suis Rachelle");
+  await expect(page.locator(".chat-attach")).toBeHidden();                 // la démo ne lit aucun fichier
+  await page.locator("#chat-input").fill("Qu'est-ce que le RSI ?");
+  await page.locator("#chat-input").press("Enter");
+  const route = page.locator("#chat-log .msg-route").first();
+  await expect(route.locator(".route-step").first()).toContainText("Répartiteur");
+  const deep = page.locator("#chat-log .msg.bot.deep").first();
+  await expect(deep.locator(".msg-deep")).toHaveText("Réponse approfondie · solidité démonstration", { timeout: 15_000 });
+  await expect(deep).toContainText("Démonstration");
+  await expect(route.locator("summary")).toContainText("Itinéraire de mes agents");
+  // L'état du bot a sa réponse exacte tout de suite ; « Approfondir » à la demande.
+  await page.locator("#chat-input").fill("Comment va le bot ?");
+  await page.locator("#chat-input").press("Enter");
+  const deepen = page.locator("#chat-log .msg.bot").last().locator(".chip.deepen");
+  await expect(deepen).toBeVisible();
+  await deepen.click();
+  await expect(page.locator("#chat-log .msg.bot.deep")).toHaveCount(2, { timeout: 15_000 });
+  await expect(page.locator("#chat-log .chip.deepen")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test("achat en temps réel : annonce et flèches sur les graphiques", async ({ page }) => {
   const errors = watchErrors(page);
   let n = 0;

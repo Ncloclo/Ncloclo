@@ -1,5 +1,70 @@
 # Diagnostics experts de l'intelligence du bot
 
+## Cinquième diagnostic (22 décembre 2026) : Rachelle, ses agents et les IA
+
+Demande : Rachelle « donne des réponses erronées, bugue et ne communique pas
+avec les LLM ». Elle doit consulter en même temps le modèle local, les IA en
+ligne, le web et vos fichiers, par des agents qui vérifient, corrigent et
+fusionnent ; le bot doit lui transmettre ce qu'il sait, et apprendre. Détail du
+fonctionnement : `docs/RACHELLE.md`.
+
+### Ce qui n'allait pas (mesuré)
+
+- **Aucune IA appelée.** Rachelle envoyait tout son contexte, environ 14 000
+  jetons ; le modèle local n'en accepte que 4 096 : il était écarté d'office.
+  Aucune clé d'IA en ligne n'est saisie. Toutes les réponses étaient donc des
+  réponses intégrées.
+- **Réponses hors sujet.** Batterie de 40 questions courantes posées au
+  panneau en marche : 18 hors sujet. « Bonjour, comment va le bot ? » ne
+  recevait que le bonjour ; « Combien de trades ? », l'état général ;
+  « Qu'est-ce que le RSI ? », un passage d'un livre de compilation ; « Le bot
+  a-t-il des bugs ? », un passage d'un livre de hacking ; « Combien coûte une
+  transaction ? », l'état du bot, en 23 s ; « Résume le rapport de cette
+  nuit », la prochaine décision.
+- **Causes** : des sujets manquants (positions, trades, performance face à
+  BTC, cryptos suivies, santé, conversions, capacités, météo…), une crypto
+  citée qui l'emportait sur tout autre sujet, des passages de vos documents
+  cités sur un seul mot commun.
+
+### Corrigé
+
+- 10 sujets et 19 notions ajoutés. Une crypto citée ne passe plus devant un
+  autre sujet nommé (« Pourquoi le bot a vendu ADA ? » : ses trades). Un
+  passage de vos documents n'est cité que s'il reprend vraiment la question.
+  Les actualités suivent la famille demandée (« actualités crypto »).
+- L'orchestre (`panel/orchestre.py`) : réponse immédiate, puis agents en
+  parallèle quand la question le mérite. Le modèle local reçoit un dossier à
+  sa taille (4 500 caractères, réponse en 600 jetons) ; une IA en ligne
+  approuvée, un dossier complet. Puis vérificateur phrase par phrase,
+  correcteur, fusion, auditeur. L'itinéraire de chaque agent s'affiche dans
+  le chat.
+- Le cerveau du bot transmet ses analyses proches de la question (comité,
+  veille, régime, sélection, diagnostic, risque…). Une réponse solide sur une
+  notion générale entre dans sa bibliothèque.
+- Dates : l'analyste écrivait « OR — 2026-12-21 » et l'heure des annonces en
+  ISO. Elles suivent maintenant les règles du quatrième diagnostic.
+
+### Mesure après correction
+
+Les 40 mêmes questions, posées au panneau construit avec les vraies données
+du bot (agents non lancés) : 40 réponses sur le sujet, environ 1,1 s chacune.
+10 auraient été approfondies : notions, cryptos, analyses demandées. L'état
+du bot ne l'est que si la question demande une explication ou une analyse,
+ou sur le bouton « 🔎 Approfondir ».
+
+### Ce qui ne change pas
+
+- La règle de trading : Rachelle et ses agents informent, ils ne décident
+  rien.
+- Vos documents et pièces jointes ne vont qu'au modèle local.
+- Pas d'auto-modification du code. Que le bot « réorganise sa structure »
+  seul reste refusé : une erreur arrêterait le bot, et une règle changée sans
+  étude hors échantillon est interdite. Le bot propose dans le Conseiller ;
+  vous validez.
+- IA en ligne : aucune clé pour l'instant. Pour en ajouter une :
+  `python trendguard_bot.py watch set-key claude` (saisie masquée, banc
+  d'évaluation lancé tout seul).
+
 ## Quatrième diagnostic (21 décembre 2026) : cohérence de l'affichage
 
 Demande : « il y a trop de bugs, rien n'est cohérent ». Relevé page par page

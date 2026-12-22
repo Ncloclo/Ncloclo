@@ -5,7 +5,7 @@
 // prévisions d'entraînement donnent la calibration. La partie IA s'allume
 // quand une IA est configurée et activée. Information seulement : aucun ordre.
 
-import { $, $$, api, el, fdate, nf, table } from "../core.js";
+import { $, $$, api, el, fdate, ftime, nf, table } from "../core.js";
 import { register } from "../navigation.js";
 
 const FILTERS = [["all", "Toutes"], ["signal", "Alertes et surveillance"], ["energie", "Énergie"],
@@ -124,7 +124,9 @@ function card(a) {
   more.append(el("summary", "", "Raisons d'avoir tort, à surveiller"));
   const ul = el("ul", "plain");
   (a.contre_arguments || []).forEach((t) => ul.append(el("li", "", "✗ " + t)));
-  (a.a_surveiller || []).slice(0, 4).forEach((w) => ul.append(el("li", "", `◷ ${w.quoi}${w.quand ? " — " + w.quand : ""}`)));
+  // Heure d'une annonce (« 2026-12-23T13:30 », en UTC) : dans l'heure de l'appareil.
+  const when = (q) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(q) ? ftime(Date.parse(q + ":00Z") / 1000) : q);
+  (a.a_surveiller || []).slice(0, 4).forEach((w) => ul.append(el("li", "", `◷ ${w.quoi}${w.quand ? " — " + when(w.quand) : ""}`)));
   if ((a.donnees_manquantes || []).length) ul.append(el("li", "sub", "Données manquantes : " + a.donnees_manquantes.join(", ")));
   more.append(ul);
   c.append(more);
