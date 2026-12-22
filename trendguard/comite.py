@@ -1,11 +1,12 @@
 """
 Comité d'agents financiers (prompt maître, étape 5 ; docs/AGENTS.md) : pour
-chaque crypto que la règle du bot propose d'acheter, onze agents spécialisés
+chaque crypto que la règle du bot propose d'acheter, quinze agents spécialisés
 donnent un avis indépendant, se critiquent et se vérifient, puis le comité
 rend une recommandation motivée.
 
 Analystes : données, technique, quant, régime, sentiment, risque (veto),
-portefeuille, « sans trade » (cherche toutes les raisons de ne pas acheter).
+portefeuille, « sans trade » (cherche toutes les raisons de ne pas acheter) ;
+chercheur, macro, dérivés et flux informent sans voter (poids nul).
 Contrôle : critique, équipe rouge (essaie de casser la conclusion),
 vérificateur indépendant (recalcule la cassure et le momentum autrement).
 
@@ -51,10 +52,13 @@ RECOMMENDATIONS = ("ACHAT", "CONSERVER", "ATTENDRE", "PAS_DE_TRADE", "PLUS_DE_RE
 DIS_LABELS = {"LOW": "faible", "MEDIUM": "moyen", "HIGH": "fort"}
 LABELS = {"ACHAT": "achat", "CONSERVER": "conserver", "ATTENDRE": "attendre", "PAS_DE_TRADE": "pas de trade",
           "PLUS_DE_RECHERCHE": "plus de recherche", "BLOCAGE": "blocage"}
-VERSION = "comite-1.0.0"         # version de l'équipe (agents et règles de recommandation)
+VERSION = "comite-1.1.0"         # version de l'équipe (agents et règles de recommandation)
 BUY_MIN = 30.0                  # consensus minimal pour recommander un achat
-NEEDED = ("donnees", "technique", "quant", "regime", "sentiment", "risque", "portefeuille", "sans_trade",
-          "critique", "red_team", "verification")
+# Équipe d'une mission. Chercheur, macro, dérivés et flux informent sans
+# voter (poids nul, score nul) : ils ne changent ni le consensus ni le
+# désaccord, mais leurs relevés sont lus (absents de l'équipe jusqu'en 1.1.0).
+NEEDED = ("donnees", "technique", "quant", "regime", "sentiment", "chercheur", "macro", "derives", "flux",
+          "risque", "portefeuille", "sans_trade", "critique", "red_team", "verification")
 CORR_MAX = 0.85                 # corrélation moyenne avec les positions : concentration
 
 

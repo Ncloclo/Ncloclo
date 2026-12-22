@@ -1,6 +1,6 @@
 # Examen de la porte d'exécution (critères AC-001 à AC-050)
 
-Mesuré le 2026-10-08 par `python trendguard_bot.py porte` (étape 16 du prompt
+Mesuré le 08/10/2026 par `python trendguard_bot.py porte` (étape 16 du prompt
 maître, [`PORTE_EXECUTION.md`](PORTE_EXECUTION.md)). L'examen juge la porte, pas
 le réel : il n'autorise rien. Le réel reste fermé tant que la porte du réel ne
 s'ouvre pas, et l'armer reste à vous seul.
@@ -89,7 +89,7 @@ s'ouvre pas, et l'armer reste à vous seul.
 | AC-034 Panne de l'autorisation : aucun achat | P0 | conforme | prouvé par 1 test(s) du dépôt |
 | AC-035 Panne de l'unicité ou de l'audit : aucun achat | P0 | conforme | prouvé par 1 test(s) du dépôt |
 | AC-036 Panne critique : mode sûr | P0 | conforme | mode sûr prêt ; fichier illisible : actif ; évaluation du risque absente : aucun achat ; 2 test(s) du dépôt |
-| AC-037 Toutes les décisions sont traçables | P0 | conforme | intact : 3 événement(s), dernier le 2026-10-08 à 17:20 ; 1 test(s) du dépôt |
+| AC-037 Toutes les décisions sont traçables | P0 | conforme | intact : 3 événement(s), dernier le 08/10/2026 à 17:20 ; 1 test(s) du dépôt |
 | AC-038 Tous les envois sont traçables | P0 | conforme | prouvé par 1 test(s) du dépôt |
 | AC-039 Toute erreur critique déclenche une alerte | P1 | conforme | prouvé par 1 test(s) du dépôt |
 | AC-040 Le chaos ne produit aucun ordre non autorisé | P0 | conforme | 10 000 demandes, 131 ordre(s) envoyé(s), 0 non autorisé(s) selon l'oracle ; 2013 changement(s) entre contrôle et ordre, 2472 envoi(s) tardif(s) ; 2 test(s) du dépôt |

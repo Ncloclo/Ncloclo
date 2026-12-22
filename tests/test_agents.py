@@ -122,6 +122,21 @@ def test_committee_benchmark_scenarios_all_pass():
     assert len(rows) == 8 and all(r["pass"] for r in rows), rows
 
 
+def test_every_registered_agent_sits_and_the_informants_never_vote():
+    """Les quinze agents enregistrés siègent : chercheur, macro, dérivés et
+    flux lisent leurs relevés (pistes de la bibliothèque, contexte du jour)
+    sans changer le vote, poids et score nuls."""
+    data, _day = comite._scenario("nette")
+    data["savoir"]["pistes"] = [{"title": "Momentum des cryptos", "part": "q-fin", "question": "tient-il ?",
+                                 "link": "", "verdict": ""}]
+    view, res = comite.evaluate("aave", data)
+    manifests = {a.manifest.agent_id: a.manifest for a in comite.AGENTS}
+    assert set(res.team) == set(manifests) and len(res.team) == 15
+    for k in ("chercheur", "macro", "derives", "flux"):
+        assert manifests[k].weight == 0 and res.results[k].score == 0 and view.votes[k] == ("NEUTRE", 0.0)
+    assert "Momentum des cryptos" in res.results["chercheur"].evidence[0]
+
+
 def test_a_failed_non_critical_agent_degrades_safely():
     reg = comite.registry()
     quant = reg.records["quant"].agent

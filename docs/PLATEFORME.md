@@ -213,8 +213,9 @@ Le cinquième document demande une « intelligence collective contrôlée » :
 des agents spécialisés, déclarés et limités, qui débattent, se critiquent,
 se vérifient et forment un consensus, sans jamais pouvoir passer un ordre.
 Appliqué à TrendGuard : un socle multi-agents (`agents.py`) et un comité de
-onze agents financiers (`comite.py`) qui donne chaque nuit son avis sur les
-cryptos que la règle propose d'acheter. Détail : [`AGENTS.md`](AGENTS.md).
+quinze agents financiers (`comite.py`, quatre informent sans voter) qui donne
+chaque nuit son avis sur les cryptos que la règle propose d'acheter. Détail :
+[`AGENTS.md`](AGENTS.md).
 
 | Exigence de l'étape 5 | Ce qui a été fait |
 | --- | --- |
@@ -222,7 +223,7 @@ cryptos que la règle propose d'acheter. Détail : [`AGENTS.md`](AGENTS.md).
 | Superviseur, équipe, délégation (§11-16) | équipe choisie par capacités ; analyses en parallèle puis contrôles, sur le moteur d'orchestration de l'étape 4 |
 | Bus de messages, tableau noir cloisonné (§18-21) | messages tracés et non rejouables ; chaque agent ne lit que ses rubriques ; pas d'avis des autres avant le sien |
 | Débat, désaccord, consensus, quorum (§23-26) | révision sur preuves seulement ; désaccord mesuré ; consensus pondéré, dit « faible » quand il l'est ; agents critiques obligatoires |
-| Critique, équipe rouge, vérification indépendante, « pas de trade » (§27-29, §43) | onze agents : données, technique, quant, régime, sentiment, risque (veto), portefeuille, « pas de trade », critique, équipe rouge, vérificateur |
+| Critique, équipe rouge, vérification indépendante, « pas de trade » (§27-29, §43) | onze agents qui jugent : données, technique, quant, régime, sentiment, risque (veto), portefeuille, « pas de trade », critique, équipe rouge, vérificateur ; quatre qui informent sans voter : chercheur, macro, dérivés, flux |
 | Quarantaine, disjoncteur, panne (§45-46, §50, §74) | violation : quarantaine ; trois échecs : disjoncteur ; agent critique absent : BLOCAGE |
 | Sécurité financière, quatre yeux (§44, §60-61, §82) | une recommandation n'est jamais une autorisation ; aucun agent n'a accès aux ordres ; la règle et la porte décident |
 | Banc d'essai et évaluation (§53-54) | 8 scénarios de référence ; et le comité éprouvé sur 8 ans : [`COMITE_ETUDE.md`](COMITE_ETUDE.md) |

@@ -303,7 +303,9 @@ test("anticipation de la prochaine clôture et centre de sécurité", async ({ p
   await page.keyboard.press("Escape");
   await page.locator('.tab[data-tab="settings"]').click();
   await expect(page.locator("#s-sec li")).toHaveCount(15);                     // dont la garde avant achat
-  await expect(page.locator("#s-sec-score")).toHaveText(/^\d+ \/ 15$/);
+  const secOk = await page.locator("#s-sec li.ok").count();                     // conformes sur vérifiés :
+  const secWarn = await page.locator("#s-sec li.warn").count();                 // les informations (i) ne comptent pas
+  await expect(page.locator("#s-sec-score")).toHaveText(`${secOk} / ${secOk + secWarn}`);
   await expect(page.locator("#s-sec")).toContainText("Garde avant achat");
   await expect(page.locator("#s-sec")).toContainText("Rapport quotidien");
   await expect(page.locator("#s-rep-score")).toHaveText(/^\d+ \/ \d+$/);        // rapport quotidien

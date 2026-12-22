@@ -275,7 +275,17 @@ quatrième diagnostic). Règles désormais suivies partout :
   les mêmes règles que le panneau.
 - Résultats : mesurés depuis le capital de départ, comme la courbe qui les
   montre (rejeu : `replay_animation.build_replay`).
-- Score du rapport : conformes sur vérifiés (`report_render.judged`).
+- Scores : conformes sur vérifiés (`report_render.judged`, `judged` de
+  `rapport.js`) dans le rapport, le centre de sécurité et chez Rachelle ; une
+  information ne compte pas. Notes d'examen arrondies au dixième avant la
+  bande (`acceptation.grade`).
+- Verdict du backtest : lu seulement par `moteur_backtest.report_accepted`
+  (jamais une recherche du mot « VALIDE », que contient « INVALIDE »).
+- Comité : tout agent de `comite.AGENTS` siège (`comite.NEEDED`, 15 agents
+  dont 4 sans vote : chercheur, macro, dérivés, flux).
+- Rapports générés (`docs/*_ETAT.md`, acceptation, validation…) : dates par
+  `texte.jour`, comme ailleurs. Page autonome : JSON strict (NaN et infini
+  deviennent `null`).
 - Nombre de cryptos suivies lu dans l'état (`rachelle_en.universe_size`),
   jamais « 21 » en dur ; plafond de positions lu dans la configuration.
 - Mouvement extrême : une seule règle (`qualite.EXTREME`, volume

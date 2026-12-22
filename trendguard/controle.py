@@ -715,7 +715,7 @@ def render(r: Dict[str, Any]) -> str:
     """docs/CONTROLE.md : santé, incidents, objectifs, reprise, superviseur,
     verdict, critères."""
     lines = ["# Plan de contrôle de la production (critères AC-001 à AC-060)", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py controle` (étape 18 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py controle` (étape 18 du prompt maître, "
              "[`PLAN_DE_CONTROLE.md`](PLAN_DE_CONTROLE.md)). Lecture seule : il voit, il n'agit pas.", "",
              "## Verdict", "",
              f"- **{'Prêt pour une exploitation contrôlée' if r['status'] != 'NOT_READY' else 'PAS PRÊT'}** "

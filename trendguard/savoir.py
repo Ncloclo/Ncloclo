@@ -79,7 +79,7 @@ from . import (
     pays,
 )
 from . import market_watch as mw
-from .texte import fr
+from .texte import fr, jour
 
 DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_savoir.db")
 HORIZON = 7               # jours : un avis est jugé sur le cours 7 jours plus tard
@@ -847,7 +847,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                 if book.get("tried_at") == now.isoformat(timespec="seconds"):
                     print(f"{now:%Y-%m-%d %H:%M:%S} UTC BRVM : "
                           + (f"lecture ratée ({book['error']})" if book.get("error") else
-                             f"séance du {book.get('session')}, {len(book.get('stocks') or [])} actions, "
+                             f"séance du {jour(book.get('session'))}, {len(book.get('stocks') or [])} actions, "
                              f"historique de {book.get('sessions', 0)} séance(s)"))
             except Exception as e:
                 print(f"{now:%Y-%m-%d %H:%M:%S} UTC BRVM illisible : {e}")
@@ -858,7 +858,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     if part.get("tried_at") == now.isoformat(timespec="seconds"):
                         print(f"{now:%Y-%m-%d %H:%M:%S} UTC {bourses.BY_ID[src]['name']} : "
                               + (f"lecture ratée ({part['error']})" if part.get("error") else
-                                 f"séance du {part.get('session')}, {len(part.get('stocks') or [])} titres"))
+                                 f"séance du {jour(part.get('session'))}, {len(part.get('stocks') or [])} titres"))
             except Exception as e:
                 print(f"{now:%Y-%m-%d %H:%M:%S} UTC bourses du monde illisibles : {e}")
             try:            # courtiers : cours des cryptos sur dix autres plateformes (6 h), comptes démo (1 h)

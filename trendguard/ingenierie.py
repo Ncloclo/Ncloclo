@@ -35,7 +35,7 @@ import v29
 from . import chantiers, cyber, perception, porte_examen, systeme
 from . import trend_strategy as ts
 from .contrats import EngineeringReport
-from .texte import fr
+from .texte import fr, jour
 
 VERSION = "ingenierie-1.0.0"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -277,7 +277,7 @@ def render(r: Dict[str, Any]) -> str:
     auto-modification, qualité."""
     q, ch, tv, pl, inf = r["quality"], r["changes"], r["tests"], r["pipeline"], r["infrastructure"]
     lines = ["# Ingénierie et exploitation", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py ingenierie` (étapes 30 et 31 du prompt "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py ingenierie` (étapes 30 et 31 du prompt "
              "maître, [`INGENIERIE.md`](INGENIERIE.md)).", "",
              f"- **{q['status']}** ; note {fr(q['score'], '.0f')}/100" + (f" ; P0 en échec : {', '.join(q['p0'])}"
                                                                          if q["p0"] else "") + ".",
@@ -285,7 +285,7 @@ def render(r: Dict[str, Any]) -> str:
     lines += ["", "## Les derniers changements du code", ""]
     if ch.get("commits"):
         lines += ["| Version | date | changement | IA |", "| --- | --- | --- | --- |"]
-        lines += [f"| `{c['commit']}` | {c['date'][:10]} | {c['subject'][:90].replace('|', '/')} | "
+        lines += [f"| `{c['commit']}` | {jour(c['date'])} | {c['subject'][:90].replace('|', '/')} | "
                   f"{'oui' if c['ai'] else 'non'} |" for c in ch["commits"][:10]]
         if ch.get("steps"):
             lines += ["", "Étapes du prompt maître retrouvées dans l'historique : "

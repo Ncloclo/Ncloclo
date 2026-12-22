@@ -30,7 +30,7 @@ import v29
 from . import acceptation, controle, porte_examen, report_security, systeme
 from .config import exposed_fingerprints, is_exposed
 from .contrats import SecurityPostureReport
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "cyber-1.0.0"
@@ -436,7 +436,7 @@ def render(r: Dict[str, Any]) -> str:
     critères (jamais un secret, une adresse IP ni un nom de réseau)."""
     ready = r["status"] != "NOT_READY"
     lines = ["# Cybersécurité et autodéfense (critères AC-001 à AC-070)", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py cyber` (étape 20 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py cyber` (étape 20 du prompt maître, "
              "[`CYBERSECURITE.md`](CYBERSECURITE.md)). Jamais offensif ; aucun secret lu.", "", "## Verdict", "",
              f"- **{'Prête pour la production' if ready else 'PAS PRÊTE'}** ({r['status']}) ; jamais une défense "
              "autonome sans limite.",

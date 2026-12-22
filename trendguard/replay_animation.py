@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sqlite3
 import sys
@@ -56,6 +57,19 @@ public_client = v29.make_public_binance
 def _sig(x: Any, n: int = 6) -> Optional[float]:
     """Arrondi à n chiffres significatifs (page plus légère), None si absent."""
     return None if x is None or pd.isna(x) else float(f"{float(x):.{n}g}")
+
+
+def _strict(obj: Any) -> Any:
+    """JSON strict, comme le panneau : NaN et infini deviennent null. Sans
+    perte, le facteur de profit vaut l'infini ; « Infinity » n'est pas du
+    JSON et la page croyait alors ses données absentes."""
+    if isinstance(obj, float):
+        return obj if math.isfinite(obj) else None
+    if isinstance(obj, dict):
+        return {k: _strict(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_strict(v) for v in obj]
+    return obj
 
 
 def fetch_binance(bases: List[str], start: str, exchange: Any = None,
@@ -229,7 +243,8 @@ def render_html(data: Dict[str, Any], template: str = TEMPLATE) -> str:
         raise ValueError("balise fermante dans le style ou le script du gabarit")
     # « < » échappé : aucun texte des données ne peut fermer le bloc JSON ni
     # ouvrir une balise (le JSON reste valide, < = « < »).
-    payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+    payload = json.dumps(_strict(data), ensure_ascii=False, separators=(",", ":"),
+                         allow_nan=False).replace("<", "\\u003c")
     return (page.replace(CSS_TAG, f"<style>\n{css}</style>")
                 .replace(JS_TAG, f"<script>\n{js}</script>")
                 .replace(PLACEHOLDER, payload))

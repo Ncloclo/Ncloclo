@@ -22,7 +22,8 @@ function checkRow(c) {
 let LIVE = new Set();                  // libellés déjà montrés en direct
 export async function renderSecurity() {
   const s = await api("/api/security");
-  $("#s-sec-score").textContent = `${s.ok} / ${s.total}`;
+  // Conformes sur vérifiés, comme le rapport : une information (i) n'est pas un échec.
+  $("#s-sec-score").textContent = judged(s).join(" / ");
   $("#s-sec").replaceChildren(...s.checks.map(checkRow));
   LIVE = new Set(s.checks.map((c) => c.label));
   if (REPORT) renderNightSecurity(REPORT);

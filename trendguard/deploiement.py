@@ -31,7 +31,6 @@ from __future__ import annotations
 import argparse
 import os
 import pathlib
-import re
 import statistics
 import uuid
 from datetime import datetime, timezone
@@ -40,9 +39,10 @@ from typing import Any, Dict, Optional, Sequence, Tuple
 import v29
 
 from . import acceptation, porte_examen
+from . import moteur_backtest as mb
 from . import trend_strategy as ts
 from .contrats import ContractError, LiveDeploymentReport
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "deploiement-1.0.0"
@@ -138,7 +138,7 @@ def describe_quality(view: Optional[Dict[str, Any]]) -> str:
 def _validated(root: pathlib.Path) -> bool:
     path = root / "docs" / "VALIDATION.md"
     text = path.read_text(encoding="utf-8") if path.exists() else ""
-    return bool(re.search(r"\*\*VALIDE\b", text)) or "VALIDE" in text[:3000]
+    return mb.report_accepted(text)
 
 
 def _days(state: Dict[str, Any], now: datetime) -> float:
@@ -405,7 +405,7 @@ def render(r: Dict[str, Any]) -> str:
     lad = r["ladder"]
     ready = r["status"] == "READY_FOR_STAGED_LIVE_EXECUTION"
     lines = ["# Exécution réelle par paliers (critères AC-001 à AC-060)", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py deploiement` (étape 17 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py deploiement` (étape 17 du prompt maître, "
              "[`DEPLOIEMENT_REEL.md`](DEPLOIEMENT_REEL.md)). Aucune promotion automatique : seul un réglage que vous "
              "changez fait monter d'un palier.", "", "## Palier", "",
              f"- En vigueur : **{STAGE_FR[lad['stage']]}**.",

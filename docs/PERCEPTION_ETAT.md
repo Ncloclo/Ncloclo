@@ -1,13 +1,13 @@
 # Perception et observations
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py perception` (étape 29 du
+Mesuré le 09/10/2026 par `python trendguard_bot.py perception` (étape 29 du
 prompt maître, [`PERCEPTION.md`](PERCEPTION.md)). La perception observe ; elle
 ne décide pas.
 
 - **READY** ; note 100/100.
 - 234 observation(s) de 7 source(s) ; 63 fait(s) confirmé(s) par deux sources, 0
   conflit(s), 0 crypto(s) inconnue(s) ; cours le plus récent : bougie du
-  2026-10-08.
+  08/10/2026.
 
 ## Les sources
 

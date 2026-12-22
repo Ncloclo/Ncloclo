@@ -302,7 +302,7 @@ def describe(r: Dict[str, Any]) -> str:
 def render(r: Dict[str, Any]) -> str:
     """Le contenu et la santé de la mémoire, en clair."""
     h = r["health"]
-    lines = ["# Mémoire et graphe de connaissances", "", f"Mesuré le {r['now'][:10]} (étape 24 du prompt maître).", "",
+    lines = ["# Mémoire et graphe de connaissances", "", f"Mesuré le {jour(r['now'])} (étape 24 du prompt maître).", "",
              f"- **{'Prête' if h['status'] != 'NOT_READY' else 'PAS PRÊTE'}** ({h['status']}).", f"- {describe(r)}.", "",
              "| Entités | nombre | mémoire |", "| --- | --- | --- |"]
     lines += [f"| {k} | {v} | {MEMORY_TYPES.get(k, 'déduite' if k == 'result' else 'sémantique')} |"

@@ -412,7 +412,7 @@ def render(r: Dict[str, Any]) -> str:
     qualité."""
     q = r["quality"]
     lines = ["# Perception et observations", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py perception` (étape 29 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py perception` (étape 29 du prompt maître, "
              "[`PERCEPTION.md`](PERCEPTION.md)). La perception observe ; elle ne décide pas.", "",
              f"- **{q['status']}** ; note {fr(q['score'], '.0f')}/100.", f"- {describe(r)}."]
     lines += ["", "## Les sources", "", "| Source | rang | modalité | observations | d'où |", "| --- | --- | --- | --- | --- |"]

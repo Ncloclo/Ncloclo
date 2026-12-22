@@ -1,6 +1,6 @@
 # Jumeau numérique et simulation
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py jumeau` (étape 28 du prompt
+Mesuré le 09/10/2026 par `python trendguard_bot.py jumeau` (étape 28 du prompt
 maître, [`JUMEAU.md`](JUMEAU.md)). Données : réelles b81a83b610d1. Une
 simulation n'est jamais une observation.
 
@@ -10,7 +10,7 @@ simulation n'est jamais une observation.
 
 ## Le jumeau du paper
 
-Du 2026-10-05 au 2026-10-07 : 3 achat(s) identique(s) sur 3 ; écarts expliqués
+Du 05/10/2026 au 07/10/2026 : 3 achat(s) identique(s) sur 3 ; écarts expliqués
 0, inexpliqués 0.
 
 ## Monte-Carlo (blocs de 30 jours, trois ans)

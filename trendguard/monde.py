@@ -28,7 +28,7 @@ from typing import Any, Dict, List, Optional, Sequence
 from . import autonomy, donnees, porte
 from . import trend_strategy as ts
 from .contrats import WorldModelReport
-from .texte import fr
+from .texte import fr, jour
 
 VERSION = "monde-1.0.0"
 KINDS = ("OBSERVATION", "INTERPRETATION", "HYPOTHESIS", "INFERENCE", "PREDICTION", "SCENARIO", "DECISION")
@@ -308,7 +308,7 @@ def render(r: Dict[str, Any], diff: Sequence[str] = ()) -> str:
     qualité."""
     q = r["quality"]
     lines = ["# Modèle du monde et raisonnement", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py monde` (étape 25 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py monde` (étape 25 du prompt maître, "
              "[`MONDE.md`](MONDE.md)). Une hypothèse n'est jamais un fait ; une simulation jamais une observation.", "",
              f"- **{'Prêt' if q['status'] != 'NOT_READY' else 'PAS PRÊT'}** ({q['status']}) ; qualité "
              f"{fr(q['score'], '.0f')}/100.", f"- {describe(r)}.", "", "## L'état du monde", "",

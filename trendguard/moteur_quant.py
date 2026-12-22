@@ -1332,7 +1332,7 @@ def render(r: Dict[str, Any]) -> str:
                       else ".")]
     t = r["trades"]
     if t.get("status") == "OK":
-        lines += ["", f"Trades du backtest de la règle depuis {t['start']} ({fr_plain(t['n'])} trades, frais et "
+        lines += ["", f"Trades du backtest de la règle depuis {jour(t['start'])} ({fr_plain(t['n'])} trades, frais et "
                   "glissement compris), en multiples du risque pris :", "",
                   "| Moyenne | médiane | gagnants | gain moyen | perte moyenne | asymétrie | part des 10 % meilleurs | "
                   "t (moyenne = 0) | intervalle 95 % (mois) |",

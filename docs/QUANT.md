@@ -151,7 +151,7 @@ indépendants 2,6.
 | AAVE | 0,63 | 0,63 | 0,51 | 0,51 | 0,59 | 1,26 | 40 % | −14 % | 0,808 |
 | ICP | 0,53 | 0,59 | 0,40 | 0,38 | 0,50 | 1,12 | 28 % | −39 % | 0,630 |
 
-ETH et BTC (log des cours, depuis 2017-08-17) : statistique d'Engle-Granger
+ETH et BTC (log des cours, depuis le 17/08/2017) : statistique d'Engle-Granger
 −2,42 (p > 10 %) : pas de cointégration prouvée ; écart actuel +0,8 écart-type
 de sa moyenne d'un an. Aucune stratégie d'arbitrage n'en est tirée.
 
@@ -175,7 +175,7 @@ sans chevauchement (2018-08-22 → 2026-08-10) : coefficient d'information moyen
 −0,009 (t −0,26, p 0,798) ; momentum positif moins négatif +0,0 points (p 0,977,
 51 dates).
 
-Trades du backtest de la règle depuis 2018-01-01 (430 trades, frais et
+Trades du backtest de la règle depuis 01/01/2018 (430 trades, frais et
 glissement compris), en multiples du risque pris :
 
 | Moyenne | médiane | gagnants | gain moyen | perte moyenne | asymétrie | part des 10 % meilleurs | t (moyenne = 0) | intervalle 95 % (mois) |

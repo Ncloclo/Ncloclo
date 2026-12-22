@@ -34,7 +34,7 @@ import v29
 from . import acceptation, evolution
 from . import trend_strategy as ts
 from .contrats import TwinReport
-from .texte import fr, fr_plain
+from .texte import fr, fr_plain, jour
 
 VERSION = "jumeau-1.0.0"
 MC_LEVELS = (250, 500, 1000, 2000, 4000)
@@ -236,14 +236,14 @@ def render(r: Dict[str, Any]) -> str:
     sensibilité, qualité."""
     q = r["quality"]
     lines = ["# Jumeau numérique et simulation", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py jumeau` (étape 28 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py jumeau` (étape 28 du prompt maître, "
              "[`JUMEAU.md`](JUMEAU.md)). Données : " + r["data"] + ". Une simulation n'est jamais une observation.", "",
              f"- **{'PRÊT' if q['status'] == 'READY' else 'REJETÉ'}** ({q['status']}) ; note {fr(q['score'], '.0f')}/100.",
              f"- {describe(r)}."]
     s = r["sync"]
     lines += ["", "## Le jumeau du paper", ""]
     if s["status"] == "OK":
-        lines.append(f"Du {s['from']} au {s['to']} : {s['matched']} achat(s) identique(s) sur {s['total']} ; écarts expliqués "
+        lines.append(f"Du {jour(s['from'])} au {jour(s['to'])} : {s['matched']} achat(s) identique(s) sur {s['total']} ; écarts expliqués "
                      f"{len(s['explained'])}, inexpliqués {len(s['unexplained'])}.")
         lines += [f"- {x}" for x in s["explained"] + s["unexplained"]]
     else:

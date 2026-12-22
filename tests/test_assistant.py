@@ -228,7 +228,11 @@ def test_anticipation_security_and_advice_answers():
     assert "ADA sera probablement vendue" in a.reply("Dois-je vendre ?", [], c)["answer"]
     assert "Pire cas ce soir" in a.reply("Quel risque prend le bot ?", [], c)["answer"]
     s = a.reply("Suis-je en sécurité ?", [], c)["answer"]
-    assert "1 protections sur 2" in s and "⚠️ Alertes : aucune." in s and "Tailscale" in s
+    assert "1 protections au vert sur 2 vérifiées." in s and "⚠️ Alertes : aucune." in s and "Tailscale" in s
+    c2 = lambda: dict(c(), security={"checks": c()["security"]["checks"] + [  # noqa: E731
+        {"label": "Rapport quotidien", "ok": None, "detail": "le premier arrive à 00:30 UTC"}]})
+    assert "1 protections au vert sur 2 vérifiées, 1 pour information." in a.reply("Suis-je en sécurité ?", [], c2)[
+        "answer"]
 
 
 def test_rachelle_skips_a_local_model_too_small_for_her_context():

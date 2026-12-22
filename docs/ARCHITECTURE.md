@@ -162,7 +162,7 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `sre.py` | fiabilité (SRE) : anomalies avec leur référence, prévisions de panne (disque, arrêts aux mêmes heures), capacité, rayon d'impact, remédiations classées LOW à CRITICAL (seule la relance du bot est automatique) ; une mesure par jour dans `<bot>.sre.json` |
 | `chantiers.py` | feuille de route : composants, priorités, dépendances typées, preuves, santé, portes 1 à 8 ; la porte du réel ferme les achats réels |
 | `modeles.py` | socle multi-modèles d'IA : registre des fournisseurs et des modèles, cycle de vie (banc obligatoire), invites versionnées, routeur par politique, santé, disjoncteur, repli tracé, réponses vérifiées, budgets de jetons et de coût, confidentialité, fiches et mesures ; Rachelle et la veille passent par lui |
-| `comite.py` | comité de onze agents financiers, consultatif : avis motivé sur chaque crypto que la règle propose d'acheter, banc d'essai |
+| `comite.py` | comité de quinze agents financiers (quatre informent sans voter), consultatif : avis motivé sur chaque crypto que la règle propose d'acheter, banc d'essai |
 | `donnees.py` | socle de données : journal financier (décisions, signaux, contrôles du risque, ordres, exécutions, trades) dans la base du bot, migrations, lignée de chaque trade |
 | `libre.py` | bot libre : second portefeuille fictif qui apprend de chaque source, se fait son avis, agit seul et révise ses propres règles chaque semaine, à côté du bot principal |
 | `savoir.py` | noyau de savoir : presse, moteurs de recherche, forums, réseau social, tendances et avis des IA lus toutes les 15 minutes, chaque source jugée sur les cours réels ; l'avis des sources prouvées peut seulement reporter un achat |

@@ -1,6 +1,6 @@
 # Apprentissage continu et gouvernance des modèles (critères AC-001 à AC-070)
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py apprentissage` (étape 19 du
+Mesuré le 09/10/2026 par `python trendguard_bot.py apprentissage` (étape 19 du
 prompt maître, [`APPRENTISSAGE_CONTINU.md`](APPRENTISSAGE_CONTINU.md)). Lecture
 seule.
 
@@ -32,7 +32,7 @@ seule.
 
 ## Dérive
 
-Rendements du 2026-07-10 au 2026-10-07 contre l'époque d'apprentissage
+Rendements du 10/07/2026 au 07/10/2026 contre l'époque d'apprentissage
 (2018-2022) : indice de stabilité médian 0,333 (sous 0,10 : stable ; au-delà de
 0,25 : dérive nette).
 
@@ -102,7 +102,7 @@ Relation signal → résultat : dernière année +0,92 R par trade (23 trades), 
 | AC-014 Robustesse | P1 | conforme | prouvé par 1 test(s) du dépôt |
 | AC-015 Scénarios extrêmes | P1 | conforme | prouvé par 1 test(s) du dépôt |
 | AC-016 Calibrage | P1 | conforme | prouvé par 2 test(s) du dépôt |
-| AC-017 Dérive des données détectée | P1 | conforme | indice de stabilité médian 0,333 du 2026-07-10 au 2026-10-07 ; dérive nette : BTC, ETH, BNB, XRP, ADA, DOGE, TRX, LINK, LTC, BCH, ETC, NEO, XTZ, ALGO, DOT, AAVE, ICP ; 1 test(s) du dépôt |
+| AC-017 Dérive des données détectée | P1 | conforme | indice de stabilité médian 0,333 du 10/07/2026 au 07/10/2026 ; dérive nette : BTC, ETH, BNB, XRP, ADA, DOGE, TRX, LINK, LTC, BCH, ETC, NEO, XTZ, ALGO, DOT, AAVE, ICP ; 1 test(s) du dépôt |
 | AC-018 Dérive du concept détectée | P1 | conforme | dernière année +0,92 R sur 23 trades, avant +1,22 R sur 407 (p = 0,63) ; 1 test(s) du dépôt |
 | AC-019 Dérive de performance détectée | P1 | conforme | glissement attendu 0,10 %, observé 3,19 % sur 3 sortie(s) ; 1 test(s) du dépôt |
 | AC-020 Champion et challenger | P1 | conforme | prouvé par 1 test(s) du dépôt |

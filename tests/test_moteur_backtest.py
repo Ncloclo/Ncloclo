@@ -212,6 +212,19 @@ def test_the_verdict_rejects_and_invalidates_with_reasons(quick):
     assert "regard vers le futur détecté" in mb.verdict(r)["rejections"]
 
 
+def test_only_a_valid_verdict_validates_the_report(quick):
+    """Le rapport valide la règle seulement si son verdict est VALIDE ou
+    VALIDE AVEC RÉSERVES : « INVALIDE » contient « VALIDE », et un rapport
+    rejeté peut citer le mot ailleurs."""
+    assert mb.report_accepted(mb.render(quick)) == (quick["verdict"]["status"] in mb.ACCEPTED)
+    line = "Verdict : **{}**, prête pour le moteur de risque. Note de qualité 98/100."
+    for status, ok in (("VALID", True), ("VALID_WITH_WARNINGS", True), ("INVALID", False), ("REJECTED", False)):
+        text = f"# Validation\n\n## 1. Résumé\n\n{line.format(mb.STATUS_FR[status])}\n\nVALIDE ailleurs\n"
+        assert mb.report_accepted(text) is ok, status
+    assert not mb.report_accepted("") and not mb.report_accepted(None)
+    assert not mb.report_accepted("Le statut VALIDE est attendu ; **VALIDE** sans ligne de verdict.")
+
+
 def test_the_result_contract_refuses_inconsistent_verdicts(quick):
     res = quick["result"]
     for change in ({"status": "REJECTED", "rejection_reasons": ()},

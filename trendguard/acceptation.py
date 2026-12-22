@@ -37,6 +37,7 @@ import pandas as pd
 import v29
 
 from . import audit, donnees, porte
+from . import moteur_backtest as mb
 from . import trend_strategy as ts
 from .contrats import ContractError, OrderIntent, PaperAcceptanceReport
 from .texte import fr, jour
@@ -224,7 +225,7 @@ def _measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
     out: Dict[str, Tuple[str, str]] = {}
     started = _parse(st.get("started_at"))
     start_eq = float(st.get("start_equity") or 0)
-    out["AC-001"] = (("PASS", f"essai commencé le {started:%Y-%m-%d}, capital de départ connu")
+    out["AC-001"] = (("PASS", f"essai commencé le {jour(started)}, capital de départ connu")
                      if started and start_eq > 0 and isinstance(paper.get("cash"), (int, float))
                      else ("FAIL", "essai sans date de départ ou sans capital"))
     mode = getattr(g, "run_mode", "paper")
@@ -315,7 +316,7 @@ def _measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
     out["AC-034"] = ("PASS", "bot libre dans sa propre base (savoir) : il ne touche jamais le portefeuille principal")
     q = st.get("qualite") or {}
     out["AC-035"] = (("PASS" if (q.get("score") or 0) >= 50 else "FAIL",
-                      f"qualité des données du {q.get('day')} : {fr(q.get('score') or 0, '.0f')}/100 (achat refusé "
+                      f"qualité des données du {jour(q.get('day'))} : {fr(q.get('score') or 0, '.0f')}/100 (achat refusé "
                       "sous 50)") if q else ("UNKNOWN", "pas encore de note des données"))
     n_tests = sum(len(re.findall(r"^def test_", f.read_text(encoding="utf-8"), re.M))
                   for f in (ROOT / "tests").glob("test_*.py")) if (ROOT / "tests").is_dir() else 0
@@ -344,7 +345,7 @@ def _lineage(j: Any, state: Dict[str, Any]) -> Dict[str, Any]:
         if lin.get("risk_check") and lin.get("decision"):
             traced += 1
         elif start and _parse(opened) and _parse(opened) < start:
-            before.append(f"{asset.upper()} acheté le {str(opened)[:10]}")
+            before.append(f"{asset.upper()} acheté le {jour(opened)}")
         else:
             untraced.append(asset.upper())
     for a, h in ((state.get("paper") or {}).get("holdings") or {}).items():
@@ -460,7 +461,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, c
     validation = (root / "docs" / "VALIDATION.md")
     vtext = validation.read_text(encoding="utf-8") if validation.exists() else ""
     gov = {"strategy": "fiche de la règle en essai paper (moteur de stratégie)",
-           "backtest": bool(re.search(r"\*\*VALIDE\b", vtext)) or "VALIDE" in vtext[:3000],
+           "backtest": mb.report_accepted(vtext),
            "risk": ((state.get("moteur_risque") or {}).get("post") or {}).get("approval") != "RISK_BLOCKED",
            "portfolio": not (state.get("portefeuille") or {}).get("error")}
     missing = []
@@ -541,7 +542,9 @@ def grade(criteria: Sequence[Criterion], measured: Dict[str, Tuple[str, str]],
         if applicable:
             fam_scores[fam] = 100.0 * sum(r["status"] == "PASS" for r in applicable) / len(applicable)
     wsum = sum(weights[f] for f in fam_scores)
-    score = sum(weights[f] * s for f, s in fam_scores.items()) / wsum if wsum else 0.0
+    # Arrondie au dixième, comme elle est affichée et gardée : la bande se lit
+    # sur cette note (89,97 s'écrit 90,0 et n'est pas « en validation »).
+    score = round(sum(weights[f] * s for f, s in fam_scores.items()) / wsum, 1) if wsum else 0.0
     p0_fail = [r["id"] for r in rows if r["priority"] == "P0" and r["status"] in ("FAIL", "UNKNOWN")]
     return rows, fam_scores, score, p0_fail
 
@@ -562,7 +565,7 @@ def render(r: Dict[str, Any]) -> str:
     """docs/ACCEPTATION.md : le verdict, les familles, chaque critère."""
     o = r["observation"]
     lines = ["# Acceptation du paper (critères AC-001 à AC-044)", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py acceptation` (étape 13 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py acceptation` (étape 13 du prompt maître, "
              "[`ACCEPTATION_PAPER.md`](ACCEPTATION_PAPER.md)). Le paper valide la préparation ; il n'autorise jamais le "
              "réel.", "", "## Verdict", "",
              f"- **{'ACCEPTÉ' if r['status'] == 'ACCEPTED' else 'BLOQUÉ'}** : étape suivante "
@@ -577,7 +580,7 @@ def render(r: Dict[str, Any]) -> str:
     d = r["divergence"]
     lines += ["", "## Paper et backtest de la même période", ""]
     if d["status"] == "OK":
-        lines.append(f"Du {d['from']} au {d['to']} : {d['paper_entries']} achat(s) en paper, {d['backtest_entries']} "
+        lines.append(f"Du {jour(d['from'])} au {jour(d['to'])} : {d['paper_entries']} achat(s) en paper, {d['backtest_entries']} "
                      f"au backtest, {d['matched']} identique(s).")
         lines += [f"- Expliqué : {x}." for x in d["explained"]]
         lines += [f"- Inexpliqué : {x}." for x in d["unexplained"]]

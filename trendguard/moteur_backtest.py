@@ -36,6 +36,7 @@ import json
 import math
 import os
 import platform
+import re
 import sys
 import uuid
 from datetime import datetime, timezone
@@ -51,7 +52,7 @@ from . import moteur_strategie as ms
 from . import trend_strategy as ts
 from .contrats import NO_GUARANTEE, BacktestResult
 from .registre import fingerprint, git_version
-from .texte import fr, fr_plain
+from .texte import fr, fr_plain, jour
 
 ENGINE_VERSION = "1.0.0"
 QUALITY_VERSION = "qualite-backtest-1.0.0"
@@ -520,7 +521,7 @@ def accounting(res: ts.PortfolioResult, capital: float) -> Dict[str, Any]:
     gap = float(res.equity.loc[d] - capital - pnl)
     ok = finite and abs(gap) <= 1e-6 * max(1.0, capital)
     return {"ok": ok, "checked": True, "day": str(d.date()), "gap": gap,
-            "detail": f"au {d.date()}, capital − départ − gains des trades = {fr(gap, '.2e')}"}
+            "detail": f"au {jour(d.date())}, capital − départ − gains des trades = {fr(gap, '.2e')}"}
 
 
 # ---------- Note, verdict, prêt pour le risque (§51-53, §77, §81) ----------
@@ -772,6 +773,19 @@ STATUS_FR = {"VALID": "VALIDE", "VALID_WITH_WARNINGS": "VALIDE AVEC RÉSERVES", 
              "REJECTED": "REJETÉ"}
 READY_FR = {"READY_FOR_RISK": "prête pour le moteur de risque", "RESEARCH_ONLY": "recherche seulement",
             "REJECTED": "rejetée"}
+ACCEPTED = ("VALID", "VALID_WITH_WARNINGS")           # verdicts acceptés par la commande validation
+# Le verdict du résumé, tel que `render` l'écrit : « Verdict : **VALIDE**, … ».
+VERDICT_LINE = re.compile(r"^Verdict : \*\*([^*\n]+)\*\*", re.MULTILINE)
+
+
+def report_accepted(text: Optional[str]) -> bool:
+    """Un rapport écrit par `render` (docs/VALIDATION.md) valide-t-il la
+    règle ? Seul le verdict du résumé compte, lu en entier : « VALIDE » et
+    « VALIDE AVEC RÉSERVES » oui, comme la commande ; « INVALIDE » et
+    « REJETÉ » non (« INVALIDE » contient « VALIDE » : jamais de recherche
+    du mot seul)."""
+    m = VERDICT_LINE.search(text or "")
+    return bool(m) and m.group(1).strip() in {STATUS_FR[s] for s in ACCEPTED}
 
 
 def render(r: Dict[str, Any]) -> str:
@@ -783,7 +797,7 @@ def render(r: Dict[str, Any]) -> str:
     q = r["quality"]
     lines = ["# Validation du backtest de la règle (moteur de backtest, étape 10)", "",
              f"Rapport reproductible : `python trendguard_bot.py validation --cache data_binance --out "
-             f"docs/VALIDATION.md`. Données Binance jusqu'au {r['config']['end']}.", "",
+             f"docs/VALIDATION.md`. Données Binance jusqu'au {jour(r['config']['end'])}.", "",
              "## 1. Résumé", "",
              f"Verdict : **{STATUS_FR[v['status']]}**, {READY_FR[v['readiness']]}. Note de qualité "
              f"{fr(q['score'] * 100, '.0f')}/100.", ""]
@@ -791,7 +805,7 @@ def render(r: Dict[str, Any]) -> str:
     lines += ["", f"> {NO_GUARANTEE}", "", "## 2. Stratégie et données", "",
               f"Fiche `{m['strategy_id']}` v{m['strategy_version']} (empreinte {m['spec_hash']}) : "
               + ("prête pour le backtest." if r["strategy"]["status"] == "READY_FOR_BACKTEST" else "BLOQUÉE."),
-              f"Données : {m['dataset']['first']} → {m['dataset']['last']}, {len(m['dataset']['assets'])} cryptos, "
+              f"Données : {jour(m['dataset']['first'])} → {jour(m['dataset']['last'])}, {len(m['dataset']['assets'])} cryptos, "
               f"empreinte {m['dataset']['hash']} ; note {fr(r['data']['score'], '.0f')}/100 ({r['data']['status']}).",
               settings_text(r["config"]["params"]),
               "", "| Contrôle des données | Résultat | Détail |", "| --- | --- | --- |"]
@@ -905,4 +919,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         with open(args.out, "w", encoding="utf-8") as fh:
             fh.write(text + "\n")
     print(text)
-    return 0 if r["verdict"]["status"] in ("VALID", "VALID_WITH_WARNINGS") else 1
+    return 0 if r["verdict"]["status"] in ACCEPTED else 1

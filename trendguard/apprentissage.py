@@ -41,7 +41,7 @@ import v29
 from . import acceptation, autorisation, deploiement, evolution, moteur_quant, porte_examen
 from . import trend_strategy as ts
 from .contrats import ContractError, LearningGovernanceReport, ModelCard
-from .texte import fr
+from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "apprentissage-1.0.0"
@@ -441,7 +441,7 @@ def _measures(gcfg: Any, cards: List[Dict[str, Any]], b: Dict[str, Any], drift: 
         f"{fr(b['risk_cap_pct'], '.2f')} % ; aucune automatisation ni IA ne change le risque, la porte ou le code ; "
         "évolution gelée en réel contrôlé et en production limitée")
     dd = drift.get("data") or {}
-    out["AC-017"] = (("PASS", f"indice de stabilité médian {fr(dd['median_psi'], '.3f')} du {dd['from']} au {dd['to']} ; "
+    out["AC-017"] = (("PASS", f"indice de stabilité médian {fr(dd['median_psi'], '.3f')} du {jour(dd['from'])} au {jour(dd['to'])} ; "
                       f"dérive nette : {', '.join(a.upper() for a in dd['drifting']) or 'aucune'}") if dd.get("status") == "OK"
                      else ("UNKNOWN", "cours non chargés (la commande apprentissage les charge)"))
     cd = drift.get("concept") or {}
@@ -512,7 +512,7 @@ def render(r: Dict[str, Any]) -> str:
     verdict, critères."""
     ready = r["status"] != "NOT_READY"
     lines = ["# Apprentissage continu et gouvernance des modèles (critères AC-001 à AC-070)", "",
-             f"Mesuré le {r['now'][:10]} par `python trendguard_bot.py apprentissage` (étape 19 du prompt maître, "
+             f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py apprentissage` (étape 19 du prompt maître, "
              "[`APPRENTISSAGE_CONTINU.md`](APPRENTISSAGE_CONTINU.md)). Lecture seule.", "", "## Verdict", "",
              f"- **{'Prêt pour un apprentissage continu contrôlé' if ready else 'PAS PRÊT'}** ({r['status']}) ; "
              "jamais une auto-amélioration sans contrôle.",
@@ -527,7 +527,7 @@ def render(r: Dict[str, Any]) -> str:
     lines += ["", "## Dérive", ""]
     dd = d.get("data") or {}
     if dd.get("status") == "OK":
-        lines += [f"Rendements du {dd['from']} au {dd['to']} contre l'époque d'apprentissage ({ts.IS_PERIOD[0][:4]}-"
+        lines += [f"Rendements du {jour(dd['from'])} au {jour(dd['to'])} contre l'époque d'apprentissage ({ts.IS_PERIOD[0][:4]}-"
                   f"{ts.IS_PERIOD[1][:4]}) : indice de stabilité médian {fr(dd['median_psi'], '.3f')} (sous 0,10 : "
                   "stable ; au-delà de 0,25 : dérive nette).", "", "| Crypto | indice | volatilité récente / passée | "
                   "dérive |", "| --- | --- | --- | --- |"]

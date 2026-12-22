@@ -1,6 +1,6 @@
 # Validation du backtest de la règle (moteur de backtest, étape 10)
 
-Rapport reproductible : `python trendguard_bot.py validation --cache data_binance --out docs/VALIDATION.md`. Données Binance jusqu'au 2026-09-27.
+Rapport reproductible : `python trendguard_bot.py validation --cache data_binance --out docs/VALIDATION.md`. Données Binance jusqu'au 27/09/2026.
 
 ## 1. Résumé
 
@@ -12,7 +12,7 @@ Verdict : **VALIDE**, prête pour le moteur de risque. Note de qualité 98/100.
 ## 2. Stratégie et données
 
 Fiche `trendguard.cassure.prudent` v1.0.0 (empreinte d50fc41d42bd0ec0) : prête pour le backtest.
-Données : 2017-08-17 → 2026-09-27, 21 cryptos, empreinte e0264fffe6b7bbd9 ; note 94/100 (PASS).
+Données : 17/08/2017 → 27/09/2026, 21 cryptos, empreinte e0264fffe6b7bbd9 ; note 94/100 (PASS).
 Réglages en vigueur différents de ceux de la recherche : max_positions 20 (recherche : 8), max_total_risk 0,1 (recherche : 0,06), dd_throttle [[0.1, 0.5]] (recherche : []).
 
 | Contrôle des données | Résultat | Détail |
@@ -121,7 +121,7 @@ Sharpe 1,19 (intervalle à 95 % par blocs : 0,52 à 1,85), t = 3,51, p-valeur 0,
 - ✓ Exécutions impossibles : achats et ventes à la clôture, glissement contre le bot, jamais au prix du signal ; sorties sous le stop au cours de clôture, pas au stop
 - ✓ Coûts oubliés : frais et glissement à l'achat et à la vente ; stress jusqu'à × 3
 - ✓ Fuseau horaire : 0 doublon(s), 0 hors de 00:00 UTC
-- ✓ Comptabilité (gains et pertes) : au 2026-08-18, capital − départ − gains des trades = −2,91e−11
+- ✓ Comptabilité (gains et pertes) : au 18/08/2026, capital − départ − gains des trades = −2,91e−11
 - ✓ Taille et levier : taille par le risque jusqu'au stop, plafonds, sans levier (Spot)
 - ✓ Liquidité imaginaire : volume minimum de 5 M$ ; capacité estimée à part
 - ✓ Sur-optimisation : voisins et PBO

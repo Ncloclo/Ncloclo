@@ -1,6 +1,6 @@
 # Gouvernance de l'architecture
 
-Mesuré le 2026-10-09 par `python trendguard_bot.py gouvernance` (documents
+Mesuré le 09/10/2026 par `python trendguard_bot.py gouvernance` (documents
 transverses du prompt maître, [`GOUVERNANCE.md`](GOUVERNANCE.md)). Lecture
 seule.
 
