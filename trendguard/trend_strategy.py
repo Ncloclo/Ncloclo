@@ -475,6 +475,50 @@ class BacktestHooks:
     # du glissement fixe p.slippage. La quantité achetée reste celle du bot ;
     # seul le prix obtenu change. None : glissement fixe (la boucle du bot).
     exec_cost: Optional[Callable[[str, float, str], float]] = None
+    # Renforts façon Tortues (research/meilleurs.py) : (écart en volatilités
+    # depuis le dernier achat, nombre de renforts au plus, part de risk_pct
+    # risquée par renfort jusqu'au stop du moment). None : jamais de renfort.
+    add_on: Optional[Tuple[float, int, float]] = None
+    # Rémunération du cash inemployé (research/meilleurs.py) : indice du jour
+    # → taux annuel connu à la clôture de la veille, versé chaque jour sur le
+    # cash (365 jours par an). None : le cash ne rapporte rien (la boucle du bot).
+    cash_yield: Optional[Callable[[int], float]] = None
+
+
+def _add_on(holdings: Dict[str, Holding], snap: Dict[str, Dict[str, float]],
+            adds: Dict[str, Tuple[int, float]], rule: Tuple[float, int, float],
+            equity: float, cash: float, mult: float, p: TrendParams) -> float:
+    """Renforts façon Tortues, pour les études : une position qui a monté de
+    `step` volatilités depuis son dernier achat est renforcée, en risquant
+    `frac` × risk_pct de l'equity jusqu'à son stop du moment, sous les mêmes
+    plafonds (risque total, part par position, cash). Retourne le cash."""
+    step, most, frac = rule
+    open_risk = sum(h.risk_quote for h in holdings.values())
+    for a, h in holdings.items():
+        s = snap[a]
+        px, vol = s.get("close"), s.get("vol")
+        n, last = adds.get(a, (0, h.entry / (1 + p.slippage)))
+        if n >= most or not _finite(px, vol) or vol <= 0 or px < last + step * vol:
+            continue
+        risk_quote = frac * p.risk_pct * equity * mult
+        if risk_quote <= 0 or open_risk + risk_quote > p.max_total_risk * equity * mult + 1e-9:
+            continue
+        entry = px * (1 + p.slippage)
+        unit = entry * (1 + p.fee) - h.stop * (1 - p.fee - p.slippage)
+        room = p.max_position_pct * equity - h.qty * px
+        if unit <= 0 or room <= 0:
+            continue
+        qty = min(risk_quote / unit, room / entry, max(cash, 0.0) / (entry * (1 + p.fee)))
+        if qty * entry < MIN_NOTIONAL * (1 + MIN_NOTIONAL_MARGIN):
+            continue
+        cost = qty * entry * (1 + p.fee)
+        h.qty += qty
+        h.cost += cost
+        h.risk_quote += qty * unit
+        open_risk += qty * unit
+        cash -= cost
+        adds[a] = (n + 1, px)
+    return cash
 
 
 @dataclass
@@ -527,6 +571,7 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
     last_px: Dict[str, float] = {}
     realized: Dict[str, float] = {}      # gains encaissés par une prise de bénéfice partielle
     took: Set[str] = set()
+    adds: Dict[str, Tuple[int, float]] = {}   # renforts : (nombre, dernier prix d'achat)
     trades: List[Dict[str, Any]] = []
     eq_hist, expo_hist = [], []
 
@@ -543,6 +588,7 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
         cash += proceeds
         pnl = proceeds - h.cost + realized.pop(a, 0.0)
         took.discard(a)
+        adds.pop(a, None)
         trades.append({"asset": a, "entry_date": h.entry_date,
                        "exit_date": d, "entry": h.entry, "exit": px,
                        "pnl": pnl, "r": pnl / h.risk_quote,
@@ -553,6 +599,8 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
         d = index[i]
         snap = {a: {k: c[k][i] for k in c} for a, c in cols.items()}
         bull = bool(reg[i])
+        if hooks.cash_yield is not None and cash > 0:
+            cash *= 1 + hooks.cash_yield(i) / 365
         for a, reason in update_positions(holdings, snap, bull, p):
             px = snap[a]["close"]
             if reason == "DELISTED" or not _finite(px):
@@ -588,6 +636,8 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
                 mult = min(mult, cap)
         if hooks.risk_scale is not None:
             mult *= hooks.risk_scale(i, equity, peak)
+        if hooks.add_on is not None:
+            cash = _add_on(holdings, snap, adds, hooks.add_on, equity, cash, mult, p)
         eligible = snap if hooks.choose is None else hooks.choose(i, snap)
         plans = plan_entries(holdings, eligible, bull, equity, cash, p, mult)
         if hooks.filter_plans is not None:

@@ -491,6 +491,39 @@ offensif, AC-055).
   jamais vue moins bonne. Appliqué au bot paper seulement, par `TG_UNIVERSE`
   dans `.env` (le code garde les 21 par défaut).
 
+### Idées des meilleurs suiveurs de tendance (22/12/2026)
+
+Demande de l'utilisateur : revoir toute la stratégie en s'inspirant des
+meilleurs au monde. `python -m research.meilleurs --cache data_binance
+--multi data_multi` (`docs/MEILLEURS.md`) : sept variantes déclarées d'avance,
+paramètres gelés inchangés ; règle fixée d'avance : Calmar meilleur sur
+2018-2022 ET depuis 2023, puis encore avec des frais doublés.
+
+| Variante (inspiration) | 2018-2022 | Depuis 2023 |
+| --- | --- | --- |
+| Règle actuelle | 1,62 | 0,95 |
+| Cible de volatilité, réduction (Moreira-Muir, Man) | 1,05 | 0,76 |
+| Cible de volatilité ×0,5 à ×1,5 | 0,91 | 0,75 |
+| Ensemble de vitesses à l'achat (AHL, Winton) | 1,40 | 0,91 |
+| Hausse sur 12 mois exigée (Moskowitz-Ooi-Pedersen) | 1,63 | 0,90 |
+| Tiers au plus fort momentum (Liu-Tsyvinski-Wu) | 1,02 | 1,16 |
+| Renforts façon Tortues | 1,39 | 0,78 |
+| Régime par vote 100/150/200 jours | 1,62 | 0,84 |
+
+- Aucune ne passe : la règle tient, rien ne change dans le bot. Le risque déjà
+  fixé par la distance du stop fait office de cible de volatilité par trade ;
+  la réduire au niveau du portefeuille coupe les grandes tendances.
+- Crochets `add_on` (renforts) et `cash_yield` (cash rémunéré) de
+  `ts.backtest` : études seulement, absents du bot. Ne pas reproposer ces
+  variantes sans nouvelles données.
+- Partie 2, trésorerie : le bot n'est investi qu'à 17 % (2018-2022) et 33 %
+  (depuis 2023) en moyenne ; son cash en USDT ne rapporte rien. Rémunéré au
+  taux US à 3 mois (référence, pas un produit réel) : Calmar 1,76 puis 1,13,
+  environ +3,9 points par an depuis 2023. Pas un gain de stratégie : risque de
+  la plateforme (Celsius, BlockFi en 2022). Proposition seulement : simulation
+  en paper puis accord de l'utilisateur ; jamais sur le compte réel sans
+  demande expresse.
+
 ### Levier (24/11/2026)
 
 `trendguard/levier.py` : chaque semaine (01:30 UTC), le bot rejoue sa stratégie
