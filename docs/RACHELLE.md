@@ -41,8 +41,11 @@ Le diagnostic a utilisé 40 questions types, posées au panneau en marche.
    données du bot. La reconnaissance des sujets a été revue : positions,
    trades, performance comparée au bitcoin, fiche d'une crypto, nombre de
    cryptos suivies, santé du bot, capacités de Rachelle, conversion de
-   monnaies, météo, et 19 notions de trading. Un passage de vos documents
-   n'est cité que s'il reprend vraiment les mots de la question.
+   monnaies, météo, et 19 notions de trading. À « Pourquoi le bot attend ? »
+   (ou « il n'achète rien », « il ne fait rien »…), elle dit d'abord ce qui le
+   retient (bot arrêté, marché baissier, places prises), puis la règle. Un
+   passage de vos documents n'est cité que s'il parle du sujet de la question
+   (voir plus bas).
 2. **La réponse approfondie.** Quand la question le mérite, ses agents
    travaillent en même temps. L'itinéraire de chaque agent s'affiche sous la
    réponse, puis la réponse approfondie arrive dans le chat.
@@ -62,9 +65,9 @@ Le **répartiteur** décide s'il faut approfondir :
 | --- | --- |
 | Faits du bot | la réponse immédiate, l'état du bot, la fiche des cryptos citées |
 | Cerveau du bot | les autres analyses du bot qui touchent la question (comité, règle, risque, veille…), transmises aux IA |
-| Vos documents | les passages de la bibliothèque de l'Atelier qui répondent vraiment à la question |
+| Vos documents | les passages de la bibliothèque de l'Atelier qui parlent du sujet de la question |
 | Actualités | les articles chargés par le panneau qui parlent du sujet |
-| Web | Wikipédia (français, puis anglais) et, pour une notion de finance quantitative, arXiv |
+| Web | Wikipédia en français, puis en anglais si aucune page française n'est celle du sujet ; arXiv pour une notion de finance quantitative. Un site qui ne répond pas est nommé, jamais présenté comme « rien de pertinent » |
 | Vidéos | YouTube : titre, chaîne et description, avec votre clé `YOUTUBE_API_KEY` ; aucune vidéo téléchargée |
 | Pièces jointes | vos fichiers (📎), lus sur ce PC : texte, PDF, OCR, vision locale, Whisper pour l'audio et la vidéo |
 | IA locale et IA en ligne | chacune reçoit le même dossier (question, conversation récente, faits du bot, sources numérotées [n]) |
@@ -72,6 +75,39 @@ Le **répartiteur** décide s'il faut approfondir :
 | Correcteur | retire les phrases fautives et ajoute la comparaison au bitcoin conservé quand un résultat passé est cité |
 | Fusion | une IA en ligne fond les réponses (vérifiée à son tour), sinon la meilleure réponse est gardée avec ce que les autres ajoutent |
 | Auditeur | note la solidité (élevée, moyenne, faible) et dit pourquoi |
+
+### Le sujet d'une question, et ce qui en parle
+
+Une seule règle (`panel/rachelle_pertinence.py`, 23/12/2026) choisit tout ce
+que Rachelle cite : passages de vos documents, actualités, pages du web et
+vidéos. Le Conseiller suit la même. Avant elle, « Pourquoi le bot attend ? »
+citait un dessin animé, « Satan attend », et « C'est quoi un ETF ? » la
+compagnie aérienne ETF Airways.
+
+- **Le sujet** : les mots de la question, sans ceux d'un geste, d'une demande
+  ou d'un moment (« acheter », « combien », « aujourd'hui »).
+- **Pas de sujet, pas de recherche** : pour « Pourquoi le bot attend ? » ou
+  « Mon argent est-il en sécurité ? », les faits du bot répondent. Le web n'en
+  sait rien.
+- **Une source doit parler de ce sujet.** La page qui en porte le nom passe
+  d'abord, puis celles qui en parlent avec les mots de la finance. Un sigle est
+  reconnu dans le nom complet (« Fear of missing out » pour FOMO). Le nom seul
+  ne suffit pas : pour « CFD », Wikipédia propose aussi un chemin de fer.
+- **Listes et pages d'homonymie** : écartées.
+
+Mesuré sur la vraie Wikipédia, avec 134 questions naturelles relues à la
+main :
+
+| Résultat | Questions |
+| --- | --- |
+| la bonne page, ou pas de recherche quand il n'y a rien à chercher | 119 |
+| rien trouvé, et Rachelle le dit | 7 |
+| une page trop générale | 7 |
+| un homonyme (« Margin Call », un film) | 1 |
+
+Ce résultat est celui d'après correction. Sur les 24 dernières questions,
+jamais vues avant, le premier essai donnait 18 bons résultats, 2 silences et
+4 pages trop générales ou homonymes, dont deux corrigées depuis.
 
 ### Ce que le vérificateur retire
 
@@ -91,7 +127,8 @@ phrases sont fautives. Les secrets sont masqués.
 - **Modèle local** (Ollama, sur ce PC) : il reçoit un dossier à sa taille
   (4 500 caractères au plus pour 4 096 jetons de contexte). Il répond en
   600 jetons au plus, sans réflexion préalable. Sur ce PC, cela prend 1 à 4
-  minutes.
+  minutes. Il sert une question à la fois : la suivante attend son tour,
+  l'itinéraire le dit, et elle reçoit bien sa réponse.
 - **IA en ligne** : seulement celles dont la clé est dans `.env` et qui ont
   réussi leur banc d'essai (`docs/MODELES.md`). Elles reçoivent un dossier de
   24 000 caractères au plus et répondent en 1 500 jetons. Claude peut aussi
@@ -111,6 +148,8 @@ la mémoire du bot : la bibliothèque de l'Atelier, rangée en « avis d'une IA 
 Rien n'est appris dans ces cas :
 
 - une réponse sur l'état du bot ou sur une crypto (des chiffres qui changent) ;
+- une question sans sujet (« Pourquoi le bot attend ? ») : sa réponse ne vaut
+  que pour le moment ;
 - une réponse tirée de vos documents ;
 - une réponse à une pièce jointe.
 

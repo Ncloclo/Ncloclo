@@ -281,24 +281,61 @@ l'Atelier…).
   ont leurs réglages et leur dossier (`v29.FILES_DIR`, posé par
   `tests/conftest.py`), et un essai qui ouvre un fichier du bot échoue.
 
+### Rachelle et l'apprentissage : ce que la version en service a montré
+
+L'audit fini, le bot remis en service a été interrogé comme vous le feriez.
+Les réponses approfondies de Rachelle citaient parfois n'importe quoi, faute
+d'une règle commune qui dise de quoi parle une question.
+
+| Question | Source citée avant | Maintenant |
+| --- | --- | --- |
+| « Pourquoi le bot attend ? » | un dessin animé, « Satan attend » | aucune : les faits du bot répondent |
+| « Pourquoi le bot n'achète pas ? » | un album de Dalida, « Le Petit Gonzales » | aucune, de même |
+| « C'est quoi un ETF ? » | une compagnie aérienne, ETF Airways | « Fonds négocié en bourse » |
+| « Comment se protéger contre l'inflation ? » | « Marché financier », comme pour toute question de finance | « Inflation » |
+
+- **Une seule règle**, désormais, pour vos documents, les actualités, le web,
+  les vidéos et le Conseiller (`rachelle_pertinence.py`, mesurée sur la vraie
+  Wikipédia : [`RACHELLE.md`](RACHELLE.md)).
+- **Deux questions de suite** : la seconde perdait la réponse du modèle local,
+  occupé par la première. Elle attend maintenant son tour, et l'apprentissage
+  de fond lui cède la place.
+- **« Pourquoi le bot attend ? »** n'était pas comprise ; seule « Pourquoi le
+  bot n'achète pas ? » l'était. Rachelle répond aux deux, en français et en
+  anglais, et dit d'abord ce qui retient le bot.
+- **Une panne n'est plus une réponse.** Wikipédia trop occupée, ou le plafond
+  du jour atteint, comptait comme « rien trouvé » : 5 sujets d'étude sur 67
+  étaient écartés pour 90 jours, et 16 recherches notées sans avoir été
+  faites. Le bot redemande le lendemain, puis de moins en moins souvent.
+- **Rien n'est appris d'un moment.** Une réponse sur l'état du bot aurait pu
+  entrer dans sa bibliothèque et ressortir des semaines plus tard.
+- Une erreur de Python s'affichait quand le web ne trouvait rien.
+
+### Contrôle de types
+
+mypy relit tout le code à chaque `just check`, sur le PC. À la première
+lecture : 751 remarques, dont un seul vrai défaut, l'erreur de Python
+ci-dessus. Il est donc réglé pour ne signaler que ce qui casserait le programme
+en marche (`pyproject.toml`, `[tool.mypy]`).
+
 ### Structure
 
 | Mesure | Avant | Après |
 | --- | --- | --- |
-| Modules Python | 178 | 194 |
-| Lignes (hors tests) | 74 700 | 76 070 |
-| Plus gros fichier hors `v29` | `contrats.py`, 2 697 lignes | `orchestre.py`, 1 504 lignes |
+| Modules Python | 178 | 195 |
+| Lignes (hors tests) | 74 700 | 76 540 |
+| Plus gros fichier hors `v29` | `contrats.py`, 2 697 lignes | `orchestre.py`, 1 526 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
 | Zones de code répété hors `v29` | 3 | 1 |
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 250 |
+| Fonctions de test | 1 208 | 1 268 |
 
 | Avant | Maintenant |
 | --- | --- |
-| Rachelle : 2 395 lignes dans `assistant.py` | un fichier par métier (`rachelle_*.py`), 219 lignes dans `assistant.py` |
+| Rachelle : 2 395 lignes dans `assistant.py` | un fichier par métier (`rachelle_*.py`), 225 lignes dans `assistant.py` |
 | les contrats de tous les domaines dans un fichier | `contrats_base`, `_ordres`, `_ia`, `_analyse`, `_rapports` |
 | la règle de trading mêlée à son rapport et au Markdown | `trend_strategy.py` ne garde que la règle gelée ; `rapport_recherche.py`, `markdown.py` |
 | la collecte d'Internet mêlée au noyau de savoir | `collecte.py` |
@@ -317,7 +354,8 @@ import en rond, un nom importé de seconde main, et un module sans sa ligne dans
 L'ancien et le nouveau code ont reçu les mêmes entrées, tirées au hasard ou
 relevées sur le bot : collecte (300 cas), santé (400), acceptation (600),
 robustesse (40), examen (300), évolution (120), 1 808 réponses de Rachelle et
-6 000 fiches de cryptos. Aucune différence. Le rejeu sur les cours de Binance
+6 000 fiches de cryptos. Aucune différence, sauf huit réponses de Rachelle,
+voulues : la règle du bot, dite en anglais. Le rejeu sur les cours de Binance
 donne le même résultat qu'avant : Calmar 1,62 sur 2018-2022, puis 0,95 depuis
 2023.
 
@@ -345,4 +383,5 @@ donne le même résultat qu'avant : Calmar 1,62 sur 2018-2022, puis 0,95 depuis
 python -m research.diagnostic_code          # les mesures
 python -m pytest tests/test_structure.py -q # les règles
 python -m ruff check .                      # style et imports
+python -m mypy                              # types
 ```

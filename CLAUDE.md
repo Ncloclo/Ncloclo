@@ -285,6 +285,15 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
   crypto, vos documents.
 - Refusé : que le bot réorganise seul son code (pas d'auto-modification) ;
   il propose dans le Conseiller, l'utilisateur valide.
+- Ce qu'elle cite (23/12/2026) : une seule règle, `panel/rachelle_pertinence.py`
+  (`subject`, `to_search`, `closeness`), pour documents, actualités, web, vidéos
+  et Conseiller. « Pourquoi le bot attend ? » citait le dessin animé « Satan
+  attend ». Toucher à cette règle : faire passer `tests/test_rachelle_pertinence.py`,
+  fait des vraies pages qui l'avaient trompée.
+- Modèle local : une question à la fois (`modele_local.conversation`), la
+  suivante attend son tour.
+- Une panne n'est pas « rien trouvé » : web injoignable ou plafond du jour,
+  c'est dit, et la recherche ou le sujet du programme revient le lendemain.
 
 ### Études : treize agents (22 et 23/12/2026)
 
@@ -625,8 +634,8 @@ Veille ; jamais appliqué : le bot trade au comptant, sans moteur d'emprunt.
   install 3.12`, puis `& "$env:APPDATA\uv\python\cpython-3.12-windows-x86_64-none\python.exe"
   -m venv .venv`, puis `just install`. Jamais un Python rangé dans le dossier
   d'un autre logiciel : le `.venv` en dépendait jusqu'au 24/11/2026.
-- **`just`** : `check` (Ruff, tests Python, pages web dans Chrome), `lint`,
-  `test`, `web`, `dev` (panneau), `journal`, `statut`.
+- **`just`** : `check` (Ruff, types, tests Python, pages web dans Chrome),
+  `lint`, `types`, `test`, `web`, `dev` (panneau), `journal`, `statut`.
 - **Journal en direct** : `.venv\Scripts\python trendguard_bot.py journal`.
   Le bot lancé par le panneau (AUTO) ou le superviseur tourne sans fenêtre et
   écrit dans `trendguard_paper.log` ; lancés depuis un terminal, `supervise`
@@ -641,8 +650,9 @@ Veille ; jamais appliqué : le bot trade au comptant, sans moteur d'emprunt.
   --start 2025-06-01`.
 - **Études** : `.venv\Scripts\python -m research.<etude> --cache data_binance`.
   Rapport principal : `trendguard_bot.py strategy research --data data`.
-- **Contrôles** : `.venv\Scripts\python -m pytest tests -q` et
-  `.venv\Scripts\python -m ruff check .`.
+- **Contrôles** : `.venv\Scripts\python -m pytest tests -q`,
+  `.venv\Scripts\python -m ruff check .` et `.venv\Scripts\python -m mypy`
+  (types, réglés dans `pyproject.toml` ; la CI les lance aussi).
 - **Tests navigateur** (panneau et page d'animation) : dans Chromium et Google
   Chrome (`tests/web/playwright.config.js`, deux projets ; la CI lance les
   deux). Sur le PC : `just install` (installe aussi `node_modules` et le

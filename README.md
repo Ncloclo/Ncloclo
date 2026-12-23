@@ -717,12 +717,13 @@ votre profil : il ne dépend d'aucun autre logiciel.
 ```powershell
 uv python install 3.12                                                         # une seule fois
 & "$env:APPDATA\uv\python\cpython-3.12-windows-x86_64-none\python.exe" -m venv .venv
-.venv\Scripts\python -m pip install -r requirements-docker.txt ruff pip-audit  # Windows
-.venv/bin/python -m pip install -r requirements-docker.txt ruff pip-audit      # Linux, macOS
+.venv\Scripts\python -m pip install -r requirements-docker.txt ruff pip-audit mypy==2.4.1  # Windows
+.venv/bin/python -m pip install -r requirements-docker.txt ruff pip-audit mypy==2.4.1      # Linux, macOS
 ```
 
-Avec `just` : `just install`, puis `just check` (Ruff, tests Python, pages web
-dans Chrome), `just dev` (panneau) et `just journal` (journal en direct).
+Avec `just` : `just install`, puis `just check` (Ruff, types, tests Python,
+pages web dans Chrome), `just dev` (panneau) et `just journal` (journal en
+direct).
 
 Chaque nuit, le rapport quotidien vérifie que ces bibliothèques sont aux
 versions testées et sans faille connue, et dit quoi faire sinon. Il ne les
@@ -945,20 +946,22 @@ sert : `python -m v29 bot | backtest | walkforward | status | resume` (voir
 ## Tests
 
 ```bash
-python -m pytest tests -q      # plus de 500 tests, simulateurs Binance Spot mono et multi-paires
+python -m pytest tests -q      # plus de 1 500 tests, simulateurs Binance Spot mono et multi-paires
+python -m ruff check .         # style, imports, erreurs courantes
+python -m mypy                 # types : ce qui casserait le programme en marche
 ```
 
 Sur un PC qui a le dossier `.venv`, lancez-les avec son Python
 (`.venv\Scripts\python -m pytest tests -q` sous Windows) : ils tournent alors
 avec les bibliothèques du bot.
 
-À chaque envoi sur GitHub, `.github/workflows/checks.yml` lance ces tests, puis
-vérifie la page d'animation et le panneau de contrôle dans deux navigateurs,
-Chromium et Google Chrome : ESLint sur les scripts et tests Playwright
-(`tests/web/`) sur une page d'exemple et le panneau en démonstration, sans
-réseau. Sur le PC, avec le Chrome installé : `npm install`, puis `node
-node_modules/@playwright/test/cli.js test -c tests/web/playwright.config.js
---project chrome`.
+À chaque envoi sur GitHub, `.github/workflows/checks.yml` lance les tests et
+Ruff (les types se contrôlent sur le PC), puis vérifie la page d'animation et le
+panneau de contrôle dans deux navigateurs, Chromium et Google Chrome : ESLint
+sur les scripts et tests Playwright (`tests/web/`) sur une page d'exemple et le
+panneau en démonstration, sans réseau. Sur le PC, avec le Chrome installé :
+`npm install`, puis `node node_modules/@playwright/test/cli.js test -c
+tests/web/playwright.config.js --project chrome`.
 
 ## Limites connues
 

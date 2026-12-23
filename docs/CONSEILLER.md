@@ -22,7 +22,9 @@ Choix du propriétaire, le même jour :
    (bibliothèque de l'Atelier) et ce qu'il sait de son propre état (la même
    base que Rachelle).
 2. **Web** : Wikipédia (français puis anglais, par le lien entre les langues)
-   et arXiv, sur les mots de la question.
+   et arXiv, sur le sujet de la question. Seules les pages qui en parlent sont
+   gardées (la règle de Rachelle, `docs/RACHELLE.md`) ; un site qui ne répond
+   pas est nommé.
 3. **Autres IA** : chaque IA en ligne dont la clé et le prix sont déclarés
    (`TG_LLM_PRIX_CLAUDE=4/20`) reçoit la question ; Claude cherche aussi sur
    le web. Le budget du jour est partagé avec l'apprentissage continu

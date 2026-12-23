@@ -216,6 +216,7 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `rachelle_fr.py`, `rachelle_fr_moteurs.py` | ses réponses en français, sujet par sujet ; celles sur les moteurs du bot et leurs examens |
 | `rachelle_en.py` | ses réponses en anglais, pour toute langue autre que le français |
 | `rachelle_commun.py` | ce que ses langues partagent : mots ramenés à leur forme simple, cryptos citées, durées, pays de l'appareil |
+| `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (vos documents, actualités, web, vidéos) |
 | `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
 | `news.py` | actualités et marchés du panneau |
 | `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, vos documents, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
@@ -383,6 +384,9 @@ trendguard_bot.py ─► trendguard
   modules du projet (`v29`, `trendguard`, `panel`, `research`), puis imports
   relatifs. Ordre vérifié par `ruff` (`pyproject.toml`), comme les imports
   inutilisés et les erreurs courantes.
+- **Types** : `mypy` lit tout le code (`pyproject.toml`) et refuse ce qui le
+  casserait en marche : une fonction qui ne rend pas ce qu'elle annonce, un
+  argument oublié, un nom qu'un module n'a pas.
 - **Journaux** : une étiquette entre crochets par sujet (`[ORD]`, `[STOP]`,
   `[VEILLE]`, `[RUSE]`, `[ANTICIPATION]`…).
 - **Nombres** : dans une phrase affichée, écrits à la française par
@@ -423,9 +427,10 @@ trendguard_bot.py ─► trendguard
 ```bash
 python -m pytest tests -q            # tests Python
 python -m ruff check .               # style, imports, erreurs courantes
+python -m mypy                       # types
 python trendguard_bot.py rapport failles         # failles connues des versions testées
 ```
 
-Sur un PC qui a le dossier `.venv`, ces trois commandes se lancent avec son
+Sur un PC qui a le dossier `.venv`, ces quatre commandes se lancent avec son
 Python (`.venv\Scripts\python` sous Windows, `.venv/bin/python` ailleurs) : les
 tests tournent alors avec les bibliothèques du bot.

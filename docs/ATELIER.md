@@ -84,6 +84,12 @@ le bot fait un cycle :
    pour « global step text intelligence », un acteur de cinéma pour la
    consigne de TrendGuard) ; elles ont été retirées au cycle suivant, une
    fois pour toutes, et chaque nouvelle recherche repasse l'ancienne au filtre.
+   Une recherche **empêchée** (Internet coupé, Wikipédia trop occupée, plafond
+   du jour atteint) ne compte pas : le document garde son tour, et elle est
+   refaite le lendemain. Avant le 23/12/2026, elle était notée « 0
+   trouvaille » et attendait une semaine : 16 recherches en deux jours. Une
+   Wikipédia trop occupée est redemandée une fois, et ses pages d'homonymie
+   sont écartées.
 3. **Interroger les IA en ligne** dont vous avez mis la clé **et déclaré le
    prix** (`TG_LLM_PRIX_CLAUDE=4/20`, en USD par million de jetons) : sans prix,
    la dépense serait invisible, donc pas d'appel. Elles ne reçoivent que
@@ -92,8 +98,8 @@ le bot fait un cycle :
    entre leurs réponses. Plafond : `TG_ATELIER_BUDGET_USD_JOUR` (1 par
    défaut) ; ce qu'il en reste limite la longueur de chaque réponse, et un
    appel qui pourrait le dépasser n'est pas fait. Le plafond atteint, il
-   continue avec le modèle local, Wikipédia et arXiv.
-   `TG_ATELIER_PARTAGE=rien` : aucune IA en ligne.
+   continue avec le modèle local, Wikipédia et arXiv. Si aucune IA ne répond,
+   il réessaie le lendemain. `TG_ATELIER_PARTAGE=rien` : aucune IA en ligne.
 4. **S'exercer** : les questions (du modèle local, des phrases à trou, vos
    leçons) reviennent à 1, 2, 4, 8 puis 16 jours (boîtes de Leitner). Le bot
    répond en cherchant dans sa mémoire ; une question ratée revient le
@@ -151,6 +157,10 @@ continu n'avait rien à apprendre ; il suit désormais un programme
 - **Le programme grandit seul** : les notions que le modèle local relève dans
   un cours deviennent de nouveaux sujets (300 au plus). Chaque cours est relu
   tous les 90 jours.
+- **Un sujet resté sans source** (web coupé, page introuvable) revient le
+  lendemain, puis deux fois plus tard à chaque essai vain, 90 jours au plus. Il
+  passe avant les sujets jamais étudiés. Avant le 23/12/2026, il était compté
+  comme étudié et attendait 90 jours : 5 sujets sur 67, pendant une coupure.
 - **Bornes** : 24 cours par jour au plus, dans les 200 lectures du web du
   jour ; vos documents passent toujours avant les cours.
 
