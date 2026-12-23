@@ -147,6 +147,38 @@ def test_how_close_a_page_is_to_a_question(question, title, close):
     assert rp.closeness(question, PAGES[title], title) == close
 
 
+@pytest.mark.parametrize("question, sentence, says", [
+    ("C'est quoi un ETF ?", PAGES["Fonds négocié en bourse"], True), ("C'est quoi un ETF ?", PAGES["Exchange-traded fund"], True),
+    ("C'est quoi un ETF ?", "En bourse, un ETF est un fonds coté.", True), ("C'est quoi un ETF ?", "Le terme ETF désigne un fonds.", True),
+    ("C'est quoi un ETF ?", "L'inconvénient d'un ETF est le risque de contrepartie.", False),
+    ("C'est quoi un ETF ?", "Bitcoin struggled as ETF outflows neared $2 billion.", False),
+    ("C'est quoi le swing trading ?", "Le swing trading est, en bourse, une méthode spéculative.", True),
+    ("C'est quoi le ratio de Sharpe ?", "Le ratio de Sharpe mesure l'écart de rentabilité d'un portefeuille.", True),
+    ("What is a stop-loss order?", "A stop-loss order is an order placed with a broker.", True),
+    ("C'est quoi la loi de l'offre et de la demande ?", "L'offre et la demande est un modèle économique.", True),
+    ("C'est quoi le RSI ?", "Le RSI varie entre 0 et 100.", False), ("Pourquoi le bot attend ?", "Le bot est un programme.", False),
+])
+def test_a_sentence_that_defines_the_subject(question, sentence, says):
+    assert rp.defines(question, sentence) is says
+
+
+def test_what_a_question_expects():
+    """Une définition, une chose et son usage, ou ce qui se passe."""
+    for question, what, about in (
+            ("C'est quoi un ETF ?", True, True), ("inflation", True, True), ("What is a stop?", True, True),
+            ("Comment acheter une action ?", False, True), ("Explique-moi pourquoi le bitcoin baisse", False, True),
+            ("Qu'est-ce qui fait baisser le bitcoin ?", False, True), ("Pourquoi le bitcoin baisse ?", False, False)):
+        assert (rp.asks_what(question), rp.asks_about(question)) == (what, about), question
+
+
+def test_how_much_of_the_question_is_covered():
+    """« Question couverte à 0 % » s'affichait sous une réponse juste : le
+    verbe « acheter » passait pour son sujet (23/12/2026)."""
+    assert rp.covered("Pourquoi le bot n'achète pas ?", "Le marché est baissier.") is None
+    assert rp.covered("C'est quoi un ETF ?", "Les ETF sont des fonds.") == 1.0
+    assert rp.covered("Quelle différence entre un ETF et une action ?", "Les ETF sont des fonds.") == 0.5
+
+
 def test_a_question_and_its_words():
     assert rp.subject("Pourquoi le bot attend ?") == [] and rp.content("Pourquoi le bot attend ?") == ["attend"]
     assert rp.subject("Qui a gagné la coupe du monde en 2022 ?") == ["coupe", "monde"]    # jamais un nombre

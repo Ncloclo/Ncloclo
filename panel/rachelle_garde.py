@@ -6,7 +6,7 @@ refusée en une phrase, sans autre détail (panel/assistant.py).
 from __future__ import annotations
 
 import re
-from typing import Optional, Tuple
+from typing import Optional, Sequence, Tuple
 
 from .rachelle_commun import norm
 
@@ -108,8 +108,17 @@ def guard(message: str) -> Optional[Tuple[str, str]]:
     return None
 
 
-def redact(text: str) -> str:
-    """Filet de sécurité sur les réponses d'une IA."""
+def _hidden(text: str) -> str:
     text = re.sub(r"\bsk-[A-Za-z0-9_\-]{8,}", "•••", text)
     return re.sub(r"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b",
                   "•••", text)
+
+
+def redact(text: str, links: Sequence[str] = ()) -> str:
+    """Filet de sécurité sur les réponses d'une IA : ce qui ressemble à une clé
+    est masqué, sauf dans `links`, les adresses des sources publiques. Presque
+    toutes celles des actualités lui ressemblent (13 990 sur 14 317 le
+    23/12/2026) : masquées, elles ne menaient plus à rien."""
+    known = "|".join(re.escape(u) for u in sorted(set(links), key=len, reverse=True) if u)
+    parts = re.split(f"({known})", text) if known else [text]
+    return "".join(p if k % 2 else _hidden(p) for k, p in enumerate(parts))

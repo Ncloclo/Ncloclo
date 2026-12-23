@@ -118,7 +118,7 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `greffes.py` | l'améliorateur et le statisticien : chaque idée greffée seule sur la règle du bot (`ts.backtest`), huit épreuves écrites avant la mesure, marge selon le nombre d'essais, suivi en argent fictif |
 | `etude_professeur.py` | le professeur : ce que la source ne dit pas, les notions hors de la liste, les liens entre sources, la leçon |
 | `etude_carnet.py` | le carnet d'une étude : chaque réponse d'un outil lent gardée sous l'empreinte de ce qui l'a produite, pour reprendre sans tout relire |
-| `modele_local.py` | le modèle local écouté au fil de sa réponse : une réponse coupée est gardée et refermée, une question de Rachelle passe avant les lectures de fond |
+| `modele_local.py` | le modèle local écouté au fil de sa réponse : une réponse coupée est gardée et refermée, une question de Rachelle passe avant les lectures de fond ; Ollama est-il ouvert (`up`), le modèle se repose-t-il (`resting`) |
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
@@ -216,10 +216,11 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `rachelle_fr.py`, `rachelle_fr_moteurs.py` | ses réponses en français, sujet par sujet ; celles sur les moteurs du bot et leurs examens |
 | `rachelle_en.py` | ses réponses en anglais, pour toute langue autre que le français |
 | `rachelle_commun.py` | ce que ses langues partagent : mots ramenés à leur forme simple, cryptos citées, durées, pays de l'appareil |
-| `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (vos documents, actualités, web, vidéos) |
+| `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
+| `rachelle_extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
 | `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
 | `news.py` | actualités et marchés du panneau |
-| `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, vos documents, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
+| `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, bibliothèque, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
 | `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |

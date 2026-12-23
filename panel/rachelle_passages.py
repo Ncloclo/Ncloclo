@@ -4,19 +4,13 @@ répondent vraiment à une question, et comment Rachelle les cite.
 
 from __future__ import annotations
 
-import re
 from typing import Any, Dict, List
 
+from .rachelle_extraits import definition, extract
 from .rachelle_garde import redact
-from .rachelle_pertinence import closeness
+from .rachelle_pertinence import asks_what, closeness
 
 DOC_ALONE = 0.34        # part (pondérée) des mots de la question qu'un passage doit reprendre, au moins
-
-
-def _excerpt(text: str, n: int = 400) -> str:
-    """Un passage sur une ligne, coupé entre deux mots."""
-    t = re.sub(r"\s+", " ", text or "").strip()
-    return t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + "…"
 
 
 def relevant_passage(question: str, passage: Dict[str, Any]) -> bool:
@@ -26,21 +20,24 @@ def relevant_passage(question: str, passage: Dict[str, Any]) -> bool:
     return float(passage.get("score") or 0) >= DOC_ALONE and closeness(question, str(passage.get("text") or "")) > 0
 
 
-def from_documents(local: Dict[str, Any], found: List[Dict[str, Any]], lang: str = "fr",
-                   question: str = "") -> Dict[str, Any]:
-    """Quand Rachelle ne connaissait pas le sujet, les passages des
-    documents du propriétaire (bibliothèque de l'Atelier, lue sur ce PC) qui
-    répondent vraiment à la question (`relevant_passage` ; sans question,
-    ceux qui en sont assez proches). Une réponse intégrée reste telle
-    quelle : la mémoire passe alors par l'orchestre."""
-    if local.get("topics"):
-        return local
-    good = [p for p in found if (relevant_passage(question, p) if question
-                                 else float(p.get("score") or 0) >= DOC_ALONE)][:3]
+def best_passages(question: str, found: List[Dict[str, Any]], n: int = 3) -> List[Dict[str, Any]]:
+    """Les passages qui répondent vraiment à la question, `n` au plus ; pour
+    « C'est quoi… ? », ceux qui disent ce qu'est la chose d'abord."""
+    good = [p for p in found if relevant_passage(question, p)]
+    what = asks_what(question)
+    return sorted(good, key=lambda p: what and not definition(question, str(p.get("text") or "")))[:n]
+
+
+def from_documents(local: Dict[str, Any], found: List[Dict[str, Any]], lang: str, question: str) -> Dict[str, Any]:
+    """Quand Rachelle ne connaissait pas le sujet, les passages de la
+    bibliothèque de l'Atelier (vos documents et ce que le bot a appris, lus
+    sur ce PC) qui répondent vraiment à la question. Une réponse intégrée
+    reste telle quelle : la mémoire passe alors par l'orchestre."""
+    good = [] if local.get("topics") else best_passages(question, found)
     if not good:
         return local
-    lines = "\n".join(f"• « {_excerpt(p['text'])} » ({p['name']}{_unchecked(p, lang)})" for p in good)
-    text = ("D'après vos documents :" if lang == "fr" else "From your documents:") + "\n" + lines
+    lines = "\n".join(f"• « {extract(question, p['text'])} » ({p['name']}{_unchecked(p, lang)})" for p in good)
+    text = ("D'après votre bibliothèque :" if lang == "fr" else "From your library:") + "\n" + lines
     return dict(local, answer=redact(text), documents=[{"id": p["id"], "name": p["name"]} for p in good])
 
 

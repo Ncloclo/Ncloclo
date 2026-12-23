@@ -42,8 +42,9 @@ from trendguard import assimilation as asm
 from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
 from trendguard.texte import fr
 
+from .rachelle_extraits import excerpt, extract
 from .rachelle_garde import guard, redact
-from .rachelle_passages import PUBLIC_KINDS
+from .rachelle_passages import PUBLIC_KINDS, best_passages
 from .rachelle_pertinence import closeness, to_search
 from .rachelle_sujets import local_answer
 
@@ -76,11 +77,6 @@ def _now() -> float:
 
 def _id(*parts: str) -> str:
     return hashlib.sha256("|".join(parts).encode("utf-8")).hexdigest()[:12]
-
-
-def _clip(text: str, n: int) -> str:
-    text = re.sub(r"\s+", " ", text or "").strip()
-    return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…"
 
 
 def _calmar(row: Any) -> str:
@@ -183,7 +179,7 @@ class Advisor:
         steps: List[str] = []
         # 1. Mémoire (sur ce PC)
         lesson = self.lib.lesson_for(question)
-        found = self.lib.search(question, 6)
+        found = best_passages(question, self.lib.search(question, 6), 4)
         builtin = local_answer(question, ctx or {})
         steps.append(f"mémoire : {len(found)} passage(s)" + (", une leçon" if lesson else ""))
         # 2 et 3. Web (les mots du sujet ; seulement les pages qui en parlent) et autres IA (la question seule)
@@ -207,16 +203,16 @@ class Advisor:
             why = " ; ".join(self.learner.missed) if not web else ""
             steps.append(f"web : {len(web)} page(s)" + (f" ({why})" if why else ""))
             if asm.share_mode(self.learner.env) != "rien":
-                answers, tried = self.learner.consult(lst, question, DEEP_PROMPT, src, _clip(question, 80))
+                answers, tried = self.learner.consult(lst, question, DEEP_PROMPT, src, excerpt(question, 80))
                 steps.append(f"IA en ligne : {len(answers)} réponse(s) sur {tried} interrogée(s)" if tried
                              else "IA en ligne : aucune (clé et prix à déclarer)")
             spent = lst["days"].get(asm.today(self.clock()), {}).get("usd", "0")
         # 4. Harmonisation (modèle local, sur ce PC ; sinon l'accord des IA)
-        memory = "\n".join(f"- {p['name']} : {_clip(p['text'], 500)}" for p in found[:4])
+        memory = "\n".join(f"- {p['name']} : {extract(question, p['text'], 500)}" for p in found)
         bundle = (f"QUESTION : {question}\n\nLEÇON : {lesson['answer'] if lesson else 'aucune'}\n\n"
-                  f"ÉTAT DU BOT : {_clip(builtin.get('answer', ''), 700)}\n\nMÉMOIRE :\n{memory or 'rien'}\n\n"
-                  "WEB :\n" + "\n".join(f"- {e['name']} : {_clip(self.lib.text_of(e['id']), 400)}" for e in web[:4])
-                  + "\n\nAUTRES IA :\n" + "\n".join(f"- {k} : {_clip(v, 900)}" for k, v in answers.items()))
+                  f"ÉTAT DU BOT : {excerpt(builtin.get('answer', ''), 700)}\n\nMÉMOIRE :\n{memory or 'rien'}\n\n"
+                  "WEB :\n" + "\n".join(f"- {e['name']} : {extract(question, self.lib.text_of(e['id']), 400)}" for e in web[:4])
+                  + "\n\nAUTRES IA :\n" + "\n".join(f"- {k} : {excerpt(v, 900)}" for k, v in answers.items()))
         synth = asm.local_json(self.learner.env, "conseiller.synthese", SYNTH_PROMPT, bundle)
         if synth and str(synth.get("reponse") or "").strip():
             main, how = str(synth["reponse"]), "fondue par le modèle local, sur ce PC"
@@ -230,21 +226,21 @@ class Advisor:
         # 5. Réponse finale
         sections = [{"title": "Réponse", "text": redact(main), "note": how}]
         mem_items = ([{"text": "🎓 Votre leçon : " + lesson["answer"]}] if lesson else []) + \
-            [{"text": f"{p['name']} : « {_clip(p['text'], 300)} »" + (" (à vérifier)" if p["kind"] in PUBLIC_KINDS
-                                                                       else "")} for p in found[:4]]
+            [{"text": f"{p['name']} : « {extract(question, p['text'], 300)} »"
+              + (" (à vérifier)" if p["kind"] in PUBLIC_KINDS else "")} for p in found]
         if builtin.get("topics"):
-            mem_items.insert(0, {"text": "État du bot : " + _clip(builtin.get("answer", ""), 600)})
+            mem_items.insert(0, {"text": "État du bot : " + excerpt(builtin.get("answer", ""), 600)})
         if mem_items:
             sections.append({"title": "Ce que dit ma mémoire", "items": mem_items})
         if web:
             sections.append({"title": "Sur le web (à vérifier)", "items": [
-                {"text": f"{e['name']} : {_clip(self.lib.text_of(e['id']), 280)}", "url": e.get("url", "")}
+                {"text": f"{e['name']} : {extract(question, self.lib.text_of(e['id']), 280)}", "url": e.get("url", "")}
                 for e in web[:6]]})
         if answers:
             agree = asm.agreement(list(answers.values()))
             sections.append({"title": "Avis des autres IA (à vérifier)" + (
                 f" · accord {round(agree * 100)} %" if agree is not None else ""),
-                "items": [{"text": f"{k} : {_clip(v, 1200)}"} for k, v in answers.items()]})
+                "items": [{"text": f"{k} : {excerpt(v, 1200)}"} for k, v in answers.items()]})
         questions = [str(q) for q in (synth or {}).get("questions") or [] if str(q).strip()][:3]
         recos = [str(r) for r in (synth or {}).get("recommandations") or [] if str(r).strip()][:4]
         if not found and not lesson:
@@ -255,13 +251,13 @@ class Advisor:
         recos.append("Si cette réponse vous convient, gardez-la comme leçon : je la redonnerai telle quelle.")
         out = {"id": qid, "question": question, "at": self.clock(), "sections": sections,
                "questions": questions, "recommendations": recos, "steps": steps, "usd_today": spent}
-        self.lib.add_derived("synthese", f"Réponse approfondie : {_clip(question, 100)}",
+        self.lib.add_derived("synthese", f"Réponse approfondie : {excerpt(question, 100)}",
                              f"Question : {question}\n\n{main}", src)
         with self.lock:
             st = self.state()
             st["answers"].append(out)
             for q in questions:
-                self.ask_user(st, q, f"après votre question « {_clip(question, 80)} »")
+                self.ask_user(st, q, f"après votre question « {excerpt(question, 80)} »")
             self.save(st)
         return out
 
@@ -337,12 +333,12 @@ class Advisor:
         for host in eg["unknown"]:
             add("sécurité", f"Adresse Internet non déclarée : {host}", ", ".join(eg["where"][host]),
                 "La déclarer dans cyber.ALLOWLIST avec sa raison, ou la retirer du code.")
-        tools = documents.tools(self.learner.env)
-        waiting = [e["name"] for e in self.lib.entries() if e.get("status") in ("à relire", "erreur")]
+        waiting = [e for e in self.lib.entries() if e.get("status") in ("à relire", "erreur")]
         if waiting:
-            missing = ", ".join(k for k, ok in tools.items() if not ok) or "aucun"
-            add("apprentissage", f"{len(waiting)} fichier(s) à relire", ", ".join(waiting[:5]),
-                f"Outils de lecture absents : {missing}. Leur installation est décrite dans docs/ATELIER.md.")
+            add("apprentissage", f"{len(waiting)} fichier(s) à relire",
+                " ; ".join(f"{e['name']} : {e.get('error') or e['status']}" for e in waiting[:5]),
+                "La cause levée, cliquez sur « Relire » dans la bibliothèque de l'Atelier. Un outil de lecture qui "
+                "manque s'installe : docs/ATELIER.md.")
         s = self.learner.status()
         if s["accuracy"] is not None and s["accuracy"] < 60:
             add("apprentissage", f"Réussite aux exercices : {s['accuracy']} %", "moins de 60 % sur 7 jours",
@@ -390,7 +386,7 @@ class Advisor:
             rules = " ; ".join(str(e.get("texte", "")) for e in (spec.get("entree") or []) + (spec.get("sortie") or []))
             out.append({"id": _id(STUDY, str(rep.get("id", "")), rules), "kind": STUDY,
                         "title": f"Stratégie vue dans « {rep.get('name', '')} » : à étudier",
-                        "why": _clip(f"{rep['verdict'].get('texte', '')} Règles : {rules}.", 900),
+                        "why": excerpt(f"{rep['verdict'].get('texte', '')} Règles : {rules}.", 900),
                         "advice": "Écrire une étude reproductible dans research/ (règle fixée d'avance, jugée hors "
                                   "échantillon, frais doublés, comparée à BTC conservé), la documenter dans docs/, puis "
                                   "décider ensemble. Rien ne change dans le bot sans cette étude et sans votre accord."})

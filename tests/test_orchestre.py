@@ -4,7 +4,9 @@ sans réseau), vos documents gardés sur ce PC, le cerveau du bot et sa
 mémoire, la démonstration et la route du panneau qui suit une réponse
 approfondie."""
 
+import inspect
 import json
+import re
 import threading
 import time
 import urllib.error
@@ -27,6 +29,8 @@ ENV = {"MISTRAL_API_KEY": KEY, "TG_LLM_LOCAL_URL": LOCAL_URL, "TG_LLM_LOCAL_MODE
 WIKI = ("Le relative strength index (RSI) est un indicateur technique de momentum créé par J. Welles Wilder "
         "en 1978. Il compare l'ampleur des hausses récentes à celle des baisses sur 14 périodes. "
         "Le RSI varie entre 0 et 100.")
+# Une adresse d'actualité comme elles sont presque toutes : elle a l'air d'une clé.
+NEWS = "https://news.google.com/rss/articles/CBMi" + "aB3xY" * 12 + "?oc=5"
 CLEAN = ("Le RSI est un indicateur de momentum compris entre 0 et 100 [1]. Il compare les hausses et les "
          "baisses récentes sur 14 périodes [1].")
 
@@ -90,8 +94,8 @@ def _post(answers, seen):
     return post
 
 
-def _run(orch, question, history=(), lang="fr", **kw):
-    ctx = _ctx()
+def _run(orch, question, history=(), lang="fr", news=(), **kw):
+    ctx = dict(_ctx(), news={"items": list(news)})
     job = orch.start(question, list(history), ctx, rachelle_sujets.local_answer(question, ctx, lang), lang=lang, **kw)
     assert job is not None and job["steps"][0]["id"] == "repartiteur"
     return orch.get(job["id"])
@@ -394,6 +398,74 @@ def test_online_ai_failures_are_traced_and_invented_figures_rejected(tmp_path):
     assert "Les faits du bot" in snap["answer"]                             # la réponse immédiate reste
 
 
+def test_a_news_item_keeps_its_link_and_does_not_send_online_ais_away(tmp_path):
+    """Prise pour une clé, l'adresse d'une actualité était masquée (« ••• »,
+    lien mort), et le dossier qui la contenait n'allait à aucune IA en ligne
+    (23/12/2026). Une IA cite un numéro : l'adresse n'est plus dans le dossier."""
+    path = _ledger(tmp_path, ("mistral", "mistral-medium-latest"), ("local", "qwen-essai"))
+    seen, env = [], dict(ENV, TG_RACHELLE_WEB="false")
+    said = ("Le bitcoin recule avec les retraits des fonds cotés américains [source 1] [FAITS]. Les acheteurs restent "
+            "prudents sur ce marché [7]. Le bot reste à l'écart tant que la tendance est baissière [dossier].")
+    ai = asst.AIHelper(env, post=_post({"local": said, "cloud": said, "fusion": said}, seen), ledger_path=path)
+    snap = _run(orc.Orchestra(ai, env=env, sync=True), "Pourquoi le bitcoin baisse ?", news=[{
+        "title": "Le bitcoin baisse", "source": "Le Journal", "published": "2026-12-23T08:00:00+00:00", "assets": ["BTC"],
+        "summary": "Le bitcoin baisse : les fonds cotés américains perdent deux milliards.", "url": NEWS}])
+    assert {s["kind"] for s in seen} == {"local", "cloud", "fusion"} and not any("news.google" in s["content"] for s in seen)
+    a = snap["answer"]
+    assert f"[lire]({NEWS})" in a and "•••" not in a and snap["sources"][0]["url"] == NEWS
+    assert "américains [1]. Les acheteurs" in a and not any(x in a for x in ("[FAITS]", "[dossier]", "[7]", "[source"))
+
+
+def test_a_key_is_masked_and_the_address_of_a_source_is_not():
+    key = "aB3xY" * 8
+    said = rachelle_garde.redact(f"Voir {NEWS} ; clé {key} ; https://exemple.com/{key}", [NEWS, ""])
+    assert NEWS in said and key not in said.replace(NEWS, "") and said.count("•••") == 2
+
+
+def test_sources_are_read_in_the_order_they_answer():
+    pieces = [orc._piece(kind, "x", kind, "t", private=kind == "document")
+              for kind in ("actualite", "document", "faits", "arxiv", "wikipedia")]
+
+    def order(question):
+        return [p["kind"] for p in orc._ordered(question, pieces)]
+    assert order("C'est quoi un ETF ?") == ["wikipedia", "arxiv", "actualite", "document"]
+    assert order("Pourquoi le bitcoin baisse ?") == ["actualite", "wikipedia", "arxiv", "document"]
+    written = set(re.findall(r'_piece\(\s*"(\w+)"', inspect.getsource(orc)))
+    assert {"wikipedia", "video"} <= written <= {*orc.SOURCE_ORDER, *orc.BOT_KINDS}
+
+
+def test_without_an_ai_the_answer_opens_on_what_the_sources_define():
+    page = ("Fonds négocié en bourse", "Les parts s'achètent en bourse. Un fonds négocié en bourse, en anglais "
+                                       "exchange-traded fund (ETF), est un fonds de placement.", "Exchange-traded fund")
+    orch = orc.Orchestra(env={}, fetch=Wiki({("fr", "ETF"): [page]}), sync=True)
+    snap = _run(orch, "C'est quoi un ETF ?", deep=True)
+    assert snap["answer"].startswith("**L'essentiel**\nUn fonds négocié en bourse, en anglais exchange-traded fund (ETF), "
+                                     "est un fonds de placement. [1]\n")
+    assert "question couverte à 100 %" in snap["why"] and "[lire](https://fr.wikipedia.org/wiki/Fonds_n" in snap["answer"]
+    # Une question sur le bot : ses faits répondent, et aucun sujet n'est « couvert à 0 % ».
+    snap = _run(orch, "Pourquoi le bot n'achète pas ?", deep=True)
+    assert "appuyée sur les faits du bot" in snap["why"] and "couverte" not in snap["answer"]
+
+
+def test_the_gist_of_an_answer_is_said_once(tmp_path):
+    env = {"TG_LLM_LOCAL_URL": LOCAL_URL, "TG_LLM_LOCAL_MODEL": "qwen-essai", "TG_RACHELLE_WEB": "false"}
+    lead = "Le RSI mesure la vitesse des variations de prix. Il va de 0 à 100."
+    said = lead + " " + "Il compare les hausses et les baisses récentes. " * 14
+    ai = asst.AIHelper(env, post=_post({"local": said}, []), ledger_path=_ledger(tmp_path, ("local", "qwen-essai")))
+    a = _run(orc.Orchestra(ai, env=env, sync=True), "Qu'est-ce que le RSI ?")["answer"]
+    assert a.startswith(f"**L'essentiel**\n{lead}\n\n**En détail**\nIl compare") and a.count(lead) == 1
+
+
+def test_ollama_closed_is_said_in_the_route(tmp_path):
+    env = {"TG_LLM_LOCAL_URL": LOCAL_URL, "TG_LLM_LOCAL_MODEL": "qwen-essai", "TG_RACHELLE_WEB": "false"}
+    down = urllib.error.URLError(ConnectionRefusedError(10061, "refusée"))
+    ai = asst.AIHelper(env, post=_post({"local": down}, []), ledger_path=_ledger(tmp_path, ("local", "qwen-essai")))
+    orch = orc.Orchestra(ai, env=env, sync=True)
+    for _ in range(modeles.BREAKER_FAILS + 1):                                 # jamais « disjoncteur ouvert »
+        step = _steps(_run(orch, "Qu'est-ce que le RSI ?"))["ia_locale"]
+        assert (step["state"], step["detail"]) == ("echec", modeles.LOCAL_DOWN)
+
+
 def test_your_documents_stay_on_this_pc(tmp_path):
     path = _ledger(tmp_path, ("mistral", "mistral-medium-latest"), ("local", "qwen-essai"))
     seen = []
@@ -462,9 +534,11 @@ def test_demo_agents_are_simulated_without_ai_nor_web():
 
 def test_rachelle_says_what_she_can_consult():
     env = dict(ENV, YOUTUBE_API_KEY="y" * 39)
-    d = orc.Orchestra(asst.AIHelper(env), env=env).describe([{"provider": "mistral", "p50_ms": 1200}])
+    d = orc.Orchestra(asst.AIHelper(env), env=env).describe([{"provider": "mistral", "p50_ms": 1200},
+                                                             {"provider": "local", "down": True}])
     assert d["local"]["model"] == "qwen-essai" and d["cloud"][0]["label"] == "Mistral"
     assert "1,2 s" in d["cloud"][0]["state"] and d["web"] and d["youtube"] and not d["attach"]
+    assert modeles.DOWN_LAST in d["local"]["state"]
     off = orc.Orchestra(asst.AIHelper(dict(env, PANEL_ASSISTANT_IA="false", TG_RACHELLE_WEB="false")))
     d = off.describe([])
     assert not d["ai_enabled"] and not d["web"] and d["local"] is None and d["cloud"] == []
