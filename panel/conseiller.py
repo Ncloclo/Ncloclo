@@ -39,7 +39,7 @@ import time
 from typing import Any, Callable, Dict, List, Tuple
 
 from trendguard import assimilation as asm
-from trendguard import autonomy, cyber, documents, gouvernance, modeles, video_strategie
+from trendguard import autonomy, cyber, documents, gouvernance, modeles, systeme, video_strategie
 
 from . import assistant as pa
 
@@ -289,7 +289,7 @@ class Advisor:
                          capture_output=True, text=True, timeout=60)
         except (OSError, subprocess.SubprocessError):
             return []
-        return [x[3:].strip() for x in (r.stdout or "").splitlines() if x.strip() and ".vscode/" not in x]
+        return systeme.changed_files(r.stdout or "")
 
     def review(self) -> Dict[str, Any]:
         """Le diagnostic du bot sur lui-même : chaque constat devient une

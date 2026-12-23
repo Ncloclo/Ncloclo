@@ -170,7 +170,7 @@ def test_changes_and_configuration_are_fingerprinted(tmp_path):
     assert controle.config_fingerprint(g) != controle.config_fingerprint(dataclasses.replace(g, kill_drawdown=0.3))
 
     def fake_run(cmd, cwd=None, **k):
-        out = "abc1234\n" if "rev-parse" in cmd else ""
+        out = "abc1234\n" if "rev-parse" in cmd else " M .vscode/settings.json\n"    # l'éditeur, pas le bot
         return type("R", (), {"returncode": 0, "stdout": out})()
 
     ch = controle.changes(g, systeme.Deps(run=fake_run))

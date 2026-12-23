@@ -512,7 +512,7 @@ def changes(gcfg: Any, deps: Optional[systeme.Deps] = None, light: bool = False)
     deps = deps or systeme.Deps()
     head = None if light else systeme.git(deps, str(ROOT), "rev-parse", "--short", "HEAD")
     dirty = None if light else systeme.git(deps, str(ROOT), "status", "--porcelain", "--untracked-files=no")
-    return {"commit": (head or "").strip() or None, "dirty": None if dirty is None else bool(dirty.strip()),
+    return {"commit": (head or "").strip() or None, "dirty": None if dirty is None else bool(systeme.changed_files(dirty)),
             "config": config_fingerprint(gcfg),
             "versions": {"porte": porte.POLICY_VERSION, "politiques": politique.REGISTRY_VERSION,
                          "autorisation": autorisation.POLICY_VERSION, "risque": moteur_risque.MODEL_VERSION,

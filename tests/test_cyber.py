@@ -62,6 +62,8 @@ def test_code_integrity_and_libraries(tmp_path):
     assert clean["ok"] and clean["commit"] == "abc1234"
     dirty = cyber.integrity(systeme.Deps(run=_run({"rev-parse": "abc1234\n", "status": " M trendguard/porte.py\n"})))
     assert dirty["ok"] is False and dirty["modified"] == ["trendguard/porte.py"]
+    editor = cyber.integrity(systeme.Deps(run=_run({"rev-parse": "abc1234\n", "status": " M .vscode/settings.json\n"})))
+    assert editor["ok"] is True and editor["modified"] == []                    # réglages de VS Code
 
     def broken(cmd, cwd=None, **k):
         raise OSError("git absent")

@@ -351,6 +351,9 @@ quatrième diagnostic). Règles désormais suivies partout :
   jamais « 21 » en dur ; plafond de positions lu dans la configuration.
 - Mouvement extrême : une seule règle (`qualite.EXTREME`, volume
   `qualite.heavy_volume`).
+- État du code (23/12/2026) : une version est jugée par le seul flux
+  `checks.yml`, terminé (`systeme.ci_status`) ; les fichiers modifiés se lisent
+  par `systeme.changed_files`, sans `.vscode/` (réécrit par l'éditeur).
 
 ### Menu et pages (22/12/2026)
 
