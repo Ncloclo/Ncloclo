@@ -3,6 +3,9 @@ ccxt>=4.3
 numpy>=1.24
 pandas>=2.0
 python-dotenv>=1.0
+# Base des fuseaux horaires (votre profil, les pays, les bourses) : sans elle,
+# le code se rabat sur celle du système, qui peut différer de celle testée.
+tzdata>=2025.2
 # Optionnel : veille par Claude (ANTHROPIC_API_KEY) ; les autres IA passent
 # par leur API HTTP, sans module à installer.
 anthropic>=1.8

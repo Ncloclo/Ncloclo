@@ -1,7 +1,10 @@
 """Votre profil (trendguard/profil.py) : pays, fuseau horaire et monnaie, pour
 que le bot parle de votre situation, où que vous soyez. Sans réseau : la base
-des fuseaux horaires (tzdata) est sur le PC."""
+des fuseaux horaires vient de la bibliothèque `tzdata` (requirements-docker.txt),
+la même partout."""
 
+
+import importlib.util
 
 import pytest
 
@@ -26,6 +29,13 @@ def test_every_country_has_a_name_a_time_zone_and_a_currency():
     assert profil.display_currency("SN") == "FCFA" and profil.display_currency("DE") == "EUR"
     first = [c["name"] for c in profil.countries()][:3]
     assert first[0] == "Afghanistan" and len(profil.countries()) == 249
+
+
+def test_time_zone_database_is_the_pinned_package_not_the_system_one():
+    """Sans la bibliothèque `tzdata`, le code se rabat sur celle du système
+    (trendguard/profil.py, `_tab` et `_tzif`), qui peut différer de celle
+    testée et casser l'hypothèse « même groupe » entre fuseaux alias."""
+    assert importlib.util.find_spec("tzdata") is not None
 
 
 def test_the_bot_configuration_carries_the_profile(monkeypatch):
