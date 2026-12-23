@@ -7,7 +7,7 @@
 // n'envoie ni ne garde aucun paiement, et ne demande jamais un numéro de
 // carte ni un code.
 
-import { $, api, el, lang, toast } from "../core.js";
+import { $, api, el, lang, toast, verbatim } from "../core.js";
 import { detect, forget, geoData, locate, officialOrder, positionPermission, remember } from "../geo.js";
 import { autoLanguage, decide } from "../i18n.js";
 import { languageControl, languageName } from "../langue.js";
@@ -104,21 +104,15 @@ async function findMe(asked) {
 
 function whereLine() {
   const line = $(".pay-where", sec);
-  const place = el("strong", "", (where.city ? where.city + ", " : "") + regionName(where.country));
-  place.setAttribute("translate", "no");
+  const place = verbatim("strong", "", (where.city ? where.city + ", " : "") + regionName(where.country));
   const how = el("span", "", HOW[where.how] || "");
   line.replaceChildren(flag(where.country), " ", place, " · ", how);
-  if (where.how === "fuseau" && where.zone) {
-    const z = el("span", "", ` (${where.zone})`);
-    z.setAttribute("translate", "no");
-    line.append(z);
-  }
+  if (where.how === "fuseau" && where.zone) line.append(verbatim("span", "", ` (${where.zone})`));
 }
 
 function methodCard(m) {
   const li = el("li", "pay-method");
-  const name = el("strong", "", lang() === "fr" ? m.name : m.name_en);
-  name.setAttribute("translate", "no");                  // noms de services et de marques
+  const name = verbatim("strong", "", lang() === "fr" ? m.name : m.name_en);      // noms de services et de marques
   const scope = el("span", "tag " + (m.scope === "pays" ? "up" : "muted"), SCOPE[m.scope]);
   const top = el("div", "pay-mhead");
   top.append(name, scope);

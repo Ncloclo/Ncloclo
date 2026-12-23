@@ -54,9 +54,10 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
 
-from . import contrats
+from . import contrats_base, contrats_ia
 from . import market_watch as mw
-from .contrats import ContractError
+from .contrats_base import ContractError
+from .reglages import spending_limit
 from .texte import fr
 
 DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_modeles.db")
@@ -67,6 +68,7 @@ BREAKER_LABELS = {"CLOSED": "fermé", "OPEN": "ouvert", "HALF_OPEN": "demi-ouver
 DAILY_TOKENS = 300_000            # budget de jetons par jour (TG_LLM_JETONS_JOUR)
 LOCAL_MODEL = "llama3.1"
 LOCAL_CONTEXT = 4096             # jetons lus par le modèle local (Ollama par défaut ; TG_LLM_LOCAL_CONTEXT)
+MAX_OUT = 100_000                # jetons de sortie d'une IA sans prix de sortie : la limite du fournisseur
 CHARS_PER_TOKEN = 3              # estimation prudente (texte français et chiffres)
 RACHELLE_CLAUDE_MODEL = "claude-sonnet-5-5"    # Rachelle répond vite (PANEL_ASSISTANT_MODEL)
 # Claude cherche sur le web par l'outil côté serveur d'Anthropic (sources citées) ;
@@ -131,7 +133,7 @@ class PromptVersion:
     output: str = "texte"
 
     def __post_init__(self) -> None:
-        if not contrats.SEMVER.match(self.version):
+        if not contrats_base.SEMVER.match(self.version):
             raise ContractError("INVALID_VERSION", f"{self.prompt_id} : version MAJEUR.MINEUR.CORRECTIF attendue")
         if self.status not in PROMPT_STATUSES:
             raise ContractError("INVALID_ENUM", f"{self.prompt_id} : statut {self.status!r} inconnu")
@@ -237,11 +239,7 @@ def local_provider(env: Optional[Dict[str, str]] = None) -> Optional[mw.Provider
 def local_context(env: Optional[Dict[str, str]] = None) -> int:
     """Jetons que le modèle local lit d'un coup (TG_LLM_LOCAL_CONTEXT, à
     accorder au réglage « Context length » d'Ollama ; 4 096 par défaut)."""
-    env = os.environ if env is None else env
-    try:
-        return max(512, int((env.get("TG_LLM_LOCAL_CONTEXT") or LOCAL_CONTEXT)))
-    except ValueError:
-        return LOCAL_CONTEXT
+    return max(512, v29._env_i("TG_LLM_LOCAL_CONTEXT", LOCAL_CONTEXT, env))
 
 
 def fits(m: "ModelManifest", text: str, env: Optional[Dict[str, str]] = None) -> bool:
@@ -312,19 +310,6 @@ def cost_of(tokens: Tuple[Optional[int], Optional[int]],
     return ((tokens[0] * price[0] + tokens[1] * price[1]) / Decimal(1_000_000)).quantize(Decimal("0.000001"))
 
 
-def _env_limit(env: Dict[str, str], name: str, default: Optional[str]) -> Optional[Decimal]:
-    """Un plafond lu dans l'environnement ; illisible : 0 (on n'appelle plus,
-    plutôt que d'ignorer un plafond mal écrit)."""
-    raw = env.get(name) or default
-    if raw is None:
-        return None
-    try:
-        v = Decimal(str(raw).strip().replace(",", ".").replace(" ", ""))
-    except InvalidOperation:
-        return Decimal(0)
-    return v if v.is_finite() and v >= 0 else Decimal(0)
-
-
 # ---------- Trace des appels et des bancs ----------
 
 def _append_only(conn: sqlite3.Connection, table: str) -> None:
@@ -346,7 +331,7 @@ class Ledger:
         self.conn = sqlite3.connect(self.path, timeout=30)
         if self.path != ":memory:":
             self.conn.execute("PRAGMA journal_mode=WAL")
-        classes = ", ".join(f"'{c}'" for c in contrats.CLASSIFICATIONS)
+        classes = ", ".join(f"'{c}'" for c in contrats_base.CLASSIFICATIONS)
         self.conn.execute(f"""CREATE TABLE IF NOT EXISTS llm_executions (
             id INTEGER PRIMARY KEY, at REAL NOT NULL, purpose TEXT NOT NULL, provider TEXT NOT NULL,
             model TEXT NOT NULL, prompt_id TEXT NOT NULL, prompt_version TEXT NOT NULL,
@@ -379,14 +364,14 @@ class Ledger:
                ok: bool, latency_ms: int, error: str = "",
                tokens: Tuple[Optional[int], Optional[int]] = (None, None), fallback_from: str = "",
                reason: str = "", input_hash: str = "", at: Optional[float] = None,
-               request_id: str = "", cost_usd: Optional[Decimal] = None) -> contrats.LLMExecution:
+               request_id: str = "", cost_usd: Optional[Decimal] = None) -> contrats_ia.LLMExecution:
         """Un appel, vérifié par son contrat (LLMExecution.v1) puis noté :
         `prompt` est (identifiant de l'invite, version) ; `reason` dit
         pourquoi ce modèle ; `input_hash` est l'empreinte des données
         envoyées (jamais leur contenu) ; `request_id` relie les essais d'une
         même demande (repli compris) ; `cost_usd` seulement s'il est connu."""
         status = "COMPLETED" if ok else "TIMEOUT" if error == "délai dépassé" else "FAILED"
-        ex = contrats.LLMExecution(contrats.new_id(), request_id or contrats.new_id(), purpose, provider, model,
+        ex = contrats_ia.LLMExecution(contrats_base.new_id(), request_id or contrats_base.new_id(), purpose, provider, model,
                                    prompt[0], prompt[1], privacy, status, int(latency_ms), tokens[0], tokens[1],
                                    error, fallback_from, reason, input_hash)
         self.conn.execute("INSERT INTO llm_executions (at, purpose, provider, model, prompt_id, prompt_version, "
@@ -656,8 +641,8 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
             return Execution(False, attempts=[{"provider": "", "refused": str(e)}], code=UNAVAILABLE)
         privacy = privacy_class(user_text, base_privacy)
         day0 = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
-        budget = int(_env_limit(env, "TG_LLM_JETONS_JOUR", str(DAILY_TOKENS)) or 0) - ledger.tokens_since(day0)
-        limit = _env_limit(env, "TG_LLM_BUDGET_USD_JOUR", None)
+        budget = int(spending_limit(env, "TG_LLM_JETONS_JOUR", str(DAILY_TOKENS)) or 0) - ledger.tokens_since(day0)
+        limit = spending_limit(env, "TG_LLM_BUDGET_USD_JOUR", None)
         cost_left = None if limit is None else limit - (ledger.cost_since(day0) or Decimal(0))
         known = {m.provider: m for m in (registry(env) if models is None else models)}
         r = route(list(known.values()), privacy, ledger, budget, policy=purpose if purpose in POLICIES else "defaut",
@@ -665,7 +650,7 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
         attempts: List[Dict[str, Any]] = [{"provider": p, "refused": why} for p, why in r.refused.items()
                                           if "non configuré" not in why]
         digest = prompt_version(user_text)
-        request_id = contrats.new_id()
+        request_id = contrats_base.new_id()
         price_table = prices(env)
         previous = ""
         for name in r.selected:
@@ -702,31 +687,6 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
             ledger.close()
 
 
-# ---------- Vérification des réponses (§58 : chiffres inventés) ----------
-
-_NUM = r"(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d+))?"
-AMOUNT_RE = re.compile(_NUM + r"\s*(?:USDT|USDC|USD|\$|€|dollars?|euros?)(?![A-Za-z])", re.I)
-NUMBER_RE = re.compile(r"(?<![\w.,])" + _NUM)
-
-
-def _value(intpart: str, frac: Optional[str]) -> float:
-    return float(re.sub(r"\D", "", intpart) + ("." + frac if frac else ""))
-
-
-def invented_amounts(answer: str, sources: str, tolerance: float = 0.01) -> List[str]:
-    """Montants (USDT, $, €…) écrits par une IA mais absents des données
-    qu'on lui a données (à 1 % près, arrondi compris) : chiffres inventés.
-    Un calcul fait par l'IA compte aussi : le calcul de référence reste celui
-    du bot, jamais celui d'un modèle."""
-    known = [_value(m.group(1), m.group(2)) for m in NUMBER_RE.finditer(sources or "")]
-    out = []
-    for m in AMOUNT_RE.finditer(answer or ""):
-        v = _value(m.group(1), m.group(2))
-        if not any(abs(v - k) <= max(0.01, tolerance * abs(k)) for k in known):
-            out.append(m.group(0).strip())
-    return out
-
-
 # ---------- Adaptateurs ----------
 
 # Modèle local sans phase de réflexion : sur ce PC sans carte graphique, un
@@ -739,6 +699,33 @@ LOCAL_NO_THINKING = {"reasoning_effort": "none"}
 LOCAL_TIMEOUT = 300.0
 
 
+# IA qui réfléchissent avant de répondre : leur réflexion compte dans la
+# longueur permise. Sans cette marge, elle la prendrait toute et la réponse
+# reviendrait vide.
+THINKERS = frozenset({"claude", "openai", "gemini", "grok"})
+THINKING_ROOM = 16_000
+# OpenAI refuse `max_tokens` pour ses modèles qui réfléchissent.
+LENGTH_FIELD = {"openai": "max_completion_tokens"}
+
+
+def out_limit(provider: str, out_tokens: Optional[int], ceiling: Optional[int] = None) -> Optional[int]:
+    """Jetons de sortie permis à une IA pour une réponse de `out_tokens` :
+    16 000 au moins si elle réfléchit d'abord, jamais plus que `ceiling` (ce
+    que le budget peut payer). None : la limite habituelle du fournisseur."""
+    room = max(out_tokens or 0, THINKING_ROOM) if provider in THINKERS and (out_tokens or provider == "claude") \
+        else out_tokens
+    return room if ceiling is None else min(room or ceiling, ceiling)
+
+
+def affordable(price: Tuple[Decimal, Decimal], text: str, left: Decimal) -> int:
+    """Jetons de sortie que `left` dollars peuvent payer, la question (`text`)
+    une fois payée ; 0 quand il ne reste rien."""
+    left -= Decimal(len(text) // CHARS_PER_TOKEN + 1) * price[0] / 1_000_000
+    if left <= 0:
+        return 0
+    return int(left * 1_000_000 / price[1]) if price[1] > 0 else MAX_OUT
+
+
 def claude_effort(model: str) -> str:
     """Effort de Claude : bas pour les modèles rapides (Sonnet, Haiku :
     Rachelle), élevé pour l'analyse de fond (Opus)."""
@@ -747,8 +734,8 @@ def claude_effort(model: str) -> str:
 
 def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages: List[Dict[str, str]],
               post: Callable[..., Any] = mw.http_post_json, claude_factory: Optional[Callable[[str], Any]] = None,
-              refusal: str = "", max_tokens: int = 1024, web: bool = False,
-              json_mode: bool = False, out_tokens: Optional[int] = None
+              refusal: str = "", web: bool = False, json_mode: bool = False,
+              out_tokens: Optional[int] = None, ceiling: Optional[int] = None
               ) -> Tuple[str, Tuple[Optional[int], Optional[int]]]:
     """Un appel « conversation » par l'adaptateur du fournisseur (SDK
     Anthropic pour Claude, API compatible pour les autres et le modèle
@@ -756,8 +743,10 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
     Un refus du modèle rend `refusal`. `web` : Claude cherche sur le web
     (outil côté serveur) et ses sources sont ajoutées à la fin du texte.
     `json_mode` : réponse JSON imposée (API compatible : response_format).
-    `out_tokens` : longueur maximale de la réponse (API compatible ; pour
-    Claude, la réflexion compte en plus : 16 000 jetons au moins)."""
+    `out_tokens` : longueur maximale de la réponse (une IA qui réfléchit a
+    de la marge en plus) ; `ceiling` : plafond de dépense, réflexion comprise
+    (voir out_limit)."""
+    limit = out_limit(provider.name, out_tokens, ceiling)
     if provider.name == "claude":
         if claude_factory is not None:
             client = claude_factory(key)
@@ -766,7 +755,7 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
             client = anthropic.Anthropic(api_key=key, timeout=180.0 if web else 90.0, max_retries=1)
         # Les modèles Claude actuels réfléchissent toujours : la réflexion compte
         # dans max_tokens, d'où la marge ; effort bas pour une réponse rapide.
-        kw: Dict[str, Any] = {"model": model, "max_tokens": max(max_tokens, out_tokens or 0, 16000), "system": system,
+        kw: Dict[str, Any] = {"model": model, "max_tokens": limit, "system": system,
                               "messages": messages, "output_config": {"effort": claude_effort(model)}}
         if web:
             kw["tools"] = [CLAUDE_WEB_SEARCH]
@@ -786,8 +775,8 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
         body.update(LOCAL_NO_THINKING)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    if out_tokens:
-        body["max_tokens"] = int(out_tokens)
+    if limit:
+        body[LENGTH_FIELD.get(provider.name, "max_tokens")] = int(limit)
     resp = post(provider.url, body, {"Authorization": f"Bearer {key}"} if key else {},
                 timeout=LOCAL_TIMEOUT if provider.name == "local" else 60.0)
     u = resp.get("usage") or {}
@@ -818,7 +807,7 @@ class WatchTrace:
     def __init__(self, path: str, env: Optional[Dict[str, str]] = None):
         self.path = path
         self.env = os.environ if env is None else env
-        self.request_id = contrats.new_id()
+        self.request_id = contrats_base.new_id()
         self._ledger: Optional[Ledger] = None
 
     def _open(self) -> Ledger:
@@ -916,7 +905,7 @@ def benchmark(call: Callable[[ModelManifest, str, str], Any], models: Sequence[M
     gardés dans la trace. Aucun modèle : liste vide, aucune mesure inventée."""
     version = bench_version()
     pid = ("banc", prompt_label("banc", BENCH_SYSTEM))
-    run_id = contrats.new_id()
+    run_id = contrats_base.new_id()
     out = []
     for m in models:
         if not m.configured:

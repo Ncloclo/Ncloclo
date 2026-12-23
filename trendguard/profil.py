@@ -24,12 +24,12 @@ import os
 import pathlib
 import re
 import unicodedata
-from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from . import pays
 
-COUNTRY_ENV, TZ_ENV, CURRENCY_ENV = "TG_PAYS", "TG_FUSEAU", "TG_DEVISE"
+COUNTRY_ENV, TZ_ENV = "TG_PAYS", "TG_FUSEAU"
 DEFAULT_COUNTRY = "CI"
 UEMOA = ("BJ", "BF", "CI", "GW", "ML", "NE", "SN", "TG")       # franc CFA de la BCEAO (XOF)
 CEMAC = ("CM", "CF", "CG", "GA", "GQ", "TD")                   # franc CFA de la BEAC (XAF)
@@ -324,17 +324,6 @@ def languages_of(iso: str) -> List[str]:
     """Langues officielles d'un pays, la plus parlée d'abord ; [] si la
     table n'en donne pas (terres australes sans habitants)."""
     return list(official().get(str(iso or "").strip().upper(), ()))
-
-
-def language_for(iso: str, device: Sequence[str] = (), can: Sequence[str] = UI_LANGUAGES) -> str:
-    """La langue du panneau pour ce pays : parmi ses langues officielles,
-    celle que l'appareil préfère, sinon la plus parlée, pourvu que le
-    panneau sache l'afficher (`can` : le français, l'anglais et les langues
-    que l'appareil sait traduire) ; sinon l'anglais, langue internationale."""
-    langs = languages_of(iso)
-    prefs = [str(tag).split("-")[0].lower() for tag in device]
-    order = [code for code in prefs if code in langs] + [code for code in langs if code not in prefs]
-    return next((code for code in order if code in can), "en")
 
 
 def language_name(code: str, lang: str = "fr") -> str:

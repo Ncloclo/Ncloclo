@@ -45,7 +45,7 @@ from .agents import (
     Supervisor,
     View,
 )
-from .contrats import Confidence, Uncertainty
+from .contrats_base import Confidence, Uncertainty
 from .texte import fr, jour, prix
 
 RECOMMENDATIONS = ("ACHAT", "CONSERVER", "ATTENDRE", "PAS_DE_TRADE", "PLUS_DE_RECHERCHE", "BLOCAGE")
@@ -560,4 +560,3 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"Désaccord : {DIS_LABELS[res.disagreement[0]]} ; consensus {fr(res.consensus[0], '+.0f')} ({res.consensus[1]})")
     print(f"Recommandation : {LABELS[view.recommendation].upper()} — " + " ; ".join(view.reasons))
     return 0
-

@@ -31,7 +31,7 @@ import pandas as pd
 from research.commun import load_binance, study_args, write_report
 from trendguard import strategy_lab as sl
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 TURTLE = "Tortues, système 1 (R. Dennis)"
 BOLL = "Cassure de Bollinger (J. Bollinger)"
@@ -83,7 +83,7 @@ def render(stats: Dict[str, List[Dict[str, float]]], corr: pd.DataFrame, end: st
             "24/05/2026 → : rendement | baisse |")
     lines = [
         "# Combiner TrendGuard avec d'autres stratégies ?", "",
-        f"Données Binance des 21 paires du bot jusqu'au {end}, frais et glissement de 0,1 % par "
+        f"Données Binance des 21 paires du bot jusqu'au {jour(end)}, frais et glissement de 0,1 % par "
         "côté, 1 % de risque par trade dans chaque manche. Régénérer : `python -m "
         "research.combinaisons --cache data_binance`.", "",
         "Protocole fixé avant les mesures : combinaisons déclarées à l'avance, choix sur 2018-2022, "

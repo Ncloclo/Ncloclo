@@ -817,7 +817,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     v29.ensure_utf8_stdio()
     if args.action == "catalogue":
         path = pathlib.Path(__file__).resolve().parent.parent / "docs" / "DONNEES.md"
-        path.write_text(catalog(), encoding="utf-8")
+        path.write_text(catalog(), encoding="utf-8", newline="\n")
         print(f"{path} réécrit")
         return 0
     j = Journal(path_for(load_guard_config_from_env()))

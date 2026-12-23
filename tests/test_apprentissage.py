@@ -14,13 +14,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import make_bot, synthetic_market
 from trendguard import apprentissage as ap
-from trendguard import autonomy, autorisation, contrats, evolution, report_health
+from trendguard import autonomy, autorisation, contrats, deploiement, evolution, report_health
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, LearningGovernanceReport, ModelCard
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ia import ModelCard
+from trendguard.contrats_rapports import LearningGovernanceReport
 
 NOW = datetime(2026, 10, 8, 9, 0, tzinfo=timezone.utc)
 LIVE = dict(run_mode="live", enable_live_trading=True, live_confirmation="I_UNDERSTAND_RISK")
@@ -108,7 +110,7 @@ def test_drift_is_measured_never_invented(monkeypatch):
 
 # ---------- Frontières de l'apprentissage (§32, §49, §57) ----------
 
-def test_learning_boundaries_keep_the_safety_barriers(tmp_path, monkeypatch):
+def test_learning_boundaries_keep_the_safety_barriers(tmp_path, monkeypatch, capsys):
     g = _g(tmp_path)
     b = ap.boundaries(g)
     assert b["ok"] and not b["touched"] and not b["leaks"] and b["risk_cap_pct"] <= 2.0
@@ -120,9 +122,14 @@ def test_learning_boundaries_keep_the_safety_barriers(tmp_path, monkeypatch):
     assert ap.boundaries(g)["leaks"] == [("evolution", "CHANGE_RISK")]
     monkeypatch.setitem(autorisation.ROLES, "EVOLUTION", {k: v for k, v in autorisation.ROLES["EVOLUTION"].items()
                                                          if k != "CHANGE_RISK"})
-    assert ap.evolution_allowed(GuardConfig())
-    assert not ap.evolution_allowed(GuardConfig(**LIVE, live_stage="controle"))
-    assert ap.evolution_allowed(GuardConfig(**LIVE, live_stage="production"))
+    frozen = {s: deploiement.learning_frozen(GuardConfig(**LIVE, live_stage=s)) for s in ("controle", "limite", "production")}
+    assert frozen == {"controle": True, "limite": True, "production": False}
+    assert not deploiement.learning_frozen(GuardConfig())               # en paper, elle apprend
+    # Lancée à la main au réel contrôlé, la routine du jour refuse aussi.
+    monkeypatch.setattr("trendguard.config.load_guard_config_from_env",
+                        lambda: GuardConfig(**LIVE, live_stage="controle", evolution=True, lock_file=g.lock_file))
+    monkeypatch.setattr(evolution, "run_daily", lambda *a, **k: pytest.fail("rien n'est appris avec de l'argent réel"))
+    assert evolution.main(["quotidien"]) == 0 and "gelée au palier" in capsys.readouterr().out
     # Dans le bot réel : au réel contrôlé, les épreuves de l'évolution ne sont pas lancées.
     lg = logging.getLogger("test.apprentissage")
     lg.setLevel(logging.CRITICAL)
@@ -160,7 +167,7 @@ def test_the_examination_and_its_contract(tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("gouvernance des modeles", {})["answer"]
+    r = rachelle_sujets.local_answer("gouvernance des modeles", {})["answer"]
     assert "Gouvernance des modèles" in r and "gelée" in r and "je n'agis pas" in r
     line = next(x for x in report_health.analysis_checks(_g(tmp_path), {}) if x["label"] == "Gouvernance des modèles")
     assert "modèles inscrits" in line["detail"] and line["ok"] is None

@@ -53,7 +53,7 @@ Ils s'ajoutent aux règles de la porte d'exécution (risque par achat et cumulé
 25 % du capital par position, positions au plus, argent disponible, arrêt
 d'urgence…) et ne font que réduire : un achat au-delà est refusé, avec la
 raison. En paper, rien ne change. Contrôle « Plafonds du palier » de la porte
-(`porte.v3`), politique POL-LIVE-STAGE (`politiques-1.2.0`).
+(depuis `porte.v3`), politique POL-LIVE-STAGE (depuis `politiques-1.2.0`).
 
 ## La qualité des exécutions (§40-41)
 

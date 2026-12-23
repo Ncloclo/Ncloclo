@@ -32,27 +32,27 @@ jamais comparée ; STALE : marquée).
 
 | Crypto | bougie | clôture | état | confiance | source |
 | --- | --- | --- | --- | --- | --- |
-| BTC | 2026-10-08 | 81 754,45 | SINGLE | moyenne | bougies du bot |
-| ETH | 2026-10-08 | 2 474,8 | SINGLE | moyenne | bougies du bot |
-| BNB | 2026-10-08 | 736,08 | SINGLE | moyenne | bougies du bot |
-| XRP | 2026-10-08 | 1,3805 | SINGLE | moyenne | bougies du bot |
-| ADA | 2026-10-08 | 0,2322 | SINGLE | moyenne | bougies du bot |
-| DOGE | 2026-10-08 | 0,08404 | SINGLE | moyenne | bougies du bot |
-| TRX | 2026-10-08 | 0,3328 | SINGLE | moyenne | bougies du bot |
-| LINK | 2026-10-08 | 12,707 | SINGLE | moyenne | bougies du bot |
-| LTC | 2026-10-08 | 63,16 | SINGLE | moyenne | bougies du bot |
-| BCH | 2026-10-08 | 271,1 | SINGLE | moyenne | bougies du bot |
-| XLM | 2026-10-08 | 0,1921 | SINGLE | moyenne | bougies du bot |
-| ETC | 2026-10-08 | 8,05 | SINGLE | moyenne | bougies du bot |
-| ZEC | 2026-10-08 | 1 187,02 | SINGLE | moyenne | bougies du bot |
-| DASH | 2026-10-08 | 50,58 | SINGLE | moyenne | bougies du bot |
-| NEO | 2026-10-08 | 2,355 | SINGLE | moyenne | bougies du bot |
-| XTZ | 2026-10-08 | 0,2891 | SINGLE | moyenne | bougies du bot |
-| ALGO | 2026-10-08 | 0,1174 | SINGLE | moyenne | bougies du bot |
-| DOT | 2026-10-08 | 1,09 | SINGLE | moyenne | bougies du bot |
-| UNI | 2026-10-08 | 7,12 | SINGLE | moyenne | bougies du bot |
-| AAVE | 2026-10-08 | 166,17 | SINGLE | moyenne | bougies du bot |
-| ICP | 2026-10-08 | 2,913 | SINGLE | moyenne | bougies du bot |
+| BTC | 08/10/2026 | 81 754,45 | SINGLE | moyenne | bougies du bot |
+| ETH | 08/10/2026 | 2 474,8 | SINGLE | moyenne | bougies du bot |
+| BNB | 08/10/2026 | 736,08 | SINGLE | moyenne | bougies du bot |
+| XRP | 08/10/2026 | 1,3805 | SINGLE | moyenne | bougies du bot |
+| ADA | 08/10/2026 | 0,2322 | SINGLE | moyenne | bougies du bot |
+| DOGE | 08/10/2026 | 0,08404 | SINGLE | moyenne | bougies du bot |
+| TRX | 08/10/2026 | 0,3328 | SINGLE | moyenne | bougies du bot |
+| LINK | 08/10/2026 | 12,707 | SINGLE | moyenne | bougies du bot |
+| LTC | 08/10/2026 | 63,16 | SINGLE | moyenne | bougies du bot |
+| BCH | 08/10/2026 | 271,1 | SINGLE | moyenne | bougies du bot |
+| XLM | 08/10/2026 | 0,1921 | SINGLE | moyenne | bougies du bot |
+| ETC | 08/10/2026 | 8,05 | SINGLE | moyenne | bougies du bot |
+| ZEC | 08/10/2026 | 1 187,02 | SINGLE | moyenne | bougies du bot |
+| DASH | 08/10/2026 | 50,58 | SINGLE | moyenne | bougies du bot |
+| NEO | 08/10/2026 | 2,355 | SINGLE | moyenne | bougies du bot |
+| XTZ | 08/10/2026 | 0,2891 | SINGLE | moyenne | bougies du bot |
+| ALGO | 08/10/2026 | 0,1174 | SINGLE | moyenne | bougies du bot |
+| DOT | 08/10/2026 | 1,09 | SINGLE | moyenne | bougies du bot |
+| UNI | 08/10/2026 | 7,12 | SINGLE | moyenne | bougies du bot |
+| AAVE | 08/10/2026 | 166,17 | SINGLE | moyenne | bougies du bot |
+| ICP | 08/10/2026 | 2,913 | SINGLE | moyenne | bougies du bot |
 
 ## Conflits entre sources
 

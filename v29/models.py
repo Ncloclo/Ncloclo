@@ -300,8 +300,9 @@ class BotContext:
                 if isinstance(sec, dict):
                     try:
                         setattr(ctx, fname, _dataclass_from_dict(klass, sec))
-                    except Exception:
-                        pass
+                    except Exception as e2:
+                        log.critical(f"[MIGRATE-FAIL] {fname} illisible ({e2}) : valeurs de départ, "
+                                     "à vérifier avant de reprendre")
             halt_ctx(ctx, "SCHEMA_MIGRATION_FAILED", HaltKind.MANUAL)
             return ctx
 
@@ -338,16 +339,13 @@ class BotContext:
             ctx.adaptive.signal_latencies_ms = []
         for k in cls._SCALAR_FIELDS:
             if k in data:
-                try:
-                    setattr(ctx, k, data[k])
-                except Exception:
-                    pass
+                setattr(ctx, k, data[k])
         for k, cast in cls._CAST_FIELDS:
             if k in data:
                 try:
                     setattr(ctx, k, cast(data[k]))
-                except Exception:
-                    pass
+                except (TypeError, ValueError, OverflowError) as e:   # horodatage ou compteur : sa valeur de départ
+                    log.warning(f"[REBUILD] {k} illisible → valeur de départ ({e})")
         ctx.flatten_in_progress = False
         cls._post_load_fixups(ctx, data)
         return ctx

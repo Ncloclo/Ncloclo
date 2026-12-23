@@ -26,9 +26,9 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence
 
 from . import autonomy, donnees, porte
-from . import trend_strategy as ts
-from .contrats import WorldModelReport
-from .texte import fr, jour
+from .contrats_rapports import WorldModelReport
+from .markdown import show_report
+from .texte import fr, jour, jour_heure
 
 VERSION = "monde-1.0.0"
 KINDS = ("OBSERVATION", "INTERPRETATION", "HYPOTHESIS", "INFERENCE", "PREDICTION", "SCENARIO", "DECISION")
@@ -113,16 +113,16 @@ def changes(rows: Sequence[Dict[str, Any]]) -> List[str]:
     out = []
     for a, b in zip(rows, rows[1:]):
         if a.get("bull") != b.get("bull"):
-            out.append(f"{b['day']} : marché {'haussier' if b.get('bull') else 'baissier'} (la veille "
+            out.append(f"{jour(b['day'])} : marché {'haussier' if b.get('bull') else 'baissier'} (la veille "
                        f"{'haussier' if a.get('bull') else 'baissier'})")
         for k, label in (("halted", "arrêt d'urgence"), ("safe_mode", "mode sûr")):
             if bool(a.get(k)) != bool(b.get(k)):
-                out.append(f"{b['day']} : {label} {'déclenché' if b.get(k) else 'levé'}")
+                out.append(f"{jour(b['day'])} : {label} {'déclenché' if b.get(k) else 'levé'}")
         if bool(a.get("garde")) != bool(b.get("garde")):
-            out.append(f"{b['day']} : garde « pas de trade » {'active' if b.get('garde') else 'levée'}")
+            out.append(f"{jour(b['day'])} : garde « pas de trade » {'active' if b.get('garde') else 'levée'}")
         qa, qb = a.get("data_quality"), b.get("data_quality")
         if qa is not None and qb is not None and (qa >= porte.QUALITY_MIN) != (qb >= porte.QUALITY_MIN):
-            out.append(f"{b['day']} : données {'abîmées' if qb < porte.QUALITY_MIN else 'redevenues saines'}")
+            out.append(f"{jour(b['day'])} : données {'abîmées' if qb < porte.QUALITY_MIN else 'redevenues saines'}")
     return out
 
 
@@ -231,7 +231,7 @@ def remember(gcfg: Any, snap: Dict[str, Any]) -> List[str]:
     """Garde l'instantané s'il a changé et dit ce qui a changé depuis le
     précédent (nom : avant → après)."""
     path = history_path(gcfg)
-    book = autonomy.read_json(path) if path and os.path.exists(path) else {}
+    book = autonomy.read_to_rewrite(path) if path else {}
     snaps = list(book.get("snapshots") or [])
     diff = []
     if snaps:
@@ -315,7 +315,7 @@ def render(r: Dict[str, Any], diff: Sequence[str] = ()) -> str:
              "| Domaine | élément | valeur | nature | source | date |", "| --- | --- | --- | --- | --- | --- |"]
     for f in r["snapshot"]["facts"]:
         lines.append(f"| {f['domain']} | {f['name']} | {_show(f['value'])} | {KIND_FR[f['kind']]} | {f['source']} | "
-                     f"{str(f['at'] or '—')[:16]} |")
+                     f"{jour_heure(f['at']) or '—'} |")
     lines += ["", "## Ce qui a changé", ""]
     lines += [f"- {c}" for c in (list(diff) or r["changes"][-10:])] or ["Rien depuis le dernier relevé."]
     lines += ["", "## Le raisonnement du jour", ""]
@@ -343,5 +343,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     report_of(r)
     diff = remember(g, r["snapshot"])
     text = render(r, diff)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["quality"]["status"] != "NOT_READY" else 1

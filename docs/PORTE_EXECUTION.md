@@ -6,7 +6,7 @@ point par point et complétée là où c'était utile et sûr. Rien ne change en
 paper dans le fonctionnement normal : les compléments ne font que bloquer.
 
 ```text
-plan du jour → intention d'achat → contrôle (19 règles) → autorisation (5 min)
+plan du jour → intention d'achat → contrôle (20 règles) → autorisation (5 min)
 → validation finale, juste avant l'ordre → ordre (v29) → exécution → rapprochement
 ```
 
@@ -46,7 +46,12 @@ Dernier examen : [`PORTE_EXAMEN.md`](PORTE_EXAMEN.md).
   dans le contrôle, l'autorisation, l'empreinte ou la validation finale refuse
   l'achat et laisse continuer le reste de la décision (ventes, stops).
 - **Versions** : porte `porte.v2`, registre des politiques `politiques-1.1.0`
-  (nouvelle politique POL-EXCHANGE-RULES, même décision que la porte).
+  (nouvelle politique POL-EXCHANGE-RULES, même décision que la porte). Depuis :
+  plafonds du palier du réel (`porte.v3`, POL-LIVE-STAGE), puis, le 23/12/2026,
+  base du bot (`porte.v4`, POL-DATABASE) : si le dernier enregistrement de la
+  base a échoué (disque plein, base tenue par un autre programme), aucun achat
+  jusqu'à ce qu'elle s'écrive de nouveau ; l'état du bot est enregistré juste
+  après chaque achat et chaque vente, sans attendre la fin du cycle.
 - **Contrats** : `FinalValidationResult.v1` (PASS seulement si chaque
   vérification tient ; un état changé est toujours recontrôlé) et
   `GateReadinessReport.v1` (examen ; jamais une autorisation du réel).

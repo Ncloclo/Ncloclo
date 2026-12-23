@@ -34,7 +34,7 @@ import v29
 
 from . import controle
 from . import trend_strategy as ts
-from .contrats import CausalReport
+from .contrats_rapports import CausalReport
 from .texte import fr, jour
 
 VERSION = "causal-1.0.0"

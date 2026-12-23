@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 from research.commun import load_binance, study_args, write_report
 from trendguard import levier
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 UNSEEN_START = ts.UNSEEN_START
 STRESS_RATE = 0.20
@@ -71,11 +71,11 @@ def reading(book: Dict[str, Any]) -> List[str]:
 
 def render(book: Dict[str, Any], stressed: Dict[str, Any], end: str) -> str:
     """Rapport Markdown."""
-    names = ["2018-2022", f"2023 → {end}", f"24/05/2026 → {end}"][:len(book["periods"])]
+    names = ["2018-2022", f"2023 → {jour(end)}", f"24/05/2026 → {jour(end)}"][:len(book["periods"])]
     floor = -(levier.KILL - levier.ROOM) * 100
     lines = [
         "# Le bot gagnerait-il à utiliser un levier ?", "",
-        f"Historique Binance des 21 cryptos du bot jusqu'au {end} ; règle, paramètres et régime BTC inchangés. "
+        f"Historique Binance des 21 cryptos du bot jusqu'au {jour(end)} ; règle, paramètres et régime BTC inchangés. "
         "Régénérer : `python -m research.levier --cache data_binance`. Le bot refait la même étude chaque "
         "semaine (`python trendguard_bot.py levier etude`), sur son univers et l'historique le plus récent ; "
         "son verdict s'affiche dans la page Veille du panneau.", "",

@@ -10,11 +10,12 @@ from datetime import datetime, timezone
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import contrats, monde, report_health
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, WorldModelReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import WorldModelReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 STATE = {"regime_detail": {"day": "2026-10-08", "tendance": "haussière", "volatilite": "normale",
@@ -51,9 +52,9 @@ def test_history_and_what_changed(tmp_path):
             {"day": "2026-10-02", "bull": False, "halted": False, "safe_mode": True, "garde": True, "data_quality": 40},
             {"day": "2026-10-03", "bull": False, "halted": True, "safe_mode": True, "garde": True, "data_quality": 95}]
     ch = monde.changes(rows)
-    assert "2026-10-02 : marché baissier (la veille haussier)" in ch and "2026-10-02 : mode sûr déclenché" in ch
-    assert "2026-10-02 : données abîmées" in ch and "2026-10-03 : arrêt d'urgence déclenché" in ch
-    assert "2026-10-03 : données redevenues saines" in ch
+    assert "02/10/2026 : marché baissier (la veille haussier)" in ch and "02/10/2026 : mode sûr déclenché" in ch
+    assert "02/10/2026 : données abîmées" in ch and "03/10/2026 : arrêt d'urgence déclenché" in ch
+    assert "03/10/2026 : données redevenues saines" in ch
     lg = logging.getLogger("test.monde")
     lg.setLevel(logging.CRITICAL)
     close, volume = synthetic_market()
@@ -113,7 +114,7 @@ def test_the_quality_and_its_contract(tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("et si le marche baissait de 20 %", {"monde": {"text": "tendance haussière"}})["answer"]
+    r = rachelle_sujets.local_answer("et si le marche baissait de 20 %", {"monde": {"text": "tendance haussière"}})["answer"]
     assert "Modèle du monde" in r and "sans probabilité" in r and "je n'agis pas" in r
     g = _g(tmp_path)
     line = next(x for x in report_health.analysis_checks(g, STATE) if x["label"] == "Modèle du monde")

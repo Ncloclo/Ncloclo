@@ -32,7 +32,8 @@ except ImportError:
     pass
 
 
-_ENV_BOOL = ("1", "true", "yes", "on")
+_ENV_BOOL = ("1", "true", "yes", "on", "oui", "vrai")
+_ENV_NO = ("0", "false", "no", "off", "non", "faux")
 _LOG_ROOT = "v29"
 
 # Préfixes de client-id : permettent d'identifier nos ordres sur l'exchange.

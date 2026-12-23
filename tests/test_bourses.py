@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 from test_panel import _cfg, _json, demo_server  # noqa: F401  (fixture du serveur de démonstration)
 
-from panel import assistant
+from panel import rachelle_sujets
 from panel.data import BotData
 from trendguard import bourses, cyber, profil
 from trendguard import market_watch as mw
@@ -224,13 +224,13 @@ def test_the_panel_page_and_what_the_assistant_knows(tmp_path):
     us = {r["id"]: r for r in bourses.view(book, close, None, WED, profile=profil.profile({"TG_PAYS": "US"}))["rows"]}
     assert "SEC" in us["nyse"]["access"] and "W-8BEN" not in us["nyse"]["access"]
     ctx = {"bourses": v, "courtiers": {}}
-    lagos = assistant.local_answer("Quelle est la bourse du Nigeria ?", ctx)["answer"]
+    lagos = rachelle_sujets.local_answer("Quelle est la bourse du Nigeria ?", ctx)["answer"]
     assert "NGX" in lagos and "SEC Nigeria" in lagos and "245" in lagos
-    usa = assistant.local_answer("Comment investir aux États-Unis depuis la Côte d'Ivoire ?", ctx)["answer"]
+    usa = rachelle_sujets.local_answer("Comment investir aux États-Unis depuis la Côte d'Ivoire ?", ctx)["answer"]
     assert "W-8BEN" in usa and "SGI" in usa
-    paris = assistant.local_answer("Comment investir en bourse depuis la France ?", {"bourses": fr_})["answer"]
+    paris = rachelle_sujets.local_answer("Comment investir en bourse depuis la France ?", {"bourses": fr_})["answer"]
     assert "Investir depuis votre pays (France)" in paris and "BCEAO" not in paris
-    demo = assistant.local_answer("Comment brancher un compte démo MetaTrader 5 ?", ctx)["answer"]
+    demo = rachelle_sujets.local_answer("Comment brancher un compte démo MetaTrader 5 ?", ctx)["answer"]
     assert "set-key mt5" in demo
     data = BotData(_cfg(tmp_path, savoir=False), market=None)
     assert len(data.exchanges()["rows"]) == 28

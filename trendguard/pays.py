@@ -27,6 +27,7 @@ from typing import Any, Callable, Dict, Optional, Tuple
 import pandas as pd
 
 from . import multi_actifs as ma
+from .market_watch import refresh_book, source_due
 
 KEY = "pays"                        # méta du noyau de savoir
 REFRESH_DAYS = 7                    # la Banque mondiale publie une fois par an : une lecture par semaine
@@ -217,14 +218,12 @@ def parse_indicator(raw: bytes) -> Dict[str, Tuple[float, str]]:
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par semaine, six heures après une panne."""
-    from .market_watch import source_due
     return source_due(book, now, REFRESH_DAYS * 24, RETRY_HOURS)
 
 
 def refresh(memory: Any, now: datetime, fetch: Fetch, force: bool = False) -> Dict[str, Any]:
     """Relit la Banque mondiale une fois par semaine ; une panne est notée,
     jamais bloquante, et garde la lecture précédente."""
-    from .market_watch import refresh_book
 
     def read(book: Dict[str, Any]) -> None:
         countries = parse_countries(fetch(WB_COUNTRIES))

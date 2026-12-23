@@ -25,7 +25,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import autonomy, controle, systeme, uptime
-from .contrats import SREReport
+from .contrats_base import readiness_band
+from .contrats_rapports import SREReport
 from .texte import fr, jour
 
 VERSION = "sre-1.0.0"
@@ -67,7 +68,7 @@ def history_path(gcfg: Any) -> str:
 def remember(gcfg: Any, sample: Dict[str, Any], now: datetime) -> List[Dict[str, Any]]:
     """Ajoute la mesure du jour (une par jour, 120 jours) et rend l'historique."""
     path = history_path(gcfg)
-    rows = list((autonomy.read_json(path) or {}).get("rows") or []) if path else []
+    rows = list(autonomy.read_to_rewrite(path).get("rows") or []) if path else []
     day = now.date().isoformat()
     rows = [r for r in rows if r.get("day") != day] + [dict(sample, day=day)]
     rows = rows[-HISTORY_DAYS:]
@@ -227,10 +228,7 @@ P0 = ("self_healing", "security")
 
 def band(score: float, p0: Sequence[str]) -> str:
     """Bandes de l'étape 32 (§40) ; un P0 : NOT_READY."""
-    if p0:
-        return "NOT_READY"
-    return ("READY" if score >= 95 else "RELEASE_CANDIDATE" if score >= 90 else "VALIDATING" if score >= 80
-            else "DEVELOPMENT" if score >= 70 else "REJECTED")
+    return "NOT_READY" if p0 else readiness_band(score)
 
 
 def quality(r: Dict[str, Any], took_s: float) -> Dict[str, Any]:
@@ -278,7 +276,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, d
     smp = sample(gcfg, res)
     path = history_path(gcfg)
     rows = remember(gcfg, smp, now) if record else (
-        list((autonomy.read_json(path) or {}).get("rows") or []) if path else []) + [dict(smp, day=now.date().isoformat())]
+        list(autonomy.read_json(path).get("rows") or []) if path else []) + [dict(smp, day=now.date().isoformat())]
     st = stops(state, now)
     g = controle.graph()
     r: Dict[str, Any] = {"version": VERSION, "now": now.isoformat(timespec="seconds"),

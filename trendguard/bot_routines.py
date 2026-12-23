@@ -94,15 +94,20 @@ class RoutinesMixin:
         """Réglages choisis par l'évolution encadrée, pris en compte au
         démarrage et juste avant la décision quotidienne, jamais en cours de
         journée : cassure, stops, lecture du marché, et palier de risque
-        (1 à 2 × le risque par achat du .env, appliqué à la décision)."""
+        (1 à 2 × le risque par achat du .env, appliqué à la décision).
+        Fichier illisible : le bot garde ceux qu'il a."""
         if not self.g.evolution:
             return
-        step = evolution.risk_step_for(self.g)
+        try:
+            p, step = evolution.in_force(self.g, autonomy.read_strict)
+        except (OSError, ValueError) as e:
+            self.logger.warning(f"[ÉVOLUTION] réglages choisis illisibles ({type(e).__name__}) : le bot garde "
+                                "ceux en vigueur jusqu'à la prochaine décision")
+            return
         if step != self.risk_step:
             self.logger.info(f"[PALIER] palier de risque en vigueur : "
                              f"{fr(self.g.params.risk_pct * step * 100, 'g')} % par achat")
             self.risk_step = step
-        p = evolution.params_for(self.g)
         # Changement de configuration critique : une trace dans l'audit, une
         # seule fois par changement (pas à chaque redémarrage).
         now = {"palier": step, **{k: getattr(p, k) for k in evolution.SPACE if getattr(p, k) != getattr(self.g.params, k)}}
@@ -125,7 +130,7 @@ class RoutinesMixin:
         if not (self.g.evolution and self.track_uptime) or self.state.get("evolution_day") == day:
             return
         self.state["evolution_day"] = day
-        if self.live and deploiement.current(self.g) in deploiement.LEARNING_FROZEN:
+        if deploiement.learning_frozen(self.g):
             self.logger.info("[ÉVOLUTION] gelée au palier « " + deploiement.STAGE_FR[deploiement.current(self.g)]
                              + " » : aucun essai ni changement avec de l'argent réel avant la production")
             return
@@ -614,7 +619,7 @@ class RoutinesMixin:
                               critical=a in held, dedup_key=f"tg-veto-{a}-{v['date']}")
         for m in monitoring:
             self.logger.info(f"[VEILLE] Binance place {', '.join(a.upper() for a in m['assets'])} "
-                             f"sous surveillance (Monitoring Tag, {m['date']}) — {m['url']}")
+                             f"sous surveillance (Monitoring Tag, {jour(m['date'])}) — {m['url']}")
         self.state["vetoes"] = vetoes
 
     def _daily_watch(self, now: datetime, day: str) -> None:
@@ -648,7 +653,7 @@ class RoutinesMixin:
         self.logger.info("[VEILLE]\n" + mw.render(report))
         urgent = [a for a in report["alerts"] if a["level"] >= 2]
         if urgent:
-            self.notifier("🔎 TrendGuard veille " + day + "\n" + "\n".join(
+            self.notifier("🔎 TrendGuard veille du " + jour(day) + "\n" + "\n".join(
                 f"• {a['text']}" for a in urgent[:6]),
                 critical=any(a["level"] >= 3 for a in urgent), dedup_key=f"tg-veille-{day}")
 
@@ -657,7 +662,7 @@ class RoutinesMixin:
         d'une heure."""
         since = self.state.setdefault("decision_deferred_since", time.time())
         waited = time.time() - float(since)
-        self.logger.warning(f"[DECISION] {day} reportée ({why}) — en attente "
+        self.logger.warning(f"[DECISION] décision du {jour(day)} reportée ({why}) — en attente "
                             f"depuis {waited / 60:.0f} min")
         if waited >= 3600 and not self.state.get("decision_deferred_notified") == day:
             self.state["decision_deferred_notified"] = day
@@ -725,11 +730,11 @@ class RoutinesMixin:
         self.state["edge_alert"] = any(f.level == "ALERTE" and f.section in ("Stratégie", "Réel vs attendu")
                                        for f in findings)
         self._save_state()
-        self.logger.info("[DIAG]\n" + dg.render(findings, f"(auto, {day})"))
+        self.logger.info("[DIAG]\n" + dg.render(findings, f"(auto, {jour(day)})"))
         if v in ("ATTENTION", "ALERTE"):
             points = [f"• {f.message}" for f in findings
                       if f.level in ("ATTENTION", "ALERTE")]
-            self.notifier(f"{dg.ICONS[v]} TrendGuard auto-diagnostic {day} : {v}\n"
+            self.notifier(f"{dg.ICONS[v]} TrendGuard auto-diagnostic du {jour(day)} : {v}\n"
                           + "\n".join(points[:6]),
                           dedup_key=f"tg-diag-{day}", critical=(v == "ALERTE"))
 
@@ -815,7 +820,7 @@ class RoutinesMixin:
                 return
             try:
                 st = learning.book_stats(fetch(s.symbol, limit=100), self.BOOK_DEPTH_BAND)
-            except Exception:
+            except Exception:                    # réseau : le relevé s'arrête, le suivant reprendra
                 return
             if st is not None:
                 learning.observe_book(L, s.base.lower(), *st)

@@ -5,6 +5,7 @@ Partie du bot TrendGuard (paquet trendguard, point d'entrée : trendguard_bot.py
 from __future__ import annotations
 
 import argparse
+import ctypes
 import dataclasses
 import importlib
 import logging
@@ -20,19 +21,22 @@ import ccxt
 
 import v29
 
-from . import alerts, autonomy, chantiers, devise, evolution, porte, suivi
+from . import alerts, autonomy, chantiers, devise, evolution, porte, reglages, suivi
 from . import bot as _bot
+from . import config as tgc
 from . import diagnostics as dg
 from . import trend_strategy as ts
-from .bot import DecisionDeferred, TrendGuardBot, last_closed_day
+from .bot import TrendGuardBot
+from .bot_types import DecisionDeferred, last_closed_day
 from .config import (
     ENV_FILE,
-    TG_ENV_DOC,
+    LIVE_UNIVERSE_DEFAULT,
+    BadSettings,
     GuardConfig,
     build_guard_logger,
-    is_exposed,
     load_guard_config_from_env,
-    set_env_var,
+    set_env_vars,
+    why_unsafe,
 )
 from .journal import silent_logger
 from .replay import replay
@@ -81,11 +85,12 @@ def cmd_set_secret(env_path: str = ENV_FILE) -> int:
     except (EOFError, KeyboardInterrupt):
         print("\nAnnulé. Rien n'a été modifié.")
         return 1
-    if is_exposed(secret):
-        print("❌ Ce secret a été montré dans une conversation : il n'est plus sûr. Créez une clé "
-              "neuve sur Binance, puis python trendguard_bot.py set-keys. Rien n'a été modifié.")
+    why = why_unsafe(secret)
+    if why:
+        print(f"❌ Clé secrète refusée : {why} (Binance, puis python trendguard_bot.py set-keys). "
+              "Rien n'a été modifié.")
         return 1
-    set_env_var(env_path, "BINANCE_API_SECRET", secret)
+    set_env_vars(env_path, {"BINANCE_API_SECRET": secret})
     print(f"✅ Secret enregistré dans {env_path} (fichier privé, jamais commité).")
     return 0
 
@@ -124,9 +129,10 @@ def cmd_set_panel_password(env_path: str = ENV_FILE,
     except (EOFError, KeyboardInterrupt):
         print("\nAnnulé. Rien n'a été modifié.")
         return 1
-    set_env_var(env_path, "PANEL_PASSWORD", f"'{pw}'")     # guillemets simples : texte exact
+    values = {"PANEL_PASSWORD": f"'{pw}'"}                 # guillemets simples : texte exact
     if lan:
-        set_env_var(env_path, "PANEL_HOST", "0.0.0.0")
+        values["PANEL_HOST"] = "0.0.0.0"
+    set_env_vars(env_path, values)
     print(f"✅ Mot de passe enregistré dans {env_path} (fichier privé, jamais commité).")
     if lan:
         print("✅ Accès Wi-Fi activé au prochain démarrage du panneau (redémarrage de "
@@ -217,9 +223,9 @@ def cmd_set_keys(env_path: str = ENV_FILE, ask: Optional[Callable[[str], str]] =
         say("❌ API Key et Secret Key identiques : ce sont deux valeurs "
             "différentes sur Binance. Rien n'a été modifié.")
         return 1
-    if is_exposed(key) or is_exposed(secret):
-        say("❌ Cette clé a été montrée dans une conversation : elle n'est plus sûre. Créez-en "
-            "une neuve sur Binance (Gestion des API), supprimez celle-ci, puis recommencez. "
+    why = why_unsafe(key, secret)
+    if why:
+        say(f"❌ Clé refusée : {why} (Binance, Gestion des API ; une clé montrée est à supprimer). "
             "Rien n'a été modifié.")
         return 1
     where = lambda t: "testnet" if t else "compte réel"   # noqa: E731
@@ -234,9 +240,8 @@ def cmd_set_keys(env_path: str = ENV_FILE, ask: Optional[Callable[[str], str]] =
     for k, sec, tn, fix in attempts:
         ok, reason, auth = check_api_keys(k, sec, tn, factory)
         if ok:
-            set_env_var(env_path, "BINANCE_API_KEY", k)
-            set_env_var(env_path, "BINANCE_API_SECRET", sec)
-            set_env_var(env_path, "BINANCE_TESTNET", "true" if tn else "false")
+            set_env_vars(env_path, {"BINANCE_API_KEY": k, "BINANCE_API_SECRET": sec,
+                                    "BINANCE_TESTNET": "true" if tn else "false"})
             if fix:
                 say(f"ℹ️  Corrigé automatiquement : {fix}.")
             say(f"✅ Clés acceptées par Binance ({where(tn)}) et enregistrées dans "
@@ -488,7 +493,7 @@ def cmd_verify_public(gcfg: GuardConfig, exchange: Any = None,
             return 1
         plans = ts.plan_entries({}, snap, bull, capital, capital, sim.params)
         say(f"\n── 3. Ordres que le bot passerait aujourd'hui (capital simulé "
-            f"{fr(capital, ',.2f')} USDT, bougie du {day}, régime BTC "
+            f"{fr(capital, ',.2f')} USDT, bougie du {jour(day)}, régime BTC "
             f"{'HAUSSIER' if bull else 'BAISSIER'})")
         if capital < MIN_LIVE_CAPITAL:
             ok = False
@@ -607,7 +612,7 @@ def health_check(gcfg: GuardConfig, max_age_sec: int) -> int:
         print(f"KO : arrêt d'urgence — {state.get('halt_reason')}")
         return 1
     print(f"OK : dernier cycle il y a {age:.0f} s, décision du "
-          f"{state.get('last_decision_day')}")
+          f"{jour(state.get('last_decision_day')) or 'jamais prise'}")
     return 0
 
 
@@ -617,7 +622,7 @@ def cmd_diagnose(gcfg: GuardConfig, out_path: Optional[str] = None,
     print(f"Analyse en cours ({len(gcfg.universe)} paires, historique Binance "
           f"depuis 2018)…", flush=True)
     findings, day = diagnose_findings(gcfg, exchange, now)
-    text = dg.render(findings, f"({gcfg.run_mode.upper()}, {day})")
+    text = dg.render(findings, f"({gcfg.run_mode.upper()}, {jour(day)})")
     print(text)
     if out_path:
         with open(out_path, "w", encoding="utf-8") as fh:
@@ -682,12 +687,12 @@ def diagnose_findings(gcfg: GuardConfig, exchange: Any = None, now: Optional[dat
 #   python trendguard_bot.py alerts configurer
 TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
          "watch": ("market_watch", "veille : [report] | check | set-key <ia> [--no-ai]"),
-         "strategy": ("trend_strategy", "stratégie : download | research | backtest"),
+         "strategy": ("rapport_recherche", "stratégie : download | research | backtest"),
          "lab": ("strategy_lab", "laboratoire des stratégies (--cache data_binance)"),
          "animation": ("replay_animation", "page d'animation du rejeu"),
          "evolution": ("evolution", "évolution encadrée : [statut] | examen | quotidien | revenir | regles"),
          "rapport": ("report", "rapport quotidien, sécurité et diagnostic : [dernier] | maintenant | quotidien"),
-         "savoir": ("savoir", "noyau de savoir : [bilan] | collecter"),
+         "savoir": ("collecte", "noyau de savoir : [bilan] | collecter"),
          "bibliotheque": ("bibliotheque", "bibliothèque de recherche (arXiv q-fin) : [pistes] | lire"),
          "levier": ("levier", "levier étudié par le bot (jamais appliqué) : [statut] | etude"),
          "bourses": ("bourses", "bourses du monde (information) : [etat] | lire"),
@@ -819,12 +824,6 @@ def _print_replay(args: argparse.Namespace) -> int:
     return 0
 
 
-def _print_docs() -> int:
-    for k, v in sorted(TG_ENV_DOC.items()):
-        print(f"  {k:<28} {v}")
-    return 0
-
-
 def _status(gcfg: GuardConfig, resume: bool) -> int:
     """État du portefeuille ; `resume` lève aussi l'arrêt d'urgence."""
     locks: List[v29.ProcessLock] = []
@@ -887,6 +886,8 @@ def _run(gcfg: GuardConfig, once: bool) -> int:
                         f"{' TESTNET' if gcfg.binance_testnet and gcfg.run_mode == 'live' else ''} — "
                         f"{len(gcfg.universe)} actifs, risque "
                         f"{fr(gcfg.params.risk_pct*100, '.2f')} %/trade")
+        for p in reglages.problems(os.environ):
+            bot.logger.warning(f"[RÉGLAGES] {p}")
         signal.signal(signal.SIGINT, _bot._stop)
         signal.signal(signal.SIGTERM, _bot._stop)
         if once:
@@ -921,12 +922,40 @@ def _run(gcfg: GuardConfig, once: bool) -> int:
         v29.release_locks(locks)
 
 
+def _refuse(problem: str, command: str) -> int:
+    """Un réglage illisible ou interdit : rien ne démarre, et c'est dit. Dans
+    la console ; sans console (lancé avec Windows), dans le journal du bot et,
+    pour le panneau que l'on vient d'ouvrir, dans une fenêtre."""
+    text = f"Configuration invalide : {problem}"
+    if sys.stderr is not None:
+        print(text, file=sys.stderr)
+        return 2
+    mode = "live" if v29._env_s("RUN_MODE", "").lower() == "live" else "paper"
+    try:
+        with open(os.path.join(tgc.FILES_DIR, f"trendguard_{mode}.log"), "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},000 [CRITICAL] [RÉGLAGES] {text}\n")
+    except OSError:                          # journal illisible : reste la fenêtre
+        pass
+    if command == "panel" and os.name == "nt":
+        ctypes.windll.user32.MessageBoxW(None, f"{text}\n\nCorrigez-le dans le fichier .env, puis rouvrez le panneau.",
+                                         "TrendGuard", 0x30)
+    return 2
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    """Point d'entrée de `python trendguard_bot.py <commande>` : outils
-    (alertes, veille, stratégie…), commandes utilisables sans configuration
-    (clés, mot de passe, démarrage avec l'ordinateur), puis celles du bot."""
+    """Point d'entrée de `python trendguard_bot.py <commande>`."""
     v29.ensure_utf8_stdio()
     argv = sys.argv[1:] if argv is None else list(argv)
+    try:
+        return _command(argv)
+    except BadSettings as e:
+        return _refuse(str(e), argv[0] if argv else "run")
+
+
+def _command(argv: List[str]) -> int:
+    """La commande demandée : outils (alertes, veille, stratégie…), commandes
+    utilisables sans configuration (clés, mot de passe, démarrage avec
+    l'ordinateur), puis celles du bot."""
     if argv and argv[0] in TOOLS:
         return _run_tool(argv[0], argv[1:])
     args = _parser().parse_args(argv)
@@ -934,17 +963,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         os.chdir(v29.APP_DIR)            # clé Run de Windows : dossier courant quelconque
     # Sans configuration : les clés se saisissent avant la lecture du .env
     # (une autre variable invalide ne doit pas empêcher de les enregistrer).
-    early = {"replay": lambda: _print_replay(args), "docs": _print_docs,
+    early = {"replay": lambda: _print_replay(args), "docs": reglages.show,
              "set-secret": lambda: cmd_set_secret(), "set-keys": lambda: cmd_set_keys(),
              "autostart": lambda: autonomy.cmd_autostart(args.action),
              "set-panel-password": lambda: cmd_set_panel_password()}
     if args.cmd in early:
         return early[args.cmd]()
-    try:
-        gcfg = load_guard_config_from_env()
-    except ValueError as e:
-        print(f"Configuration invalide : {e}", file=sys.stderr)
-        return 2
+    gcfg = load_guard_config_from_env()
     commands = {
         "panel": lambda: _panel(gcfg, args),
         "supervise": lambda: autonomy.run_supervisor(gcfg, login=args.login),
@@ -965,7 +990,6 @@ def main(argv: Optional[List[str]] = None) -> int:
 def _panel(gcfg: GuardConfig, args: argparse.Namespace) -> int:
     from panel import server as panel_server
 
-    from .config import LIVE_UNIVERSE_DEFAULT
     if args.demo:
         # Démonstration : toujours les mêmes données fictives, quel que soit
         # l'univers choisi sur ce PC (TG_UNIVERSE) ; les tests en dépendent.

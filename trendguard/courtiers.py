@@ -44,8 +44,10 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 
 import v29
 
-from . import autonomy
+from . import autonomy, cyber, multi_actifs, profil, savoir
+from . import config as tgc
 from . import market_watch as mw
+from .commun import as_number
 from .texte import fr, jour_heure
 
 KEY = "courtiers"                       # méta du noyau de savoir
@@ -59,14 +61,6 @@ MIN_VOLUME = 10_000.0                   # USDT échangés en 24 h : en dessous, 
 WIDE_SPREAD = 0.02                      # fourchette plus large : dernier cours plutôt que le milieu
 QUOTE = "USDT"
 CACHE = os.path.join(v29.APP_DIR, "data_courtiers")
-
-
-def _num(v: Any) -> Optional[float]:
-    try:
-        x = float(v)
-    except (TypeError, ValueError):
-        return None
-    return x if math.isfinite(x) else None
 
 
 def _now_iso() -> str:
@@ -153,7 +147,7 @@ def crypto_platforms() -> Tuple[Dict[str, Any], ...]:
         fees = (ex.fees or {}).get("trading") or {}
         rows.append({"id": pid, "name": str(ex.name), "site": www if isinstance(www, str) else "",
                      "testnet": bool(ex.urls.get("test")), "spot": bool(ex.has.get("spot")),
-                     "taker": _num(fees.get("taker")), "maker": _num(fees.get("maker"))})
+                     "taker": as_number(fees.get("taker")), "maker": as_number(fees.get("maker"))})
     return tuple(rows)
 
 
@@ -167,7 +161,6 @@ def directory(prices: Optional[Dict[str, Any]] = None, country: str = "CI") -> L
     (CCXT), SGI de la BRVM, avec leur accueil depuis `country` (votre pays).
     `prices` : la dernière comparaison des cours, qui dit quelles plateformes
     ont répondu depuis ce PC."""
-    from . import profil
     reached = {p.get("id") for p in ((prices or {}).get("platforms") or []) if p.get("ok")}
     rows: List[Dict[str, Any]] = [
         {"name": n, "kind": MT5_KIND, "markets": MT5_MARKETS, "demo": "oui, gratuit", "connection": MT5_LINK,
@@ -278,7 +271,7 @@ def load_markets(ex: Any, now: datetime, cache: str = CACHE) -> None:
 def _mid(t: Dict[str, Any]) -> Optional[float]:
     """Milieu de la fourchette achat-vente, ou dernier cours si la fourchette
     est large ou absente."""
-    bid, ask, last = _num(t.get("bid")), _num(t.get("ask")), _num(t.get("last") or t.get("close"))
+    bid, ask, last = as_number(t.get("bid")), as_number(t.get("ask")), as_number(t.get("last") or t.get("close"))
     if bid and ask and 0 < bid <= ask and (ask - bid) / ask <= WIDE_SPREAD:
         return (bid + ask) / 2
     return last if last and last > 0 else None
@@ -309,8 +302,8 @@ def quotes(ex: Any, assets: Sequence[str], now: datetime, cache: str = CACHE) ->
         price = _mid(t)
         if not price:
             continue
-        vol = _num(t.get("quoteVolume"))
-        base = _num(t.get("baseVolume"))
+        vol = as_number(t.get("quoteVolume"))
+        base = as_number(t.get("baseVolume"))
         out[s.split("/")[0].lower()] = {"price": price, "volume": vol if vol is not None else
                                         (base * price if base is not None else None)}
     return out
@@ -338,7 +331,6 @@ def compare(universe: Sequence[str], factory: Factory = exchange, now: Optional[
     de Binance dans le volume déclaré. Un cours à plus de 25 % de Binance est
     celui d'un autre jeton sous le même symbole ; un marché trop mince (moins
     de 10 000 USDT en 24 h) ne compte pas dans la médiane."""
-    from . import cyber
     now = now or datetime.now(timezone.utc)
     assets = [a.lower() for a in universe]
     ids = ["binance"] + [p for p, _n in platforms]
@@ -396,13 +388,7 @@ def compare(universe: Sequence[str], factory: Factory = exchange, now: Optional[
 def due(part: Any, now: datetime, hours: float) -> bool:
     """Lecture due : jamais faite, `hours` après la dernière, une heure après
     une lecture ratée."""
-    if not isinstance(part, dict) or not part.get("tried_at"):
-        return True
-    try:
-        when = datetime.fromisoformat(str(part["tried_at"]))
-    except ValueError:
-        return True
-    return (now - when).total_seconds() >= 3600 * (RETRY_HOURS if part.get("error") else hours)
+    return mw.source_due(part, now, hours, RETRY_HOURS)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -501,15 +487,15 @@ def _spec(module: Any, symbol: str) -> Optional[Dict[str, Any]]:
     try:
         module.symbol_select(symbol, True)
         info, tick = module.symbol_info(symbol), module.symbol_info_tick(symbol)
-        price = _num(getattr(tick, "ask", None)) if tick is not None else None
+        price = as_number(getattr(tick, "ask", None)) if tick is not None else None
         if info is None or not price:
             return None
-        gain = _num(module.order_calc_profit(getattr(module, "ORDER_TYPE_BUY", 0), symbol, 1.0, price,
+        gain = as_number(module.order_calc_profit(getattr(module, "ORDER_TYPE_BUY", 0), symbol, 1.0, price,
                                              price * 1.01))
-        return {"price": price, "lot_value": gain / 0.01 if gain else None, "min": _num(info.volume_min),
-                "step": _num(info.volume_step), "max": _num(info.volume_max),
+        return {"price": price, "lot_value": gain / 0.01 if gain else None, "min": as_number(info.volume_min),
+                "step": as_number(info.volume_step), "max": as_number(info.volume_max),
                 "tradable": info.trade_mode == getattr(module, "SYMBOL_TRADE_MODE_FULL", 4)}
-    except Exception:
+    except Exception:                        # symbole que ce courtier ne propose pas : pas de fiche
         return None
 
 
@@ -553,11 +539,11 @@ def mt5_status(env: Dict[str, str], module: Any = None, running: Optional[Callab
                     "message": f"compte {kind} : refusé. Le bot ne se branche qu'à un compte démo ; "
                                "rien d'autre n'a été lu"}
         account = {"login": _mask(login), "server": str(info.server), "company": str(info.company),
-                   "currency": str(info.currency), "balance": _num(info.balance), "equity": _num(info.equity),
+                   "currency": str(info.currency), "balance": as_number(info.balance), "equity": as_number(info.equity),
                    "leverage": int(info.leverage or 0), "trade_allowed": bool(info.trade_allowed)}
         buy = getattr(module, "POSITION_TYPE_BUY", 0)
         positions = [{"symbol": str(p.symbol), "side": "achat" if p.type == buy else "vente",
-                      "volume": _num(p.volume), "price_open": _num(p.price_open), "profit": _num(p.profit)}
+                      "volume": as_number(p.volume), "price_open": as_number(p.price_open), "profit": as_number(p.profit)}
                      for p in (module.positions_get() or ())]
         names = [str(s.name) for s in (module.symbols_get() or ())]
         symbols = {code: find_symbol(cands, names) for code, cands in MT5_SYMBOLS.items()}
@@ -608,19 +594,19 @@ def alpaca_status(env: Dict[str, str], get: Optional[Get] = None) -> Dict[str, A
         snap = alpaca_get(f"{ALPACA_DATA}/v2/stocks/snapshots?symbols={tickers}&feed=iex", key, secret, get)
         for sym, s in (snap or {}).items():
             s = s or {}
-            price = _num((s.get("latestTrade") or {}).get("p")) or _num((s.get("dailyBar") or {}).get("c"))
+            price = as_number((s.get("latestTrade") or {}).get("p")) or as_number((s.get("dailyBar") or {}).get("c"))
             if price:
                 prices[str(sym)] = price
     except Exception:               # cours facultatifs : le plan miroir dira « cours indisponible »
         pass
     acct = acct if isinstance(acct, dict) else {}
     account = {"number": _mask(acct.get("account_number")), "status": str(acct.get("status") or ""),
-               "currency": str(acct.get("currency") or "USD"), "cash": _num(acct.get("cash")),
-               "equity": _num(acct.get("equity")), "buying_power": _num(acct.get("buying_power")),
+               "currency": str(acct.get("currency") or "USD"), "cash": as_number(acct.get("cash")),
+               "equity": as_number(acct.get("equity")), "buying_power": as_number(acct.get("buying_power")),
                "blocked": bool(acct.get("trading_blocked") or acct.get("account_blocked"))}
-    positions = [{"symbol": str(p.get("symbol")), "qty": _num(p.get("qty")),
-                  "price_open": _num(p.get("avg_entry_price")), "value": _num(p.get("market_value")),
-                  "pnl_pct": (_num(p.get("unrealized_plpc")) or 0.0) * 100}
+    positions = [{"symbol": str(p.get("symbol")), "qty": as_number(p.get("qty")),
+                  "price_open": as_number(p.get("avg_entry_price")), "value": as_number(p.get("market_value")),
+                  "pnl_pct": (as_number(p.get("unrealized_plpc")) or 0.0) * 100}
                  for p in (held if isinstance(held, list) else []) if isinstance(p, dict)]
     return {"state": "demo", "checked_at": now, "message": "compte papier branché (lecture seule)",
             "account": account, "positions": positions,
@@ -668,7 +654,7 @@ def testnet_status(env: Dict[str, str], pid: str, factory: Factory = exchange) -
         auth = type(e).__name__ in ("AuthenticationError", "PermissionDenied")
         return dict(base, state="erreur",
                     message="clés refusées : prenez celles du testnet, pas du compte réel" if auth else _short(e))
-    totals = {str(c): float(v) for c, v in ((bal or {}).get("total") or {}).items() if _num(v)}
+    totals = {str(c): float(v) for c, v in ((bal or {}).get("total") or {}).items() if as_number(v)}
     return dict(base, state="demo", message="testnet branché (lecture seule)",
                 balances=dict(sorted(totals.items(), key=lambda kv: -kv[1])[:8]))
 
@@ -748,13 +734,13 @@ def mirror(multi_book: Any, accounts: Any) -> Dict[str, Any]:
     acc = accounts if isinstance(accounts, dict) else {}
     mt5 = acc.get("mt5") if isinstance(acc.get("mt5"), dict) else {}
     alp = acc.get("alpaca") if isinstance(acc.get("alpaca"), dict) else {}
-    mt5_eq = _num((mt5.get("account") or {}).get("equity")) if mt5.get("state") in ("demo", "ferme") else None
-    alp_eq = _num((alp.get("account") or {}).get("equity")) if alp.get("state") == "demo" else None
+    mt5_eq = as_number((mt5.get("account") or {}).get("equity")) if mt5.get("state") in ("demo", "ferme") else None
+    alp_eq = as_number((alp.get("account") or {}).get("equity")) if alp.get("state") == "demo" else None
     rows = []
     for p in pf.get("positions") or []:
         if not isinstance(p, dict):
             continue
-        code, w = str(p.get("code")), _num(p.get("weight_pct"))
+        code, w = str(p.get("code")), as_number(p.get("weight_pct"))
         sym = (mt5.get("symbols") or {}).get(code) if mt5_eq is not None else None
         m: Dict[str, Any] = {"symbol": sym, "lots": None, "note": ""}
         if code not in MT5_SYMBOLS:
@@ -775,15 +761,15 @@ def mirror(multi_book: Any, accounts: Any) -> Dict[str, Any]:
         elif alp_eq is None:
             a["note"] = "compte papier non branché"
         elif w is not None:
-            price = _num((alp.get("prices") or {}).get(tk))
+            price = as_number((alp.get("prices") or {}).get(tk))
             if price:
                 a["qty"] = math.floor(alp_eq * w / 100 / price * 1e4) / 1e4
             else:
                 a["note"] = "cours indisponible"
         rows.append({"code": code, "name": p.get("name") or code, "category": p.get("category") or "",
-                     "weight_pct": w, "stop": _num(p.get("stop")), "price": _num(p.get("price")),
+                     "weight_pct": w, "stop": as_number(p.get("stop")), "price": as_number(p.get("price")),
                      "mt5": m, "alpaca": a})
-    return {"rows": rows, "since": pf.get("start"), "equity": _num(pf.get("equity")),
+    return {"rows": rows, "since": pf.get("start"), "equity": as_number(pf.get("equity")),
             "fetched_at": book.get("fetched_at"), "sent": False}
 
 
@@ -813,7 +799,6 @@ def _accounts_view(accounts: Any, env: Dict[str, str]) -> Dict[str, Any]:
 def view(book: Any, multi_book: Any = None, env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Page « Courtiers » du panneau (lecture seule) : comptes de
     démonstration, plan miroir à blanc, cours comparés, annuaire."""
-    from . import profil
     book = book if isinstance(book, dict) else {}
     prices = book["prices"] if isinstance(book.get("prices"), dict) else {}
     env = dict(os.environ) if env is None else env
@@ -920,9 +905,7 @@ def _remember(target: str, status: Dict[str, Any], memory: Any = None) -> None:
     own = memory is None
     try:
         if own:
-            from . import savoir
-            from .config import load_guard_config_from_env
-            g = load_guard_config_from_env()
+            g = tgc.load_guard_config_from_env()
             if not g.savoir:
                 return
             memory = savoir.Memory(g.savoir_db or savoir.DEFAULT_DB)
@@ -952,7 +935,6 @@ def cmd_set_key(target: str, env_path: Optional[str] = None, ask: Optional[Calla
     .env. Un compte réel est refusé, et rien n'est écrit."""
     import getpass
 
-    from . import config as tgc
     out = out or sys.stdout
 
     def say(msg: str = "") -> None:
@@ -988,17 +970,16 @@ def cmd_set_key(target: str, env_path: Optional[str] = None, ask: Optional[Calla
     except (EOFError, KeyboardInterrupt):
         say("\nAnnulé. Rien n'a été modifié.")
         return 1
-    if any(tgc.is_exposed(v) for v in values.values()):
-        say("❌ Cette valeur a été montrée dans une conversation : elle n'est plus sûre. Créez-en une neuve, puis "
-            "recommencez. Rien n'a été modifié.")
+    why = tgc.why_unsafe(*values.values())
+    if why:
+        say(f"❌ Clé refusée : {why}. Rien n'a été modifié.")
         return 1
     say("Vérification du compte (lecture seule, aucun ordre)…")
     status = (check or _check_one)(target, dict(os.environ, **values))
     if status.get("state") != "demo":
         say(f"❌ {status.get('message') or 'compte refusé'}. Rien n'a été enregistré.")
         return 1
-    for name, value in values.items():
-        tgc.set_env_var(env_path or tgc.ENV_FILE, name, value)
+    tgc.set_env_vars(env_path or tgc.ENV_FILE, values)
     say(f"✅ {_describe(target, status)} : enregistré dans .env. Le bot le relira chaque heure "
         "(page Courtiers du panneau).")
     _remember(target, status, memory)
@@ -1018,9 +999,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
     if args.action == "set-key":
         return cmd_set_key(args.compte)
-    from . import multi_actifs, savoir
-    from .config import load_guard_config_from_env
-    gcfg = load_guard_config_from_env()
+    gcfg = tgc.load_guard_config_from_env()
     memory = savoir.Memory(gcfg.savoir_db or savoir.DEFAULT_DB)
     try:
         if args.action in ("cours", "verifier"):

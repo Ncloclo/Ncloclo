@@ -12,13 +12,14 @@ import numpy as np
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import contrats, report_health
 from trendguard import moteur_strategie as ms
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, StrategyDecision
+from trendguard.contrats_analyse import StrategyDecision
+from trendguard.contrats_base import ContractError
 
 P = ts.TrendParams()
 
@@ -246,9 +247,9 @@ def test_rachelle_and_the_report_tell_why_the_rule_does_not_buy():
             "assets": {"dot": {"d": "TRADE_CANDIDATE", "why": []},
                        "eth": {"d": "NO_TRADE", "why": ["non : cassure du plus haut des 30 clôtures précédentes "
                                                         "(2 689 > 2 776)"]}}}
-    r = asst.local_answer("pourquoi le bot n'achete pas ETH ?", {"strategie": view})["answer"]
+    r = rachelle_sujets.local_answer("pourquoi le bot n'achete pas ETH ?", {"strategie": view})["answer"]
     assert "ETH : pas de trade" in r and "2 689 > 2 776" in r and "candidates : DOT" in r
-    assert "python trendguard_bot.py regle" in asst.local_answer("fiche de la regle", {})["answer"]
+    assert "python trendguard_bot.py regle" in rachelle_sujets.local_answer("fiche de la regle", {})["answer"]
     checks = report_health.analysis_checks(GuardConfig(), {"strategie": view})
     line = next(c for c in checks if c["label"] == "Moteur de stratégie")
     assert "1 candidate(s), 19 « pas de trade »" in line["detail"] and "fidèle" in line["detail"] and line["ok"] is None

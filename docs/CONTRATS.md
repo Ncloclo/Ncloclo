@@ -67,7 +67,7 @@ Tiré du registre `trendguard/contrats.py` (`python -m trendguard.contrats` le r
 | `SREReport.v1` | SRE (sre.py) | rapport, Rachelle, vous | 1.0.0 | INTERNAL | données |
 | `TwinReport.v1` | jumeau (jumeau.py) | rapport, Rachelle, vous | 1.0.0 | INTERNAL | données |
 | `WorldModelReport.v1` | modèle du monde (monde.py) | rapport, Rachelle, vous | 1.0.0 | INTERNAL | données |
-| `Envelope.v1` | tout module (contrats.py) | tout module | 1.0.0 | INTERNAL | support |
+| `Envelope.v1` | tout module (contrats_base.py) | tout module | 1.0.0 | INTERNAL | support |
 | `ErrorEnvelope.v2` | tout module | journal d'audit, rapport | 2.0.0 | INTERNAL | support |
 | `HealthReport.v1` | rapport (report.py) | vous (e-mail, panneau) | 1.0.0 | INTERNAL | support |
 | `InterfaceReadinessReport.v1` | panneau (panel/interface.py) | vous, l'examen | 1.0.0 | INTERNAL | support |
@@ -229,7 +229,7 @@ Intention d'achat tirée du plan du jour.
 | Nouveaux essais | aucun (l'achat différé repasse par la porte à chaque essai) |
 | Unicité | un achat par crypto et par décision |
 | Trace (audit) | contrôle de la porte |
-| Fichiers | `trendguard/contrats.py`, `trendguard/bot_execution.py` |
+| Fichiers | `trendguard/contrats_ordres.py`, `trendguard/bot_execution.py` |
 
 ## PolicyDecision.v1
 
@@ -409,7 +409,7 @@ Confiance et incertitude d'un avis (score de 0 à 1, méthode, calibrée ou non,
 | Nouveaux essais | aucun |
 | Unicité | un avis, une confiance |
 | Trace (audit) | avec l'avis |
-| Fichiers | `trendguard/contrats.py`, `trendguard/comite.py` |
+| Fichiers | `trendguard/contrats_base.py`, `trendguard/comite.py` |
 
 ## ControlPlaneReport.v1
 
@@ -697,7 +697,7 @@ Désaccord net entre IA sur un sujet (une crypto, le climat).
 | Nouveaux essais | aucun |
 | Unicité | un désaccord par sujet et par rapport |
 | Trace (audit) | rapport de la veille |
-| Fichiers | `trendguard/contrats.py`, `trendguard/market_watch.py` |
+| Fichiers | `trendguard/contrats_ia.py`, `trendguard/market_watch.py` |
 
 ## ModelSelection.v1
 
@@ -1093,7 +1093,7 @@ Règles d'une bougie : plus haut ≥ ouverture, clôture et plus bas ; plus bas 
 | Nouveaux essais | à la décision suivante |
 | Unicité | mêmes bougies, même verdict |
 | Trace (audit) | journal du bot, qualité |
-| Fichiers | `trendguard/contrats.py`, `trendguard/bot.py`, `trendguard/qualite.py` |
+| Fichiers | `trendguard/contrats_analyse.py`, `trendguard/bot.py`, `trendguard/qualite.py` |
 
 ## PerceptionReport.v1
 
@@ -1227,7 +1227,7 @@ Enveloppe commune d'un message entre modules.
 
 | Rubrique | Contrat |
 | --- | --- |
-| Producteur | tout module (contrats.py) |
+| Producteur | tout module (contrats_base.py) |
 | Consommateur | tout module |
 | Entrée | type, schéma et version, producteur, contenu, classification, provenance |
 | Sortie | identifiant, corrélation, cause, trace, horodatage UTC à la milliseconde |
@@ -1237,7 +1237,7 @@ Enveloppe commune d'un message entre modules.
 | Nouveaux essais | aucun |
 | Unicité | identifiant unique du message |
 | Trace (audit) | selon le contenu |
-| Fichiers | `trendguard/contrats.py` |
+| Fichiers | `trendguard/contrats_base.py` |
 
 ## ErrorEnvelope.v2
 
@@ -1255,7 +1255,7 @@ Erreur au format commun (code, catégorie, gravité, nouvel essai permis).
 | Nouveaux essais | selon « retryable » |
 | Unicité | aucune |
 | Trace (audit) | selon l'erreur |
-| Fichiers | `trendguard/contrats.py` |
+| Fichiers | `trendguard/contrats_base.py` |
 
 ## HealthReport.v1
 

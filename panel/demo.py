@@ -196,8 +196,8 @@ class DemoData:
                 "next_close": (datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc)
                                + timedelta(days=2)).isoformat(), "assets": assets}
 
-    def selection_request(self) -> Dict[str, Any]:
-        return dict(self._sel, saved=True)
+    def selection_request(self, state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        return dict(self._sel, saved=True, unreadable=False)
 
     def save_selection(self, mode: str, manual: List[str]) -> Dict[str, Any]:
         if mode not in ("auto", "manual") or any(a not in BASE_PRICES for a in manual):

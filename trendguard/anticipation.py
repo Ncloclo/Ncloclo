@@ -32,7 +32,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional
 import pandas as pd
 
 from . import trend_strategy as ts
-from .texte import decimales_prix, fr
+from .texte import fr, prix
 
 SQRT_PI_2 = math.sqrt(math.pi / 2)     # |Δ| moyen → écart-type (loi normale)
 
@@ -213,20 +213,16 @@ def _fr(x: float, d: int = 1) -> str:
     return fr(x, f",.{d}f")
 
 
-def _px(v: float) -> str:
-    return _fr(v, decimales_prix(v))
-
-
 def regime_tip(r: Optional[Dict[str, Any]]) -> Optional[str]:
     """Le conseil sur le marché : bascule proche, ou marché baissier. Le
     panneau l'affiche à part (avec la distance au seuil) et ne le répète pas
     dans la liste des conseils (forecast : « regime_tip »)."""
     if r and r["bull_now"] and r["prob_bear"] >= 0.1:
-        return (f"Marché proche de basculer : sous {_px(r['threshold'])} $ à la clôture, BTC "
+        return (f"Marché proche de basculer : sous {prix(r['threshold'])} $ à la clôture, BTC "
                 f"repasserait sous sa moyenne 150 jours et le bot n'achèterait plus "
                 f"(probabilité {round(r['prob_bear'] * 100)} %).")
     if r and not r["bull_now"]:
-        return f"Marché baissier : aucun achat tant que BTC reste sous {_px(r['threshold'])} $."
+        return f"Marché baissier : aucun achat tant que BTC reste sous {prix(r['threshold'])} $."
     return None
 
 
@@ -237,7 +233,7 @@ def advice(f: Dict[str, Any]) -> List[str]:
     likely_sells = [s for s in f["sells"] if s["prob"] >= 0.5]
     for s in likely_sells[:3]:
         tips.append(f"{s['asset'].upper()} sera probablement vendue ce soir "
-                    f"(clôture sous {_px(s['stop'])}, probabilité {round(s['prob'] * 100)} %) : "
+                    f"(clôture sous {prix(s['stop'])}, probabilité {round(s['prob'] * 100)} %) : "
                     f"c'est la règle qui limite la perte, rien à faire.")
     near = [s for s in f["sells"] if 0.15 <= s["prob"] < 0.5]
     if near:
@@ -246,7 +242,7 @@ def advice(f: Dict[str, Any]) -> List[str]:
     free = [b for b in f["buys"] if not b["blocked"] and b["prob"] >= 0.3]
     for b in free[:3]:
         tips.append(f"Achat possible ce soir : {b['asset'].upper()} si la clôture dépasse "
-                    f"{_px(b['trigger'])} (probabilité {round(b['prob'] * 100)} %).")
+                    f"{prix(b['trigger'])} (probabilité {round(b['prob'] * 100)} %).")
     capped = [b for b in f["buys"] if b["blocked"] == ["plafond de risque atteint"] and b["prob"] >= 0.3]
     if capped:
         tips.append("Plafond de risque atteint : " + ", ".join(b["asset"].upper() for b in capped[:4])
@@ -273,11 +269,11 @@ def alerts_to_send(f: Dict[str, Any], sent: Iterable[str], threshold: float = 0.
         if s["prob"] >= threshold and key not in sent:
             out.append({"key": key, "text": (
                 f"📉 Vente probable ce soir : {s['asset'].upper()} si la clôture passe sous "
-                f"{_px(s['stop'])} (cours {_px(s['price'])}, probabilité {round(s['prob'] * 100)} %).")})
+                f"{prix(s['stop'])} (cours {prix(s['price'])}, probabilité {round(s['prob'] * 100)} %).")})
     for b in f["buys"]:
         key = f"achat:{b['asset']}"
         if not b["blocked"] and b["prob"] >= threshold and key not in sent:
             out.append({"key": key, "text": (
                 f"📈 Achat probable ce soir : {b['asset'].upper()} si la clôture dépasse "
-                f"{_px(b['trigger'])} (cours {_px(b['price'])}, probabilité {round(b['prob'] * 100)} %).")})
+                f"{prix(b['trigger'])} (cours {prix(b['price'])}, probabilité {round(b['prob'] * 100)} %).")})
     return out

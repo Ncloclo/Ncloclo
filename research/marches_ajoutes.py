@@ -36,7 +36,7 @@ from research.commun import study_args, write_report
 from trendguard import multi_actifs as ma
 from trendguard import savoir
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 BASE = [c for c, *_ in ma.UNIVERSE if ma.CATEGORY[c] not in ma.BIASED]
@@ -102,12 +102,12 @@ def check_sources(cache: str) -> List[Dict[str, Any]]:
 def render(base: List[ts.PortfolioResult], wide: List[ts.PortfolioResult], added: List[Dict[str, Any]],
            sources: List[Dict[str, Any]], end: str, missing: List[str]) -> str:
     """Rapport Markdown."""
-    names = ["2018-2022", f"2023 → {end}", f"24/05/2026 → {end}"]
+    names = ["2018-2022", f"2023 → {jour(end)}", f"24/05/2026 → {jour(end)}"]
     per = " | ".join(f"{n} : CAGR | baisse | Calmar | trades" for n in names)
     better = all(wide[k].metrics.get("calmar", 0.0) > base[k].metrics.get("calmar", 0.0) for k in (0, 1))
     lines = [
         "# Les marchés de la synthèse TradingView : enrichissent-ils le bot ?", "",
-        f"Cours journaliers de Yahoo Finance jusqu'au {end}, règle de TrendGuard transposée (régime propre à "
+        f"Cours journaliers de Yahoo Finance jusqu'au {jour(end)}, règle de TrendGuard transposée (régime propre à "
         "chaque marché), paramètres gelés, coût réel de chaque marché. Régénérer : "
         "`python -m research.marches_ajoutes --cache data_multi`.", "",
         f"Marchés ajoutés le 24/11/2026 ({len(ma.ADDED)}) : " + ", ".join(n for _c, n, _k, _s in ma.ADDED) + ". "
@@ -141,7 +141,7 @@ def render(base: List[ts.PortfolioResult], wide: List[ts.PortfolioResult], added
         if s["bot"] is None:
             lines.append(f"| {s['name']} | {fr(s['tv'], ',.4g')} | illisible | – | – |")
         else:
-            lines.append(f"| {s['name']} | {fr(s['tv'], ',.6g')} | {fr(s['bot'], ',.6g')} | {s['date']} | "
+            lines.append(f"| {s['name']} | {fr(s['tv'], ',.6g')} | {fr(s['bot'], ',.6g')} | {jour(s['date'])} | "
                          f"{fr(s['gap_pct'], '+.2f')} % |")
     close_ones = [s for s in sources if s["gap_pct"] is not None and abs(s["gap_pct"]) <= 0.5]
     lines += ["", f"{len(close_ones)} cours sur {len(sources)} concordent à 0,5 % près. Les écarts plus grands "

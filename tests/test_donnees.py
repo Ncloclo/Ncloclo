@@ -19,7 +19,7 @@ import v29
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import donnees, porte, report_health, report_security
 from trendguard import trend_strategy as ts
-from trendguard.contrats import OrderIntent
+from trendguard.contrats_ordres import OrderIntent
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DAY = "2026-10-05"

@@ -39,8 +39,7 @@ import v29
 
 from . import regimes
 from . import trend_strategy as ts
-from .contrats import (
-    Confidence,
+from .contrats_analyse import (
     FinancialAnalysis,
     FinancialSignal,
     Forecast,
@@ -48,6 +47,7 @@ from .contrats import (
     Scenario,
     ScenarioSet,
 )
+from .contrats_base import Confidence
 from .texte import fr, jour, prix
 
 FEATURE_VERSION = "1.0.0"         # changer un calcul change la version (un test tient les valeurs)

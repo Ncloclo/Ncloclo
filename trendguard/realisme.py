@@ -118,7 +118,7 @@ def read_book(exchange: Any, symbol: str) -> Optional[Dict[str, Any]]:
         return None
     try:
         book = fetch(symbol, limit=BOOK_LIMIT)
-    except Exception:
+    except Exception:                        # réseau : l'appelant garde son estimation habituelle
         return None
     if not isinstance(book, dict) or not book.get("bids") or not book.get("asks"):
         return None

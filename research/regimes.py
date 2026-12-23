@@ -21,7 +21,8 @@ from typing import List, Optional
 from research.commun import load_binance, study_args, write_report
 from trendguard import regimes
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.markdown import format_markdown
+from trendguard.texte import fr, jour
 
 PROFILE = ((0.10, 0.5),)          # profil prudent du bot (TG_DD_THROTTLE=0.10:0.5)
 INTRO = """# Régimes de marché : où la stratégie gagne, où elle échoue
@@ -42,7 +43,7 @@ def report(close, volume, start: str = "2018-01-01") -> str:
     res = ts.backtest(close, volume, p, start, end)
     frame = regimes.regime_frame(close)
     stats = regimes.by_regime(res.trades, frame)
-    L: List[str] = [INTRO, f"## Données : {len(close.columns)} cryptos, {start} → {end}, "
+    L: List[str] = [INTRO, f"## Données : {len(close.columns)} cryptos, {jour(start)} → {jour(end)}, "
                            f"{len(res.trades)} trades\n"]
     for k in regimes.DIMENSIONS:
         rows = stats.get(k) or []
@@ -79,7 +80,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     """Étude des régimes ; rapport écrit dans docs/REGIMES.md."""
     args = study_args("Régimes de marché de TrendGuard", "docs/REGIMES.md", argv)
     close, volume = load_binance(args.cache)
-    write_report(ts.format_markdown(report(close, volume)), args.out)
+    write_report(format_markdown(report(close, volume)), args.out)
     return 0
 
 

@@ -14,12 +14,11 @@ import pandas as pd
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import make_bot, synthetic_market
 from trendguard import donnees, finance, regimes
 from trendguard import trend_strategy as ts
-from trendguard.contrats import (
-    ContractError,
+from trendguard.contrats_analyse import (
     Feature,
     FinancialAnalysis,
     FinancialSignal,
@@ -28,6 +27,7 @@ from trendguard.contrats import (
     Scenario,
     ScenarioSet,
 )
+from trendguard.contrats_base import ContractError
 
 P = ts.TrendParams()
 
@@ -284,6 +284,6 @@ def test_rachelle_reports_the_financial_analysis():
         "aave": {"reco": "NO_TRADE", "reasons": ["BTC sous sa moyenne de 150 jours : la règle n'achète pas"],
                  "opportunity": 0.2, "p_up": 0.41, "cases": 33},
         "eth": {"reco": "WATCH", "reasons": [], "opportunity": 0.6, "p_up": 0.55, "cases": 30}}}}
-    r = asst.local_answer("Analyse de AAVE", ctx)["answer"]
+    r = rachelle_sujets.local_answer("Analyse de AAVE", ctx)["answer"]
     assert "AAVE : pas de trade" in r and "41 %" in r and "ne décide pas" in r
-    assert "python trendguard_bot.py finance" in asst.local_answer("analyse financiere", {})["answer"]
+    assert "python trendguard_bot.py finance" in rachelle_sujets.local_answer("analyse financiere", {})["answer"]

@@ -39,7 +39,7 @@ from trendguard import derives
 from trendguard import market_watch as mw
 from trendguard import trend_strategy as ts
 from trendguard.config import LIVE_UNIVERSE_DEFAULT
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 FNG_URL = "https://api.alternative.me/fng/?limit=0&format=json"
 FUNDING_START_MS = 1_567_296_000_000        # 2019-09-01 : premiers contrats perpétuels USDT
@@ -194,7 +194,7 @@ def report(close: pd.DataFrame, volume: pd.DataFrame, funding: Dict[str, pd.Seri
     y0, y1 = start[:4], design_end[:4]
     L = ["# Sentiment et effet de levier", "",
          f"Étude reproductible : `python -m research.sentiment --cache data_binance` "
-         f"(données jusqu'au {end}).", "",
+         f"(données jusqu'au {jour(end)}).", "",
          "Faut-il éviter d'acheter quand les spéculateurs sont trop acheteurs (taux de "
          "financement des contrats à terme élevé) ou euphoriques (indice de peur et "
          "d'avidité élevé) ? Les trades sont ceux de la stratégie, paramètres gelés ; "

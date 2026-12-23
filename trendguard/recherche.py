@@ -28,9 +28,10 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from . import acceptation, porte_examen
-from . import trend_strategy as ts
-from .contrats import ContractError, ResearchReport
+from . import acceptation, porte_examen, savoir
+from .contrats_base import ContractError
+from .contrats_rapports import ResearchReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -64,7 +65,6 @@ SAVOIR_FAMILIES = ("Fear & Greed", "Tendances CoinGecko", "Presse spécialisée"
 def _savoir_rows(path: str) -> Dict[str, Any]:
     """Lecture seule de la base du savoir : dernier texte de chaque source,
     avis du jour, bilan des sources (fiabilité mesurée)."""
-    from . import savoir
     if not path or not os.path.exists(path):
         return {"last": {}, "views": [], "bilan": {}}
     con = sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True, timeout=10)
@@ -382,5 +382,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Verdict non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] == "READY" else 1

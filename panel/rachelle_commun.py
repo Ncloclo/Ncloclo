@@ -1,0 +1,162 @@
+"""Ce que les deux langues de Rachelle partagent (rachelle_fr.py,
+rachelle_en.py) : son nom, les mots d'une question ramenés à leur forme
+simple, les cryptos citées, les durées, le pays de l'appareil.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+
+from trendguard import market_watch as mw
+from trendguard import profil
+from trendguard.texte import fr
+
+NAME = "Rachelle"
+
+RULES_DEFAULT = {"breakout_n": 30, "regime_sma": 150, "trail_atr": 5.0, "bear_trail_atr": 2.0}
+
+
+def hm(hours: Any) -> str:
+    """Une durée en heures et minutes, la même dans les deux langues."""
+    try:
+        m = max(0, int(round(float(hours) * 60)))
+    except (TypeError, ValueError):
+        return "–"
+    return f"{m // 60} h {m % 60:02d}" if m >= 60 else f"{m} min"
+
+
+def nombre(v: Any, d: int = 2) -> str:
+    """Un nombre à la française, ou « – » s'il manque (réponses en français)."""
+    try:
+        return fr(float(v), f",.{d}f")
+    except (TypeError, ValueError):
+        return "–"
+
+
+def universe_size(ctx: Dict[str, Any]) -> int:
+    """Nombre de cryptos suivies par le bot : 21 par défaut, plus si
+    TG_UNIVERSE en ajoute (jamais un « 21 » écrit en dur dans une réponse)."""
+    sel = (ctx.get("status") or {}).get("selection") or {}
+    return int(sel.get("universe") or 21)
+
+
+# Famille d'actualités que nomme la question (« actualités crypto », "crypto
+# news") : ses titres d'abord ; aucun mot reconnu, tous les titres.
+NEWS_KINDS = (("crypto", ("crypto", "cryptos", "cryptomonnaie", "cryptomonnaies", "bitcoin", "btc", "ethereum",
+                          "altcoin", "altcoins", "cryptocurrency", "cryptocurrencies")),
+              ("finance", ("bourse", "bourses", "finance", "financiere", "financieres", "economie",
+                           "economique", "actions", "wall street", "stock", "stocks", "economy")))
+
+
+def news_kind(message: str) -> Optional[str]:
+    """La famille d'actualités que nomme la question (crypto, finance), ou None."""
+    t = unicodedata.normalize("NFKD", message or "")
+    t = " " + re.sub(r"[^a-z0-9]+", " ", "".join(c for c in t if not unicodedata.combining(c)).lower()) + " "
+    return next((kind for kind, words in NEWS_KINDS if any(f" {w} " in t for w in words)), None)
+
+
+def country_of(ctx: Dict[str, Any], device_country: str) -> str:
+    """Le pays dont parler : celui de l'appareil s'il est connu, sinon celui
+    du profil du bot."""
+    iso = str(device_country or "").strip().upper()
+    if iso in profil.names():
+        return iso
+    return str(((ctx.get("bourses") or {}).get("profile") or {}).get("country") or profil.DEFAULT_COUNTRY)
+
+
+def norm(text: str) -> str:
+    """Minuscules, sans accents, ponctuation → espaces."""
+    t = unicodedata.normalize("NFKD", text or "")
+    t = "".join(c for c in t if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9.$@]+", " ", t).strip()
+
+
+def plain(text: str) -> str:
+    """Comme `norm`, sans les points de fin de phrase (« un stop. » → « un
+    stop ») ; un nombre décimal garde le sien (« 0.5 »)."""
+    return re.sub(r"\s+", " ", re.sub(r"(?<!\d)\.|\.(?!\d)", " ", norm(text))).strip()
+
+
+# Noms des cryptos ajoutées par TG_UNIVERSE (celles d'origine sont dans
+# market_watch.ASSET_NAMES). Un symbole qui est aussi un mot courant (« sol »,
+# « near », « one », « etc »…) ne compte qu'écrit en majuscules.
+EXTRA_NAMES: Dict[str, Tuple[str, ...]] = {
+    "sol": ("solana",), "near": ("near protocol",), "pepe": ("pepe",), "hype": ("hyperliquid",),
+    "ena": ("ethena",), "sui": ("sui",), "wld": ("worldcoin",), "zro": ("layerzero", "layer zero"),
+    "inj": ("injective",), "tao": ("bittensor",), "lista": ("lista dao",), "sahara": ("sahara ai",),
+    "wlfi": ("world liberty financial", "world liberty"), "fet": ("fetch ai",),
+    "pump": ("pump fun", "pumpfun"), "qnt": ("quant network",), "arb": ("arbitrum",), "one": ("harmony one",),
+    "hbar": ("hedera",), "mubarak": ("mubarak",), "trump": ("official trump",),
+    "atm": ("atletico de madrid", "atletico madrid"), "avax": (), "mmt": (), "prom": ()}
+
+UNSAFE_SYMBOLS = frozenset("etc one atm prom near pump trump link dot uni sol hype dash neo algo lista sahara "
+                           "ena mubarak".split())
+
+
+def _names(asset: str) -> Tuple[str, ...]:
+    return tuple(mw.ASSET_NAMES.get(asset, ())) + EXTRA_NAMES.get(asset, ())
+
+
+def asset_label(asset: str) -> str:
+    """« Solana (SOL) », ou le symbole seul pour une crypto sans nom connu."""
+    names = [n for n in _names(asset) if n != asset]
+    return f"{names[0].title()} ({asset.upper()})" if names else asset.upper()
+
+
+def assets_named(message: str, ctx: Optional[Dict[str, Any]] = None) -> List[str]:
+    """Les cryptos du bot citées dans la question : par leur nom
+    (« solana »), par leur symbole s'il n'est pas un mot courant (« btc »),
+    ou en majuscules (« SOL »), sauf dans un message tout en majuscules.
+    Rendues dans l'ordre de l'univers."""
+    st = (ctx or {}).get("status") or {}
+    universe = [str(a).lower() for a in st.get("universe") or []] or list(dict.fromkeys(
+        list(mw.ASSET_NAMES) + list(EXTRA_NAMES)))
+    text = f" {plain(message)} "
+    raw = unicodedata.normalize("NFKC", message or "")
+    letters = [c for c in raw if c.isalpha()]
+    shouting = len(letters) >= 12 and sum(c.isupper() for c in letters) / len(letters) > 0.6
+    found: List[str] = []
+    names = ((n, a) for a in universe for n in _names(a) if not (n == a and a in UNSAFE_SYMBOLS))
+    for name, a in sorted(names, key=lambda x: -len(x[0])):     # « neo », « dash » : en majuscules seulement
+        key = f" {plain(name)} "
+        if key.strip() and key in text:
+            text = text.replace(key, " ")       # « bitcoin cash » ne compte pas aussi pour « bitcoin »
+            if a not in found:
+                found.append(a)
+    for a in universe:
+        if a in found:
+            continue
+        if a not in UNSAFE_SYMBOLS and len(a) >= 3 and f" {a} " in text:
+            found.append(a)
+        elif not shouting and re.search(rf"(?<![A-Za-z0-9]){re.escape(a.upper())}(?![A-Za-z0-9])", raw):
+            found.append(a)
+    order = {a: i for i, a in enumerate(universe)}
+    return sorted(found, key=lambda a: order.get(a, len(order)))
+
+
+class AssetFacts(NamedTuple):
+    """Ce que le bot sait d'une crypto, avant de le dire en français ou en anglais."""
+    asset: str
+    row: Dict[str, Any]                       # cours, volume, veto et raison du jour
+    position: Optional[Dict[str, Any]]
+    analysis: Dict[str, Any]                  # analyse financière, et la bougie lue
+    analysis_day: Any
+    committee: Dict[str, Any]
+    news: List[Dict[str, Any]]                # les deux dernières
+
+
+def asset_facts(ctx: Dict[str, Any]) -> List[AssetFacts]:
+    """Les trois premières cryptos citées dans le message, avec ce que le bot
+    en sait ; vide si aucune n'est citée."""
+    rows = {r.get("asset"): r for r in ctx.get("assets") or []}
+    held = {p.get("asset"): p for p in (ctx.get("positions") or {}).get("positions") or []}
+    views, finance = (ctx.get("comite") or {}).get("views") or {}, ctx.get("finance") or {}
+    news = (ctx.get("news") or {}).get("items") or []
+    return [AssetFacts(a, rows.get(a) or {}, held.get(a), (finance.get("assets") or {}).get(a) or {}, finance.get("day"),
+                       views.get(a) or {}, [i for i in news if a in (i.get("assets") or [])][:2])
+            for a in assets_named(ctx.get("message", ""), ctx)[:3]]
+
+
+AMOUNT_ASKED = re.compile(r"(\d[\d \u00a0\u202f]*(?:[.,]\d+)?)\s*(\$|€|usdt|usd|dollars?|euros?|fcfa|francs? cfa|cfa|xof)", re.I)

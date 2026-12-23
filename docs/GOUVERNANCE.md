@@ -46,9 +46,10 @@ du monde, simulations, observations, audit) a un seul propriétaire ; seul
 
 ## Frontières critiques, vérifiées dans le code
 
-- Aucun module d'intelligence ou de conseil (perception, jumeau, objectifs,
-  monde, causal, recherche, mémoire, diagnostic, comité, IA, apprentissage,
-  sécurité, contrôle, panneau) n'importe l'exécution des ordres.
+- Seul le bot (`bot.py`) importe l'exécution des ordres, et seuls la ligne de
+  commande, le rejeu, sa page animée et l'examen de recherche importent le bot.
+  Tout le code est lu, aucun module n'est inscrit à la main : un module ajouté
+  demain est surveillé aussitôt.
 - Un seul appel d'achat dans tout le code, après la porte et la validation
   finale ; le moteur de risque nourrit le contrôle, qui précède
   l'autorisation.

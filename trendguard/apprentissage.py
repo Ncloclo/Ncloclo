@@ -40,7 +40,10 @@ import v29
 
 from . import acceptation, autorisation, deploiement, evolution, moteur_quant, porte_examen
 from . import trend_strategy as ts
-from .contrats import ContractError, LearningGovernanceReport, ModelCard
+from .contrats_base import ContractError
+from .contrats_ia import ModelCard
+from .contrats_rapports import LearningGovernanceReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -301,12 +304,6 @@ def frozen_in(stages: Sequence[str]) -> List[str]:
     """Paliers où l'évolution est gelée (rien appris avec de l'argent réel
     avant la production)."""
     return [s for s in stages if s in deploiement.LEARNING_FROZEN]
-
-
-def evolution_allowed(gcfg: Any) -> bool:
-    """L'évolution peut-elle tourner à ce palier ? Non en réel contrôlé ni en
-    production limitée."""
-    return deploiement.current(gcfg) not in frozen_in(deploiement.STAGES)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -570,5 +567,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Registre ou verdict non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] != "NOT_READY" else 1

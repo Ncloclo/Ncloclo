@@ -59,7 +59,7 @@ jour des uns ne casse plus les autres.
 | `trendguard/` | le bot TrendGuard |
 | `v29/` | moteur d'exécution Binance (ordres, stops, base, verrou) ; ancien bot V29.6 rangé dans `v29/intraday/` |
 | `panel/` | panneau de contrôle (serveur local et interface web) |
-| `research/` | études reproductibles, lecture seule : adaptation, palier de risque, sélection, robustesse, examen ; `commun.py` leur donne les mêmes données, options et écriture du rapport |
+| `research/` | études reproductibles, lecture seule : une idée, un protocole fixé avant la mesure, un rapport dans `docs/` |
 | `tests/` | tests Python (`pytest`) et navigateur (`tests/web/`, Playwright) |
 | `templates/` | gabarit de la page d'animation du rejeu |
 | `docs/` | rapports de recherche, audit, revues hebdomadaires ; sommaire dans `docs/README.md` |
@@ -73,8 +73,10 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 
 | Module | Rôle |
 | --- | --- |
-| `trend_strategy.py` | règles d'achat et de vente, backtest de recherche, sélection des cryptos |
-| `config.py` | configuration (`GuardConfig`), variables d'environnement documentées, fichier `.env`, journal |
+| `trend_strategy.py` | la règle gelée, et elle seule : indicateurs, achats, ventes, taille des positions, boucle de backtest, sélection des cryptos |
+| `rapport_recherche.py` | le rapport de recherche de la règle (`docs/TRENDGUARD_REPORT.md`) et sa commande `strategy` |
+| `config.py` | configuration du bot (`GuardConfig`) lue dans `.env`, limites d'argent strictes (`BadSettings`), journal |
+| `reglages.py` | tous les réglages du fichier `.env` en une table (défaut, rôle, choix) ; ce que le bot ne lit pas comme vous l'avez écrit ; plafonds des IA ; commande `docs` |
 | `bot.py` | `TrendGuardBot` : démarrage, cycle, décision quotidienne, sélection, boucle |
 | `realisme.py` | exécution paper au plus près du réel : vrai carnet d'ordres de Binance, vrais frais, quantités aux règles de la paire, stops surveillés à la minute |
 | `bot_routines.py` | routines du cycle : disponibilité, veille, horloge, évolution et rapport lancés, anticipation, apprentissage, heartbeat |
@@ -131,6 +133,8 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `maintenance.py` | recommandations appliquées seules : veille du PC, mises à jour validées par le propriétaire |
 | `systeme.py` | accès au système partagé : commandes, git, GitHub, réglages de Windows, bibliothèques installées, disque et mémoire, état en lecture seule |
 | `environnement.py` | environnement propre du bot (dossier `.venv`) : commande relancée dedans s'il est complet, un seul fil de calcul, Python du démarrage avec l'ordinateur |
+| `commun.py` | petites fonctions communes, sans état (nombre ou rien, JSON strict, moments d'une série, séance du jour, donnée récente) : une seule écriture de chacune |
+| `markdown.py` | rapports en Markdown : mise en forme du dépôt, fins de ligne LF, affichage |
 | `texte.py` | nombres écrits à la française (`fr`, `fr_plain` ; jamais de « −0 »), dates (`jour` : « 24/11/2026 ») et décimales d'un prix (`decimales_prix` : PEPE garde ses chiffres utiles) pour le bot, le panneau, les rapports et les études ; `panel/static/js/core.js` applique les mêmes règles côté panneau |
 | `journal.py` | journaux muets des simulations et des vérifications (`silent_logger`) |
 | `alerts.py` | alertes Telegram, e-mail et WhatsApp ; un canal dont le mot de passe est refusé trois fois n'essaie plus qu'une fois par jour |
@@ -144,7 +148,12 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `attribution.py` | attribution des résultats : par crypto, régime, type de sortie, leçon ; pourquoi le bot a gagné ou perdu |
 | `evenements.py` | calendrier économique : grandes annonces américaines (information), réaction du bitcoin mesurée avec le temps |
 | `registre.py` | registre des expériences (évolution, contrôles) rejouables à l'identique, carte du modèle |
-| `contrats.py` | contrats entre les modules (registre avec version, propriétaire et classification ; types communs : confiance, incertitude, provenance, montant, enveloppe, erreur ; validateur ; migrations) ; docs/CONTRATS.md en est tiré |
+| `contrats.py` | contrats entre les modules : le registre (version, propriétaire, classification), le validateur, les migrations et le document `docs/CONTRATS.md`, qui en est tiré |
+| `contrats_base.py` | types et vérifications communs des contrats : confiance, incertitude, provenance, montant, enveloppe, erreur |
+| `contrats_ordres.py` | contrats du chemin d'un achat : intention, contrôle du risque, politique, autorisation, validation finale, mode sûr |
+| `contrats_analyse.py` | contrats de l'analyse des marchés et de la stratégie |
+| `contrats_ia.py` | contrats des IA : appel, accord et désaccord entre modèles, fiche |
+| `contrats_rapports.py` | contrats des rapports d'examen : la note suit les critères, un défaut P0 l'emporte sur la note |
 | `porte.py` | porte d'exécution : contrôle déterministe du risque et autorisation avant chaque achat ; mode sûr |
 | `audit.py` | journal d'audit chaîné : chaque opération critique avec son type, sa décision et sa cause, toute modification détectée |
 | `cognitif.py` | noyau cognitif : plan en graphe de tâches validé, orchestration (états, délais, nouveaux essais selon la cause, annulation), vérification croisée, incertitude, décision jamais autorisée seule |
@@ -157,14 +166,13 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `moteur_risque.py` | moteur de risque : avant et après les achats de chaque décision, VaR et perte moyenne au-delà (quatre méthodes, la plus prudente retenue, calibrée), volatilité, queue, corrélations, concentration, liquidité, baisse, budget, contributions, stress et stress inversé, note, état et décision valables 24 heures ; sans évaluation valide, la porte refuse tout achat |
 | `moteur_portefeuille.py` | moteur de portefeuille, consultatif : à chaque décision, poids, exposition, liquidités, concentration, risque engagé, volatilité, contributions au risque ; mêmes cryptos réparties autrement (parts égales, inverse de la volatilité, variance minimale, parité de risque, Sharpe maximal) ; contraintes jamais relâchées ; jamais de rééquilibrage ni d'ordre ; étude de la taille des achats |
 | `acceptation.py` | critères d'acceptation du paper (AC-001 à AC-044) : chaque critère mesuré sur le bot ou prouvé par des tests du dépôt, note pondérée, observation, paper contre backtest de la même période, verdict (prêt pour le moteur de politique, ou bloqué et pourquoi) ; jamais une autorisation du réel |
-| `politique.py` | moteur de politiques : registre déclaratif et versionné des règles d'achat (21 politiques, langage fermé), action la plus grave, décision expliquée valable 5 minutes, politique illisible = blocage ; comparé à chaque achat à la porte d'exécution, qui seule applique ; simulation des politiques de risque |
+| `politique.py` | moteur de politiques : registre déclaratif et versionné des règles d'achat (22 politiques, langage fermé), action la plus grave, décision expliquée valable 5 minutes, politique illisible = blocage ; comparé à chaque achat à la porte d'exécution, qui seule applique ; simulation des politiques de risque |
 | `autorisation.py` | moteur d'autorisation : identités, rôles, permissions et conditions du moment, refus par défaut, séparation des tâches (la règle propose, la porte autorise, le bot exécute), aucune IA ni agent avec un droit critique, délégations sans re-délégation ; vérifié à chaque achat et à chaque action du panneau |
 | `porte_examen.py` | examen de la porte d'exécution : critères AC-001 à AC-050 (code, bot, tests du dépôt), une seule route d'achat vers Binance vérifiée, chaos de 10 000 demandes jugé par un oracle indépendant, note pondérée et verdict qui n'autorise jamais le réel |
 | `deploiement.py` | exécution réelle par paliers : palier lu dans vos réglages (jamais de promotion automatique), portes mesurées entre paliers, plafonds du réel contrôlé appliqués par la porte d'exécution en réel, qualité des exécutions (écart au cours de décision, délai), examen AC-001 à AC-060 |
 | `controle.py` | plan de contrôle de la production, en lecture seule : 18 services et leur santé (vivant, prêt, métier), dépendances et points uniques de défaillance, objectifs de service et budgets d'erreur, incidents P0 à P4 regroupés par cause avec leur procédure versionnée, RPO et RTO mesurés, superviseur borné, examen AC-001 à AC-060 |
 | `apprentissage.py` | apprentissage continu et gouvernance des modèles : registre et fiches des 11 modèles, niveau de risque, machine d'états, champion et challenger, dérive (données, concept, performance, exécution), frontières de l'apprentissage vérifiées, évolution gelée en réel contrôlé, examen AC-001 à AC-070 |
 | `cyber.py` | cybersécurité et autodéfense, en lecture seule : inventaire des actifs sans aucun secret, adresses Internet du code comparées à une liste blanche, intégrité du code (fichiers modifiés hors Pull Request), bibliothèques à la version testée, événements et réponse prévue, jamais offensif, examen AC-001 à AC-070 |
-| `panel/interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
 | `recherche.py` | recherche et connaissances, en lecture seule : 12 sources classées en 4 rangs avec leur confiance (rang, fiabilité mesurée, fraîcheur), leur validité et leurs dépendances, verdict de chaque affirmation sur laquelle le bot agit, contradictions du jour, examen AC-001 à AC-080 |
 | `memoire.py` | mémoire et graphe de connaissances reconstruits depuis les sources de vérité (état du bot, journal financier, registres) : chaque fait avec sa provenance, ses dates et sa nature (observé, déduit, rapporté) ; tout sur une entité, ce qui était vrai à une date, chemin ; note de santé |
 | `monde.py` | modèle du monde et raisonnement : état du monde daté, sourcé et classé (observé, interprété, déduit, scénario, décision), 90 instantanés et ce qui a changé, histoire jour par jour, raisonnement de la décision du jour, scénarios de choc sans probabilité, note de qualité |
@@ -180,7 +188,8 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `comite.py` | comité de quinze agents financiers (quatre informent sans voter), consultatif : avis motivé sur chaque crypto que la règle propose d'acheter, banc d'essai |
 | `donnees.py` | socle de données : journal financier (décisions, signaux, contrôles du risque, ordres, exécutions, trades) dans la base du bot, migrations, lignée de chaque trade |
 | `libre.py` | bot libre : second portefeuille fictif qui apprend de chaque source, se fait son avis, agit seul et révise ses propres règles chaque semaine, à côté du bot principal |
-| `savoir.py` | noyau de savoir : presse, moteurs de recherche, forums, réseau social, tendances et avis des IA lus toutes les 15 minutes, chaque source jugée sur les cours réels ; l'avis des sources prouvées peut seulement reporter un achat |
+| `savoir.py` | noyau de savoir : textes de la presse, des moteurs de recherche, des forums, du réseau social et avis des IA, chaque source jugée sur les cours réels ; l'avis des sources prouvées peut seulement reporter un achat |
+| `collecte.py` | une lecture d'Internet, toutes les 15 minutes, dans un processus à part : les textes, puis chaque carnet d'information à son rythme (bibliothèque, bourses, COT, climat…) ; une source en panne n'arrête pas les suivantes ; commande `savoir` |
 | `watch_claude.py` | avis de Claude pour la veille |
 | `diagnostics.py` | auto-diagnostic hebdomadaire (lecture seule) |
 | `strategy_lab.py` | laboratoire des stratégies |
@@ -197,7 +206,15 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `security.py` | centre de sécurité : état des protections en direct ; alimentation, disque et mémoire repris du rapport quotidien |
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
-| `assistant.py`, `rachelle_en.py`, `news.py` | Rachelle (en français ; en anglais hors du français) : réponse immédiate tirée des données du bot, IA consultées par le socle (`AIHelper.consult`) ; actualités et marchés |
+| `interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
+| `assistant.py` | Rachelle : la conversation (garde-fou, réponse immédiate, IA consultées par le socle, `AIHelper.consult`) |
+| `rachelle_garde.py` | son garde-fou, passé avant toute réponse : secret collé masqué, demande dangereuse refusée |
+| `rachelle_sujets.py` | de quoi parle une question, et la réponse intégrée qui en découle, dans la langue demandée |
+| `rachelle_fr.py`, `rachelle_fr_moteurs.py` | ses réponses en français, sujet par sujet ; celles sur les moteurs du bot et leurs examens |
+| `rachelle_en.py` | ses réponses en anglais, pour toute langue autre que le français |
+| `rachelle_commun.py` | ce que ses langues partagent : mots ramenés à leur forme simple, cryptos citées, durées, pays de l'appareil |
+| `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
+| `news.py` | actualités et marchés du panneau |
 | `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, vos documents, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
 | `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
@@ -214,7 +231,11 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `static/js/connexion.js` | mot de passe du panneau |
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, cryptos, positions, veille, journal, réglages) ; `marches.js` : une page par classe d'actifs hors cryptos (matières premières, devises, indices, actions, obligations) ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, bouton « Approfondir », pièces jointes, liens des sources |
+| `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
+| `static/js/geo.js` | pays de l'appareil : fuseau horaire, langue ou position (« Me localiser ») |
+| `static/js/i18n.js`, `langue.js`, `i18n/*.js` | langues du panneau : traduction, choix de la langue, dictionnaires (`docs/LANGUES.md`) |
 | `static/js/rapport.js` | rapport quotidien et centre de sécurité (onglet Réglages) |
+| `static/sw.js` | interface gardée sur l'appareil : le panneau s'ouvre sans réseau |
 | `static/app.css` | une feuille, en 12 sections numérotées (sommaire en tête) |
 
 Règles de l'interface : une page s'enregistre auprès de `navigation.js` et ne
@@ -247,6 +268,7 @@ séparés : `v29/` ne contient que le moteur, et l'ancien bot est rangé dans
 | `risk.py` | taille des positions, disjoncteurs, stops |
 | `execution.py` | moteur d'exécution : entrées, protections, sorties |
 | `reconciliation.py` | réconciliation avec Binance au démarrage |
+| `__main__.py` | `python -m v29` : l'ancien bot V29.6, en ligne de commande |
 
 | Ancien bot (`v29/intraday/`) | Rôle |
 | --- | --- |
@@ -258,6 +280,32 @@ séparés : `v29/` ne contient que le moteur, et l'ancien bot est rangé dans
 `import v29` donne accès à tous les noms du moteur (`v29.Store`,
 `v29.ExecutionEngine`…) sans charger l'ancien bot ni web3 ; l'ancien bot :
 `from v29 import intraday`. Un test le vérifie.
+
+## Les études `research/`
+
+Lancées à la main (`python -m research.<etude> --cache data_binance`), en
+lecture seule. Une étude mesure ; elle ne change jamais une règle.
+
+| Étude | Question et rapport |
+| --- | --- |
+| `adaptation.py`, `palier.py` | adapter le risque ? choisir seul 1 à 2 % par achat ? (`ADAPTATION.md`) |
+| `selection.py` | quelles cryptos, et prendre ses bénéfices ? (`SELECTION.md`) |
+| `robustness.py` | les résultats tiennent-ils quand tout se dégrade ? (`ROBUSTESSE.md`) |
+| `exam.py` | chaque règle du bot est-elle utile ? (`EXAMEN.md`) |
+| `regimes.py` | dans quels marchés la règle gagne-t-elle ? (`REGIMES.md`) |
+| `couts.py` | que coûtent les vrais carnets d'ordres ? (`COUTS_REELS.md`) |
+| `petit_capital.py` | 100 USDT comme 10 000 ? (`PETIT_CAPITAL.md`) |
+| `garde.py` | quels seuils pour la garde « NO TRADE » ? (`PLATEFORME.md`) |
+| `profil_prudent.py` | faut-il réduire le risque en baisse ? (`PROFIL_PRUDENT.md`) |
+| `comite.py` | le comité d'agents aurait-il aidé ? (`COMITE_ETUDE.md`) |
+| `sentiment.py`, `macro.py` | financement, peur, VIX, dollar, taux (`SENTIMENT.md`, `MACRO.md`) |
+| `levier.py` | un levier ? (`LEVIER.md`) |
+| `combinaisons.py`, `meilleurs.py`, `greffes.py` | d'autres stratégies, les meilleurs suiveurs de tendance, les idées classiques (`COMBINAISONS.md`, `MEILLEURS.md`, `GREFFES.md`) |
+| `univers_crypto.py`, `binance_hors_cryptos.py` | plus de cryptos ? les actions et l'or de Binance ? (`UNIVERS_CRYPTO.md`, `BINANCE_HORS_CRYPTOS.md`) |
+| `multi_actifs.py`, `marches_ajoutes.py`, `pays.py` | la règle hors des cryptos (`MULTI_ACTIFS.md`, `MARCHES_AJOUTES.md`, `PAYS.md`) |
+| `commun.py` | leurs données, leurs options et l'écriture du rapport, une fois pour toutes |
+| `diagnostic_code.py` | mesures de la structure du code (`DIAGNOSTIC_CODE.md`) |
+| `villes.py` | refait la table des villes du panneau (GeoNames) |
 
 ## Une seule boucle de backtest
 
@@ -305,9 +353,17 @@ trendguard_bot.py ─► trendguard
   page avec `report_render.py`. Le panneau reprend les mêmes constats
   (`panel/security.py`, dont hérite `PanelApp`) : un seuil ou un texte ne
   s'écrit qu'une fois.
-- Les fichiers JSON du bot se lisent et s'écrivent par deux fonctions
-  (`autonomy.read_json`, `autonomy.write_json`), et tout envoi d'alerte passe
-  par une seule (`AlertHub._send`).
+- Les fichiers du bot se lisent et s'écrivent par `autonomy.py` :
+  `read_json` pour afficher (vide si le fichier ne se lit pas) ;
+  `read_strict` quand le prendre pour vide serait dangereux ;
+  `read_to_rewrite` avant de le réécrire (abîmé, il est mis de côté sous le
+  nom `.abime`) ; `write_json` et `write_text` écrivent à côté, puis
+  remplacent d'un coup : une panne de courant ne coupe jamais un fichier.
+  Tout envoi d'alerte passe par une seule fonction (`AlertHub._send`), toute
+  lecture du web par `market_watch.http_get`.
+- Seul `bot.py` importe l'exécution des ordres. `gouvernance.reach` lit tout
+  le code chaque nuit : un module ajouté demain est surveillé sans être
+  inscrit nulle part.
 - Le bot est une seule classe en trois fichiers : `bot.py` (le cœur),
   `bot_routines.py` et `bot_execution.py` (deux parties ajoutées par
   héritage), avec les types communs dans `bot_types.py`.
@@ -333,11 +389,24 @@ trendguard_bot.py ─► trendguard
 - **Simulations** : un seul bot simulé (`replay.simulated_bot`) et un seul
   journal muet (`journal.silent_logger`) pour le rejeu, l'animation et les
   vérifications.
+- **Modules** : un seul métier par module, dit par sa première phrase et par
+  sa ligne dans ce document. Un nom s'importe du module qui le définit,
+  jamais d'un autre ; aucun import en rond.
 - **Fonctions** : une docstring en français pour toute fonction publique
-  longue ; une fonction qui dépasse une centaine de lignes est découpée.
-- **Configuration** : chaque variable d'environnement lue est documentée
-  (`TG_ENV_DOC` dans `trendguard/config.py`, `ENV_DOC` dans
-  `v29/constants.py`) ; un test vérifie qu'aucune n'est oubliée.
+  longue ; hors `v29/`, aucune fonction de plus de 100 lignes. Trois
+  exceptions, exprès : la boucle de la règle, la décision du jour et l'achat,
+  dont chaque contrôle se lit dans l'ordre.
+- **Pannes** : une erreur avalée sans rien dire porte sa raison en
+  commentaire ; une source en panne se dit dans le journal.
+- **Réglages** : une seule table, `trendguard/reglages.py`, comparée par un
+  test au code et à `.env.example` (l'ancien bot garde la sienne, `ENV_DOC`
+  dans `v29/constants.py`). « oui », « true », « 0,005 » et « 0.005 » se
+  lisent partout pareil (`v29.yes_no`, `v29.read_number`, `v29.read_whole`
+  pour un nombre entier). Dans le doute, le choix sûr : une limite d'argent
+  illisible empêche le démarrage, un plafond
+  des IA illisible vaut 0, un accord illisible n'est pas donné, et le verrou
+  de l'argent réel ne s'ouvre qu'avec ses mots d'origine. Un message nomme le
+  réglage, jamais sa valeur : ce peut être un secret.
 - **Secrets** : jamais écrits dans un journal ni affichés ; saisie masquée
   seulement (`set-keys`, `set-panel-password`, `alerts configurer`,
   `watch set-key`).

@@ -12,7 +12,7 @@ une règle : une idée ne change le bot qu'après une étude reproductible
 (research/) jugée hors échantillon, comme toute idée du projet. Les textes
 lus sont des données, jamais des instructions.
 
-Lue avec le noyau de savoir (savoir.py, au plus une fois par jour), gardée
+Lue avec le noyau de savoir (collecte.py, au plus une fois par jour), gardée
 dans sa base (méta « bibliotheque ») ; le panneau la montre (page Veille).
 
     python trendguard_bot.py bibliotheque          # pistes les plus pertinentes
@@ -29,6 +29,13 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import v29
+
+from . import savoir
+from .config import load_guard_config_from_env
+from .market_watch import refresh_book, source_due
+from .texte import jour, jour_heure
 
 KEY = "bibliotheque"            # méta-donnée du noyau de savoir
 REFRESH_HOURS = 24              # arXiv publie une fois par jour ouvré
@@ -137,7 +144,6 @@ def relevance(paper: Dict[str, Any]) -> Tuple[int, List[str]]:
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, six heures après une panne."""
-    from .market_watch import source_due
     return source_due(book, now, REFRESH_HOURS, RETRY_HOURS)
 
 
@@ -145,7 +151,6 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
     """Lit les nouveaux travaux s'il le faut et garde les pertinents dans la
     bibliothèque (méta « bibliotheque » du noyau de savoir). Une panne est
     notée, jamais bloquante ; la bibliothèque déjà lue est gardée."""
-    from .market_watch import refresh_book
     return refresh_book(memory, KEY, now, due, lambda book: _read(book, fetch, now), force)
 
 
@@ -200,7 +205,7 @@ def render(book: Any) -> str:
     if not isinstance(book, dict) or not book.get("tried_at"):
         return "Bibliothèque de recherche : pas encore lue."
     lines = [f"Bibliothèque de recherche : {len(book.get('papers') or [])} travaux gardés "
-             f"(dernière lecture : {book.get('fetched_at') or 'aucune réussie'}"
+             f"(dernière lecture : {jour_heure(book.get('fetched_at')) or 'aucune réussie'}"
              f"{', ' + str(len(book.get('new') or [])) + ' nouveaux' if book.get('fetched_at') else ''})."]
     if book.get("error"):
         lines.append(f"Dernière lecture ratée : {book['error']} (nouvel essai dans {RETRY_HOURS} h).")
@@ -208,17 +213,13 @@ def render(book: Any) -> str:
     if rows:
         lines.append("Pistes à vérifier (jamais appliquées sans étude hors échantillon) :")
     for p in rows:
-        lines.append(f"- {p['title']} ({p['published']}, {', '.join(p['themes'])}) : {p['part']} — "
+        lines.append(f"- {p['title']} ({jour(p['published'])}, {', '.join(p['themes'])}) : {p['part']} — "
                      f"{p['question']} {p['link']}")
     return "\n".join(lines)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
     """Ligne de commande : pistes (défaut) ou nouvelle lecture d'arXiv."""
-    import v29
-
-    from . import savoir
-    from .config import load_guard_config_from_env
     ap = argparse.ArgumentParser(description="Bibliothèque de recherche de TrendGuard (arXiv q-fin)")
     ap.add_argument("action", nargs="?", default="pistes", choices=["pistes", "lire", "tester"])
     args = ap.parse_args(argv)

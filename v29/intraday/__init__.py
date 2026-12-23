@@ -89,7 +89,6 @@ from .signals import (  # noqa: F401
     _essential_pullback,
     _essential_range,
     _essential_trend,
-    _module_enabled,
     _score_breakout,
     _score_pullback,
     _score_range,

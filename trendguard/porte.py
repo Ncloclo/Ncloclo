@@ -46,17 +46,17 @@ from typing import Any, FrozenSet, List, Optional, Tuple
 
 from . import autonomy
 from . import trend_strategy as ts
-from .contrats import (
-    ContractError,
+from .contrats_base import ContractError
+from .contrats_ordres import (
     ExecutionAuthorization,
     FinalValidationResult,
     OrderIntent,
     RiskDecision,
     SafeModeState,
 )
-from .texte import fr, jour, prix, quantite
+from .texte import fr, jour, jour_heure, prix, quantite
 
-POLICY_VERSION = "porte.v3"              # v2 (étape 16) : règles de Binance, validation finale ; v3 (17) : paliers
+POLICY_VERSION = "porte.v4"              # v2 : règles de Binance, validation finale ; v3 : paliers ; v4 : base du bot
 MARGIN = 0.10               # écart toléré entre le plan (clôture) et l'achat (prix, capital du moment)
 MIN_NOTIONAL = ts.MIN_NOTIONAL  # minimum de Binance, le même que la taille des positions
 AUTH_SECONDS = 300          # une autorisation vaut 5 minutes
@@ -88,6 +88,7 @@ class Portfolio:
     risk_engine: Optional[Tuple[bool, str]] = None  # moteur de risque (évaluation valide, détail) ; None : essais
     instrument: Optional[Tuple[bool, str]] = None   # règles de Binance pour cet achat (réel) ; None : paper, essais
     stage: Optional[Tuple[bool, str]] = None        # plafonds du palier du réel (deploiement.py) ; None : paper, essais
+    stored: bool = True                             # la base du bot s'écrit (dernier enregistrement réussi)
 
 
 def _limits(intent: OrderIntent, pf: Portfolio, p: Any) -> List[Tuple[str, bool, str]]:
@@ -106,6 +107,7 @@ def _limits(intent: OrderIntent, pf: Portfolio, p: Any) -> List[Tuple[str, bool,
         ("Arrêt d'urgence", not pf.halted, "déclenché" if pf.halted else "prêt"),
         ("Mode sûr", not pf.safe_mode.active,
          f"actif ({pf.safe_mode.reason or 'sans raison donnée'})" if pf.safe_mode.active else "inactif"),
+        ("Base du bot", pf.stored, "écrite" if pf.stored else "écriture impossible : un achat ne serait pas enregistré"),
         ("Garde du jour", not pf.garde_blocked, " ; ".join(pf.garde_blocked) or "aucune raison de s'abstenir"),
         ("Décision du jour", intent.decision_day == pf.expected_day,
          f"décision du {jour(intent.decision_day)}, attendue du {jour(pf.expected_day)}"),
@@ -207,7 +209,7 @@ def fingerprint(pf: Portfolio) -> str:
     items = (round(pf.equity, 8), round(pf.cash, 8), tuple(sorted(pf.held_risk)), pf.risk_mult, pf.expected_day,
              tuple(sorted(pf.universe)), tuple(sorted(pf.allowed)), tuple(sorted(pf.vetoed)),
              tuple(sorted(pf.bought_today)), pf.halted, pf.garde_blocked, pf.safe_mode.active, pf.data_quality,
-             pf.live, pf.live_armed, pf.production, pf.risk_engine, pf.instrument, pf.stage)
+             pf.live, pf.live_armed, pf.production, pf.risk_engine, pf.instrument, pf.stage, pf.stored)
     return hashlib.sha256(repr(items).encode("utf-8")).hexdigest()[:16]
 
 
@@ -262,7 +264,10 @@ def safe_mode(gcfg: Any) -> SafeModeState:
     path = safe_mode_path(gcfg)
     if not path or not os.path.exists(path):
         return SafeModeState()
-    data = autonomy.read_json(path)
+    try:
+        data = autonomy.read_strict(path)
+    except (OSError, ValueError):
+        data = {}
     return SafeModeState.from_dict(data) if data else SafeModeState(
         active=True, reason="fichier du mode sûr illisible", activated_by="bot")
 
@@ -292,7 +297,7 @@ def cmd_safe_mode(gcfg: Any, action: str, now: datetime, say: Any = print) -> in
         say("Mode sûr levé : les achats reprennent à la prochaine décision, s'il y a lieu.")
     else:
         st = safe_mode(gcfg)
-        say(f"Mode sûr : {'ACTIF depuis ' + st.activated_at + ' (' + st.reason + ')' if st.active else 'inactif'}")
+        say(f"Mode sûr : {'ACTIF depuis le ' + jour_heure(st.activated_at) + ' UTC (' + st.reason + ')' if st.active else 'inactif'}")
     return 0
 
 

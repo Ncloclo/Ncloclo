@@ -15,6 +15,8 @@ recommandations qu'il peut appliquer sans risque :
    avance rapide seulement, contrôle de démarrage sur ce PC, redémarrage du
    bot (par son superviseur) et du panneau, puis vérification qu'ils
    tournent ; sinon, retour automatique à la version précédente.
+3. Ménage : les fichiers provisoires qu'une coupure de courant a laissés au
+   milieu d'une écriture (ceux du bot seulement, vieux d'un jour au moins).
 
 Jamais installé : un changement publié sans la validation du propriétaire
 (ce PC garde les clés Binance : c'est la seule porte d'entrée du code), une
@@ -62,37 +64,37 @@ def fix_power(gcfg: Any, deps: Deps) -> Optional[Check]:
     if f["off"] and os.path.exists(f["off"]):
         return chk(label, None, "arrêtée à votre demande (python trendguard_bot.py rapport "
                                 "corriger pour la reprendre)")
-    before: Dict[str, int] = {}
-    done: List[str] = []
-    failed: List[str] = []
-    for sub, key, change, name in POWER:
-        v = power_ac(deps, sub, key)
-        if v in (0, None):
-            continue
-        before[key] = v
-        deps.run(["powercfg", "/change", change, "0"])
-        if power_ac(deps, sub, key) == 0:
-            done.append(f"{name} sur secteur : jamais (avant : après {v // 60} min)")
-        else:
-            failed.append(name)
+    before = {key: v for sub, key, _change, _name in POWER if (v := power_ac(deps, sub, key)) not in (0, None)}
     lid = power_ac(deps, *LID)
     if lid not in (0, None):
         before["LIDACTION"] = lid
+    if not before:
+        return None
+    if f["restore"]:                            # d'abord les valeurs d'origine : sans elles, pas de retour possible
+        try:
+            saved = autonomy.read_to_rewrite(f["restore"])
+            saved["power"] = {**before, **(saved.get("power") or {})}       # déjà notées : jamais écrasées
+            autonomy.write_json(f["restore"], saved)
+        except OSError as e:
+            return chk(label, False, f"remise : réglages d'origine impossibles à noter ({type(e).__name__})",
+                       "Rien n'a été changé ; nouvel essai au prochain rapport.")
+    done: List[str] = []
+    failed: List[str] = []
+    for sub, key, change, name in POWER:
+        if key not in before:
+            continue
+        deps.run(["powercfg", "/change", change, "0"])
+        if power_ac(deps, sub, key) == 0:
+            done.append(f"{name} sur secteur : jamais (avant : après {before[key] // 60} min)")
+        else:
+            failed.append(name)
+    if "LIDACTION" in before:
         deps.run(["powercfg", "/setacvalueindex", "SCHEME_CURRENT", *LID, "0"])
         deps.run(["powercfg", "/setactive", "SCHEME_CURRENT"])
         if power_ac(deps, *LID) == 0:
             done.append(f"capot fermé sur secteur : ne rien faire (avant : {LID_NAMES.get(lid, '?')})")
         else:
             failed.append("capot fermé")
-    if not before:
-        return None
-    if f["restore"]:
-        saved = autonomy.read_json(f["restore"])
-        power = saved.get("power") or {}
-        for k, v in before.items():
-            power.setdefault(k, v)              # valeurs d'origine : jamais écrasées
-        saved["power"] = power
-        autonomy.write_json(f["restore"], saved)
     if failed:
         return chk(label, False, "impossible pour : " + ", ".join(failed),
                    "Réglez vous-même, sur secteur : " + ", ".join(failed) + " sur « Jamais » "
@@ -103,10 +105,15 @@ def fix_power(gcfg: Any, deps: Deps) -> Optional[Check]:
 
 
 def restore_power(gcfg: Any, deps: Deps) -> str:
-    """Remet les réglages d'origine et arrête les corrections automatiques."""
+    """Remet les réglages d'origine et arrête les corrections automatiques.
+    Fichier des réglages d'origine illisible : il est gardé, et dit."""
     f = _files(gcfg)
-    saved = autonomy.read_json(f["restore"]) if f["restore"] else {}
-    power = saved.get("power") or {}
+    power, lost = {}, ""
+    try:
+        power = (autonomy.read_strict(f["restore"]) if f["restore"] else {}).get("power") or {}
+    except (OSError, ValueError) as e:
+        lost = (f"Réglages de veille d'origine illisibles ({type(e).__name__}, fichier gardé : {f['restore']}) ; "
+                "réglez la veille vous-même dans Paramètres Windows ▸ Alimentation")
     for _sub, key, change, _name in POWER:
         if key in power:
             deps.run(["powercfg", "/change", change, str(max(int(power[key]) // 60, 1))])
@@ -116,9 +123,9 @@ def restore_power(gcfg: Any, deps: Deps) -> str:
     if f["off"]:
         with open(f["off"], "w", encoding="utf-8") as fh:
             fh.write("réglages d'origine remis à la demande de l'utilisateur")
-    if f["restore"] and os.path.exists(f["restore"]):
+    if f["restore"] and not lost and os.path.exists(f["restore"]):
         os.remove(f["restore"])
-    return (("Réglages de veille d'origine remis" if power else "Aucun réglage à remettre")
+    return ((lost or ("Réglages de veille d'origine remis" if power else "Aucun réglage à remettre"))
             + " ; corrections automatiques arrêtées (python trendguard_bot.py rapport corriger "
               "pour les reprendre).")
 
@@ -284,4 +291,10 @@ def run_all(gcfg: Any, deps: Deps, root: str, port: int = 8765) -> List[Check]:
             out.append(c)
     if getattr(gcfg, "auto_update", False):
         out.append(update(gcfg, deps, root, port))
+    n = autonomy.sweep_leftovers(root)
+    if n:
+        out.append(chk("Fichiers provisoires", True,
+                       f"{n} {'retiré' if n == 1 else 'retirés'} : le reste d'une écriture coupée (panne de "
+                       "courant, arrêt brutal) ; aucun fichier du bot n'est touché",
+                       action=f"{n} {'fichier provisoire retiré' if n == 1 else 'fichiers provisoires retirés'}"))
     return out

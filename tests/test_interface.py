@@ -14,7 +14,8 @@ import trendguard_bot as tg
 from panel import interface as ui
 from panel import server as ps
 from trendguard import autorisation, contrats
-from trendguard.contrats import ContractError, InterfaceReadinessReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import InterfaceReadinessReport
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)

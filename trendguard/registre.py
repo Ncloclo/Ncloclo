@@ -113,7 +113,7 @@ def record(path: str, entry: Dict[str, Any], now: Optional[datetime] = None) -> 
     """Ajoute l'expérience au registre (numéro, date, version du code) et la
     renvoie ; sans fichier (tests, rejeu), elle n'est que numérotée."""
     now = now or datetime.now(timezone.utc)
-    data = autonomy.read_json(path) if path else {}
+    data = autonomy.read_to_rewrite(path) if path else {}
     entries = data.get("entries") if isinstance(data.get("entries"), list) else []
     n = int(data.get("next") or len(entries) + 1)
     entry = dict(entry, id=f"E{n:04d}", at=now.isoformat(timespec="seconds"),

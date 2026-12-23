@@ -14,7 +14,7 @@ import pytest
 
 import trendguard_bot as tg
 from panel import assistant as asst
-from panel import interface
+from panel import interface, rachelle_garde, rachelle_sujets
 from panel import orchestre as orc
 from panel import server as ps
 from trendguard import modeles
@@ -90,7 +90,7 @@ def _post(answers, seen):
 
 def _run(orch, question, history=(), **kw):
     ctx = _ctx()
-    job = orch.start(question, list(history), ctx, asst.local_answer(question, ctx), **kw)
+    job = orch.start(question, list(history), ctx, rachelle_sujets.local_answer(question, ctx), **kw)
     assert job is not None and job["steps"][0]["id"] == "repartiteur"
     return orch.get(job["id"])
 
@@ -103,7 +103,7 @@ def _steps(snap):
 
 def test_dispatcher_deepens_notions_cryptos_and_analyses_not_the_bot_state():
     def w(q, **kw):
-        return orc.wanted(q, asst.local_answer(q, _ctx()), **kw)
+        return orc.wanted(q, rachelle_sujets.local_answer(q, _ctx()), **kw)
     assert w("Qu'est-ce que le RSI ?") == (True, "w_notion")
     assert w("Le bot est-il en mode réel ou paper ?") == (False, "")   # notion appliquée au bot : déjà exacte
     assert w("Explique le stop suiveur du bot") == (True, "w_notion")
@@ -115,7 +115,7 @@ def test_dispatcher_deepens_notions_cryptos_and_analyses_not_the_bot_state():
     assert w("Comment va le bot ?", deep=True) == (True, "w_deep")      # bouton « Approfondir »
     assert w("Bonjour", files=["0123456789ab"]) == (True, "w_files")
     assert orc.Orchestra(demo=True).start("Comment va le bot ?", [], _ctx(),
-                                          asst.local_answer("Comment va le bot ?", _ctx())) is None
+                                          rachelle_sujets.local_answer("Comment va le bot ?", _ctx())) is None
 
 
 # ---------- Vérificateur ----------
@@ -175,7 +175,7 @@ def test_agents_consult_local_and_online_ais_verify_and_merge(tmp_path):
     ai = asst.AIHelper(ENV, post=_post(answers, seen), ledger_path=path)
     orch = orc.Orchestra(ai, env=ENV, fetch=_fetch, sync=True)
     history = [{"role": "user", "text": "mon mot de passe est Soleil2024!"},
-               {"role": "assistant", "text": asst.MASKED},
+               {"role": "assistant", "text": rachelle_garde.MASKED},
                {"role": "user", "text": "Et la bourse ?"}, {"role": "assistant", "text": "Le CAC 40 recule."}]
     snap = _run(orch, "Qu'est-ce que le RSI ?", history)
     st = _steps(snap)
@@ -264,7 +264,7 @@ def test_the_bot_brain_passes_its_analyses_and_learns_solid_answers(tmp_path):
     snap = _run(orch, "Pourquoi le bot a vendu ADA ?", deep=True)
     brain = _steps(snap)["cerveau"]
     assert brain["state"] == "ok" and "analyse(s) du bot transmise(s)" in brain["detail"]
-    sell = asst.topic_text("sell", dict(_ctx(), message="Pourquoi le bot a vendu ADA ?"), "fr").replace("**", "")
+    sell = rachelle_sujets.topic_text("sell", dict(_ctx(), message="Pourquoi le bot a vendu ADA ?"), "fr").replace("**", "")
     assert sell[:80] in seen[0]["content"] and "FAITS DU BOT" in seen[0]["content"]
 
 

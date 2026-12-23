@@ -7,7 +7,7 @@ cours après 90 jours. Aucun accès au réseau : les pages sont simulées."""
 import json
 import urllib.parse
 
-from panel import assistant as pa
+from panel import rachelle_passages
 from trendguard import assimilation as asm
 from trendguard import cursus
 from trendguard import documents as doc
@@ -125,7 +125,7 @@ def test_the_programme_grows_with_the_notions_it_discovers():
 
 
 def test_courses_are_public_passages_to_check():
-    assert "cours" in pa.PUBLIC_KINDS and "cours" in doc.KIND_FR and "cours" not in doc.DERIVED
+    assert "cours" in rachelle_passages.PUBLIC_KINDS and "cours" in doc.KIND_FR and "cours" not in doc.DERIVED
 
 
 def test_your_documents_come_before_the_programme(tmp_path):

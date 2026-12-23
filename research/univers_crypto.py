@@ -34,7 +34,7 @@ from research.commun import load_binance, study_args, write_report
 from trendguard import evolution, savoir
 from trendguard import trend_strategy as ts
 from trendguard.config import LIVE_UNIVERSE_DEFAULT
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 TICKERS = "https://data-api.binance.vision/api/v3/ticker/24hr"
 ASSETS_INFO = "https://www.binance.com/bapi/asset/v2/public/asset/asset/get-all-asset"
@@ -79,17 +79,17 @@ def run(close: pd.DataFrame, volume: pd.DataFrame, universe: List[str], periods:
 def render(base: List[ts.PortfolioResult], wide: List[ts.PortfolioResult], cands: List[Dict[str, Any]],
            first: Dict[str, str], listed_on: str, end: str) -> str:
     """Rapport Markdown."""
-    names = ["2018-2022", f"2023 → {end}", f"24/05/2026 → {end}"]
+    names = ["2018-2022", f"2023 → {jour(end)}", f"24/05/2026 → {jour(end)}"]
     lines = [
         "# Plus de cryptos que les 21 du bot ?", "",
-        f"Historique Binance jusqu'au {end} ; règle, paramètres, régime BTC et filtres du bot inchangés. "
+        f"Historique Binance jusqu'au {jour(end)} ; règle, paramètres, régime BTC et filtres du bot inchangés. "
         "Régénérer : `python -m research.univers_crypto --cache data_univers`.", "",
-        f"Candidats (liste du {listed_on}, paires USDT à plus de 5 M$ sur 24 heures, hors stablecoins, "
+        f"Candidats (liste du {jour(listed_on)}, paires USDT à plus de 5 M$ sur 24 heures, hors stablecoins, "
         f"monnaies, jetons d'actions ou de matières premières, jetons enveloppés ou à levier) : {len(cands)}.", "",
         "| Crypto | Volume sur 24 h | Premier jour de l'historique |", "|---|---|---|"]
     for c in cands:
         lines.append(f"| {c['name']} ({c['base'].upper()}) | {fr(c['volume_24h'] / 1e6, ',.0f')} M$ | "
-                     f"{first.get(c['base'], 'illisible')} |")
+                     f"{jour(first.get(c['base'])) or 'illisible'} |")
     lines += ["", "| Univers | " + " | ".join(f"{n} : rendement | baisse | Calmar | trades" for n in names) + " |",
               "|---|" + "---|---|---|---|" * len(names)]
     for label, res in (("Les 21 du bot", base), (f"Les 21 + {len(cands)} candidats", wide)):

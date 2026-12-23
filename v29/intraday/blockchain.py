@@ -509,8 +509,9 @@ class BlockchainAdapter:
                         self._clear_pending(ctx, resync_nonce=True)
                         return {"tx_hash": None, "status": None,
                                 "kind": kind, "replaced_externally": True}
-                except Exception:
-                    pass
+                except Exception as e:            # nœud injoignable : la transaction reste suivie
+                    self.logger.warning(f"[CHAIN] nonce illisible ({type(e).__name__}) : nouvel essai "
+                                        "au prochain cycle")
             since = _parse_iso(b.last_pending_tx_since)
             if since and (_utcnow() - since).total_seconds() \
                     > self.cfg.blockchain_tx_timeout_sec:

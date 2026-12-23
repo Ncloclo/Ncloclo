@@ -15,6 +15,7 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from .market_watch import refresh_book, source_due
 from .texte import fr
 
 FEED = "https://stablecoins.llama.fi/stablecoincharts/all"
@@ -41,14 +42,12 @@ def parse(raw: bytes) -> List[Tuple[str, float]]:
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, six heures après une panne."""
-    from .market_watch import source_due
     return source_due(book, now, REFRESH_HOURS, RETRY_HOURS)
 
 
 def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bool = False) -> Dict[str, Any]:
     """Relit l'offre de stablecoins s'il le faut ; une panne est notée, jamais
     bloquante, et la série déjà lue est gardée."""
-    from .market_watch import refresh_book
 
     def read(book: Dict[str, Any]) -> None:
         series = parse(fetch(FEED))

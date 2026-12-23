@@ -38,16 +38,14 @@ import v29
 
 from . import moteur_backtest as mb
 from . import trend_strategy as ts
-from .contrats import PortfolioDecision
-from .texte import fr, fr_plain
+from .contrats_analyse import PortfolioDecision
+from .markdown import show_report
+from .texte import fr, fr_plain, jour
 
 ENGINE_VERSION = "portefeuille-1.0.0"
 COV_DAYS = 90                   # covariance des positions détenues
 YEAR = 365
 METHODS = ("equal", "inverse_vol", "min_variance", "erc", "max_sharpe")
-METHOD_FR = {"rule": "la règle (risque égal jusqu'au stop)", "equal": "parts égales",
-             "inverse_vol": "inverse de la volatilité", "min_variance": "variance minimale",
-             "erc": "parité de risque (corrélations comprises)", "max_sharpe": "Sharpe maximal"}
 SCHEMES = ("regle", "egal", "correlation")
 SCHEME_FR = {"regle": "la règle : même risque jusqu'au stop", "egal": "montant égal par achat",
              "correlation": "même risque, divisé par deux si l'achat suit les positions (corrélation > 0,7)"}
@@ -425,7 +423,7 @@ def render_study(s: Dict[str, Any], st: Optional[Dict[str, Any]] = None) -> str:
               "c'est une parité de risque position par position. Une autre taille ne change pas les trades, "
               "seulement ce que chacun pèse."]
     if st:
-        lines += ["", f"## État du portefeuille ({st['day']})", "", describe(st)]
+        lines += ["", f"## État du portefeuille ({jour(st['day'])})", "", describe(st)]
     return "\n".join(lines)
 
 
@@ -444,11 +442,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     g = load_guard_config_from_env()
     view = (read_state(g.db_file) or {}).get("portefeuille")
     if args.action == "etat":
-        print(f"Portefeuille ({(view or {}).get('day', 'jamais évalué')}) : {describe(view)}.")
+        print(f"Portefeuille ({jour((view or {}).get('day', 'jamais évalué'))}) : {describe(view)}.")
         return 0
     close, volume = load_history(args.cache, list(g.universe), max_age_days=None)
     s = study(close, volume, params_for(g))
     text = render_study(s, view)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     print(f"({fr_plain(len(s['schemes']))} tailles éprouvées)")
     return 0

@@ -40,8 +40,9 @@ import v29
 
 from . import acceptation, porte_examen
 from . import moteur_backtest as mb
-from . import trend_strategy as ts
-from .contrats import ContractError, LiveDeploymentReport
+from .contrats_base import ContractError
+from .contrats_rapports import LiveDeploymentReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -79,6 +80,13 @@ def current(gcfg: Any) -> str:
     if getattr(gcfg, "binance_testnet", False):
         return "SIMULATED_LIVE"
     return SETTING_STAGE.get(str(getattr(gcfg, "live_stage", "controle")), "CONTROLLED_LIVE")
+
+
+def learning_frozen(gcfg: Any) -> bool:
+    """L'évolution encadrée est-elle gelée ? Oui en réel contrôlé et en
+    production limitée : aucun essai ni changement avec de l'argent réel
+    avant la production."""
+    return current(gcfg) in LEARNING_FROZEN
 
 
 def stage_limits(stage: str, buys_today: int, bought_today: float, cost: float, equity: float,
@@ -455,5 +463,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Examen non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] == "READY_FOR_STAGED_LIVE_EXECUTION" else 1

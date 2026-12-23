@@ -164,7 +164,7 @@ class BotData:
     def __init__(self, gcfg: Any, market: Market):
         self.g = gcfg
         self.market = market
-        self.multi_cache = os.path.join(v29.APP_DIR, "data_multi")       # suivi quotidien (savoir.py)
+        self.multi_cache = os.path.join(v29.APP_DIR, "data_multi")       # suivi quotidien (collecte.py)
         self.brvm_cache = os.path.join(v29.APP_DIR, "data_brvm")         # séances de la BRVM gardées par le bot
         self._multi: Optional[Tuple[Tuple[float, ...], pd.DataFrame]] = None
 
@@ -250,9 +250,9 @@ class BotData:
                 r["stop_dist_pct"] = round((px - r["stop"]) / px * 100, 2)
         return {"positions": rows, "stale": stale}
 
-    def selection_request(self) -> Dict[str, Any]:
+    def selection_request(self, state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         from trendguard.selection import read_selection
-        return read_selection(self.g)
+        return read_selection(self.g, (self.state() if state is None else state).get("selection"))
 
     def save_selection(self, mode: str, manual: List[str]) -> Dict[str, Any]:
         from trendguard.selection import write_selection
@@ -399,7 +399,10 @@ class BotData:
             close = multi_actifs.load(self.multi_cache, list(analyste.CODES) + list(analyste.SUPPORT))
             if close.empty:
                 return {"analyses": [], "ia": {"etat": analyste_ia.enabled(dict(os.environ))[1]}}
-            state = json.loads(json.dumps(analyste.load_state()))           # copie : rien n'est écrit
+            try:
+                state = analyste.load_state()                               # une copie : rien n'est écrit
+            except OSError:                                                 # tenue par le bot à cet instant
+                state = {}
             book = analyste.run(close, datetime.now(timezone.utc), state)
         return dict(book, ia=dict(book.get("ia") or {}, etat=analyste_ia.enabled(dict(os.environ))[1]))
 

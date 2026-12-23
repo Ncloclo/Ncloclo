@@ -26,7 +26,8 @@ import pandas as pd
 
 from research.commun import load_binance, study_args, write_report
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.markdown import format_markdown
+from trendguard.texte import fr, jour
 
 
 def run(close: pd.DataFrame, pre, records, p: ts.TrendParams, start: str, end: str,
@@ -102,7 +103,7 @@ def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
         "et glissement 0,1 % par côté, 1 % du capital risqué par achat).",
         "",
         "Protocole : chaque variante est jugée sur **2018-2022**, puis vérifiée sur "
-        f"**2023 → {oos_p[1]}**, période qui n'a servi à aucun choix. Critère principal : "
+        f"**2023 → {jour(oos_p[1])}**, période qui n'a servi à aucun choix. Critère principal : "
         "Calmar (rendement annuel divisé par la pire baisse). La sélection d'un jour "
         "n'utilise que les données connues ce jour-là.",
         "",
@@ -144,7 +145,7 @@ def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
         "- Aucune prise de bénéfice fixe n'est ajoutée : aucune ne bat la référence sur "
         "les deux périodes.",
     ]
-    return ts.format_markdown("\n".join(lines))
+    return format_markdown("\n".join(lines))
 
 
 def main(argv: Optional[List[str]] = None) -> int:

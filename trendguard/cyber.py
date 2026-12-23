@@ -10,7 +10,7 @@ réduire (clé exposée refusée, mode sûr, arrêt d'urgence, ordre inconnu :
 arrêt).
 
 Aucun secret n'est lu ni écrit ici : la présence d'une clé seulement, et
-son empreinte comparée aux clés exposées connues (config.is_exposed).
+son empreinte comparée aux clés exposées connues (config.any_exposed).
 
     python trendguard_bot.py cyber                       # l'état du jour
     python trendguard_bot.py cyber --out docs/CYBER.md
@@ -28,8 +28,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import v29
 
 from . import acceptation, controle, porte_examen, report_security, systeme
-from .config import exposed_fingerprints, is_exposed
-from .contrats import SecurityPostureReport
+from .config import any_exposed, exposed_fingerprints
+from .contrats_rapports import SecurityPostureReport
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -217,7 +217,7 @@ def inventory(gcfg: Any, state: Dict[str, Any], deps: Optional[systeme.Deps] = N
         return bool(p) and p != ":memory:" and os.path.exists(p)
     from . import audit, donnees
     keys = all(bool(os.environ.get(n)) for n in SECRETS)
-    exposed = any(is_exposed(os.environ.get(n, "")) for n in SECRETS)
+    exposed = any_exposed(*(os.environ.get(n, "") for n in SECRETS))
     env = os.path.exists(os.path.join(v29.APP_DIR, ".env"))
     rows = [
         {"asset": "code", "type": "CODE", "criticality": 0, "status": "présent", "exposure": "GitHub public, sans secret"},
@@ -231,7 +231,7 @@ def inventory(gcfg: Any, state: Dict[str, Any], deps: Optional[systeme.Deps] = N
         {"asset": "fichier des secrets (.env)", "type": "SECRETS", "criticality": 0,
          "status": "présent" if env else "absent", "exposure": "ce PC, exclu de GitHub, jamais lu ici"},
         {"asset": "clé API Binance", "type": "KEYS", "criticality": 0,
-         "status": ("EXPOSÉE" if exposed else "présente") if keys else "absente",
+         "status": {True: "EXPOSÉE", False: "présente", None: "NON VÉRIFIÉE"}[exposed] if keys else "absente",
          "exposure": "droit de retrait à garder désactivé"},
         {"asset": "panneau", "type": "SERVICE", "criticality": 2, "status": "voir le plan de contrôle",
          "exposure": "ce PC, ou le Wi-Fi avec mot de passe"},
@@ -365,6 +365,7 @@ def _measures(inv: List[Dict[str, Any]], eg: Dict[str, Any], integ: Dict[str, An
     out["AC-001"] = ("PASS", f"{len(inv)} actifs inventoriés, aucun secret lu")
     keys = next(r for r in inv if r["asset"] == "clé API Binance")
     out["AC-042"] = (("FAIL", "la clé en service a été exposée : à remplacer") if keys["status"] == "EXPOSÉE" else
+                     ("UNKNOWN", "liste des clés exposées illisible") if keys["status"] == "NON VÉRIFIÉE" else
                      ("PASS", f"clé {keys['status']} ; {len(exposed_fingerprints())} clé(s) exposée(s) connue(s), "
                       "refusées par set-keys"))
     out["AC-017"] = (("PASS", f"{len(eg['hosts'])} adresses dans le code, toutes sur la liste blanche")

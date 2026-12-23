@@ -146,8 +146,9 @@ class Notifier:
                 return
             try:
                 self._send(*item)
-            except Exception:
-                pass
+            except Exception as e:                # _send écrit déjà ses échecs : ici, un défaut du bot lui-même
+                if self.logger:
+                    self.logger.error(f"[NOTIFIER-KO] envoi en échec ({type(e).__name__})")
 
     def _send(self, msg: str, key: str, critical: bool) -> bool:
         now = time.time()
@@ -369,7 +370,7 @@ class Heartbeat:
                 self.SPARK[min(len(self.SPARK) - 1,
                                 int(v * (len(self.SPARK) - 1)))]
                 for v in norm)
-        except Exception:
+        except Exception:                         # décor du terminal : la ligne s'affiche sans sa courbe
             return ""
 
     def _colored_pnl(self, value: float, fmt: str = "+.3f") -> str:

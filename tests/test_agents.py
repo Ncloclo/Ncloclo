@@ -10,7 +10,7 @@ import pathlib
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import agents, comite
 from trendguard.agents import (
@@ -178,6 +178,6 @@ def test_rachelle_reports_the_committee_view():
     ctx = {"comite": {"day": "2026-10-05", "views": {"aave": {
         "text": "AAVE : achat (consensus +35, 4 pour, 0 contre, désaccord faible) — consensus modéré (+35)",
         "reasons": ["consensus modéré (+35)", "objection critique → quant : volatilité forte"]}}}}
-    r = asst.local_answer("Que penses-tu de AAVE ?", ctx)
+    r = rachelle_sujets.local_answer("Que penses-tu de AAVE ?", ctx)
     assert "AAVE : achat" in r["answer"] and "objection critique" in r["answer"] and "consultatif" in r["answer"]
-    assert "python trendguard_bot.py comite" in asst.local_answer("avis des agents", {})["answer"]
+    assert "python trendguard_bot.py comite" in rachelle_sujets.local_answer("avis des agents", {})["answer"]

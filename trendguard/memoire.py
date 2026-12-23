@@ -34,8 +34,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import autorisation, contrats, controle, donnees
-from . import trend_strategy as ts
-from .contrats import MemoryHealthReport
+from .contrats_rapports import MemoryHealthReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -120,7 +120,7 @@ def build(gcfg: Any, state: Dict[str, Any], journal_path: Optional[str] = None, 
                valid_from=h.get("entry_date"))
     for i, t in enumerate(state.get("trades") or []):
         a = str(t.get("asset", "?")).lower()
-        tid = g.node(f"trade:etat:{i}", "trade", f"trade {a.upper()} {str(t.get('date', ''))[:10]}", "état du bot",
+        tid = g.node(f"trade:etat:{i}", "trade", f"trade {a.upper()} du {jour(t.get('date'))}", "état du bot",
                      valid_from=t.get("entry_date"), valid_to=t.get("date"), pnl=t.get("pnl"), r=t.get("r"))
         g.edge(tid, "SUR", g.node(f"asset:{a}", "asset", a.upper(), "état du bot"), "état du bot",
                valid_from=t.get("entry_date"), valid_to=t.get("date"))
@@ -334,5 +334,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"- {f['rel']} {f['with']} ({KIND_FR[f['kind']]}, {f['source']})")
         return 0
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["health"]["status"] != "NOT_READY" else 1

@@ -32,6 +32,7 @@ from trendguard import etude_motifs as motifs
 from trendguard import etude_professeur as professeur
 from trendguard import etude_regles as regles
 from trendguard import etude_rejeu as rejeu
+from trendguard.commun import strict_json
 
 FLAGS = EN + "[00:03:00] Je risque 5 % de mon capital par trade.\n[00:03:10] Pas de stop.\n"
 OUTSIDE = "[00:03:20] Je regarde aussi les zones d'offre et de demande, et le volume.\n"
@@ -98,7 +99,7 @@ def _view(desk):
         "jour": "2026-12-23", "lignes": [line, dict(line, idee=-2.0, tient=False), dict(line, jours=30, assez=False)]})
     view = desk.view()
     view["auto"] = {"on": True, "why": "le PC est sur batterie", "waiting": 2}
-    return rejeu.jsonable(view)
+    return strict_json(view)
 
 
 def _judged():

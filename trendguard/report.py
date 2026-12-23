@@ -45,6 +45,7 @@ from .report_health import (
     crash_check,
     panel_fetch,
     resource_checks,
+    settings_check,
     skills_checks,
     strategy_checks,
     wifi_check,
@@ -163,8 +164,7 @@ def build(gcfg: Any, env: Dict[str, str], deps: Optional[Deps] = None,
     day = now.date().isoformat()
     root = v29.APP_DIR if deps.extra.get("root") is None else deps.extra["root"]
     st = read_state(gcfg.db_file)
-    pnl = (deps.panel or panel_fetch)(int(env.get("PANEL_PORT", "8765") or 8765),
-                                      env.get("PANEL_PASSWORD", ""))
+    pnl = (deps.panel or panel_fetch)(v29._env_i("PANEL_PORT", 8765, env), env.get("PANEL_PASSWORD", ""))
     status, security = pnl.get("status"), pnl.get("security")
     gh = deps.http_json or github_json
     sec = security_checks(gcfg, env, deps, root, day, backups)
@@ -174,7 +174,7 @@ def build(gcfg: Any, env: Dict[str, str], deps: Optional[Deps] = None,
                  if c.get("label") not in PANEL_DUPLICATES]
     prev = load_latest(gcfg) or {}
     res = pc_resources(deps, root)
-    health = bot_checks(gcfg, st, status, now) + resource_checks(
+    health = bot_checks(gcfg, st, status, now) + [settings_check(env)] + resource_checks(
         deps, root, detail=True, prev_free=(prev.get("resources") or {}).get("disk_free"), r=res) + wifi_check(deps, now) + crash_check(deps, now)
     health.insert(0, chk("Panneau de contrôle", "ms" in pnl,
                          f"en marche, répond en {pnl['ms']} ms" if "ms" in pnl else "injoignable",
@@ -266,7 +266,7 @@ def generate(gcfg: Any, env: Dict[str, str], send: bool = True, deps: Optional[D
     try:
         deps = deps or Deps()
         root = deps.extra.get("root") or v29.APP_DIR
-        port = int(env.get("PANEL_PORT", "8765") or 8765)
+        port = v29._env_i("PANEL_PORT", 8765, env)
         applied = maintenance.run_all(gcfg, deps, root, port) if maintain else []
         report = build(gcfg, env, deps, applied=applied, motif=motif)
         # Rapport gardé sans envoi : le dernier résultat connu de chaque canal
@@ -353,7 +353,7 @@ def _send_last(gcfg: Any, args: argparse.Namespace, stamp: str) -> int:
 
 
 def _install(gcfg: Any, args: argparse.Namespace, stamp: str) -> int:
-    c = maintenance.update(gcfg, Deps(), v29.APP_DIR, int(os.environ.get("PANEL_PORT", "8765")),
+    c = maintenance.update(gcfg, Deps(), v29.APP_DIR, v29._env_i("PANEL_PORT", 8765),
                            allow_live=True)
     print(f"{stamp} {c['label']} : {c['detail']}" + (f"\n→ {c['reco']}" if c["reco"] else ""))
     return 0 if c["ok"] is not False else 1

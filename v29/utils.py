@@ -14,13 +14,13 @@ import uuid
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, ROUND_UP, Decimal, InvalidOperation
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
 
 import ccxt
 import pandas as pd
 
-from .constants import _ENV_BOOL, _LOG_ROOT
+from .constants import _ENV_BOOL, _ENV_NO, _LOG_ROOT
 
 #
 # Conventions d'unités :
@@ -36,7 +36,7 @@ def ensure_utf8_stdio() -> None:
         if enc != "utf8" and hasattr(stream, "reconfigure"):
             try:
                 stream.reconfigure(encoding="utf-8", errors="replace")
-            except Exception:
+            except (OSError, ValueError):         # sortie fermée ou déjà lue : elle reste comme elle est
                 pass
 
 
@@ -58,38 +58,78 @@ def _get_env_logger() -> logging.Logger:
     return _env_logger
 
 
+_THOUSANDS = re.compile(r"[1-9]\d{0,2}(,\d{3})+")       # « 1,000 » : mille, ou un ?
+
+
+def read_number(raw: str) -> float:
+    """Un nombre écrit avec un point ou une virgule : « 0.005 », « 0,005 »,
+    « 10 000 ». ValueError s'il est illisible, infini, ou ambigu (« 1,000 »)."""
+    text = re.sub(r"\s", "", raw)
+    v = math.nan if _THOUSANDS.fullmatch(text) else float(text.replace(",", "."))
+    if not math.isfinite(v):
+        raise ValueError("nombre illisible")
+    return v
+
+
+def read_whole(raw: str) -> int:
+    """Un nombre entier, écrit comme les autres : « 15 », « 10 000 », « 30,0 ».
+    ValueError s'il est illisible ou s'il a une partie décimale."""
+    v = read_number(raw)
+    if v != int(v):
+        raise ValueError("nombre entier attendu")
+    return int(v)
+
+
+def yes_no(raw: Optional[str]) -> Optional[bool]:
+    """« oui », « true », « 1 », « on »… : True ; « non », « false », « 0 »,
+    « off »… : False ; rien, ou un autre mot : None."""
+    word = (raw or "").strip().lower()
+    return True if word in _ENV_BOOL else False if word in _ENV_NO else None
+
+
 def _env_f(name: str, default: float) -> float:
     raw = os.environ.get(name)
     if raw is None or raw.strip() == "":
         return default
     try:
-        v = float(raw)
-        if not math.isfinite(v):
-            raise ValueError
-        return v
-    except (ValueError, TypeError):
-        _get_env_logger().warning(
-            f"{name}={raw!r} invalide (float) → défaut {default}")
+        return read_number(raw)
+    except ValueError:
+        _get_env_logger().warning(f"{name} : nombre illisible → défaut {default}")
         return default
 
 
-def _env_i(name: str, default: int) -> int:
-    raw = os.environ.get(name)
-    if raw is None or raw.strip() == "":
+def _env_i(name: str, default: int, env: Optional[Mapping[str, str]] = None) -> int:
+    """Un réglage en nombre entier (read_whole). Vide, ou illisible et alors
+    signalé : la valeur par défaut. `env` : un autre environnement que celui
+    du programme."""
+    raw = ((os.environ if env is None else env).get(name) or "").strip()
+    if not raw:
         return default
     try:
-        return int(raw)
-    except (ValueError, TypeError):
-        _get_env_logger().warning(
-            f"{name}={raw!r} invalide (int) → défaut {default}")
+        return read_whole(raw)
+    except ValueError:
+        _get_env_logger().warning(f"{name} : nombre entier illisible → défaut {default}")
         return default
 
 
-def _env_b(name: str, default: bool) -> bool:
-    raw = os.environ.get(name)
-    if raw is None or raw.strip() == "":
-        return default
-    return raw.strip().lower() in _ENV_BOOL
+def _env_b(name: str, default: bool, env: Optional[Mapping[str, str]] = None,
+           unknown: Optional[bool] = None) -> bool:
+    """Un réglage oui ou non (yes_no). Vide : la valeur par défaut. Un mot
+    inconnu est signalé, et vaut `unknown` (la valeur par défaut, sauf un
+    accord : dans le doute, il n'est pas donné). `env` : un autre
+    environnement que celui du programme."""
+    raw = ((os.environ if env is None else env).get(name) or "").strip()
+    v = yes_no(raw) if raw else default
+    if v is None:
+        v = default if unknown is None else unknown
+        _get_env_logger().warning(f"{name} : ni oui, ni non → {v}")
+    return v
+
+
+def live_switch() -> bool:
+    """Premier verrou de l'argent réel : ENABLE_LIVE_TRADING=true, avec les
+    seuls mots acceptés depuis l'origine ; « oui » ou un autre mot : fermé."""
+    return _env_s("ENABLE_LIVE_TRADING", "").lower() in ("1", "true", "yes", "on")
 
 
 def _env_s(name: str, default: str) -> str:
@@ -126,7 +166,7 @@ def redact_url(url: str) -> str:
             host = f"{host}:{p.port}"
         path = "/…" if (p.path and p.path != "/") else ""
         return urlunparse((p.scheme, host, path, "", "", ""))
-    except Exception:
+    except Exception:                             # adresse illisible : rien n'en est montré
         return "<redacted>"
 
 
@@ -158,7 +198,7 @@ def scrub_secrets(text: str, secrets: List[str]) -> str:
                 candidates.add(p.username)
             if p.password:
                 candidates.add(p.password)
-        except Exception:
+        except ValueError:                        # adresse illisible : elle est déjà cachée en entier
             pass
         for c in sorted(candidates, key=len, reverse=True):
             if c and len(c) >= 6:
@@ -221,7 +261,7 @@ def _parse_iso(value: Optional[str]) -> Optional[datetime]:
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
-    except Exception:
+    except ValueError:                            # pas une date : None, comme une date absente
         return None
 
 
@@ -236,10 +276,6 @@ def _week_key(now: Optional[datetime] = None) -> str:
 
 def _today_utc() -> str:
     return _day_key()
-
-
-def _week_start_utc() -> str:
-    return _week_key()
 
 
 _TF_UNITS_MS = {"s": 1_000, "m": 60_000, "h": 3_600_000, "d": 86_400_000,
@@ -277,10 +313,6 @@ def _bars_per_day(timeframe: str) -> int:
 def _client_id(prefix: str = "V29") -> str:
     return (f"{prefix}{int(time.time()*1000)%10**10:010d}"
             f"{uuid.uuid4().hex[:8]}")[:36]
-
-
-# Alias rétro-compatible (V29.5).
-_cancel_client_id = _client_id
 
 
 BINANCE_TIMEOUT_MS = 30_000
@@ -369,7 +401,7 @@ def measure_exchange_clock(exchange: Any, samples: int = 5,
             t0 = time_fn()
             server_ms = float(fetch_time())
             t1 = time_fn()
-        except Exception:
+        except Exception:                         # une lecture perdue : les autres suffisent, sinon None
             continue
         ok += 1
         rtt = (t1 - t0) * 1000

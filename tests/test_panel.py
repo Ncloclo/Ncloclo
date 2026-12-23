@@ -17,8 +17,7 @@ import pytest
 
 import trendguard_bot as tg
 import v29
-from panel import assistant as pa
-from panel import demo
+from panel import demo, rachelle_fr
 from panel import server as ps
 from panel.control import BotControl
 from panel.data import BotData
@@ -671,8 +670,8 @@ def test_drawdown_is_never_positive():
     assert ps.shown_peak(None, None) is None and ps.shown_peak(10_000.0, None) == 10_000.0
     status = {"state": "running", "mode": "paper", "equity": 10_086.86, "start_equity": 10_000.0,
               "positions": 6, "max_positions": 8, "drawdown_pct": 0.0}
-    assert "aucune, le capital est à son plus haut" in pa.a_status({"status": status})
-    assert "−1,2 %" in pa.a_status({"status": dict(status, drawdown_pct=-1.2)})
+    assert "aucune, le capital est à son plus haut" in rachelle_fr.a_status({"status": status})
+    assert "−1,2 %" in rachelle_fr.a_status({"status": dict(status, drawdown_pct=-1.2)})
 
 
 def test_chart_window_is_the_rule_of_the_page():

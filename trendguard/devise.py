@@ -71,7 +71,7 @@ def eur_usdt(exchange: Any) -> Optional[float]:
     """USDT pour 1 euro (paire EUR/USDT de Binance), ou None."""
     try:
         px = float(exchange.fetch_ticker("EUR/USDT")["last"])
-    except Exception:
+    except Exception:                        # cours injoignable : la conversion attend la prochaine lecture
         return None
     return px if px > 0 else None
 

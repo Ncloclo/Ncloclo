@@ -16,6 +16,7 @@ from .utils import (
     _env_s,
     _env_tuple_csv,
     _timeframe_ms,
+    live_switch,
     redact_address,
     redact_url,
 )
@@ -346,10 +347,6 @@ class Config:
         return dict(self.tier_mults)
 
     @property
-    def tier_threshold_map(self) -> Dict[str, int]:
-        return dict(self.tier_thresholds)
-
-    @property
     def regime_mult_map(self) -> Dict[str, float]:
         return dict(self.regime_risk_mult)
 
@@ -375,7 +372,7 @@ def load_config_from_env() -> Config:
         htf_timeframe=_env_s("HTF_TIMEFRAME", "4h"),
         run_mode=_env_s("RUN_MODE", "paper").lower(),
         live_confirmation=_env_s("LIVE_TRADING_CONFIRMATION", ""),
-        enable_live_trading=_env_b("ENABLE_LIVE_TRADING", False),
+        enable_live_trading=live_switch(),
         binance_testnet=_env_b("BINANCE_TESTNET", False),
         risk_base_pct=_env_f("RISK_BASE_PCT", 0.010),
         risk_min_pct=_env_f("RISK_MIN_PCT", 0.005),

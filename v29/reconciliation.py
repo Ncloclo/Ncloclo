@@ -25,7 +25,7 @@ def reconcile(ctx: BotContext, cfg: Config, ex: ExchangeAdapter,
         ctx.pending_order = None
         return ctx
     ex.refresh_balances(ctx, force=True)
-    open_orders = ex.fetch_open_orders()
+    open_orders = ex.open_orders()
     exec_engine.resolve_pending(ctx)
     if ctx.pending_order:
         # Résolu automatiquement aux cycles suivants (halt auto-levable).
@@ -42,14 +42,7 @@ def reconcile(ctx: BotContext, cfg: Config, ex: ExchangeAdapter,
         return ctx
     if ctx.pending_order:
         return ctx
-    ours = []
-    for o in open_orders:
-        try:
-            r = ex._parse_order(o)
-        except Exception:
-            continue
-        if r.side == "sell" and r.client_id.startswith(PROTECTION_CID_PREFIXES):
-            ours.append(r)
+    ours = [r for r in open_orders if r.side == "sell" and r.client_id.startswith(PROTECTION_CID_PREFIXES)]
     if ours:
         if not cfg.recovery_adopt_orders:
             # Des ordres du bot existent mais cette base ne les connaît pas :

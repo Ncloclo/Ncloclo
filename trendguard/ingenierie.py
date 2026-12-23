@@ -33,8 +33,9 @@ from typing import Any, Dict, List, Optional, Sequence
 import v29
 
 from . import chantiers, cyber, perception, porte_examen, systeme
-from . import trend_strategy as ts
-from .contrats import EngineeringReport
+from .contrats_base import readiness_band
+from .contrats_rapports import EngineeringReport
+from .markdown import show_report
 from .texte import fr, jour
 
 VERSION = "ingenierie-1.0.0"
@@ -187,10 +188,7 @@ P0 = ("correctness", "architecture", "governance")
 
 def band(score: float, p0: Sequence[str]) -> str:
     """Bandes de l'étape 30 (§56) ; un P0 : NOT_READY."""
-    if p0:
-        return "NOT_READY"
-    return ("READY" if score >= 95 else "RELEASE_CANDIDATE" if score >= 90 else "VALIDATING" if score >= 80
-            else "DEVELOPMENT" if score >= 70 else "REJECTED")
+    return "NOT_READY" if p0 else readiness_band(score)
 
 
 def quality(r: Dict[str, Any], took_s: float) -> Dict[str, Any]:
@@ -329,5 +327,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     r = evaluate(load_guard_config_from_env())
     report_of(r)
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["quality"]["status"] == "READY" else 1

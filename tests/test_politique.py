@@ -12,13 +12,14 @@ import numpy as np
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import contrats, porte, report_health
 from trendguard import politique as po
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, OrderIntent, PolicyDecision, SafeModeState
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ordres import OrderIntent, PolicyDecision, SafeModeState
 
 NOW = datetime(2026, 10, 8, 0, 3, tzinfo=timezone.utc)
 DAY = "2026-10-07"
@@ -109,7 +110,8 @@ def test_the_policies_give_the_decision_of_the_gate_on_thousands_of_cases():
             safe_mode=SafeModeState(active=bool(rng.random() < 0.1)), live=live, live_armed=bool(rng.random() < 0.5),
             production=None if rng.random() < 0.3 else (bool(rng.random() < 0.5), "porte du réel"),
             data_quality=None if rng.random() < 0.3 else float(rng.uniform(30, 100)),
-            risk_engine=None if rng.random() < 0.3 else (bool(rng.random() < 0.8), "évaluation"))
+            risk_engine=None if rng.random() < 0.3 else (bool(rng.random() < 0.8), "évaluation"),
+            stored=bool(rng.random() < 0.9))
         p = dataclasses.replace(P, max_positions=int(rng.integers(2, 6)))
         status = porte.check(intent, pf, p, NOW).status
         decision = po.evaluate(intent, pf, p, NOW)
@@ -177,7 +179,7 @@ def test_in_the_bot_the_policies_agree_with_the_gate_and_change_nothing(monkeypa
 
 def test_rachelle_the_report_and_the_command(capsys):
     view = {"day": DAY, "checked": 2, "mismatch": [], "last": None}
-    r = asst.local_answer("que disent les politiques ?", {"politique": view})["answer"]
+    r = rachelle_sujets.local_answer("que disent les politiques ?", {"politique": view})["answer"]
     assert "Moteur de politiques" in r and "identiques à celles de la porte" in r and "dérogation" in r
     line = next(x for x in report_health.analysis_checks(GuardConfig(), {"politique": view})
                 if x["label"] == "Moteur de politiques")

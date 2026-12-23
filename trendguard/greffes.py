@@ -56,6 +56,7 @@ from . import autonomy, evolution
 from . import etude_briques as briques
 from . import etude_rejeu as rejeu
 from . import trend_strategy as ts
+from .commun import strict_json
 from .texte import fr, fr_plain, jour
 
 VERSION = 1                          # à augmenter quand une épreuve change : tout est alors remesuré
@@ -98,8 +99,6 @@ MODES: Dict[str, Tuple[str, ...]] = {
     # sous cette moyenne : le bot, lui, achète des cassures.
     "retour_moyenne": (),
 }
-MODE_FR = {"filtre": "filtre d'achat", "porte": "achat de plus", "reglage": "réglage", "vente": "vente de plus",
-           "moitie": "moitié vendue"}
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -503,7 +502,7 @@ class Memory:
 
     def save(self, d: Dict[str, Any]) -> None:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        autonomy.write_json(self.path, rejeu.jsonable(d))
+        autonomy.write_json(self.path, strict_json(d))
 
     def forget(self, source: str) -> None:
         """Une source retirée de la bibliothèque : ses idées restent essayées
@@ -619,7 +618,7 @@ def follow(memory: Memory, close: Optional[pd.DataFrame], volume: Optional[pd.Da
         out.append({"cle": r["cle"], "texte": r["texte"], "depuis": start, "jours": days, "idee": got, "regle": rule,
                     "btc": btc, "assez": days >= SHADOW_DAYS,
                     "tient": got is not None and rule is not None and got >= rule - evolution.PROBATION_TOL})
-    return rejeu.jsonable(out)
+    return strict_json(out)
 
 
 def render(imp: Dict[str, Any]) -> List[str]:

@@ -4,7 +4,7 @@ import ast
 import pathlib
 
 from research import diagnostic_code as dc
-from trendguard import trend_strategy as ts
+from trendguard.markdown import format_markdown
 from trendguard.texte import decimales_prix, fr, fr_plain, jour, jour_heure, prix, quantite
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -61,6 +61,19 @@ def test_every_module_says_what_it_is_for():
     assert not missing, missing
 
 
+def test_every_module_has_its_line_in_the_map():
+    """docs/ARCHITECTURE.md dit le rôle de chaque module, dans la partie de
+    son paquet : un module ajouté sans sa ligne ne se retrouve plus."""
+    parts = {p.split("\n", 1)[0]: p for p in
+             (ROOT / "docs" / "ARCHITECTURE.md").read_text(encoding="utf-8").split("\n## ")}
+    missing = []
+    for pkg, path, _tree in _modules(*ALLOWED):
+        part = next(text for title, text in parts.items() if f"`{pkg}/`" in title)
+        if path.name != "__init__.py" and f"`{path.name}`" not in part:
+            missing.append(path.relative_to(ROOT).as_posix())
+    assert not missing, missing
+
+
 def test_long_public_functions_are_documented():
     """Toute fonction publique de 25 lignes ou plus dit ce qu'elle fait (le
     moteur v29, stable, est laissé tel quel)."""
@@ -73,6 +86,17 @@ def test_long_public_functions_are_documented():
                     and ast.get_docstring(node) is None:
                 missing.append(f"{path.relative_to(ROOT).as_posix()}:{node.lineno} {node.name}")
     assert not missing, missing
+
+
+def test_no_very_long_function():
+    """Au-delà de 100 lignes, une fonction se découpe en étapes nommées. Trois
+    restent entières, exprès : la boucle de la règle gelée, la décision du jour
+    et l'achat, où chaque contrôle se lit dans l'ordre."""
+    whole = {"trendguard/trend_strategy.py backtest", "trendguard/bot.py daily_decision",
+             "trendguard/bot_execution.py _execute_entry"}
+    long = {f"{f['file']} {f['name']}" for f in dc.functions(dc.read_sources(str(ROOT)))
+            if f["lines"] > 100 and not f["file"].startswith("v29/")}
+    assert long == whole, long ^ whole
 
 
 def test_french_numbers_come_from_one_function():
@@ -139,6 +163,45 @@ def test_bot_files_are_read_and_written_by_one_pair_of_functions():
     assert not own, own
 
 
+def test_a_state_file_read_loosely_is_never_rewritten():
+    """`autonomy.read_json` rend du vide quand le fichier est occupé ou abîmé :
+    c'est fait pour l'affichage. Réécrire ce vide effacerait l'état ; pour
+    modifier un fichier : `autonomy.read_to_rewrite`. Exceptions : deux caches
+    que le bot sait refaire en entier."""
+    caches = {"trendguard/courtiers.py load_markets", "trendguard/etude.py follow"}
+    risky = set()
+    for _pkg, path, tree in _modules("trendguard", "panel", "v29"):
+        for f in ast.walk(tree):
+            if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                calls = {n.func.attr if isinstance(n.func, ast.Attribute) else getattr(n.func, "id", "")
+                         for n in ast.walk(f) if isinstance(n, ast.Call)}
+                if "read_json" in calls and calls & {"write_json", "write_text"}:
+                    risky.add(f"{path.relative_to(ROOT).as_posix()} {f.name}")
+    assert risky == caches, risky ^ caches
+
+
+def test_a_swallowed_failure_says_why():
+    """Un `except` large qui ne fait rien de l'erreur (pass, continue, valeur
+    vide) porte son explication en commentaire, ou rend le message : sans elle,
+    une vraie panne passe inaperçue."""
+    quiet = (ast.Pass, ast.Continue, ast.Break)
+    plain = (ast.Constant, ast.Dict, ast.List, ast.Tuple, ast.Name)
+    silent = []
+    for _pkg, path, tree in _modules(*ALLOWED):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for h in ast.walk(tree):
+            if not isinstance(h, ast.ExceptHandler):
+                continue
+            broad = h.type is None or any(isinstance(x, ast.Name) and x.id in ("Exception", "BaseException")
+                                          for x in ast.walk(h.type))
+            told = h.name and any(isinstance(x, ast.Name) and x.id == h.name for b in h.body for x in ast.walk(b))
+            says_nothing = all(isinstance(b, quiet) or isinstance(b, ast.Return)
+                               and (b.value is None or isinstance(b.value, plain)) for b in h.body)
+            if broad and says_nothing and not told and not any("#" in x for x in lines[h.lineno - 2:h.end_lineno]):
+                silent.append(f"{path.relative_to(ROOT).as_posix()}:{h.lineno}")
+    assert not silent, silent
+
+
 def test_code_diagnostic_finds_repeats_unused_names_and_imports(tmp_path):
     block = "\n".join(f"    total_{i} = compute_something(first_argument, second_argument, {i})"
                       for i in range(6))
@@ -148,27 +211,34 @@ def test_code_diagnostic_finds_repeats_unused_names_and_imports(tmp_path):
         f'"""A."""\nfrom research import b\n\n\ndef used():\n{block}\n\n\n'
         "def never_called():\n    return used()\n", encoding="utf-8")
     (tmp_path / "research" / "b.py").write_text(
-        f'"""B."""\n\n\ndef other():\n{block}\n', encoding="utf-8")
+        f'"""B."""\nfrom trendguard.a import used\nfrom trendguard.a import b\n\n\ndef other():\n{block}\n', encoding="utf-8")
     (tmp_path / "tests" / "test_b.py").write_text("from research.b import other\n",
                                                   encoding="utf-8")
     m = dc.measure(str(tmp_path))
     assert (m["modules"], m["functions"]) == (2, 3)
-    assert m["dependencies"] == {("trendguard", "research"): 1}
-    assert m["unused"] == [("never_called", "trendguard/a.py")]
+    assert m["dependencies"] == {("research", "trendguard"): 1, ("trendguard", "research"): 1}
+    assert m["unused"] == [("never_called", "trendguard/a.py")] and m["tested_only"] == [("other", "research/b.py")]
+    assert m["cycles"] == ["research.b", "trendguard.a"]                      # a et b s'importent l'un l'autre
+    assert m["second_hand"] == ["research.b:3 importe b de trendguard.a"]     # a ne fait que l'importer
     assert [sorted(f for f, _line in zone) for zone in m["duplicates"]] == [
         ["research/b.py", "trendguard/a.py"]]
     text = dc.render(m)
-    assert "never_called" in text and ts.format_markdown(text) == text
+    assert "never_called" in text and format_markdown(text) == text
 
 
 def test_code_diagnostic_of_this_repository():
-    """Le dépôt lui-même : rien d'inutilisé hors du moteur v29, et le bot
-    n'importe pas les études."""
+    """Le dépôt lui-même : rien d'inutilisé hors du moteur v29, le bot
+    n'importe pas les études, aucun import en rond, et chaque nom s'importe du
+    module qui le définit."""
     m = dc.measure(str(ROOT))
     assert m["modules"] > 50 and not m["undocumented"]
     assert ("trendguard", "research") not in m["dependencies"]
     unused = [f"{name} ({rel})" for name, rel in m["unused"] if not rel.startswith("v29/")]
     assert not unused, f"jamais utilisés (à retirer, ou à ajouter à HOOKS) : {unused}"
+    # Écrits pour être contrôlés : l'enveloppe des contrats, les actions critiques du panneau et leur auteur.
+    tested = {name for name, rel in m["tested_only"] if not rel.startswith("v29/")}
+    assert tested == {"actor_type", "critical_actions", "envelope"}, tested
+    assert not m["cycles"] and not m["second_hand"], (m["cycles"], m["second_hand"])
 
 
 def test_no_real_internet_address_is_published():

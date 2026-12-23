@@ -9,10 +9,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from trendguard import contrats, recherche, report_health, savoir
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, ResearchReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import ResearchReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 
@@ -102,7 +103,7 @@ def test_the_examination_and_its_contract(tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("quelles sources le bot croit-il", {})["answer"]
+    r = rachelle_sujets.local_answer("quelles sources le bot croit-il", {})["answer"]
     assert "Recherche et connaissances" in r and "officielle" in r and "je n'agis pas" in r
     g = GuardConfig(savoir_db=_db(tmp_path, {"scores": []}))
     line = next(x for x in report_health.analysis_checks(g, {}) if x["label"] == "Recherche et connaissances")

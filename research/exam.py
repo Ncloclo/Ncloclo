@@ -34,11 +34,14 @@ import pandas as pd
 
 import v29
 from research.commun import load_binance, study_args, write_report
-from research.robustness import cell, fr, periods
+from research.robustness import cell, periods
 from trendguard import learning
 from trendguard import trend_strategy as ts
 from trendguard.bot import TrendGuardBot
 from trendguard.config import GuardConfig
+from trendguard.markdown import format_markdown
+from trendguard.moteur_backtest import signal_rate
+from trendguard.texte import fr, jour
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEEDS = 10
@@ -102,21 +105,6 @@ def random_entries(seed: int, q: float) -> ts.BacktestHooks:
                           mom=float(rng.random()) + 1e-6 if pick else -1.0)
         return out
     return ts.BacktestHooks(choose=choose)
-
-
-def signal_rate(pre, p: ts.TrendParams) -> float:
-    """Part des jours (crypto achetable, marché haussier) où le bot voit une
-    cassure : même fréquence pour les achats au hasard."""
-    cols, reg = pre
-    hits = seen = 0
-    for c in cols.values():
-        with np.errstate(invalid="ignore"):
-            ok = (reg & np.isfinite(c["close"]) & np.isfinite(c["vol"]) & (c["age"] >= p.min_history)
-                  & np.isfinite(c["vol30"]) & (c["vol30"] >= p.min_volume_usd))
-            sig = ok & (c["close"] > c["prior_high"]) & (c["mom"] > 0)
-        hits += int(sig.sum())
-        seen += int(ok.sum())
-    return hits / max(seen, 1)
 
 
 def median_pair(pairs: List[Pair]) -> Pair:
@@ -313,24 +301,25 @@ def _money(v: float) -> str:
     return fr(v, ",.0f") + " $"
 
 
-def report(close: pd.DataFrame, volume: pd.DataFrame,
-           traps: Optional[List[Tuple[str, str, int, int]]],
-           books: Optional[Tuple[str, List[Dict[str, Any]]]], notional: float,
-           pers: Optional[Periods] = None) -> str:
-    """Examen complet (docs/EXAMEN.md) : l'intelligence (chaque règle retirée
-    tour à tour, face au hasard et à l'achat conservé), la ruse (pièges et
-    carnets réels) et ce que le bot ne sait pas faire."""
-    p = ts.TrendParams()
-    pers = pers or periods(close)
-    it = intelligence(close, volume, p, pers)
-    oos_p = pers[1]
+HEAD = ("| Variante | 2018-22 : CAGR | Baisse max | Sharpe | Calmar | "
+        "2023 → : CAGR | Baisse max | Sharpe | Calmar |")
+SEP = "|---|---|---|---|---|---|---|---|---|"
+
+
+def _useful(it: Dict[str, Any]) -> Tuple[List[Any], List[Any]]:
+    """Règles utiles sur les deux périodes, puis celles utiles surtout en 2018-2022."""
+    return [r for r in it["rows"] if all(r[3])], [r for r in it["rows"] if r[3][0] and not r[3][1]]
+
+
+def _defused(traps: List[Tuple[str, str, int, int]]) -> str:
+    return f"{sum(1 for _n, _r, good, total in traps if good == total)} pièges déjoués sur {len(traps)}"
+
+
+def _rules_part(it: Dict[str, Any], n_assets: int, last_day: str) -> List[str]:
+    """Partie 1 : chaque règle retirée tour à tour, face au hasard et à l'achat conservé."""
     ref, rand = it["ref"], it["random"]
-    head = ("| Variante | 2018-22 : CAGR | Baisse max | Sharpe | Calmar | "
-            "2023 → : CAGR | Baisse max | Sharpe | Calmar |")
-    sep = "|---|---|---|---|---|---|---|---|---|"
-    useful = [r for r in it["rows"] if all(r[3])]
-    insurance = [r for r in it["rows"] if r[3][0] and not r[3][1]]
-    lines = [
+    useful, insurance = _useful(it)
+    return [
         "# TrendGuard — examen : le bot est-il intelligent et rusé ?",
         "",
         "Étude reproductible : `python -m research.exam --cache data_binance`. C'est un "
@@ -339,12 +328,12 @@ def report(close: pd.DataFrame, volume: pd.DataFrame,
         "## 1. Intelligence : chaque règle compte-t-elle ?",
         "",
         f"Chaque règle est retirée à tour de rôle, sur l'historique Binance des "
-        f"{len(close.columns)} cryptos du bot : 2018-2022, puis 2023 → {oos_p[1]} (frais et "
+        f"{n_assets} cryptos du bot : 2018-2022, puis 2023 → {jour(last_day)} (frais et "
         "glissement 0,1 % par côté, 1 % du capital risqué par achat). Une règle est "
         "utile si le Calmar (rendement annuel divisé par la pire baisse) est meilleur "
         "avec elle.",
         "",
-        head, sep,
+        HEAD, SEP,
         f"| **Bot complet** | {cell(ref[0])} | {cell(ref[1])} |",
         *[f"| {name} | {cell(v[0])} | {cell(v[1])} |" for name, _rule, v, _w, _t in it["rows"]],
         f"| Achats au hasard, mêmes stops (médiane de {SEEDS} tirages) | {cell(rand[0])} | "
@@ -377,56 +366,65 @@ def report(close: pd.DataFrame, volume: pd.DataFrame,
         "- Une règle qui n'aide pas ici n'est pas retirée pour autant : la choisir d'après "
         "ces seuls chiffres serait du sur-ajustement.",
         "",
-        "## 2. Ruse : pièges joués contre le vrai code du bot",
+    ]
+
+
+def _traps_part(traps: Optional[List[Tuple[str, str, int, int]]]) -> List[str]:
+    """Partie 2 : les pièges joués contre le vrai code du bot."""
+    title = ["## 2. Ruse : pièges joués contre le vrai code du bot", ""]
+    if traps is None:
+        return title + ["Non exécuté : pytest n'est pas installé (`pip install pytest`).", ""]
+    return title + [
+        "Chaque piège est joué par des tests automatiques sur un Binance simulé, avec "
+        "le code exact du bot.",
+        "",
+        "| Piège | Réaction du bot | Résultat |",
+        "|---|---|---|",
+        *[f"| {name} | {react} | {'✓ déjoué' if good == total else '✗ ÉCHEC'} "
+          f"({good}/{total} tests) |" for name, react, good, total in traps],
+        "",
+        f"- **{_defused(traps)}.**",
         "",
     ]
-    if traps is None:
-        lines += ["Non exécuté : pytest n'est pas installé (`pip install pytest`).", ""]
-    else:
-        ok = sum(1 for _n, _r, good, total in traps if good == total)
-        lines += [
-            "Chaque piège est joué par des tests automatiques sur un Binance simulé, avec "
-            "le code exact du bot.",
-            "",
-            "| Piège | Réaction du bot | Résultat |",
-            "|---|---|---|",
-            *[f"| {name} | {react} | {'✓ déjoué' if good == total else '✗ ÉCHEC'} "
-              f"({good}/{total} tests) |" for name, react, good, total in traps],
-            "",
-            f"- **{ok} pièges déjoués sur {len(traps)}.**",
-            "",
-        ]
-    lines += ["## 3. Carnets d'ordres réels : la ruse laisserait-elle acheter ?", ""]
+
+
+def _books_part(books: Optional[Tuple[str, List[Dict[str, Any]]]], notional: float) -> List[str]:
+    """Partie 3 : les carnets d'ordres réels au moment de l'examen."""
+    title = ["## 3. Carnets d'ordres réels : la ruse laisserait-elle acheter ?", ""]
     if books is None:
-        lines += ["Non exécuté (Binance injoignable).", ""]
-    else:
-        when, rows = books
-        good = [r for r in rows if "error" not in r]
-        blocked = [r for r in good if r["why"]]
-        lines += [
-            f"Relevé du {when}, pour un achat de {_money(notional)} (le plus gros possible "
-            "avec 10 000 $ : 25 % du capital). Le bot achète seulement si l'écart "
-            "achat/vente reste sous 0,5 % et si le carnet propose au moins 3 fois le "
-            "montant à moins de 1 % du meilleur prix.",
-            "",
-            "| Crypto | Écart achat/vente | Proposé à moins de 1 % | Achat le plus gros accepté | "
-            "Achat maintenant |",
-            "|---|---|---|---|---|",
-            *[(f"| {r['asset'].upper()} | – | – | – | illisible ({r['error']}) |" if "error" in r else
-               f"| {r['asset'].upper()} | {fr(r['spread'], '.3f')} % | {_money(r['depth'])} | "
-               f"{_money(r['max_buy'])} | {'différé : ' + r['why'] if r['why'] else 'oui'} |")
-              for r in rows],
-            "",
-            f"- {len(good) - len(blocked)} carnets sur {len(good)} laisseraient acheter maintenant"
-            + (f" ; achat différé sur {', '.join(r['asset'].upper() for r in blocked)}."
-               if blocked else "."),
-            f"- Le plus petit « achat le plus gros accepté » est de "
-            f"{_money(min(r['max_buy'] for r in good))} "
-            f"({min(good, key=lambda r: r['max_buy'])['asset'].upper()}) : au-delà, sur cette "
-            "crypto, le bot différerait l'achat pour ne pas payer trop cher." if good else "",
-            "",
-        ]
-    lines += [
+        return title + ["Non exécuté (Binance injoignable).", ""]
+    when, rows = books
+    good = [r for r in rows if "error" not in r]
+    blocked = [r for r in good if r["why"]]
+    return title + [
+        f"Relevé du {when}, pour un achat de {_money(notional)} (le plus gros possible "
+        "avec 10 000 $ : 25 % du capital). Le bot achète seulement si l'écart "
+        "achat/vente reste sous 0,5 % et si le carnet propose au moins 3 fois le "
+        "montant à moins de 1 % du meilleur prix.",
+        "",
+        "| Crypto | Écart achat/vente | Proposé à moins de 1 % | Achat le plus gros accepté | "
+        "Achat maintenant |",
+        "|---|---|---|---|---|",
+        *[(f"| {r['asset'].upper()} | – | – | – | illisible ({r['error']}) |" if "error" in r else
+           f"| {r['asset'].upper()} | {fr(r['spread'], '.3f')} % | {_money(r['depth'])} | "
+           f"{_money(r['max_buy'])} | {'différé : ' + r['why'] if r['why'] else 'oui'} |")
+          for r in rows],
+        "",
+        f"- {len(good) - len(blocked)} carnets sur {len(good)} laisseraient acheter maintenant"
+        + (f" ; achat différé sur {', '.join(r['asset'].upper() for r in blocked)}."
+           if blocked else "."),
+        f"- Le plus petit « achat le plus gros accepté » est de "
+        f"{_money(min(r['max_buy'] for r in good))} "
+        f"({min(good, key=lambda r: r['max_buy'])['asset'].upper()}) : au-delà, sur cette "
+        "crypto, le bot différerait l'achat pour ne pas payer trop cher." if good else "",
+        "",
+    ]
+
+
+def _conclusion(it: Dict[str, Any], traps: Optional[List[Tuple[str, str, int, int]]]) -> List[str]:
+    """Ce qu'il sait faire, et ce qu'il ne sait pas faire."""
+    useful, insurance = _useful(it)
+    return [
         "## Conclusion",
         "",
         f"- **Intelligent** : le bot bat {it['beaten']} achats au hasard sur {SEEDS}. "
@@ -434,16 +432,24 @@ def report(close: pd.DataFrame, volume: pd.DataFrame,
            if useful else "")
         + (f"Utiles surtout en 2018-2022 (chutes de 2018 et 2022) : "
            f"{', '.join(r[1] for r in insurance)}." if insurance else ""),
-    ]
-    if traps is not None:
-        ok = sum(1 for _n, _r, good, total in traps if good == total)
-        lines.append(f"- **Rusé** : {ok} pièges déjoués sur {len(traps)}.")
-    lines += [
+        *([f"- **Rusé** : {_defused(traps)}."] if traps is not None else []),
         "- **Ce qu'il ne sait pas faire** : prévoir un krach ou la prochaine tendance ; "
         "éviter les séries de trades perdants, normales avec 35 à 50 % de trades "
         "gagnants (`docs/ROBUSTESSE.md`) ; surveiller le marché quand le PC est éteint.",
     ]
-    return ts.format_markdown("\n".join(lines))
+
+
+def report(close: pd.DataFrame, volume: pd.DataFrame,
+           traps: Optional[List[Tuple[str, str, int, int]]],
+           books: Optional[Tuple[str, List[Dict[str, Any]]]], notional: float,
+           pers: Optional[Periods] = None) -> str:
+    """Examen complet (docs/EXAMEN.md) : l'intelligence (chaque règle retirée
+    tour à tour, face au hasard et à l'achat conservé), la ruse (pièges et
+    carnets réels) et ce que le bot ne sait pas faire."""
+    pers = pers or periods(close)
+    it = intelligence(close, volume, ts.TrendParams(), pers)
+    return format_markdown("\n".join([*_rules_part(it, len(close.columns), pers[1][1]), *_traps_part(traps),
+                                      *_books_part(books, notional), *_conclusion(it, traps)]))
 
 
 def _options(ap: argparse.ArgumentParser) -> None:

@@ -34,7 +34,7 @@ class RiskEngine:
                 if t.get("r") is not None:
                     rs.append(float(t["r"]))
                     continue
-            except Exception:
+            except (TypeError, ValueError):       # R illisible : recalculé avec le gain et le risque
                 pass
             rq = float(t.get("risk_quote", 0) or 0)
             pnl = float(t.get("pnl", 0) or 0)

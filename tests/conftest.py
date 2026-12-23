@@ -38,6 +38,15 @@ def _exchange_clock_reset():
     v29.set_clock_offset_ms(0)
 
 
+@pytest.fixture(autouse=True)
+def _own_files(monkeypatch, tmp_path_factory):
+    """Les fichiers par défaut du bot (base, journal, verrou et ceux posés à
+    côté) vont dans un dossier à part : lancés sur le PC où il tourne, les
+    tests ne lisent ni ne modifient jamais les siens."""
+    from trendguard import config
+    monkeypatch.setattr(config, "FILES_DIR", str(tmp_path_factory.getbasetemp()))
+
+
 @pytest.fixture(scope="session")
 def market():
     """Le marché inventé des tests de l'étude (tests/commun_etude.py), avec ses

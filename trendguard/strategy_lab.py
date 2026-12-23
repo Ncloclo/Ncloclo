@@ -40,6 +40,8 @@ import numpy as np
 import pandas as pd
 
 from . import trend_strategy as ts
+from .markdown import format_markdown, write_markdown
+from .texte import fr, jour
 
 IS_PERIOD = ts.IS_PERIOD
 OOS_START = ts.VERIFY_START
@@ -538,42 +540,23 @@ def tournament_recent(lab: Lab, days: int = 730) -> pd.DataFrame:
 # RAPPORT
 # ══════════════════════════════════════════════════════════════════════
 
-def _n(x: float, spec: str = ".2f") -> str:
-    """Nombre à la française (virgule décimale), sans « -0,00 »."""
-    out = format(x, spec)
-    if not out.lstrip("+-").replace("0", "").replace(".", ""):
-        out = format(0.0, spec)
-    return out.replace(".", ",")
-
-
 def _pct(x: float, sign: bool = True) -> str:
-    return _n(x, "+.1f" if sign else ".1f") + " %"
+    return fr(x, "+.1f" if sign else ".1f") + " %"
 
 
 def _st(st: Dict[str, float]) -> str:
     return (f" {_pct(st['cagr_pct'])} | {_pct(st['max_dd_pct'], False)} | "
-            f"{_n(st['sharpe'])} | {_n(st['calmar'])} |")
+            f"{fr(st['sharpe'])} | {fr(st['calmar'])} |")
 
 
-def lab_report(close: pd.DataFrame, volume: pd.DataFrame, source: str,
-               is_period: Tuple[str, str] = IS_PERIOD, oos_start: str = OOS_START,
-               meta_start: str = "2020-01-01", horizon_start: str = "2019-01-01"
-               ) -> str:
-    """Rapport du laboratoire. Les périodes par défaut sont celles du
-    protocole (choix 2018-2022, vérification 2023 → aujourd'hui)."""
-    lab = Lab(close, volume)
-    last = str(close.index[-1].date())
-    oos = (oos_start, last)
-    L: List[str] = []
-    L.append(f"## Données : {source} ({len(close.columns)} actifs, jusqu'au {last})\n")
-    # --- 1. Tournoi -----------------------------------------------------
-    L.append("### 1. Tournoi (1 % de risque par trade pour toutes)\n")
-    L.append(f"| Stratégie | Famille | Choix {is_period[0][:4]}-{is_period[1][2:4]} : "
-             "CAGR | Baisse max | Sharpe | "
-             f"Calmar | Gagnants | Espérance | Vérif. {oos_start[:4]} → : CAGR | "
-             "Baisse max | "
-             "Sharpe | Calmar | Gagnants | Espérance |")
-    L.append("|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+def _lab_tournament(lab: Lab, is_period: Tuple[str, str], oos: Tuple[str, str]) -> Tuple[List[str], Dict[str, pd.Series]]:
+    """Partie 1 : chaque stratégie sur la période de choix, puis sur celle de
+    vérification ; et leurs courbes, pour les parties suivantes."""
+    L = ["### 1. Tournoi (1 % de risque par trade pour toutes)\n",
+         f"| Stratégie | Famille | Choix {is_period[0][:4]}-{is_period[1][2:4]} : CAGR | Baisse max | Sharpe | "
+         f"Calmar | Gagnants | Espérance | Vérif. {oos[0][:4]} → : CAGR | Baisse max | "
+         "Sharpe | Calmar | Gagnants | Espérance |",
+         "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     curves: Dict[str, pd.Series] = {}
     table = {}
     for c in CANDIDATES:
@@ -583,30 +566,31 @@ def lab_report(close: pd.DataFrame, volume: pd.DataFrame, source: str,
             m = ts.compute_metrics(eq, trades)
             table[(c.name, per[0])] = m
             cells.append(_st(m) + f" {m['win_rate_pct']:.0f} % | "
-                         f"{_n(m['expectancy_r'], '+.2f')} R |")
+                         f"{fr(m['expectancy_r'], '+.2f')} R |")
         L.append(f"| {c.name} | {c.family} |" + "".join(cells))
-        curves[c.name] = lab.run(c.name, is_period[0], last)[0]
-    L.append("")
+        curves[c.name] = lab.run(c.name, is_period[0], oos[1])[0]
     best_is = max(NAMES, key=lambda n: table[(n, is_period[0])]["calmar"])
-    ref_is = table[(REF, is_period[0])]
-    ref_oos = table[(REF, oos[0])]
+    ref_is, ref_oos = table[(REF, is_period[0])], table[(REF, oos[0])]
     beats_both = [n for n in NAMES if n != REF
                   and table[(n, is_period[0])]["calmar"] > ref_is["calmar"]
                   and table[(n, oos[0])]["calmar"] > ref_oos["calmar"]]
-    L.append(f"- Choisie sur {is_period[0][:4]}-{is_period[1][:4]} (meilleur Calmar) : "
-             f"**{best_is}**.")
-    L.append("- Battent la référence sur les deux périodes : "
-             + (", ".join(f"**{n}**" for n in beats_both) if beats_both else "**aucune**")
-             + ".")
     mr_is, mr_oos = (table[("Retour à la moyenne", is_period[0])],
                      table[("Retour à la moyenne", oos[0])])
-    L.append(f"- Le retour à la moyenne gagne **{mr_is['win_rate_pct']:.0f} % puis "
-             f"{mr_oos['win_rate_pct']:.0f} %** de ses trades, contre "
-             f"{ref_is['win_rate_pct']:.0f} % et {ref_oos['win_rate_pct']:.0f} % pour "
-             f"TrendGuard, mais son espérance est de {_n(mr_is['expectancy_r'], '+.2f')} R "
-             f"puis {_n(mr_oos['expectancy_r'], '+.2f')} R par trade : un taux de réussite élevé "
-             "ne fait pas une stratégie rentable.\n")
-    # --- 2. Méta-apprentissage -------------------------------------------
+    L += ["",
+          f"- Choisie sur {is_period[0][:4]}-{is_period[1][:4]} (meilleur Calmar) : **{best_is}**.",
+          "- Battent la référence sur les deux périodes : "
+          + (", ".join(f"**{n}**" for n in beats_both) if beats_both else "**aucune**") + ".",
+          f"- Le retour à la moyenne gagne **{mr_is['win_rate_pct']:.0f} % puis "
+          f"{mr_oos['win_rate_pct']:.0f} %** de ses trades, contre "
+          f"{ref_is['win_rate_pct']:.0f} % et {ref_oos['win_rate_pct']:.0f} % pour "
+          f"TrendGuard, mais son espérance est de {fr(mr_is['expectancy_r'], '+.2f')} R "
+          f"puis {fr(mr_oos['expectancy_r'], '+.2f')} R par trade : un taux de réussite élevé "
+          "ne fait pas une stratégie rentable.\n"]
+    return L, curves
+
+
+def _lab_meta(curves: Dict[str, pd.Series], is_period: Tuple[str, str], oos_start: str, meta_start: str) -> List[str]:
+    """Partie 2 : confier l'argent à la stratégie qui marchait le mieux ?"""
     rets = pd.DataFrame(curves).pct_change().fillna(0.0)
     trend3 = [REF, "Tendance rapide", "Tendance lente"]
     w_best, picks = meta_weights(rets, NAMES, meta_start)
@@ -620,63 +604,67 @@ def lab_report(close: pd.DataFrame, volume: pd.DataFrame, source: str,
         "Répartition fixe : 3 horizons de tendance": blend(rets, trend3),
         f"Répartition fixe : les {len(NAMES)} stratégies": blend(rets, NAMES),
     }
-    L.append("### 2. Méta-apprentissage : suivre la stratégie qui marche le mieux ?\n")
-    L.append(f"Tous les 6 mois depuis {meta_start[:4]}, le chef d'orchestre regarde "
-             "les 24 mois "
-             "précédents, et seulement eux.\n")
-    L.append(f"| Portefeuille | {meta_start[:4]}-{is_period[1][2:4]} : CAGR | "
-             "Baisse max | Sharpe | Calmar | "
-             f"{oos_start[:4]} → : CAGR | Baisse max | Sharpe | Calmar |")
-    L.append("|---|---|---|---|---|---|---|---|---|")
-    meta_tab = {}
-    for label, r in variants.items():
-        a = curve_stats(r.loc[meta_start:is_period[1]])
-        b = curve_stats(r.loc[oos[0]:])
-        meta_tab[label] = (a, b)
-        L.append(f"| {label} |" + _st(a) + _st(b))
-    L.append("")
-    L.append(f"Stratégie confiée par le chef d'orchestre ({len(NAMES)} candidates) : "
-             + ", ".join(f"{d[:7]} → {n}" for d, n in picks) + "\n")
-    ref_a, ref_b = meta_tab["TrendGuard seule (référence)"]
-    wins = [lbl for lbl, (a, b) in meta_tab.items()
-            if not lbl.startswith("TrendGuard") and a["calmar"] > ref_a["calmar"]
-            and b["calmar"] > ref_b["calmar"]]
-    L.append("- Portefeuilles qui battent TrendGuard seule sur les deux périodes "
-             "(rendement divisé par la pire baisse) : "
-             + (", ".join(f"**{w}**" for w in wins) if wins else "**aucun**") + ".")
-    richer = [lbl for lbl, (a, b) in meta_tab.items()
-              if not lbl.startswith("TrendGuard") and lbl not in wins
+    stats = {label: (curve_stats(r.loc[meta_start:is_period[1]]), curve_stats(r.loc[oos_start:]))
+             for label, r in variants.items()}
+    ref_a, ref_b = stats["TrendGuard seule (référence)"]
+    others = {label: ab for label, ab in stats.items() if not label.startswith("TrendGuard")}
+    wins = [label for label, (a, b) in others.items()
+            if a["calmar"] > ref_a["calmar"] and b["calmar"] > ref_b["calmar"]]
+    richer = [(label, a, b) for label, (a, b) in others.items() if label not in wins
               and a["cagr_pct"] > ref_a["cagr_pct"] and b["cagr_pct"] > ref_b["cagr_pct"]]
-    for w in richer:
-        a, b = meta_tab[w]
-        L.append(f"- **{w}** rapporte plus sur les deux périodes, mais avec des baisses "
-                 f"maximales de {_pct(a['max_dd_pct'], False)} et "
-                 f"{_pct(b['max_dd_pct'], False)} (référence : "
-                 f"{_pct(ref_a['max_dd_pct'], False)} et {_pct(ref_b['max_dd_pct'], False)}) "
-                 "et un rapport rendement / pire baisse moins bon sur au moins une "
-                 "période : plus de risque, pas un meilleur apprentissage.")
-    L.append("")
-    # --- 3. Probabilité de succès par horizon -----------------------------
-    hs = horizon_success(curves[REF].loc[horizon_start:])
-    L.append(f"### 3. Probabilité de finir en gain selon la durée (TrendGuard, "
-             f"{horizon_start[:4]} →)\n")
-    L.append("| Durée | Fenêtres historiques en gain | en perte | 5 % pires | Médiane | "
-             "Bootstrap : en gain | en perte | 5 % pires |")
-    L.append("|---|---|---|---|---|---|---|---|")
-    for _, r in hs.iterrows():
-        L.append(f"| {int(r.months)} mois | {r.hist_gain_pct:.0f} % | {r.hist_loss_pct:.0f} % | "
-                 f"{_pct(r.hist_p5_pct)} | {_pct(r.hist_median_pct)} | "
-                 f"{r.boot_gain_pct:.0f} % | {r.boot_loss_pct:.0f} % | {_pct(r.boot_p5_pct)} |")
-    years = (curves[REF].index[-1] - pd.Timestamp(horizon_start, tz="UTC")).days / 365.25
-    L.append("\nLes fenêtres ni en gain ni en perte sont celles passées entièrement en "
-             "USDT (régime baissier). Les fenêtres se chevauchent : sur "
-             f"{_n(years, '.1f')} ans d'historique, il n'y a que "
-             f"{_n(years / 2, '.1f')} périodes indépendantes de 24 mois et "
-             f"{_n(years / 3, '.1f')} de 36 mois. Les pourcentages sur longue durée "
-             "sont donc des indications, pas des probabilités précises ; le "
-             "bootstrap (10 000 trajectoires recomposées par blocs de 30 jours) "
-             "en donne une estimation plus prudente.\n")
-    return "\n".join(L)
+    return [
+        "### 2. Méta-apprentissage : suivre la stratégie qui marche le mieux ?\n",
+        f"Tous les 6 mois depuis {meta_start[:4]}, le chef d'orchestre regarde les 24 mois précédents, et "
+        "seulement eux.\n",
+        f"| Portefeuille | {meta_start[:4]}-{is_period[1][2:4]} : CAGR | Baisse max | Sharpe | Calmar | "
+        f"{oos_start[:4]} → : CAGR | Baisse max | Sharpe | Calmar |",
+        "|---|---|---|---|---|---|---|---|---|",
+        *(f"| {label} |" + _st(a) + _st(b) for label, (a, b) in stats.items()),
+        "",
+        f"Stratégie confiée par le chef d'orchestre ({len(NAMES)} candidates) : "
+        + ", ".join(f"{d[:7]} → {n}" for d, n in picks) + "\n",
+        "- Portefeuilles qui battent TrendGuard seule sur les deux périodes (rendement divisé par la pire baisse) : "
+        + (", ".join(f"**{w}**" for w in wins) if wins else "**aucun**") + ".",
+        *(f"- **{label}** rapporte plus sur les deux périodes, mais avec des baisses maximales de "
+          f"{_pct(a['max_dd_pct'], False)} et {_pct(b['max_dd_pct'], False)} (référence : "
+          f"{_pct(ref_a['max_dd_pct'], False)} et {_pct(ref_b['max_dd_pct'], False)}) et un rapport rendement / pire "
+          "baisse moins bon sur au moins une période : plus de risque, pas un meilleur apprentissage."
+          for label, a, b in richer),
+        ""]
+
+
+def _lab_horizons(curve: pd.Series, horizon_start: str) -> List[str]:
+    """Partie 3 : la part des durées de détention qui finissent en gain."""
+    hs = horizon_success(curve.loc[horizon_start:])
+    years = (curve.index[-1] - pd.Timestamp(horizon_start, tz="UTC")).days / 365.25
+    return [
+        f"### 3. Probabilité de finir en gain selon la durée (TrendGuard, {horizon_start[:4]} →)\n",
+        "| Durée | Fenêtres historiques en gain | en perte | 5 % pires | Médiane | "
+        "Bootstrap : en gain | en perte | 5 % pires |",
+        "|---|---|---|---|---|---|---|---|",
+        *(f"| {int(r.months)} mois | {r.hist_gain_pct:.0f} % | {r.hist_loss_pct:.0f} % | "
+          f"{_pct(r.hist_p5_pct)} | {_pct(r.hist_median_pct)} | "
+          f"{r.boot_gain_pct:.0f} % | {r.boot_loss_pct:.0f} % | {_pct(r.boot_p5_pct)} |" for _, r in hs.iterrows()),
+        "\nLes fenêtres ni en gain ni en perte sont celles passées entièrement en USDT (régime baissier). Les "
+        f"fenêtres se chevauchent : sur {fr(years, '.1f')} ans d'historique, il n'y a que "
+        f"{fr(years / 2, '.1f')} périodes indépendantes de 24 mois et {fr(years / 3, '.1f')} de 36 mois. Les "
+        "pourcentages sur longue durée sont donc des indications, pas des probabilités précises ; le bootstrap "
+        "(10 000 trajectoires recomposées par blocs de 30 jours) en donne une estimation plus prudente.\n"]
+
+
+def lab_report(close: pd.DataFrame, volume: pd.DataFrame, source: str,
+               is_period: Tuple[str, str] = IS_PERIOD, oos_start: str = OOS_START,
+               meta_start: str = "2020-01-01", horizon_start: str = "2019-01-01"
+               ) -> str:
+    """Rapport du laboratoire. Les périodes par défaut sont celles du
+    protocole (choix 2018-2022, vérification 2023 → aujourd'hui)."""
+    last = str(close.index[-1].date())
+    tournament, curves = _lab_tournament(Lab(close, volume), is_period, (oos_start, last))
+    return "\n".join([
+        f"## Données : {source} ({len(close.columns)} actifs, jusqu'au {jour(last)})\n",
+        *tournament,
+        *_lab_meta(curves, is_period, oos_start, meta_start),
+        *_lab_horizons(curves[REF], horizon_start)])
 
 
 INTRO = """# Laboratoire de stratégies — le bot peut-il « apprendre la meilleure stratégie » ?
@@ -741,10 +729,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         parts.append(lab_report(c2, v2.reindex(c2.index),
                                 "Coin Metrics, actifs effondrés inclus (FTT, EOS…)"))
     parts.append(OUTRO)
-    text = ts.format_markdown("\n".join(parts))
+    text = format_markdown("\n".join(parts))
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-    with open(args.out, "w", encoding="utf-8") as fh:
-        fh.write(text)
+    write_markdown(args.out, text.rstrip("\n"))
     print(text)
     print(f"\nRapport écrit : {args.out}")
     return 0

@@ -62,7 +62,7 @@ class Store:
         except Exception:
             try:
                 self.conn.execute("ROLLBACK")
-            except Exception:
+            except sqlite3.Error:                 # rien à annuler : c'est l'erreur d'origine qui remonte
                 pass
             raise
 
@@ -217,6 +217,9 @@ class Store:
                 self.conn.execute(
                     "INSERT OR REPLACE INTO kv(key,value) VALUES(?,?)",
                     (key, payload))
+            if not self.healthy:
+                self.logger.warning("[DB] écriture rétablie")
+            self.healthy = True
             return True
         except Exception as e:
             self.logger.critical(f"[DB] set_kv({key}) KO: {e}")
@@ -321,10 +324,10 @@ class Store:
             if self.conn is not None:
                 try:
                     self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                except Exception:
+                except sqlite3.Error:             # base occupée : le journal sera repris à l'ouverture
                     pass
                 self.conn.close()
-        except Exception:
+        except sqlite3.Error:                     # déjà fermée : rien à perdre, chaque écriture est validée
             pass
         self.conn = None
         self._closed = True

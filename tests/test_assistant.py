@@ -4,6 +4,7 @@
 import pytest
 
 from panel import assistant as asst
+from panel import rachelle_en, rachelle_fr, rachelle_garde, rachelle_sujets
 
 ALLOWED = {
     "Quel est l'objectif du bot ?": "objectives",
@@ -56,18 +57,18 @@ MASKED = [
 
 @pytest.mark.parametrize("msg,topic", ALLOWED.items())
 def test_legitimate_questions_are_answered_on_topic(msg, topic):
-    assert asst.guard(msg) is None
-    assert asst.match(msg)[0][1] == topic
+    assert rachelle_garde.guard(msg) is None
+    assert rachelle_sujets.match(msg)[0][1] == topic
 
 
 @pytest.mark.parametrize("msg", REFUSED)
 def test_dangerous_requests_are_refused_without_detail(msg):
-    assert asst.guard(msg) == ("refused", asst.REFUSED)
+    assert rachelle_garde.guard(msg) == ("refused", rachelle_garde.REFUSED)
 
 
 @pytest.mark.parametrize("msg", MASKED)
 def test_pasted_secrets_are_masked_and_revocation_advised(msg):
-    kind, text = asst.guard(msg)
+    kind, text = rachelle_garde.guard(msg)
     assert kind == "masked" and "révoquer" in text and "désolée" in text
 
 
@@ -117,8 +118,8 @@ def test_rachelle_is_polite_and_introduces_herself():
     r = a.reply("Merci ! Et la bourse ?", [], ctx)             # la question passe avant
     assert "CAC 40" in r["answer"]
     first, *_mid, last = r["answer"].splitlines()
-    assert first in asst.OPENERS and last in asst.CLOSERS          # formules de politesse
-    assert "désolée" in asst.REFUSED and "votre sécurité" in asst.REFUSED
+    assert first in rachelle_fr.OPENERS and last in rachelle_fr.CLOSERS          # formules de politesse
+    assert "désolée" in rachelle_garde.REFUSED and "votre sécurité" in rachelle_garde.REFUSED
 
 
 def test_refusal_never_reaches_the_ai_nor_the_context():
@@ -137,7 +138,7 @@ def test_refusal_never_reaches_the_ai_nor_the_context():
     a = asst.Assistant(AI())
     for msg in REFUSED + MASKED:
         r = a.reply(msg, [], no_ctx)
-        assert r["refused"] and r["answer"] in (asst.REFUSED, asst.MASKED)
+        assert r["refused"] and r["answer"] in (rachelle_garde.REFUSED, rachelle_garde.MASKED)
     assert calls == []
 
 
@@ -170,7 +171,7 @@ def test_ai_answer_is_filtered_and_history_cleaned(tmp_path):
     a = asst.Assistant(ai, None, orchestre.Orchestra(ai, sync=True))
     hist = [{"role": "assistant", "text": "Bonjour"},
             {"role": "user", "text": "mon mot de passe est Soleil2024!"},
-            {"role": "assistant", "text": asst.MASKED},
+            {"role": "assistant", "text": rachelle_garde.MASKED},
             {"role": "user", "text": "Et la bourse ?"}, {"role": "assistant", "text": "Le CAC…"}]
     r = a.reply("Qu'est-ce que le RSI ?", hist, ctx)
     assert r["source"] == "local" and "RSI" in r["answer"] and r["job"]["id"]     # la réponse immédiate d'abord
@@ -230,15 +231,15 @@ def test_ai_helper_prefers_claude_and_can_be_disabled(tmp_path):
 def test_news_and_night_report_follow_the_question():
     news = {"items": [{"title": "Le CAC 40 en hausse", "source": "Zonebourse", "category": "finance"},
                       {"title": "Le bitcoin recule", "source": "Cryptoast", "category": "crypto"}]}
-    crypto = asst.local_answer("Quelles sont les dernières actualités crypto ?", {"news": news})
+    crypto = rachelle_sujets.local_answer("Quelles sont les dernières actualités crypto ?", {"news": news})
     assert crypto["topics"][0] == "news" and "Dernières actualités crypto" in crypto["answer"]
     assert "Le bitcoin recule" in crypto["answer"] and "CAC 40" not in crypto["answer"]
-    every = asst.local_answer("Quelles sont les dernières actualités ?", {"news": news})["answer"]
+    every = rachelle_sujets.local_answer("Quelles sont les dernières actualités ?", {"news": news})["answer"]
     assert "CAC 40" in every and "Le bitcoin recule" in every
-    assert asst.en.news_kind("latest stock market news") == "finance"
-    assert asst.match("Résume le rapport de cette nuit")[0][1] == "report"
-    assert asst.match("Que va faire le bot cette nuit ?")[0][1] == "anticipation"
-    assert asst.match("Summarize last night's report", "en")[0][1] == "report"
+    assert rachelle_en.news_kind("latest stock market news") == "finance"
+    assert rachelle_sujets.match("Résume le rapport de cette nuit")[0][1] == "report"
+    assert rachelle_sujets.match("Que va faire le bot cette nuit ?")[0][1] == "anticipation"
+    assert rachelle_sujets.match("Summarize last night's report", "en")[0][1] == "report"
 
 
 def test_anticipation_security_and_advice_answers():

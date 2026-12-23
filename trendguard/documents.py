@@ -65,7 +65,6 @@ VISION_PROMPT = ("1. Recopie tout le texte écrit dans l'image, ligne par ligne.
 VISION_ANSWER = 700                 # jetons d'une description, au plus
 VISION_TIMEOUT = 900                # secondes : environ trois minutes par image sur ce PC
 WHISPER_MODEL = "small"             # multilingue, ~460 Mo, rapide sur processeur
-VISION_MODEL = "qwen2.5vl:3b"       # modèle de vision d'Ollama, ~3 Go, lit le français
 
 KIND_FR = {"texte": "texte", "document": "document", "tableur": "tableur", "diaporama": "diaporama",
            "pdf": "PDF", "page": "page web", "image": "image", "audio": "audio", "video": "vidéo",

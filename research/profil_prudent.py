@@ -43,7 +43,7 @@ from research.commun import load_binance, study_args, write_report
 from trendguard import evolution
 from trendguard import trend_strategy as ts
 from trendguard.config import LIVE_UNIVERSE_DEFAULT
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 PROFILE = ((0.10, 0.5),)
@@ -132,12 +132,12 @@ def render(results: Dict[str, Dict[str, List[Dict[str, Any]]]], bot_universe: st
            btc: Sequence[Dict[str, float]] = ()) -> str:
     """Rapport Markdown : tableaux par univers et par niveau de frais, BTC
     conservé, verdict de la règle fixée d'avance, limites."""
-    names =["2018-2022", f"2023 → {end}", f"24/05/2026 → {end}"]
+    names =["2018-2022", f"2023 → {jour(end)}", f"24/05/2026 → {jour(end)}"]
     head = "| Variante | " + " | ".join(f"{n} : rendement/an | baisse max | Calmar | trades" for n in names) + \
            " | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |"
     sep = "|---|" + "---|---|---|---|" * len(names) + "---|---|"
     lines = ["# Profil prudent : faut-il l'activer ?", "",
-             f"Historique Binance jusqu'au {end}. Régénérer : "
+             f"Historique Binance jusqu'au {jour(end)}. Régénérer : "
              "`python -m research.profil_prudent --cache data_binance --univers data_univers`.", "",
              "Le profil prudent divise le risque de chaque nouvel achat par 2 quand le capital est à plus de "
              "10 % sous son plus haut (option `TG_DD_THROTTLE=0.10:0.5`, désactivée). Les pistes de la semaine "

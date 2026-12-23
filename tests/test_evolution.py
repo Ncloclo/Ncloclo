@@ -17,7 +17,7 @@ from test_panel import _cfg
 
 import trendguard_bot as tg
 import v29
-from panel import assistant as pa
+from panel import rachelle_sujets
 from panel import server as ps
 from test_trendguard import SIM_FROM, synthetic_market
 from trendguard import autonomy
@@ -156,11 +156,11 @@ def test_panel_and_assistant_follow_the_evolved_settings(tmp_path):
     assert "palier de risque 1,25 % par achat (2 % au plus" in row["detail"]
     assert "reprise automatique après 60 jours" in checks["Arrêt d'urgence"]["detail"]
     ctx = {"status": s}
-    ans = pa.local_answer("Le bot peut-il évoluer ?", ctx)["answer"]
+    ans = rachelle_sujets.local_answer("Le bot peut-il évoluer ?", ctx)["answer"]
     assert "Compagnon" in ans and "150 → 175" in ans and "Essai réussi" in ans
     assert "Palier actuel : 1,25 % par achat" in ans
-    assert "Palier actuel : 1,25 %" in pa.local_answer("Quel risque prend-il ?", ctx)["answer"]
-    assert "175 derniers jours" in pa.local_answer("C'est quoi le régime ?", ctx)["answer"]
+    assert "Palier actuel : 1,25 %" in rachelle_sujets.local_answer("Quel risque prend-il ?", ctx)["answer"]
+    assert "175 derniers jours" in rachelle_sujets.local_answer("C'est quoi le régime ?", ctx)["answer"]
     off = ps.build_app(_cfg(tmp_path), demo=True)
     assert off.status()["evolution"] == {"enabled": False} and off.status()["rules"]["regime_sma"] == 150
 
@@ -227,8 +227,8 @@ def test_risk_steps_are_bounded_and_the_file_cannot_force_more(tmp_path):
     for raw, want in ((1.5, 1.5), (1.75, 1.0), (5, 1.0), (True, 1.0), ("2", 1.0), (None, 1.0)):
         with open(ev.state_path(g), "w", encoding="utf-8") as fh:
             json.dump({"risk": {"step": raw, "probation": {"since": 3}}}, fh)
-        assert ev.risk_step_for(g) == want
-    assert ev.risk_step_for(dataclasses.replace(g, evolution=False)) == 1.0
+        assert ev.in_force(g)[1] == want
+    assert ev.in_force(dataclasses.replace(g, evolution=False))[1] == 1.0
     assert ev.summary(g)["risk"] == {"step": 1.0, "pct": 1.0, "base_pct": 1.0, "max_pct": 1.5,
                                      "probation": None, "rest_until": None, "last_text": None}
     assert ev.risk_steps(p, 0.005) == [1.0]                  # sous TG_RISK_PCT : aucun palier

@@ -27,7 +27,8 @@ from . import (
 )
 from . import trend_strategy as ts
 from .bot_types import Slot, last_closed_day
-from .contrats import ContractError, Money, OrderIntent
+from .contrats_base import ContractError, Money
+from .contrats_ordres import OrderIntent
 from .texte import fr, prix, quantite
 
 
@@ -360,7 +361,9 @@ class ExecutionMixin:
                         f"de 1 % du prix pour un achat de {fr(notional, ',.0f')})")
             if drained:
                 return drained
-        except Exception:
+        except Exception as e:               # décision inchangée, mais l'achat se fait sans ce contrôle : on le dit
+            self.logger.warning(f"[RUSE] carnet de {s.base} illisible ({type(e).__name__}) : achat décidé "
+                                "sans cette vérification")
             return None
         return None
 
@@ -551,6 +554,7 @@ class ExecutionMixin:
                 self.state.get("qualite_execution"), a, float(plan["ref_price"]), float(plan["entry"]), None)
             if deferred:
                 learning.note_deferral(self._learning(), "bought", ruse_gain)
+            self._save_state()
             return plan
         sent_at = time.perf_counter()
         res = s.eng.enter_planned(
@@ -590,6 +594,7 @@ class ExecutionMixin:
                           authorization_id=trace["authorization_id"], stop=plan["stop"],
                           reason=str(getattr(res, "name", res)), at=now.isoformat())
         self._save_slot(s)
+        self._save_state()
         return plan if res == v29.EntryResult.OPENED else None
 
     # ---------- Porte d'exécution (porte.py) ----------
@@ -702,7 +707,7 @@ class ExecutionMixin:
             risk_engine=moteur_risque.gate((self.state.get("moteur_risque") or {}).get("pre"), day, now)
             if g.risk_engine else None,
             instrument=self._instrument(plan) if self.live else None,
-            stage=self._stage_limits(plan, equity, day) if self.live else None)
+            stage=self._stage_limits(plan, equity, day) if self.live else None, stored=self.store.healthy)
 
     def _final_validation(self, plan: Dict[str, Any], now: datetime) -> bool:
         """Validation finale juste avant l'ordre (porte.final_validation) :

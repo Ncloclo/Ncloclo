@@ -35,7 +35,7 @@ from trendguard import multi_actifs as ma
 from trendguard import savoir
 from trendguard import strategy_lab as sl
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 CRYPTO = "TrendGuard seule (cryptos)"
@@ -91,7 +91,7 @@ def render(results: List[Tuple[str, Dict[str, Any], Dict[str, Any]]], end: str, 
     per = "2018-2022 : CAGR | baisse | Calmar | 2023 → : CAGR | baisse | Calmar"
     lines = [
         "# Au-delà des cryptos : or, pétrole, devises, indices, obligations", "",
-        f"Historique journalier Yahoo Finance jusqu'au {end} ; règle de TrendGuard transposée "
+        f"Historique journalier Yahoo Finance jusqu'au {jour(end)} ; règle de TrendGuard transposée "
         "(`trendguard/multi_actifs.py`) : paramètres gelés, régime propre à chaque actif (au-dessus de "
         "sa moyenne de 150 séances), achats seulement, sans levier. Régénérer : `python -m "
         "research.multi_actifs --cache data_multi`.", "",

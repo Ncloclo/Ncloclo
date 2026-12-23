@@ -16,11 +16,11 @@ from test_assistant import ctx
 from test_market_watch import NOW, UNIVERSE, _answer, _fetch_bytes, _fetch_json_quiet, _run
 
 from panel import assistant as asst
-from panel import orchestre
+from panel import orchestre, rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import analyste_ia, etude_contradicteur, etude_regles, modeles
 from trendguard import market_watch as mw
-from trendguard.contrats import ContractError
+from trendguard.contrats_base import ContractError
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 KEY = "k" * 20
@@ -203,8 +203,9 @@ def test_routing_policy_ranks_on_measured_values_only():
 
 def test_invented_amounts_are_rejected_and_the_next_model_answers():
     sources = "Capital : 99,16 USDT ; risque 1 % ; position AAVE achetée à 245,30 USDT."
-    assert modeles.invented_amounts("Votre capital est de 99,16 USDT, soit environ 99 USDT.", sources) == []
-    assert modeles.invented_amounts("Vous avez gagné 1 250 $ hier.", sources) == ["1 250 $"]
+    known = orchestre._numbers(sources)
+    assert orchestre.problem("Votre capital est de 99,16 USDT, soit environ 99 USDT.", known, ()) == ("", "")
+    assert orchestre.problem("Vous avez gagné 1 250 $ hier.", known, ()) == ("amount", "1 250 $")
     led = modeles.Ledger("")
     _approve(led, ("openai", "gpt-5-mini"), ("mistral", "mistral-medium-latest"))
     env = {"OPENAI_API_KEY": KEY, "MISTRAL_API_KEY": KEY}
@@ -212,7 +213,7 @@ def test_invented_amounts_are_rejected_and_the_next_model_answers():
     def call(m):
         return ("Votre gain est de 37,50 USDT." if m.provider == "openai" else "Capital : 99,16 USDT."), (5, 5)
     ex = modeles.execute("essai", ("essai", "x"), "capital ?", call, env=env, ledger=led,
-                         verify=lambda t: ", ".join(modeles.invented_amounts(t, sources)))
+                         verify=lambda t: orchestre.problem(t, known, ())[1])
     assert ex.ok and ex.provider == "mistral" and ex.attempts[0]["rejected"] is True
     rejected = led.last(2)[1]
     assert rejected["ok"] == 0 and rejected["error"] == "réponse rejetée : 37,50 USDT"
@@ -281,6 +282,39 @@ def test_chat_adapters_report_tokens_and_refusals():
                 return Resp()
     claude = mw.PROVIDER_BY_NAME["claude"]
     assert modeles.chat_call(claude, KEY, "c", "s", [], claude_factory=lambda k: Client(), refusal="NON") == ("NON", (4, 0))
+
+
+def test_each_ai_gets_a_length_it_accepts():
+    """OpenAI refuse `max_tokens` pour ses modèles qui réfléchissent ; une IA
+    qui réfléchit a de la marge ; un plafond de dépense l'emporte toujours."""
+    seen = {}
+
+    def post(url, payload, headers, timeout):
+        seen.clear()
+        seen.update({k: v for k, v in payload.items() if k.startswith("max_")})
+        return {"choices": [{"message": {"content": "salut"}}], "usage": {}}
+
+    def ask(name, **kw):
+        modeles.chat_call(mw.PROVIDER_BY_NAME[name], KEY, "m", "sys", [{"role": "user", "content": "x"}], post=post, **kw)
+        return dict(seen)
+    assert ask("mistral") == ask("openai") == {}                          # sans demande : la limite du fournisseur
+    assert ask("mistral", out_tokens=1500) == {"max_tokens": 1500}
+    assert ask("openai", out_tokens=1500) == {"max_completion_tokens": 16_000}
+    assert ask("gemini", out_tokens=1500) == {"max_tokens": 16_000}
+    assert ask("openai", out_tokens=1500, ceiling=5000) == {"max_completion_tokens": 5000}
+    assert ask("mistral", ceiling=700) == {"max_tokens": 700}
+    assert modeles.out_limit("claude", None) == 16_000 and modeles.out_limit("claude", 20_000) == 20_000
+    assert modeles.out_limit("local", 600) == 600 and modeles.out_limit("local", None) is None
+
+
+def test_what_is_left_of_the_budget_bounds_the_answer():
+    price = (Decimal("4"), Decimal("20"))
+    text = "x" * 3000                                                     # environ 1 000 jetons : 0,004 $
+    room = modeles.affordable(price, text, Decimal("0.104004"))
+    assert room == 5000 and modeles.cost_of((1001, room), price) <= Decimal("0.104004")
+    assert modeles.affordable(price, text, Decimal("0.004")) == 0         # la question seule prendrait tout
+    assert modeles.affordable(price, "", Decimal("-1")) == 0
+    assert modeles.affordable((Decimal(0), Decimal(0)), text, Decimal("0.01")) == modeles.MAX_OUT
 
 
 def test_claude_thinks_with_room_and_searches_the_web_when_asked():
@@ -367,7 +401,7 @@ def test_rachelle_falls_back_rejects_invented_amounts_then_answers_alone(tmp_pat
     r, snap, st = deep(untested, "Qu'est-ce qu'un stop ?")
     assert st["ia:gemini"]["state"] == "saute" and "Gemini répond" not in snap["answer"]   # jamais évaluée
     rows = modeles.status({}, "absent.db")
-    assert "aucune IA configurée" in asst.local_answer("Quelles IA utilise le bot ?", {"modeles": rows})["answer"]
+    assert "aucune IA configurée" in rachelle_sujets.local_answer("Quelles IA utilise le bot ?", {"modeles": rows})["answer"]
 
 
 def test_the_watch_skips_untested_or_tripped_ais_and_traces_the_others(tmp_path):

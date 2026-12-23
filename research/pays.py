@@ -31,7 +31,7 @@ from research.commun import study_args, write_report
 from trendguard import multi_actifs as ma
 from trendguard import pays
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 PLURAL = {"Développé": "développés", "Émergent": "émergents", "Frontière avancé": "frontières avancés",
@@ -55,12 +55,12 @@ def measure(close: pd.DataFrame, codes: List[str], periods: List[Tuple[str, str]
 
 def render(close: pd.DataFrame, results: Dict[str, Dict[str, Any]], end: str) -> str:
     """Rapport Markdown."""
-    names = ["2018-2022", f"2023 → {end}", f"24/05/2026 → {end}"]
+    names = ["2018-2022", f"2023 → {jour(end)}", f"24/05/2026 → {jour(end)}"]
     count = pays.classes_count()
     lines = [
         "# Les pays du monde, classés", "",
         f"Classement MSCI de juin 2026 (revue d'accessibilité des marchés, annexe II, et résultats de la revue de "
-        f"classement du 23/06/2026) ; cours de Yahoo Finance jusqu'au {end}. Régénérer : "
+        f"classement du 23/06/2026) ; cours de Yahoo Finance jusqu'au {jour(end)}. Régénérer : "
         "`python -m research.pays --cache data_multi`. Le panneau les montre dans la page « Pays du monde », avec "
         "les chiffres de la Banque mondiale (API ouverte, relue chaque semaine).", "",
         f"{len(pays.COUNTRIES)} pays : " + ", ".join(f"{n} {PLURAL[k] if n > 1 else k.lower()}"

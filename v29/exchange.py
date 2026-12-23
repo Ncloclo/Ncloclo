@@ -177,7 +177,7 @@ class ExchangeAdapter:
         try:
             return float(self.exchange.amount_to_precision(
                 self.cfg.symbol, amount))
-        except Exception:
+        except Exception:                         # pas de règle connue (simulation) : quantité telle quelle
             return amount
 
     def round_price(self, price: float, direction: str = "nearest") -> float:
@@ -190,7 +190,7 @@ class ExchangeAdapter:
         try:
             return float(self.exchange.price_to_precision(
                 self.cfg.symbol, price))
-        except Exception:
+        except Exception:                         # pas de règle connue (simulation) : prix tel quel
             return price
 
     def _qty_str(self, amount: float) -> str:
@@ -707,9 +707,17 @@ class ExchangeAdapter:
 
     # ---------- Lecture compte ----------
 
-    def fetch_open_orders(self) -> List[Dict[str, Any]]:
-        """Lève en cas d'erreur (fail-closed)."""
-        return list(self.exchange.fetch_open_orders(self.cfg.symbol) or [])
+    def open_orders(self) -> List[OrderResult]:
+        """Ordres ouverts de la paire, lus un par un. Un ordre illisible est
+        signalé au journal, jamais passé sous silence : c'est peut-être une
+        protection du bot. Lève en cas d'erreur réseau (fail-closed)."""
+        out: List[OrderResult] = []
+        for o in self.exchange.fetch_open_orders(self.cfg.symbol) or []:
+            try:
+                out.append(self._parse_order(o))
+            except Exception as e:
+                self.logger.error(f"[ORD] ordre ouvert illisible sur {self.cfg.symbol}, ignoré ({e}) : {str(o)[:200]}")
+        return out
 
     def fetch_my_trades(self, since_ms: int, limit: int = 500
                         ) -> List[Dict[str, Any]]:

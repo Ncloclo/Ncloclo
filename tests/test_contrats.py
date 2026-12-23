@@ -17,8 +17,8 @@ import trendguard_bot as tg
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import audit, contrats, porte, report_health
 from trendguard import trend_strategy as ts
-from trendguard.contrats import (
-    ContractError,
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ordres import (
     ExecutionAuthorization,
     OrderIntent,
     RiskDecision,
@@ -94,7 +94,7 @@ def test_decision_authorization_and_safe_mode_contracts():
 def test_gate_approves_the_normal_purchase():
     d = porte.check(_intent(), _pf(), P, NOW)
     assert d.status == "APPROVED" and d.approved_size == 0.5 and not d.blocking_reasons
-    assert len(d.limit_checks) == 19 and all(ok for _n, ok, _d in d.limit_checks)
+    assert len(d.limit_checks) == 20 and all(ok for _n, ok, _d in d.limit_checks)
     assert d.open_risk_pct == 3.0 and d.exposure_pct == pytest.approx(50.01)
     a = porte.authorize(d, _pf(), NOW)
     assert a.authorized and a.risk_check_id == d.risk_check_id and a.authorization_id.startswith("A-")

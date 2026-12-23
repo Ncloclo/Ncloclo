@@ -33,7 +33,7 @@ import v29
 
 from . import acceptation, evolution
 from . import trend_strategy as ts
-from .contrats import TwinReport
+from .contrats_rapports import TwinReport
 from .texte import fr, fr_plain, jour
 
 VERSION = "jumeau-1.0.0"

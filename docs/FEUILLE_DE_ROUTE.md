@@ -192,8 +192,8 @@ Contrats de données → Base de données et journal financier → Noyau cogniti
 | Propriétaire | bot |
 | Dépend de | Données de marché et qualité (données), Socle multi-modèles d'IA (souple) |
 | Bloque | Moteur quantitatif (laboratoire, risque d'un jour, résistance, attribution), Stratégie et évolution encadrée, Recherche autonome, Cœur d'intelligence financière |
-| Code | `trendguard/savoir.py`, `trendguard/market_watch.py`, `trendguard/regimes.py`, `trendguard/evenements.py` |
-| Tests | `tests/test_savoir.py`, `tests/test_market_watch.py`, `tests/test_analyse.py` |
+| Code | `trendguard/savoir.py`, `trendguard/collecte.py`, `trendguard/market_watch.py`, `trendguard/regimes.py`, `trendguard/evenements.py` |
+| Tests | `tests/test_savoir.py`, `tests/test_collecte.py`, `tests/test_market_watch.py`, `tests/test_analyse.py` |
 | Contrats | `KnowledgeHold.v1`, `AIOpinion.v1`, `ModelDisagreement.v1` |
 | Documentation | [`SAVOIR.md`](SAVOIR.md), [`REGIMES.md`](REGIMES.md) |
 | Sécurité | sources jugées sur les cours réels ; seul un retrait annoncé par Binance bloque un achat |
@@ -415,8 +415,8 @@ Contrats de données → Base de données et journal financier → Noyau cogniti
 | Propriétaire | vous |
 | Dépend de | Sécurité de base (sécurité), Observabilité et audit (données), Socle multi-modèles d'IA (souple) |
 | Bloque | Centre de commande 3D |
-| Code | `panel/server.py`, `panel/assistant.py`, `panel/static/app.js`, `panel/interface.py` |
-| Tests | `tests/test_panel.py`, `tests/test_assistant.py`, `tests/test_interface.py` |
+| Code | `panel/server.py`, `panel/assistant.py`, `panel/orchestre.py`, `panel/static/app.js`, `panel/interface.py` |
+| Tests | `tests/test_panel.py`, `tests/test_assistant.py`, `tests/test_orchestre.py`, `tests/test_interface.py` |
 | Contrats | `PanelCommand.v1`, `InterfaceReadinessReport.v1` |
 | Documentation | [`README.md`](README.md), [`INTERFACE.md`](INTERFACE.md) |
 | Sécurité | mot de passe, ce PC seulement, Rachelle refuse les secrets ; chaque commande classée, aucune n'exécute un ordre |

@@ -10,12 +10,13 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import synthetic_market
 from trendguard import contrats, evolution, jumeau, report_health
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, TwinReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import TwinReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 START = "2024-07-01"
@@ -123,7 +124,7 @@ def test_the_quality_and_its_contract(market, monkeypatch, tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path, market):
-    r = asst.local_answer("parle moi du jumeau numerique", {})["answer"]
+    r = rachelle_sujets.local_answer("parle moi du jumeau numerique", {})["answer"]
     assert "Jumeau numérique" in r and "Monte-Carlo" in r and "je n'agis pas" in r
     g = GuardConfig(lock_file=str(tmp_path / "x.lock"), db_file=str(tmp_path / "x.db"))
     line = next(x for x in report_health.analysis_checks(g, {}) if x["label"] == "Jumeau numérique")

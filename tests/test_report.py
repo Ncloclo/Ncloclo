@@ -17,7 +17,7 @@ from test_panel import _cfg
 
 import trendguard_bot as tg
 import v29
-from panel import assistant as pa
+from panel import rachelle_sujets
 from panel import server as ps
 from trendguard import alerts
 from trendguard import evolution as ev
@@ -413,7 +413,7 @@ def test_panel_shows_the_report_and_its_delivery(tmp_path):
     assert app.api("POST", "/api/report/run", {}, {})[1]["ok"] is False    # démonstration
     row = next(c for c in app.security_view()["checks"] if c["label"] == "Rapport quotidien")
     assert "conformes sur" in row["detail"] and "vérifiés" in row["detail"]
-    ans = pa.local_answer("Que dit le rapport du jour ?", {"report": r})["answer"]
+    ans = rachelle_sujets.local_answer("Que dit le rapport du jour ?", {"report": r})["answer"]
     assert "Rapport quotidien du" in ans and "Réglages ▸ Rapport quotidien" in ans
     live = ps.build_app(_cfg(tmp_path, evolution=False), demo=False)
     live.hub = SimpleNamespace(last={}, status=lambda: [{"name": "email", "label": "E-mail", "enabled": True}])

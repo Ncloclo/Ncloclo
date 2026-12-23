@@ -10,10 +10,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from trendguard import contrats, ingenierie, report_health, report_security, systeme
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, EngineeringReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import EngineeringReport
 
 NOW = datetime(2026, 10, 9, 12, 0, tzinfo=timezone.utc)
 LOG = ("abc1234\x1fÉtape 30 du prompt : ingénierie et exploitation\x1fClovis\x1f2026-10-09T11:00:00Z\x1f"
@@ -84,7 +85,7 @@ def test_the_quality_and_its_contract(tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("comment le code du bot change", {})["answer"]
+    r = rachelle_sujets.local_answer("comment le code du bot change", {})["answer"]
     assert "Ingénierie" in r and "Pull Request" in r and "je n'agis pas" in r
     g = GuardConfig(lock_file=str(tmp_path / "x.lock"), db_file=str(tmp_path / "x.db"))
     line = next(x for x in report_health.analysis_checks(g, {}) if x["label"] == "Ingénierie et exploitation")

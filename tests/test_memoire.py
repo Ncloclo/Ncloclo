@@ -11,11 +11,12 @@ from datetime import datetime, timezone
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import contrats, memoire, report_health
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, MemoryHealthReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import MemoryHealthReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 
@@ -101,7 +102,7 @@ def test_the_examination_and_its_contract(ran):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("que sait la memoire du bot", {"memoire": {"text": "120 entités"}})["answer"]
+    r = rachelle_sujets.local_answer("que sait la memoire du bot", {"memoire": {"text": "120 entités"}})["answer"]
     assert "Mémoire" in r and "sources de vérité" in r and "je n'agis pas" in r
     g = GuardConfig(lock_file=str(tmp_path / "x.lock"), db_file=str(tmp_path / "x.db"))
     line = next(x for x in report_health.analysis_checks(g, {}) if x["label"] == "Mémoire")

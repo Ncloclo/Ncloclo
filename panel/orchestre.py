@@ -53,12 +53,17 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+import v29
 from trendguard import assimilation as asm
 from trendguard import documents, modeles, profil
 from trendguard import market_watch as mw
 from trendguard.texte import fr, jour_heure
 
-from . import assistant as asst
+from .rachelle_commun import EXTRA_NAMES, asset_label, assets_named, plain
+from .rachelle_fr import GLOSSARY
+from .rachelle_garde import guard, redact
+from .rachelle_passages import GENERIC, PUBLIC_KINDS, relevant_passage
+from .rachelle_sujets import SOCIAL, match, speaks, topic_text
 
 MAX_JOBS = 20                  # réponses approfondies gardées en mémoire, au plus
 JOB_TTL = 30 * 60              # une réponse approfondie est oubliée 30 minutes après la fin
@@ -296,7 +301,7 @@ STRONG = ("approfondi", "approfondie", "approfondis", "approfondir", "en detail"
 # d'emploi du panneau) : approfondis seulement sur demande.
 FACT_TOPICS = frozenset({"status", "positions", "trades", "performance", "universe", "anticipation", "conversion",
                          "meteo", "capacites", "rachelle", "account", "keys", "phone", "phone_setup", "interface",
-                         "alerts", "autonomy", "selection", "paiements", "sante"}) | frozenset(asst.SOCIAL)
+                         "alerts", "autonomy", "selection", "paiements", "sante"}) | frozenset(SOCIAL)
 
 
 def wanted(message: str, local: Dict[str, Any], deep: bool = False,
@@ -312,7 +317,7 @@ def wanted(message: str, local: Dict[str, Any], deep: bool = False,
         return True, "w_files"
     if deep:
         return True, "w_deep"
-    text = f" {asst.plain(message)} "
+    text = f" {plain(message)} "
     topics = list(local.get("topics") or [])
     best = topics[0] if topics else ""
     if best == "meteo":
@@ -323,7 +328,7 @@ def wanted(message: str, local: Dict[str, Any], deep: bool = False,
     if not topics:
         return (True, "w_unknown") if _content(message) else (False, "")
     explain = strong or any(f" {w} " in text for w in DEEP)
-    if best in asst.GLOSSARY:
+    if best in GLOSSARY:
         return (False, "") if " bot " in text and not explain else (True, "w_notion")
     if best == "asset":
         return True, "w_asset"
@@ -341,8 +346,8 @@ BULLET = re.compile(r"^(\s*(?:[-*•]|\d+[.)])\s+)")
 PERCENT = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*%")
 URL = re.compile(r"https?://[^\s<>\"'«»()\[\]]+")
 CONSULTED = "\n\nSources consultées :"
-_NAMES = {asst.plain(n) for names in list(mw.ASSET_NAMES.values()) + list(asst.EXTRA_NAMES.values())
-          for n in names} | set(mw.ASSET_NAMES) | set(asst.EXTRA_NAMES)
+_NAMES = {plain(n) for names in list(mw.ASSET_NAMES.values()) + list(EXTRA_NAMES.values())
+          for n in names} | set(mw.ASSET_NAMES) | set(EXTRA_NAMES)
 _SUBJECTS = "|".join(sorted({re.escape(n) for n in _NAMES if n} | {
     "prix", "cours", "marche", "marches", "crypto", "cryptos", "cryptomonnaie", "cryptomonnaies", "action",
     "actions", "bourse", "token", "tokens", "jeton", "jetons", "altcoin", "altcoins", "price", "prices", "market",
@@ -367,13 +372,18 @@ FR_WORDS = frozenset("le la les des est et une pour que qui dans sur pas vous du
 EN_WORDS = frozenset("the and is are of to for that with this you not it on be".split())
 
 
+_NUM = r"(\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,](\d+))?"
+AMOUNT = re.compile(_NUM + r"\s*(?:USDT|USDC|USD|\$|€|dollars?|euros?)(?![A-Za-z])", re.I)
+NUMBER = re.compile(r"(?<![\w.,])" + _NUM)
+
+
 def _number(intpart: str, frac: Optional[str]) -> float:
     return float(re.sub(r"\D", "", intpart) + ("." + frac if frac else ""))
 
 
 def _numbers(text: str) -> List[float]:
     """Les nombres d'un texte (espaces des milliers et virgule compris)."""
-    return [_number(m.group(1), m.group(2)) for m in modeles.NUMBER_RE.finditer(text or "")]
+    return [_number(m.group(1), m.group(2)) for m in NUMBER.finditer(text or "")]
 
 
 def _known(v: float, known: Sequence[float], tol: float) -> bool:
@@ -401,7 +411,7 @@ def problem(sentence: str, known: Sequence[float], urls: Sequence[str]) -> Tuple
     Un montant ou un pourcentage absent des sources, un lien absent des
     sources, une promesse de gain, un conseil personnalisé, une prévision
     de prix (sauf phrase négative : « personne ne sait si… »)."""
-    for m in modeles.AMOUNT_RE.finditer(sentence):
+    for m in AMOUNT.finditer(sentence):
         if not _known(_number(m.group(1), m.group(2)), known, 0.01):
             return "amount", m.group(0).strip()
     for m in PERCENT.finditer(sentence):
@@ -412,7 +422,7 @@ def problem(sentence: str, known: Sequence[float], urls: Sequence[str]) -> Tuple
     for u in URL.findall(sentence):
         if _url_key(u) not in urls:
             return "url", u
-    p = f" {asst.plain(BULLET.sub('', sentence))} "
+    p = f" {plain(BULLET.sub('', sentence))} "
     negative = bool(NEGATION.search(p))
     if PROMISE.search(p) and not negative:
         return "promise", ""
@@ -432,7 +442,7 @@ def check(text: str, sources: str, allowed: Sequence[str] = (), speak: str = "")
     écartée (`ok` faux, `reason` : code de L sans « r_ »). Les secrets sont
     masqués ; les sources consultées par Claude (recherche web) restent
     citables."""
-    text = asst.redact(str(text or "").strip())
+    text = redact(str(text or "").strip())
     body, _sep, tail = text.partition(CONSULTED)
     consulted = [u.strip() for u in tail.split(";") if u.strip().startswith("http")]
 
@@ -479,7 +489,7 @@ def check(text: str, sources: str, allowed: Sequence[str] = (), speak: str = "")
 def needs_btc(text: str) -> bool:
     """Une réponse cite un résultat historique (en %) sans le comparer au
     bitcoin conservé : la règle du projet veut cette comparaison."""
-    p = asst.plain(text)
+    p = plain(text)
     return bool(BACKTEST.search(p)) and "%" in text and not re.search(r"\b(?:bitcoin|btc)\b", p)
 
 
@@ -520,7 +530,7 @@ QUANT = frozenset({"rsi", "macd", "sma", "bollinger", "atr", "volume", "support"
 
 def _content(text: str) -> List[str]:
     """Les mots qui disent le sujet d'une question (mots généraux retirés)."""
-    return [w for w in documents.words(text) if w not in asst.GENERIC]
+    return [w for w in documents.words(text) if w not in GENERIC]
 
 
 def _excerpt(text: str, n: int) -> str:
@@ -563,7 +573,7 @@ def _core(local: Dict[str, Any]) -> str:
     if not topics:
         return ""
     lines = str(local.get("answer") or "").split("\n")
-    if topics[0] not in asst.SOCIAL and len(lines) >= 3:
+    if topics[0] not in SOCIAL and len(lines) >= 3:
         lines = lines[1:-1]
     return "\n".join(lines).strip()
 
@@ -577,7 +587,7 @@ def _history(history: Any) -> List[Dict[str, str]]:
             continue
         role = "assistant" if h.get("role") == "assistant" else "user"
         text = re.sub(r"\s+", " ", str(h.get("text") or ""))[:600]
-        if text and (role == "assistant" or asst.guard(text) is None):
+        if text and (role == "assistant" or guard(text) is None):
             out.append({"role": role, "text": text})
     return out
 
@@ -621,8 +631,7 @@ def _novel(best: str, others: List[Dict[str, Any]], limit: int = 4) -> List[str]
 
 
 def _http_get(url: str, timeout: float) -> bytes:
-    from trendguard.savoir import http_get  # import tardif : savoir charge beaucoup de choses
-    return http_get(url, timeout)
+    return mw.http_get(url, timeout)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -696,7 +705,7 @@ class Orchestra:
         ok, why = wanted(hint or message, local, deep, files)
         if not ok or not str(message or "").strip():
             return None
-        speak = asst.speaks(lang)
+        speak = speaks(lang)
         now = self.clock()
         job = Job(uuid.uuid4().hex[:12], str(message), str(hint or ""), str(lang or "fr"), speak, dict(ctx),
                   dict(local), list(files), _history(history), _l(speak, why), now)
@@ -786,7 +795,7 @@ class Orchestra:
         return tools
 
     def _web_on(self) -> bool:
-        return (self.env.get("TG_RACHELLE_WEB") or "true").strip().lower() not in ("0", "false", "non", "no")
+        return v29._env_b("TG_RACHELLE_WEB", True, self.env, unknown=False)
 
     # ---------- Itinéraire ----------
 
@@ -841,7 +850,7 @@ class Orchestra:
                 s["ms"] = int((now - s.get("t0", now)) * 1000)
             s["state"] = state
             if detail:
-                s["detail"] = asst.redact(detail)[:300]
+                s["detail"] = redact(detail)[:300]
 
     # ---------- Travail ----------
 
@@ -884,7 +893,7 @@ class Orchestra:
         self._step(job, "auditeur", "ok", _l(sp, "audit", grade=_l(sp, "g_" + grade), why="; ".join(why))
                    + (_l(sp, "learned") if learned else ""))
         with job.lock:
-            job.answer = asst.redact(answer)
+            job.answer = redact(answer)
             job.grade = _l(sp, "g_" + grade)
             job.audit = why
             job.state = "fini"
@@ -954,12 +963,12 @@ class Orchestra:
         des cryptos citées (données du panneau)."""
         ctx = dict(job.ctx, message=job.question)
         topics = list(job.local.get("topics") or [])
-        named = asst.assets_named(job.question, ctx)
+        named = assets_named(job.question, ctx)
         shown = [_core(job.local)] if topics else []
-        card = asst.topic_text("asset", ctx, job.speak) if named else ""
+        card = topic_text("asset", ctx, job.speak) if named else ""
         if card and card.split("\n", 1)[0] not in "\n".join(shown):    # la fiche, si la réponse ne l'a pas montrée
             shown.append(card)
-        extra = [] if "status" in topics else [asst.topic_text("status", ctx, job.speak)]
+        extra = [] if "status" in topics else [topic_text("status", ctx, job.speak)]
         with job.lock:
             job.facts = "\n\n".join(p for p in shown if p)
         text = "\n\n".join(p for p in shown + extra if p).replace("**", "")
@@ -972,12 +981,12 @@ class Orchestra:
         sélection, diagnostic, risque…), tirées de son état du moment."""
         ctx = dict(job.ctx, message=job.question)
         topics = list(job.local.get("topics") or [])
-        shown = set(job.local.get("shown") or topics[:1]) | set(asst.SOCIAL) | {"asset", "meteo"}
-        related = [tid for score, tid in asst.match(job.question, job.speak)
+        shown = set(job.local.get("shown") or topics[:1]) | set(SOCIAL) | {"asset", "meteo"}
+        related = [tid for score, tid in match(job.question, job.speak)
                    if score >= 2 and tid not in shown][:3]
         pieces, titles = [], []
         for tid in related:
-            text = asst.topic_text(tid, ctx, job.speak).strip()
+            text = topic_text(tid, ctx, job.speak).strip()
             if not text:
                 continue
             m = re.match(r"\*\*([^*]{2,60})\*\*", text)
@@ -995,12 +1004,12 @@ class Orchestra:
         if self.library is None:
             return [], "saute", _l(sp, "no_library")
         found = self.library.search(f"{job.message} {job.hint}".strip(), 6)
-        good = [p for p in found if p.get("id") not in job.files and asst.relevant_passage(job.question, p)][:3]
+        good = [p for p in found if p.get("id") not in job.files and relevant_passage(job.question, p)][:3]
         if not good:
             return [], "vide", _l(sp, "mem_none", n=len(found))
-        pieces = [_piece("appris" if p.get("kind") in asst.PUBLIC_KINDS else "document", "memoire",
+        pieces = [_piece("appris" if p.get("kind") in PUBLIC_KINDS else "document", "memoire",
                          str(p.get("name") or ""), _excerpt(p.get("text", ""), 900),
-                         private=p.get("kind") not in asst.PUBLIC_KINDS) for p in good]
+                         private=p.get("kind") not in PUBLIC_KINDS) for p in good]
         mine = sum(1 for p in pieces if p["private"])
         return pieces, "ok", _l(sp, "mem_ok", n=len(pieces)) + (_l(sp, "mem_private", n=mine) if mine else "")
 
@@ -1008,7 +1017,7 @@ class Orchestra:
         """Les actualités chargées par le panneau qui parlent de la question
         (crypto citée, ou deux mots de la question)."""
         items = (job.ctx.get("news") or {}).get("items") or []
-        named = set(asst.assets_named(job.question, job.ctx))
+        named = set(assets_named(job.question, job.ctx))
         q = set(_content(job.question))
         keep = []
         for i in items:
@@ -1029,15 +1038,15 @@ class Orchestra:
         d'avance) pour les cryptos citées et la notion reconnue, sinon les
         mots utiles de la question."""
         out: List[Tuple[str, str, bool]] = []
-        for a in asst.assets_named(job.question, job.ctx)[:2]:
-            name = asst.asset_label(a).split(" (")[0]
+        for a in assets_named(job.question, job.ctx)[:2]:
+            name = asset_label(a).split(" (")[0]
             out.append((f"{name} cryptomonnaie", f"{name} cryptocurrency", True))
         for tid in list(job.local.get("topics") or [])[:2]:
             if tid in WEB_TOPICS and len(out) < 2:
                 out.append((WEB_TOPICS[tid][0], WEB_TOPICS[tid][1], True))
         if not out:
             toks = [t for t in re.findall(r"[^\W\d_]{3,}", job.question)
-                    if documents.words(t) and documents.words(t)[0] not in asst.GENERIC][:5]
+                    if documents.words(t) and documents.words(t)[0] not in GENERIC][:5]
             if toks:
                 out.append((" ".join(toks), " ".join(toks), False))
         return out
@@ -1251,7 +1260,7 @@ class Orchestra:
         room = int(0.75 * modeles.local_context(self.env) * modeles.CHARS_PER_TOKEN) - len(system) - 200
         briefs = {"LOCAL": self._dossier(job, facts, pieces, True, max(1500, min(LOCAL_BRIEF, room))),
                   "CLOUD": self._dossier(job, facts, pieces, False, CLOUD_BRIEF)}
-        web = (self.env.get("TG_RACHELLE_IA_WEB") or "true").strip().lower() not in ("0", "false", "non", "no")
+        web = v29._env_b("TG_RACHELLE_IA_WEB", True, self.env, unknown=False)
 
         def ask(sid: str, provider: str, label: str, kind: str) -> Optional[Dict[str, Any]]:
             if kind == "CLOUD" and private:
@@ -1457,7 +1466,7 @@ class Orchestra:
         changent)."""
         topics = list(job.local.get("topics") or [])
         if (grade != "high" or private or self.demo or self.library is None or job.files
-                or (topics and topics[0] not in asst.GLOSSARY) or asst.assets_named(job.question, job.ctx)):
+                or (topics and topics[0] not in GLOSSARY) or assets_named(job.question, job.ctx)):
             return False
         cited = [f"[{p['n']}] {p['title']}" + (f" ({p['url']})" if p["url"] else "") for p in pieces if p["n"]]
         text = (f"Question : {job.question}\n\nRéponse vérifiée de Rachelle ({jour_heure(_now_iso(self.clock()))}) :\n"

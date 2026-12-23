@@ -39,10 +39,11 @@ import v29
 from . import moteur_backtest as mb
 from . import porte
 from . import trend_strategy as ts
-from .contrats import POLICY_ACTIONS, ContractError, OrderIntent, PolicyDecision
+from .contrats_base import ContractError
+from .contrats_ordres import POLICY_ACTIONS, OrderIntent, PolicyDecision
 from .texte import fr, fr_plain
 
-REGISTRY_VERSION = "politiques-1.2.0"     # 1.1.0 (étape 16) : POL-EXCHANGE-RULES ; 1.2.0 (17) : POL-LIVE-STAGE
+REGISTRY_VERSION = "politiques-1.3.0"     # 1.1.0 : POL-EXCHANGE-RULES ; 1.2.0 : POL-LIVE-STAGE ; 1.3.0 : POL-DATABASE
 TTL_SECONDS = porte.AUTH_SECONDS
 ACTIONS = POLICY_ACTIONS
 SEVERITY = {a: k for k, a in enumerate(ACTIONS)}           # la plus grave l'emporte
@@ -86,6 +87,8 @@ REGISTRY: Tuple[Dict[str, Any], ...] = (
          "FREEZE_ACCOUNT", "Arrêt d'urgence", "KILL_SWITCH"),
     _pol("POL-SAFE-MODE", "Mode sûr inactif", "OPERATIONAL", "SECURITY", _f("safe_mode", "==", False), "SAFE_MODE",
          "Mode sûr", "SAFE_MODE"),
+    _pol("POL-DATABASE", "Base du bot qui s'écrit (un achat est toujours enregistré)", "OPERATIONAL", "DATA",
+         _f("stored", "==", True), "BLOCK", "Base du bot", "DATABASE_NOT_WRITTEN"),
     _pol("POL-NO-TRADE-GUARD", "Garde « pas de trade » du jour", "RISK", "HARD_RISK",
          _f("garde_blocked", "==", 0), "NO_TRADE", "Garde du jour", "NO_TRADE_GUARD"),
     _pol("POL-DECISION-DAY", "Décision du jour (données fraîches)", "DATA", "DATA",
@@ -138,7 +141,7 @@ def context(intent: OrderIntent, pf: porte.Portfolio, p: Any, events_soon: int =
     held = dict(pf.held_risk)
     return {"live": pf.live, "live_armed": pf.live_armed,
             "production_ok": pf.production is None or bool(pf.production[0]), "halted": pf.halted,
-            "safe_mode": pf.safe_mode.active, "garde_blocked": len(pf.garde_blocked),
+            "safe_mode": pf.safe_mode.active, "stored": pf.stored, "garde_blocked": len(pf.garde_blocked),
             "decision_day_ok": intent.decision_day == pf.expected_day, "in_universe": intent.asset in pf.universe,
             "allowed": intent.asset in pf.allowed, "vetoed": intent.asset in pf.vetoed, "held": intent.asset in held,
             "bought_today": intent.idempotency_key in pf.bought_today, "positions_after": len(held) + 1,

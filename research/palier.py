@@ -37,7 +37,7 @@ import pandas as pd
 from research.commun import load_binance, study_args
 from trendguard import evolution
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 KILL = 0.40
 PROFILE = ((0.10, 0.5),)          # profil prudent du bot (TG_DD_THROTTLE=0.10:0.5)
@@ -332,7 +332,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     base = dataclasses.replace(ts.TrendParams(), dd_throttle=PROFILE)
     pre = ts.precompute(close, volume, base)
     eras = [("2018-01-01", "2022-12-31"), ("2023-01-01", end)]
-    print(f"Données Binance jusqu'au {end} ({len(close.columns)} paires), profil prudent du bot, "
+    print(f"Données Binance jusqu'au {jour(end)} ({len(close.columns)} paires), profil prudent du bot, "
           f"arrêt d'urgence à −{fr(KILL * 100, '.0f')} %.\n")
     fixed_steps(close, volume, pre, base, eras)
     market_rules(close, volume, pre, base, eras)

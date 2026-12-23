@@ -10,10 +10,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from trendguard import moteur_backtest as mb
 from trendguard import trend_strategy as ts
-from trendguard.contrats import NO_GUARANTEE, BacktestResult, ContractError
+from trendguard.contrats_analyse import NO_GUARANTEE, BacktestResult
+from trendguard.contrats_base import ContractError
 
 P = ts.TrendParams()
 
@@ -247,5 +248,5 @@ def test_the_full_validation_measures_everything(market):
 
 
 def test_rachelle_explains_the_validation():
-    a = asst.local_answer("le backtest est il valide ? validation du backtest", {})["answer"]
+    a = rachelle_sujets.local_answer("le backtest est il valide ? validation du backtest", {})["answer"]
     assert "python trendguard_bot.py validation" in a and "jamais une garantie" in a

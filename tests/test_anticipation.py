@@ -103,7 +103,8 @@ def test_bear_market_and_probability_grow_as_the_close_nears():
 
 def test_tiny_prices_keep_their_significant_digits():
     """PEPE vaut quelques millionièmes de dollar : jamais « 0,00000 »."""
-    assert an._px(0.0000046) == "0,000004600" and an._px(84_000.0) == "84 000" and an._px(0.25) == "0,2500"
+    tips = [an.regime_tip({"bull_now": False, "prob_bear": 1.0, "threshold": x}) for x in (0.0000046, 84_000.0, 0.25)]
+    assert [t.rsplit("sous ", 1)[1] for t in tips] == ["0,000004600 $.", "84 000 $.", "0,2500 $."]
 
 
 def test_alerts_are_sent_once_per_evening():
