@@ -1213,7 +1213,10 @@ class Orchestra:
         head = [f"QUESTION : {job.message}"]
         if job.hint and job.hint != job.message:
             head.append(f"QUESTION EN ANGLAIS : {job.hint}")
-        talk = [f"{'Vous' if h['role'] == 'user' else 'Rachelle'} : {h['text']}" for h in job.history]
+        # Une réponse passée de Rachelle peut citer vos documents : une IA en
+        # ligne n'en reçoit que vos questions.
+        talk = [f"{'Vous' if h['role'] == 'user' else 'Rachelle'} : {h['text']}" for h in job.history
+                if private_ok or h["role"] == "user"]
         srcs = [p for p in pieces if p["n"] and (private_ok or not p["private"])]
         pub = [p for p in srcs if not p["private"]]
         mine = [p for p in srcs if p["private"]]

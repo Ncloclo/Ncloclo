@@ -186,19 +186,28 @@ class ExecutionMixin:
 
     def _exit_due(self, a: str, reason: str, why: str) -> bool:
         """Vente encore due : gardée dans l'état (elle survit à un
-        redémarrage), signalée une fois, retentée au prochain cycle."""
+        redémarrage), signalée une fois, retentée au prochain cycle, puis de
+        moins en moins souvent (1, 3, 7, 15 min) : chaque essai lève le stop
+        de Binance quelques instants avant de le reposer."""
         book = self.state.setdefault("pending_exits", {})
         e = book.get(a)
         if e is None:
             book[a] = {"reason": reason, "since": self._now.isoformat(), "tries": 1, "why": why}
             self.logger.error(f"[VENTE] {a.upper()} : {why} → position encore détenue, nouvel essai "
-                              "à chaque cycle")
+                              "au prochain cycle")
             self.notifier(f"⚠️ TrendGuard : vente de {a.upper()} non confirmée ({why}). Nouvel essai "
-                          "chaque minute ; le stop posé chez Binance reste en place.", critical=True,
+                          "automatique ; le stop posé chez Binance reste en place.", critical=True,
                           dedup_key=f"tg-exit-{a}-{self._now:%Y%m%d}")
         else:
-            e.update(tries=int(e.get("tries", 1)) + 1, why=why)
+            self._exit_failed(e, why)
         return False
+
+    EXIT_RETRY_MAX_SEC = 900
+
+    def _exit_failed(self, e: Dict[str, Any], why: str) -> None:
+        n = int(e.get("tries", 1)) + 1
+        wait = min(60 * (2 ** min(n - 1, 10) - 1), self.EXIT_RETRY_MAX_SEC)
+        e.update(tries=n, why=why, next=self._now.timestamp() + wait)
 
     def _retry_exits(self) -> None:
         """Nouvel essai des ventes dues. Une vente décidée à la clôture n'est
@@ -213,13 +222,15 @@ class ExecutionMixin:
                 continue
             if self.live and s.ctx.pending_order:     # vente ambiguë : résolue par resolve_pending
                 continue
+            if self._now.timestamp() < float(e.get("next") or 0):
+                continue
             try:
                 if self._execute_exit(a, str(e.get("reason") or "STOP"), None):
                     self.logger.warning(f"[VENTE] {a.upper()} vendue après {e.get('tries', 1)} essai(s) raté(s)")
                     self._note_asset(a, "sold", "Vendue après un nouvel essai : la première vente n'avait pas "
                                                 "été confirmée")
             except Exception as err:                  # réseau : prochain cycle
-                e.update(tries=int(e.get("tries", 1)) + 1, why=type(err).__name__)
+                self._exit_failed(e, type(err).__name__)
 
     def _raise_exchange_stops(self, holdings: Dict[str, ts.Holding],
                               snap: Dict[str, Dict[str, float]],

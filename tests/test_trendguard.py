@@ -991,3 +991,17 @@ def test_a_failed_closing_sale_is_retried_until_it_goes_through(logger, fault):
     assert not slot.ctx.position.in_position and not bot.state["pending_exits"]
     assert len(bot.state["trades"]) == n + 1
     assert not [o for o in fake.orders.values() if o["status"] == "NEW" and o["side"] == "sell"]
+
+
+def test_repeated_failed_sales_are_spaced_out(logger):
+    """Chaque essai lève le stop de Binance un instant : les nouveaux essais
+    s'espacent jusqu'à 15 minutes au lieu de se répéter chaque minute."""
+    close, _volume = synthetic_market()
+    bot, _fb = make_bot("paper", close, logger)
+    assert bot.boot()
+    t0, waits = datetime(2026, 1, 1, tzinfo=timezone.utc), []
+    bot._now = t0
+    for _ in range(7):
+        bot._exit_due("btc", "STOP", "essai")
+        waits.append(round(float(bot.state["pending_exits"]["btc"].get("next") or t0.timestamp()) - t0.timestamp()))
+    assert waits == [0, 60, 180, 420, 900, 900, 900]

@@ -145,6 +145,10 @@ def test_the_live_gate_opens_only_when_every_condition_is_met(tmp_path):
     asleep, env3 = _ready_world(tmp_path / "endormi", down_h=60)       # arrêté 60 h sur 7 jours
     g8 = chantiers.live_gate(asleep, {}, now=NOW, env=env3)
     assert not g8["open"] and len(g8["missing"]) == 1 and "disponibilité : 64 %" in g8["missing"][0]
+    # En réel, l'essai paper est arrêté depuis longtemps : sa mesure ne se périme pas.
+    for days in (1, 8, 30):
+        later = chantiers.live_gate(g, {}, now=NOW + timedelta(days=days), env=env)
+        assert not any("disponibilité" in m for m in later["missing"]), (days, later["missing"])
     chantiers.note_verification(g, True, True)                                             # testnet : ne compte pas
     assert not chantiers.live_gate(g, {}, now=NOW, env=env)["open"]
 

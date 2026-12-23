@@ -5,7 +5,7 @@ Partie du moteur V29 (paquet v29, anciennement v29.py).
 from __future__ import annotations
 
 import os
-from typing import Dict
+from typing import Dict, FrozenSet
 
 VERSION_MODULE = "V29.6"
 # Les fichiers d'état par défaut sont placés à côté du programme (et non
@@ -16,9 +16,18 @@ SCHEMA_VERSION = 11
 
 # Fichier .env (python-dotenv), à côté du programme.
 
+DOTENV_KEYS: FrozenSet[str] = frozenset()
 try:
-    from dotenv import load_dotenv
-    load_dotenv(os.path.join(APP_DIR, ".env"))
+    from dotenv import dotenv_values, load_dotenv
+    _ENV_PATH = os.path.join(APP_DIR, ".env")
+    load_dotenv(_ENV_PATH)
+    # Variables dont la valeur est celle du .env : un programme lancé par
+    # celui-ci ne doit pas en hériter (autonomy.child_env), sinon il garderait
+    # les anciens réglages malgré un .env modifié. Comparées par valeur : VS
+    # Code (python.terminal.useEnvFile) les place déjà dans ses terminaux. Une
+    # valeur différente, posée par le terminal ou Docker, reste transmise.
+    DOTENV_KEYS = frozenset(k for k, v in dotenv_values(_ENV_PATH).items()
+                            if v is not None and os.environ.get(k) == v)
 except ImportError:
     pass
 

@@ -517,8 +517,11 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     items.append(("Essai paper : trades clos", n >= PAPER_TRADES_MIN, f"{n} sur {PAPER_TRADES_MIN} au moins"))
     # Un bot arrêté la moitié du temps décide en retard et ne surveille rien :
     # la durée de l'essai compte des jours de calendrier, pas de marche.
-    week = uptime.summary(paper.get("uptime"), paper.get("last_cycle_ts"), paper.get("stopped_at"),
-                          now.timestamp())["week_pct"]
+    # En réel, l'essai paper est terminé : mesuré à son dernier cycle, sinon la
+    # porte se refermerait seule quelques jours après le passage en réel.
+    last = float(paper.get("last_cycle_ts") or 0)
+    ref = min(now.timestamp(), last) if live and last else now.timestamp()
+    week = uptime.summary(paper.get("uptime"), last or None, paper.get("stopped_at"), ref)["week_pct"]
     items.append(("Essai paper : disponibilité", week is not None and week >= UPTIME_MIN_PCT,
                   "non mesurée" if week is None else
                   f"{fr(week, '.0f')} % du temps sur 7 jours ({fr(UPTIME_MIN_PCT, '.0f')} % au moins)"))

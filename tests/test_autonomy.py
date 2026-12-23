@@ -6,6 +6,7 @@ import logging
 import os
 import plistlib
 import subprocess
+import sys
 
 import pytest
 
@@ -374,3 +375,31 @@ def test_bot_writes_alive_signal(tmp_path, logger):
     alive = bot.g.alive_file
     assert alive.endswith("tg.alive") and not os.path.exists(alive)
     assert bot.waiting() is False and os.path.exists(alive)
+
+
+def test_a_child_process_reads_the_env_file_again(tmp_path, monkeypatch):
+    """Réglage changé dans le .env, puis bot relancé par le panneau : l'enfant
+    héritait de l'ancienne valeur (python-dotenv n'écrase jamais une variable
+    présente) et gardait l'ancien risque, les anciennes cryptos ou clés."""
+    monkeypatch.setattr(v29, "DOTENV_KEYS", frozenset({"TG_PAPER_CAPITAL"}))
+    monkeypatch.setenv("TG_PAPER_CAPITAL", "100")            # lue dans l'ancien .env
+    monkeypatch.setenv("TG_RISK_PCT", "0.005")               # posée par le terminal ou Docker : gardée
+    env = autonomy.child_env(RUN_MODE="paper")
+    assert "TG_PAPER_CAPITAL" not in env and env["TG_RISK_PCT"] == "0.005" and env["RUN_MODE"] == "paper"
+
+
+@pytest.mark.parametrize("cap, posed, expected", [
+    ("100", {}, True),                               # lue dans le .env
+    ("100", {"TG_PAPER_CAPITAL": "100"}, True),      # déjà placée par VS Code (python.terminal.useEnvFile)
+    ("100", {"TG_PAPER_CAPITAL": "500"}, False),     # choisie dans le terminal ou par Docker : transmise
+])
+def test_env_file_values_are_recognized_wherever_they_come_from(tmp_path, cap, posed, expected):
+    (tmp_path / "v29").mkdir()
+    code = tmp_path / "v29" / "constants.py"
+    code.write_text(open(v29.constants.__file__, encoding="utf-8").read(), encoding="utf-8")
+    (tmp_path / ".env").write_text(f"TG_PAPER_CAPITAL={cap}\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "TG_PAPER_CAPITAL"}
+    r = subprocess.run([sys.executable, "-c", "import runpy, sys; print('TG_PAPER_CAPITAL' in "
+                        "runpy.run_path(sys.argv[1])['DOTENV_KEYS'])", str(code)],
+                       env=dict(env, **posed), capture_output=True, text=True, timeout=60)
+    assert r.stdout.strip() == str(expected), r.stderr
