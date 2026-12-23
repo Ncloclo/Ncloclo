@@ -40,7 +40,7 @@ class AtelierRoutes:
     editor: Any
     runner: Any                                     # apprentissage continu (trendguard/assimilation.py)
     advisor: Any                                    # conseiller (panel/conseiller.py)
-    videos: Any                                     # agents vidéo (trendguard/video_strategie.py)
+    videos: Any                                     # agents d'étude (trendguard/etude.py)
     loopback: bool
     demo: bool
 

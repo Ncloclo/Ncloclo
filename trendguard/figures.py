@@ -1,6 +1,6 @@
-"""Images contenues dans un document (docs/ETUDE.md) : figures et captures
-d'écran d'un PDF, d'un Word, d'un PowerPoint, d'un Excel, d'un OpenDocument
-ou d'un livre EPUB, et pages scannées d'un PDF.
+"""Voir (docs/ETUDE.md) : les images d'une source. Figures et captures d'écran
+d'un PDF, d'un Word, d'un PowerPoint, d'un Excel, d'un OpenDocument ou d'un
+livre EPUB, pages scannées d'un PDF, images tirées d'une vidéo (FFmpeg).
 
 Elles sont sorties sur ce PC, en PNG, pour que l'œil de l'étude les lise
 (RapidOCR, modèle de vision local) : un graphique annoté porte souvent la
@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import dataclasses
 import io
+import os
 import posixpath
 import re
+import subprocess
 import zipfile
 from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Tuple
 from xml.etree import ElementTree
@@ -29,6 +31,8 @@ MAX_PAGES = 1000                     # pages d'un PDF parcourues à la recherche
 PER_PAGE = 8                         # images lues d'une même page
 SCAN_TEXT = 40                       # caractères : une page qui en porte moins n'a pas de texte à elle
 SCAN_SIDE = 500                      # pixels : une page scannée est au moins de cette taille
+MAX_FRAMES = 12                      # images tirées d'une vidéo, au plus
+FRAME_GAP = 20.0                     # secondes entre deux images d'une vidéo, au moins
 MEDIA = re.compile(r"^(?:word|ppt|xl)/media/|^Pictures/|\.(?:png|jpe?g|gif|webp|bmp|tiff?)$", re.I)
 
 
@@ -194,3 +198,43 @@ def of(path: str, kind: str, limit: int, skip: FrozenSet[int] = frozenset()) -> 
         if got:
             out.append(Figure(place, *got))
     return out, len(good) - len(out)
+
+
+# ---------- Images d'une vidéo (FFmpeg) ----------
+
+def video_duration(path: str, run: Callable[..., Any] = subprocess.run) -> Optional[float]:
+    """Durée d'une vidéo en secondes, lue par FFmpeg (None si illisible)."""
+    r = run(["ffmpeg", "-nostdin", "-hide_banner", "-i", path], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=120)
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", (r.stderr or "") + (r.stdout or ""))
+    return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else None
+
+
+def frame_times(duration: float, moments: List[float], n: int = MAX_FRAMES, gap: float = FRAME_GAP) -> List[float]:
+    """Instants des images : d'abord ceux où une règle est dite (deux
+    secondes après, le temps que le graphique s'affiche), puis à intervalles
+    réguliers ; `gap` secondes entre deux images au moins."""
+    chosen: List[float] = []
+
+    def free(t: float) -> bool:
+        return 0 <= t < duration and all(abs(t - c) >= gap for c in chosen)
+    for t in moments:
+        if len(chosen) >= n // 2:
+            break
+        t = min(t + 2.0, max(0.0, duration - 0.5))
+        if free(t):
+            chosen.append(t)
+    k = n - len(chosen)
+    for j in range(k):
+        t = (j + 0.5) * duration / k
+        if free(t):
+            chosen.append(t)
+    return sorted(chosen)[:n]
+
+
+def grab(path: str, at: float, out: str, run: Callable[..., Any] = subprocess.run) -> bool:
+    """Une image de la vidéo à `at` secondes (FFmpeg, 1 280 pixels de large au plus)."""
+    run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-ss", f"{at:.1f}", "-i", path,
+         "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-y", out], check=True, timeout=180,
+        capture_output=True)
+    return os.path.exists(out) and os.path.getsize(out) > 0

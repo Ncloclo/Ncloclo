@@ -39,7 +39,7 @@ import time
 from typing import Any, Callable, Dict, List, Tuple
 
 from trendguard import assimilation as asm
-from trendguard import autonomy, cyber, documents, gouvernance, modeles, systeme, video_strategie
+from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
 
 from . import assistant as pa
 
@@ -336,7 +336,7 @@ class Advisor:
         if changed:
             add("code", f"{len(changed)} fichier(s) modifié(s) hors commit", ", ".join(changed[:6]),
                 "Les garder par un commit (ou les annuler) : le code en service doit être connu.")
-        for rep in video_strategie.Analyzer(self.lib).reports(video_strategie.KEEP):   # analyses du terminal aussi
+        for rep in etude.Analyzer(self.lib).reports(etude.KEEP):   # analyses du terminal aussi
             if rep.get("status") == "fini" and (rep.get("verdict") or {}).get("code") == "a_etudier":
                 self.propose_strategy(rep)
         with self.lock:
@@ -360,8 +360,8 @@ class Advisor:
         return {"ok": True, "message": f"Diagnostic fait : {len(found)} proposition(s).", "count": len(found)}
 
     def propose_strategy(self, rep: Dict[str, Any]) -> Dict[str, Any]:
-        """Une stratégie vue dans une vidéo qui a passé le juge des agents
-        vidéo (trendguard/video_strategie.py) : proposée à l'étude, jamais
+        """Une stratégie comprise dans une source qui a passé le juge des
+        agents d'étude (trendguard/etude.py) : proposée à l'étude, jamais
         appliquée. Elle reste jusqu'à ce que vous l'écartiez ; la même
         stratégie revue garde votre décision."""
         spec = rep.get("spec") or {}

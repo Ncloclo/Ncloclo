@@ -4,7 +4,7 @@
 // et modifier son code dans un éditeur protégé (panel/editeur.py : ouvert sur
 // ce PC seulement, fichiers du réel en lecture seule, contrôles, commit
 // annulable). La règle de trading ne change jamais à cause d'un document.
-// Les agents vidéo (trendguard/video_strategie.py) comprennent la stratégie
+// Les agents vidéo (trendguard/etude.py) comprennent la stratégie
 // d'une vidéo chargée ici, la rejouent sur les données du bot et la jugent.
 
 import { $, api, el, fpct, ftime, nf, toast } from "../core.js";
@@ -292,7 +292,7 @@ function renderLearning() {
   $(".at-learn-log").replaceChildren(...L.log.map((x) => el("li", "sub", `${ftime(x.at)} · ${x.text}`)));
 }
 
-// ---------- Stratégies vues dans vos vidéos (trendguard/video_strategie.py) ----------
+// ---------- Stratégies vues dans vos vidéos (trendguard/etude.py) ----------
 const STEP = { "fait": ["✓", "up"], "en cours": ["⏳", "watch"], "sauté": ["–", "muted"], "échec": ["✗", "down"], "en attente": ["·", "muted"] };
 const RUN = { "en cours": "watch", "fini": "up", "erreur": "down", "interrompue": "warn" };
 const VERDICT = { a_etudier: ["à étudier", "up"], ne_bat_pas: ["la règle du bot tient", "muted"], trop_peu: ["trop peu de trades", "warn"], non_testable: ["rien de testable", "warn"] };

@@ -44,7 +44,7 @@ import unicodedata
 import uuid
 import zipfile
 from html.parser import HTMLParser
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 from xml.etree import ElementTree
 
 import v29
@@ -214,9 +214,10 @@ def _shared(z: zipfile.ZipFile) -> List[str]:
             for si in root if si.tag.endswith("}si")]
 
 
-def _sheet_text(data: bytes, shared: Sequence[str]) -> str:
+def _sheet_text(data: bytes, shared: Sequence[str], placed: Set[int]) -> str:
     """Une feuille Excel : une ligne par ligne du tableau, une tabulation
-    entre deux cellules, chaque texte partagé à sa place."""
+    entre deux cellules, chaque texte partagé à sa place (son rang est ajouté
+    à `placed`)."""
     rows = []
     for row in ElementTree.fromstring(data).iter():
         if not row.tag.endswith("}row"):
@@ -228,6 +229,7 @@ def _sheet_text(data: bytes, shared: Sequence[str]) -> str:
             if kind == "s":
                 k = int(text) if text.isdigit() else -1
                 text = shared[k] if 0 <= k < len(shared) else ""
+                placed.add(k)
             cells.append(re.sub(r"\s+", " ", text).strip())
         if any(cells):
             rows.append("\t".join(cells).rstrip("\t"))
@@ -280,9 +282,12 @@ def office_text(path: str) -> str:
             for n in ["word/document.xml"] + sorted(n for n in names if re.match(r"word/(footnotes|endnotes)\.xml$", n)):
                 add(n)
         elif any(n.startswith("xl/worksheets/") for n in names):
-            shared = _shared(z)
+            shared, placed = _shared(z), set()
             for n in numbered(r"xl/worksheets/sheet\d+\.xml$"):
-                add(n, f"[feuille {figures.number(n)}]", lambda data: _sheet_text(data, shared))
+                add(n, f"[feuille {figures.number(n)}]", lambda data: _sheet_text(data, shared, placed))
+            rest = [x.strip() for k, x in enumerate(shared) if k not in placed and x.strip()]
+            if rest:                                   # feuille trop grande ou abîmée : ses textes ne sont pas perdus
+                parts.append("[textes hors des cases]\n" + "\n".join(rest))
         elif any(n.startswith("ppt/slides/") for n in names):
             notes = _slide_notes(z)
             for n in numbered(r"ppt/slides/slide\d+\.xml$"):
@@ -1042,8 +1047,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         from . import assimilation
         assimilation.learn_main(lib, a.action)
     elif a.action == "strategie":
-        from . import video_strategie
-        return video_strategie.cli(lib, " ".join(a.args))
+        from . import etude
+        return etude.cli(lib, " ".join(a.args))
     elif a.action == "relire":
         todo = [e["id"] for e in lib.entries() if e["status"] in ("à relire", "erreur", "vide", "en attente")]
         for eid in reversed(todo):

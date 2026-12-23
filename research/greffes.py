@@ -33,8 +33,10 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from research.commun import load_binance, study_args, write_report
+from trendguard import etude_regles as regles
+from trendguard import etude_rejeu as rejeu
 from trendguard import greffes as gr
-from trendguard import video_strategie as vs
+from trendguard import trend_strategy as ts
 from trendguard.texte import fr, jour
 
 
@@ -43,7 +45,7 @@ def classics() -> List[gr.Idea]:
     réglage que le bot a déjà (stop initial à 3 × la volatilité)."""
     out = []
     for kind, modes in gr.MODES.items():
-        vals, _ok = vs.checked(kind, {}, {})
+        vals, _ok = regles.checked(kind, {}, {})
         out += [gr.Idea(kind, tuple(vals.items()), mode) for mode in modes]
     return [idea for idea in out if not gr.same_as_rule(idea)]
 
@@ -64,10 +66,10 @@ def render(results: List[Dict[str, Any]], b: gr.Bench, tried: int) -> str:
     first, second = b.periods[0][0], b.periods[1][0]
     unseen = b.unseen[0] if b.unseen else None
     rule = {"texte": "**Règle du bot**", "code": "", "raison": "référence", "epreuves": [], "periodes": {
-        name: vs.summary(b.period(None, k), start, end) for k, (name, start, end) in enumerate(b.periods)}}
+        name: rejeu.summary(b.period(None, k), start, end) for k, (name, start, end) in enumerate(b.periods)}}
     if b.unseen:
         name, start, end = b.unseen
-        rule["periodes"][name] = vs.summary(b.run(None, start, end).metrics, start, end)
+        rule["periodes"][name] = rejeu.summary(b.run(None, start, end).metrics, start, end)
     good = [r for r in results if r["code"] == "a_etudier"]
     out = ["# Les idées classiques du trading, greffées sur la règle du bot", "",
            f"Rapport de `python -m research.greffes --cache data_binance` : {len(b.close.columns)} cryptos du bot, données "
@@ -89,7 +91,7 @@ def render(results: List[Dict[str, Any]], b: gr.Bench, tried: int) -> str:
             "- Calmar : rendement annuel divisé par la pire baisse. Les deux premières épreuves comparent chaque idée à la "
             "règle du bot sur 2018-2022 **et** depuis 2023 ; les six suivantes ne sont passées que par une idée qui les "
             "réussit.",
-            f"- La période jamais vue (depuis le {jour(vs.ts.UNSEEN_START)}, après le gel des paramètres du bot) est montrée "
+            f"- La période jamais vue (depuis le {jour(ts.UNSEEN_START)}, après le gel des paramètres du bot) est montrée "
             "pour information, en rendement total : elle ne décide de rien.",
             "- Un résultat passé ne promet rien pour la suite."]
     return "\n".join(out)
@@ -100,7 +102,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--idee", default="", help="une seule idée, par sa clé (proposition du Conseiller)")
         ap.add_argument("--essayees", type=int, default=0, help="idées déjà essayées (marge exigée)")
     args = study_args("Idées greffées sur la règle du bot", "docs/GREFFES.md", argv, extra)
-    b = gr.Bench(vs.prepare(*load_binance(args.cache)))
+    b = gr.Bench(rejeu.prepare(*load_binance(args.cache)))
     ideas = [gr.parse(args.idee)] if args.idee else classics()
     tried = max(args.essayees, len(ideas))
     results = []

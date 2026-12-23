@@ -1,7 +1,7 @@
 // Page « Atelier » du panneau (pages/atelier.js), en démonstration : la page
 // s'ouvre depuis le menu et depuis la barre de Réglages, dit que l'Atelier
 // est indisponible en démonstration et garde l'éditeur fermé. Les agents
-// vidéo (trendguard/video_strategie.py) : leur carte, cachée en
+// vidéo (trendguard/etude.py) : leur carte, cachée en
 // démonstration, montre une analyse finie (réponse du serveur simulée).
 import { test, expect } from "@playwright/test";
 

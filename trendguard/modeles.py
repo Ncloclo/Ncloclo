@@ -153,8 +153,8 @@ PROMPTS: Tuple[PromptVersion, ...] = (
     PromptVersion("banc", "2.0.0", "ba4b78a4e40b", "ACTIVE", "trendguard/modeles.py", "un mot ou un nombre"),
     PromptVersion("analyste", "1.2.0", "8674f9a6ba11", "ACTIVE", "trendguard/prompts/trendguard_v1_2.md",
                   "JSON (§9.1), demandes d'outils et bloc mémoire, contrôlés par trendguard/analyste_ia.py"),
-    PromptVersion("video_strategie", "1.0.0", "ee0b704bc8d0", "ACTIVE", "trendguard/video_strategie.py",
-                  "JSON (briques de la liste fermée), chaque règle vérifiée dans la vidéo par video_strategie.verify"),
+    PromptVersion("video_strategie", "1.0.0", "ee0b704bc8d0", "ACTIVE", "trendguard/etude_regles.py",
+                  "JSON (briques de la liste fermée), chaque règle vérifiée dans la source par etude_regles.verify"),
 )
 
 

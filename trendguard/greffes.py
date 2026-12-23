@@ -51,13 +51,14 @@ import numpy as np
 import pandas as pd
 
 from . import autonomy, evolution
+from . import etude_regles as regles
+from . import etude_rejeu as rejeu
 from . import trend_strategy as ts
-from . import video_strategie as vs
 from .texte import fr, fr_plain, jour
 
 VERSION = 1                          # à augmenter quand une épreuve change : tout est alors remesuré
 MEMORY = "idees.json"                # mémoire des idées, à côté des analyses
-MIN_TRADES = vs.MIN_TRADES
+MIN_TRADES = rejeu.MIN_TRADES
 TRIED = (10, 30, 100)                # idées essayées : paliers de la marge exigée (evolution.LEVELS)
 NEAR = (0.8, 1.25)                   # voisins d'un nombre (plateau)
 SIMS, BLOCK = 1000, 30               # tirages appariés : histoires rejouées, jours par bloc
@@ -131,7 +132,7 @@ class Idea:
                                           f"{fr_plain(p.trail_atr)}"}[self.type]
         if self.mode == "moitie":
             return f"moitié vendue à {q.get('multiple')} fois le risque, le reste suit la règle du bot"
-        said = vs.label(self.element)
+        said = regles.label(self.element)
         return {"filtre": f"achat du bot seulement si : {said}", "porte": f"achat aussi quand : {said}",
                 "vente": f"{said}, en plus des stops du bot"}[self.mode]
 
@@ -139,13 +140,13 @@ class Idea:
 def parse(key: str) -> Idea:
     """L'idée d'une clé (`--idee`), dans la liste fermée et ses bornes."""
     parts = str(key or "").strip().split(":")
-    if len(parts) != 3 or parts[0] not in vs.BRICKS or parts[2] not in MODES.get(parts[0], ()):
+    if len(parts) != 3 or parts[0] not in regles.BRICKS or parts[2] not in MODES.get(parts[0], ()):
         raise ValueError(f"idée inconnue : {key} (exemple : rsi_sous:jours=14,seuil=30:porte)")
     raw: Dict[str, float] = {}
     for item in filter(None, parts[1].split(",")):
         k, _, v = item.partition("=")
         raw[k] = float(v)
-    vals, ok = vs.checked(parts[0], raw, {k: True for k in raw})
+    vals, ok = regles.checked(parts[0], raw, {k: True for k in raw})
     if not all(ok.values()):
         raise ValueError(f"nombre absent ou hors bornes dans l'idée : {key}")
     return Idea(parts[0], tuple(vals.items()), parts[2])
@@ -181,10 +182,10 @@ def neighbours(idea: Idea) -> List[Idea]:
     les bornes de sa brique (arrondi au jour, d'au moins un jour)."""
     out: List[Idea] = []
     q = dict(idea.params)
-    for name, lo, hi, _usual in vs.BRICKS[idea.type].params:
+    for name, lo, hi, _usual in regles.BRICKS[idea.type].params:
         for k in NEAR:
             v = q[name] * k
-            if name not in vs.DECIMAL_PARAMS:
+            if name not in regles.DECIMAL_PARAMS:
                 v = float(round(v))
                 v = q[name] + (1 if k > 1 else -1) if v == q[name] else v
             r = dict(q, **{name: round(v, 4)})
@@ -203,12 +204,12 @@ def _hooks(idea: Idea, p: ts.TrendParams, pos: Dict[Any, int]) -> Optional[ts.Ba
     réglage qui est un paramètre du bot)."""
     e, q = idea.element, dict(idea.params)
     if idea.mode == "filtre":
-        return ts.BacktestHooks(choose=lambda i, snap: {a: s for a, s in snap.items() if vs._condition(e, s)})
+        return ts.BacktestHooks(choose=lambda i, snap: {a: s for a, s in snap.items() if rejeu.condition(e, s)})
     if idea.mode == "porte":
         # entry_signal compare la clôture au plus haut des 30 jours : ce niveau
         # passe sous la clôture quand la condition de la source est vraie.
         return ts.BacktestHooks(choose=lambda i, snap: {
-            a: dict(s, prior_high=s["close"] * 0.5) if vs._condition(e, s) else s for a, s in snap.items()})
+            a: dict(s, prior_high=s["close"] * 0.5) if rejeu.condition(e, s) else s for a, s in snap.items()})
     if idea.type == "stop_pourcentage":
         # Le stop du bot vaut clôture − init_stop_atr × volatilité : la
         # volatilité lue à l'achat est celle qui le place à ce pourcentage.
@@ -229,7 +230,7 @@ def _hooks(idea: Idea, p: ts.TrendParams, pos: Dict[Any, int]) -> Optional[ts.Ba
                     continue
                 state = {"entry": h.entry, "qty": h.qty, "risk": h.risk_quote, "i0": pos[h.entry_date],
                          "high": h.high, "stop": h.stop}
-                why = vs._exit_reason(e, state, s, i)
+                why = rejeu.exit_reason(e, state, s, i)
                 if why:
                     out.append((a, why))
             return out
@@ -243,7 +244,7 @@ class Bench:
     du bot. A la forme qu'attendent les épreuves de l'évolution encadrée
     (equity, crises)."""
 
-    def __init__(self, market: vs.Market):
+    def __init__(self, market: rejeu.Market):
         self.market = market
         self.close, self.volume, self.p = market.close, market.volume, market.p
         self.periods = market.periods[:2]
@@ -273,13 +274,13 @@ class Bench:
             self._pre[base] = ts.precompute(self.close, self.volume, p)
         cols, reg = self._pre[base]
         e = idea.element if idea is not None else None
-        extra = vs.needs({"entree": [e], "sortie": []}) if e is not None and idea is not None \
+        extra = rejeu.needs({"entree": [e], "sortie": []}) if e is not None and idea is not None \
             and idea.mode != "reglage" else []
         if not extra:
             return cols, reg
         for name in extra:
             if name not in self._pre:
-                self._pre[name] = {a: vs.column(self.close[a].astype(float), name).values for a in cols}
+                self._pre[name] = {a: rejeu.column(self.close[a].astype(float), name).values for a in cols}
         return {a: dict(c, **{n: self._pre[n][a] for n in extra}) for a, c in cols.items()}, reg
 
     def run(self, idea: Optional[Idea], start: str, end: str, stress: bool = False,
@@ -290,7 +291,7 @@ class Bench:
             p = self.params(idea)
             pre = self._indicators(idea, p)
             if stress:
-                p = vs.stressed(p)
+                p = rejeu.stressed(p)
             universe = [a for a in pre[0] if a != without] if without else None
             self._memo[key] = ts.backtest(self.close, self.volume, p, start, end, universe=universe, pre=pre,
                                           hooks=_hooks(idea, p, self.pos) if idea else None)
@@ -452,13 +453,13 @@ def examine(b: Bench, idea: Idea, tried: int) -> Dict[str, Any]:
         "raison": ("elle ne change aucun trade du bot" if same else "réussit toutes les épreuves" if not failed
                    else f"épreuve « {failed[0][0]} » ratée"),
         "epreuves": [{"nom": n, "ok": bool(ok), "detail": d} for n, ok, d in trials],
-        "periodes": {name: vs.summary(b.period(idea, k), start, end)
+        "periodes": {name: rejeu.summary(b.period(idea, k), start, end)
                      for k, (name, start, end) in enumerate(b.periods)},
-        "frais_doubles": {name: vs.summary(b.period(idea, k, stress=True), start, end)
+        "frais_doubles": {name: rejeu.summary(b.period(idea, k, stress=True), start, end)
                           for k, (name, start, end) in enumerate(b.periods)}}
     if b.unseen is not None:
         name, start, end = b.unseen
-        out["periodes"][name] = vs.summary(b.run(idea, start, end).metrics, start, end)
+        out["periodes"][name] = rejeu.summary(b.run(idea, start, end).metrics, start, end)
     return out
 
 
@@ -485,7 +486,7 @@ class Memory:
 
     def save(self, d: Dict[str, Any]) -> None:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        autonomy.write_json(self.path, vs._jsonable(d))
+        autonomy.write_json(self.path, rejeu.jsonable(d))
 
     def forget(self, source: str) -> None:
         """Une source retirée de la bibliothèque : ses idées restent essayées
@@ -531,10 +532,10 @@ def improve(elements: Sequence[Dict[str, Any]], b: Bench, memory: Memory, source
         memory.save(d)
         results.append(dict(old, dit=dict(el.get("dit") or {})))
     results.sort(key=lambda r: (r["code"] != "a_etudier", -r["proche"]))
-    reference = {name: vs.summary(b.period(None, k), start, end) for k, (name, start, end) in enumerate(b.periods)}
+    reference = {name: rejeu.summary(b.period(None, k), start, end) for k, (name, start, end) in enumerate(b.periods)}
     if b.unseen is not None:
         name, start, end = b.unseen
-        reference[name] = vs.summary(b.run(None, start, end).metrics, start, end)
+        reference[name] = rejeu.summary(b.run(None, start, end).metrics, start, end)
     return {"essais": results, "nouvelles": fresh, "essayees": tried, "marge": margin(tried) * 100,
             "reference": reference, "verdict": verdict(results)}
 
@@ -574,7 +575,7 @@ def follow(memory: Memory, close: Optional[pd.DataFrame], volume: Optional[pd.Da
     if days < 2:
         return []
     p = ts.TrendParams()
-    b = Bench(vs.Market(close, volume.reindex(close.index), p, ts.btc_regime(close["btc"], p).values,
+    b = Bench(rejeu.Market(close, volume.reindex(close.index), p, ts.btc_regime(close["btc"], p).values,
                         [("suivi", start, end), ("suivi", start, end)], {}))
     rule = b.run(None, start, end).metrics.get("total_return_pct")
     btc = ts.buy_and_hold(close, ["btc"], start, end).get("total_return_pct")
@@ -584,7 +585,7 @@ def follow(memory: Memory, close: Optional[pd.DataFrame], volume: Optional[pd.Da
         out.append({"cle": r["cle"], "texte": r["texte"], "depuis": start, "jours": days, "idee": got, "regle": rule,
                     "btc": btc, "assez": days >= SHADOW_DAYS,
                     "tient": got is not None and rule is not None and got >= rule - evolution.PROBATION_TOL})
-    return vs._jsonable(out)
+    return rejeu.jsonable(out)
 
 
 def render(imp: Dict[str, Any]) -> List[str]:
@@ -592,11 +593,11 @@ def render(imp: Dict[str, Any]) -> List[str]:
     out = ["Idées greffées sur la règle du bot, une à la fois :"]
     ref = imp.get("reference") or {}
     if ref:
-        out.append("- règle du bot : " + " ; ".join(f"{n} {vs._cell(r)}" for n, r in ref.items()))
+        out.append("- règle du bot : " + " ; ".join(f"{n} {rejeu.cell(r)}" for n, r in ref.items()))
     for r in imp.get("essais") or []:
         usual = [k for k, ok in (r.get("dit") or {}).items() if not ok]
         extra = f" [valeur usuelle : {', '.join(usual)}]" if usual else ""
-        out.append(f"- {r['texte']}{extra} : " + " ; ".join(f"{n} {vs._cell(x)}" for n, x in r["periodes"].items())
+        out.append(f"- {r['texte']}{extra} : " + " ; ".join(f"{n} {rejeu.cell(x)}" for n, x in r["periodes"].items())
                    + f". {r['raison'][:1].upper()}{r['raison'][1:]}.")
     out.append(f"{imp.get('essayees', 0)} idée(s) essayée(s) en tout : marge exigée sur le Calmar de "
                f"{fr(imp.get('marge', 0), '.0f')} %.")

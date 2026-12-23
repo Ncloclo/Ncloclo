@@ -44,6 +44,7 @@ from trendguard import (
     cyber,
     deploiement,
     documents,
+    etude,
     evolution,
     expert,
     learning,
@@ -53,7 +54,6 @@ from trendguard import (
     objectifs,
     report,
     uptime,
-    video_strategie,
 )
 from trendguard import market_watch as mw
 from trendguard import trend_strategy as ts
@@ -1026,7 +1026,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
                     news=NewsHub(universe=tuple(gcfg.universe)),
                     assistant=Assistant(ai, library, Orchestra(ai, library)),
                     library=library, editor=editor, runner=assimilation.Runner(learner),
-                    advisor=advisor, videos=video_strategie.Analyzer(library, on_pass=advisor.propose_strategy))
+                    advisor=advisor, videos=etude.Analyzer(library, on_pass=advisor.propose_strategy))
 
 
 class PanelServer(ThreadingHTTPServer):
