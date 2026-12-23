@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import threading
+import time
 import urllib.error
 
 import pytest
@@ -60,6 +61,28 @@ def test_past_the_deadline_what_is_written_is_kept():
         ml.listen(URL, {}, 10, server(piece("")), clock=ticks(0, 11))
 
 
+def test_a_cut_answer_to_rachelle_keeps_its_whole_sentences():
+    """Rachelle attendait la réponse entière : au bout de cinq minutes, tout ce
+    que le modèle avait écrit était perdu (une réponse sur six, 23/12/2026)."""
+    for text, kept in (
+            ("Le RSI mesure l'élan. Il va de 0 à 100. Au-dessus de 7", "Le RSI mesure l'élan. Il va de 0 à 100. […]"),
+            ("**Le RSI**\n- Un indicateur d'élan\n- Il var", "**Le RSI**\n- Un indicateur d'élan […]"),
+            ("Une phrase.\n\n**Risques**\nLe st", "Une phrase. […]"),            # un titre resté seul
+            ("Le capital est de 10 120 USDT. Il gagne 1.", "Le capital est de 10 120 USDT. […]"),     # « 1.5 », coupé ?
+            ("Il date de 1978. Il me", "Il date de 1978. […]"),
+            ("Il est utile.\n- **Limite. Un RSI", "Il est utile. […]"),            # coupé au milieu du gras
+            ("**Le RSI**\nUn indic", ""), ("", "")):
+        assert ml.whole_sentences(text) == kept, text
+
+    def content(*rows, clock=time.monotonic):
+        return ml.post(URL, {}, {}, 10, server(*rows), clock)["choices"][0]["message"]["content"]
+    assert content(piece("Bonjour"), piece("", "stop")) == "Bonjour"                # entière : telle quelle
+    assert content(piece("Une phrase. "), piece("Une au"), piece("", "length")) == "Une phrase. […]"
+    assert content(piece("Une phrase. "), piece("Une au"), piece("tre"), clock=ticks(0, 5, 11)) == "Une phrase. […]"
+    with pytest.raises(TimeoutError):
+        content(piece("Une phrase cou"), clock=ticks(0, 11))
+
+
 def test_a_refused_request_and_a_server_error_are_said():
     def refuse(req, timeout):
         raise urllib.error.HTTPError(URL, 404, "x", {}, io.BytesIO(b"model not found"))
@@ -71,33 +94,62 @@ def test_a_refused_request_and_a_server_error_are_said():
 
 # ---------- Rachelle d'abord ----------
 
+def until(ready):
+    end = time.monotonic() + 10
+    while not ready() and time.monotonic() < end:
+        time.sleep(0.005)
+
+
 def test_a_background_reading_gives_way_to_the_conversation_then_starts_again():
-    rounds, inside, over = [], threading.Event(), threading.Event()
+    served = []
 
     def talk():
         with ml.conversation():
-            inside.set()
-            over.wait(10)
+            served.append("question")
 
     def opener(req, timeout):
-        rounds.append(1)
-        if len(rounds) == 1:                                                   # la conversation arrive pendant la lecture
+        served.append("lecture")
+        if len(served) == 1:                                                   # la question arrive pendant la lecture
             threading.Thread(target=talk, daemon=True).start()
-            inside.wait(10)
-            threading.Timer(0.05, over.set).start()
+            until(lambda: ml._TALKS[0])
         return contextlib.nullcontext(iter([piece("réponse entière"), piece("", "stop")]))
     assert ml.background(URL, {}, 10, opener) == ("réponse entière", (None, None), True)
-    assert len(rounds) == 2 and ml._TALKS == [0]
+    assert served == ["lecture", "question", "lecture"] and ml._TALKS == [0]    # jamais les deux en même temps
     with pytest.raises(ml.Interrupted):
         ml.listen(URL, {}, 10, server(piece("x")), leave=lambda: True)
+
+
+def test_two_questions_in_a_row_take_turns_and_waiting_has_an_end():
+    """La seconde attendait dans la file d'Ollama, où son délai s'usait : elle
+    perdait sa réponse. Elle attend ici, et l'on dit quand son tour ne vient pas."""
+    served, answered = [], threading.Event()
+
+    def first():
+        with ml.conversation():
+            served.append("première")
+            answered.wait(10)
+            served.append("servie")
+    asked = threading.Thread(target=first, daemon=True)
+    asked.start()
+    until(lambda: served)
+    for patience in (-5, 0, 0.02):
+        with pytest.raises(ml.Busy, match="d'autres questions"):
+            with ml.conversation(patience):
+                served.append("jamais")
+    assert ml._TALKS == [1]                                                    # seule la première parle encore
+    threading.Timer(0.05, answered.set).start()
+    with ml.conversation(10):
+        served.append("seconde")
+    asked.join(10)
+    assert served == ["première", "servie", "seconde"] and ml._TALKS == [0] and not ml._MODEL.locked()
 
 
 def test_the_conversation_is_over_even_after_an_error():
     with pytest.raises(ValueError):
         with ml.conversation():
-            assert ml._TALKS == [1]
+            assert ml._TALKS == [1] and ml._MODEL.locked()
             raise ValueError("panne")
-    assert ml._TALKS == [0]
+    assert ml._TALKS == [0] and not ml._MODEL.locked()
 
 
 # ---------- Se reposer ----------
