@@ -13,13 +13,15 @@ from datetime import datetime, timezone
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import contrats, porte, report_health
 from trendguard import deploiement as dp
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, LiveDeploymentReport, OrderIntent
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ordres import OrderIntent
+from trendguard.contrats_rapports import LiveDeploymentReport
 
 NOW = datetime(2026, 10, 8, 0, 3, tzinfo=timezone.utc)
 DAY = "2026-10-07"
@@ -48,12 +50,15 @@ def test_the_bot_never_promotes_itself():
     lad = dp.ladder(GuardConfig(), state, NOW, acceptance={"status": "ACCEPTED"},
                     gate_exam={"status": "READY_FOR_CONTROLLED_LIVE_EXECUTION"}, live_gate={"open": True})
     assert lad["stage"] == "PAPER" and lad["next"] == "SIMULATED_LIVE" and lad["next_gate_open"]
-    # Aucun code ne change le palier : seuls la configuration et vos réglages le portent.
+    # Aucun code ne change le palier : seuls la configuration et vos réglages le portent
+    # (reglages.py le décrit, sans toucher à l'environnement du programme).
     for f in (ROOT / "trendguard").glob("*.py"):
         text = f.read_text(encoding="utf-8")
         if f.name not in ("config.py",):
             assert not re.search(r"live_stage\s*=", text), f.name
-        if f.name not in ("config.py", "deploiement.py"):
+        if f.name == "reglages.py":
+            assert not re.search(r"\bos\.|import os|putenv|setdefault", text)
+        elif f.name not in ("config.py", "deploiement.py"):
             assert "TG_PALIER_REEL" not in text, f.name
 
 
@@ -140,7 +145,7 @@ def test_the_examination_the_ladder_and_the_contract():
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
     g = GuardConfig(**LIVE, live_stage="controle")
     view = {"text": dp.describe(g), "stage": dp.current(g), "quality": "1 exécution(s)"}
-    r = asst.local_answer("les paliers du reel", {"deploiement": view})["answer"]
+    r = rachelle_sujets.local_answer("les paliers du reel", {"deploiement": view})["answer"]
     assert "Paliers du réel" in r and "réel contrôlé" in r and "je n'agis pas" in r
     line = next(x for x in report_health.analysis_checks(GuardConfig(), {}) if x["label"] == "Paliers du réel")
     assert "palier : paper" in line["detail"] and "seulement par votre réglage" in line["detail"]

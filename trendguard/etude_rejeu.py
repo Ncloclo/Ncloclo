@@ -436,7 +436,7 @@ def load_market(cache: Optional[str] = None) -> Tuple[pd.DataFrame, pd.DataFrame
     jamais rafraîchis, comme pour les études)."""
     from . import evolution
     from .config import LIVE_UNIVERSE_DEFAULT
-    return evolution.load_history(cache or os.path.join(v29.APP_DIR, "data_binance"), list(LIVE_UNIVERSE_DEFAULT),
+    return evolution.load_history(cache or os.path.join(v29.FILES_DIR, "data_binance"), list(LIVE_UNIVERSE_DEFAULT),
                                   max_age_days=None)
 
 
@@ -449,19 +449,3 @@ def cell(row: Optional[Dict[str, Any]]) -> str:
         return f"{fr(row['total'], '+.1f')} % sur la période, baisse max {fr(row['baisse_max'], '.1f')} %{trades}"
     calmar = "—" if row.get("calmar") is None else fr(row["calmar"], ".2f")
     return f"{fr(row['cagr'], '+.1f')} %/an, baisse max {fr(row['baisse_max'], '.1f')} %, Calmar {calmar}{trades}"
-
-
-def jsonable(x: Any) -> Any:
-    """Le même objet en JSON strict : nombres de numpy convertis, NaN et
-    infinis remplacés par null."""
-    if isinstance(x, dict):
-        return {str(k): jsonable(v) for k, v in x.items()}
-    if isinstance(x, (list, tuple)):
-        return [jsonable(v) for v in x]
-    if isinstance(x, (np.floating, float)):
-        return float(x) if math.isfinite(float(x)) else None
-    if isinstance(x, np.integer):
-        return int(x)
-    if isinstance(x, (np.bool_,)):
-        return bool(x)
-    return x

@@ -1,5 +1,28 @@
 # Diagnostics experts de l'intelligence du bot
 
+## Sixième diagnostic (23 décembre 2026) : le code entier
+
+Demande : « analyse profonde, diagnostic, audit, correction, harmonisation,
+puis structure de tout le code ». Compte rendu complet, avec les mesures :
+[`DIAGNOSTIC_CODE.md`](DIAGNOSTIC_CODE.md), « Suite du 23 décembre 2026 ».
+
+- **Le plus sérieux** : une limite d'argent écrite à la française
+  (`TG_MAX_CAPITAL=1 000`, `TG_RISK_PCT=0,005`) était remplacée en silence par
+  la valeur par défaut, parfois « tout le compte ». Elle est lue, ou le bot
+  refuse de démarrer et nomme le réglage. Le `.env` en service n'était pas
+  concerné.
+- **États du bot** : une lecture refusée un instant par Windows ne peut plus
+  effacer un état (réglages approuvés, registre, bibliothèque). Un choix de
+  cryptos illisible n'ouvre plus tous les achats.
+- **Contrôles** : ce qui n'a pas pu être vérifié s'affiche « non vérifié », plus
+  « conforme ».
+- **Structure** : un métier par fichier, aucune fonction de plus de 100 lignes
+  hors trois exceptions voulues, chaque module à sa ligne dans
+  [`ARCHITECTURE.md`](ARCHITECTURE.md) ; des tests tiennent ces règles.
+- **Ce qui ne change pas** : la règle de trading, les réglages de risque, les
+  verrous du réel. L'ancien et le nouveau code donnent les mêmes résultats sur
+  les mêmes entrées.
+
 ## Cinquième diagnostic (22 décembre 2026) : Rachelle, ses agents et les IA
 
 Demande : Rachelle « donne des réponses erronées, bugue et ne communique pas
@@ -196,7 +219,7 @@ noyau de savoir, registre des appels aux modèles (`trendguard_modeles.db`).
 - **Marché** : BTC sous sa moyenne de 150 jours depuis 39 jours (−34,4 %),
   volatilité au 91ᵉ percentile ; aucun achat permis, 100 % USDT. La règle
   protège le capital.
-- **Stratégie** (rejeu 2019-01-01 → 2026-12-20, paramètres gelés) :
+- **Stratégie** (rejeu 01/01/2019 → 20/12/2026, paramètres gelés) :
   +52,9 %/an, baisse max −31,2 %. **BTC conservé** sur la même période :
   +1 123 % au total (environ +37 %/an), baisse max −76,6 %. Sur 12 mois :
   stratégie +16,8 %, BTC −47,4 %. Ce sont des mesures passées, pas une

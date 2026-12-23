@@ -44,7 +44,13 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
 
+import v29
+
+from . import savoir
 from . import trend_strategy as ts
+from .config import load_guard_config_from_env
+from .evolution import load_history
+from .market_watch import cadence_due
 from .texte import fr, jour
 
 FIXED = (1.25, 1.5, 2.0, 3.0)   # leviers fixes étudiés (sans levier : la référence)
@@ -168,7 +174,6 @@ def evaluate(close: pd.DataFrame, volume: pd.DataFrame, periods: Optional[List[T
 
 
 def due(book: Any, today: str) -> bool:
-    from .market_watch import cadence_due
     return cadence_due(book, today, EVERY_DAYS)
 
 
@@ -181,7 +186,7 @@ def render(book: Any) -> str:
     for i, r in enumerate(book["rows"]):
         state = "référence" if i == 0 else f"refusé ({r['why']})" if r["why"] else "permis"
         lines.append(f"- {r['name']}, {state} : " + " ; ".join(
-            f"{a} → {b} CAGR {fr(p['cagr_pct'], '+.1f')} %, pire baisse {fr(p['max_dd_pct'], '.1f')} %, "
+            f"{jour(a)} → {jour(b)} CAGR {fr(p['cagr_pct'], '+.1f')} %, pire baisse {fr(p['max_dd_pct'], '.1f')} %, "
             f"Calmar {fr(p['calmar'], '.2f')}, emprunt {fr(p.get('borrow_pct', 0.0), '.0f')} % des jours"
             for (a, b), p in zip(book["periods"], r["periods"])))
     lines.append("Appliqué nulle part : le bot trade au comptant, sans emprunt ; un levier réel exigerait votre "
@@ -192,14 +197,9 @@ def render(book: Any) -> str:
 def main(argv: Optional[List[str]] = None) -> int:
     """`levier` : dernier verdict ; `levier etude` : nouvelle étude, gardée
     dans le noyau de savoir."""
-    import v29
-
-    from . import savoir
-    from .config import load_guard_config_from_env
-    from .evolution import load_history
     ap = argparse.ArgumentParser(description="Levier de TrendGuard : étude et verdict")
     ap.add_argument("action", nargs="?", default="statut", choices=["statut", "etude"])
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     gcfg = load_guard_config_from_env()

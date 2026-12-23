@@ -39,6 +39,8 @@ import numpy as np
 import pandas as pd
 
 from . import trend_strategy as ts
+from .commun import as_number
+from .market_watch import last_try, refresh_book
 from .texte import fr
 
 # (code, nom, catégorie, symbole Yahoo). Les actions sont à part : choisies
@@ -382,7 +384,6 @@ def read_mark(now: datetime) -> datetime:
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, après la clôture de New York (un cours lu
     en pleine séance n'est pas une clôture) ; six heures après une panne."""
-    from .market_watch import last_try
     when = last_try(book)
     if when is None:
         return True
@@ -422,7 +423,6 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
     note l'état de chacun pour la règle et rejoue le portefeuille fictif
     depuis son premier jour. Une panne est notée, jamais bloquante ; un
     marché illisible n'empêche pas les autres."""
-    from .market_watch import refresh_book
 
     def read(book: Dict[str, Any]) -> None:
         errors = download(cache, fetch, codes=ALL_CODES + INDICATOR_CODES + CURRENCY_CODES, pause=pause,
@@ -464,14 +464,6 @@ def books_of(code: str) -> List[str]:
         ["Manche Binance fictive"] if code in BINANCE_NAME else [])
 
 
-def _num(v: Any) -> Optional[float]:
-    try:
-        f = float(v)
-    except (TypeError, ValueError):
-        return None
-    return f if np.isfinite(f) else None
-
-
 def market_detail(code: str, close: pd.Series, p: Optional[ts.TrendParams] = None) -> Dict[str, Any]:
     """Ce que la page d'un marché dit de lui à sa dernière séance :
     variations, plus haut et plus bas sur un an, moyenne de 150 séances,
@@ -488,17 +480,17 @@ def market_detail(code: str, close: pd.Series, p: Optional[ts.TrendParams] = Non
     f = ts.asset_features(s, p, pd.Series(LIQUID, index=s.index))
     snap = {k: float(f[k].iloc[-1]) for k in ("close", "vol", "prior_high", "mom", "age", "vol30")}
     px = float(s.iloc[-1])
-    avg = _num(s.rolling(REGIME_N, min_periods=REGIME_N).mean().iloc[-1])
+    avg = as_number(s.rolling(REGIME_N, min_periods=REGIME_N).mean().iloc[-1])
     trend = bool(avg is not None and px > avg)
     year = s[s.index > s.index[-1] - pd.Timedelta(days=365)]
-    vol, high = _num(snap["vol"]), _num(snap["prior_high"])
+    vol, high = as_number(snap["vol"]), as_number(snap["prior_high"])
     return dict(row, close=px, date=str(s.index[-1].date()),
                 changes={k: (px / float(s.iloc[-1 - n]) - 1) * 100 if len(s) > n else None
                          for k, n in SESSIONS.items()},
                 high_1y=float(year.max()), low_1y=float(year.min()),
                 sma=avg, gap_pct=(px / avg - 1) * 100 if avg else None,
                 breakout=high, breakout_gap_pct=(px / high - 1) * 100 if high else None,
-                mom=_num(snap["mom"]),
+                mom=as_number(snap["mom"]),
                 vol_pct=vol / px * 100 if vol and px else None,
                 stop=px - p.init_stop_atr * vol if vol else None,
                 trend=trend, signal=bool(trend and ts.entry_signal(snap, p)))

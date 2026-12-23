@@ -26,8 +26,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import v29
 
 from . import autorisation, chantiers
-from . import trend_strategy as ts
-from .contrats import PlanReport
+from .contrats_rapports import PlanReport
+from .markdown import show_report
 from .texte import fr, jour
 
 VERSION = "objectifs-1.0.0"
@@ -272,5 +272,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     r = evaluate(g, state, acceptance=acceptation.evaluate(g, state))
     report_of(r)
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["quality"]["status"] != "NOT_READY" else 1

@@ -203,8 +203,6 @@ def module_enabled(ctx: BotContext, mod: str,
     return False
 
 
-_module_enabled = module_enabled
-
 
 def min_signal_bars(cfg: Config) -> int:
     return max(cfg.trend_ema, cfg.atr_period, cfg.bb_period,

@@ -11,13 +11,14 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import autorisation as au
 from trendguard import contrats, porte, report_health
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import AuthorizationDecision, ContractError, OrderIntent
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ordres import AuthorizationDecision, OrderIntent
 
 NOW = datetime(2026, 10, 8, 0, 3, tzinfo=timezone.utc)
 DAY = "2026-10-07"
@@ -150,7 +151,7 @@ def test_in_the_bot_the_rights_agree_with_the_gate_and_change_nothing(monkeypatc
 
 def test_rachelle_the_report_and_the_command(capsys):
     view = {"day": DAY, "checked": 3, "mismatch": []}
-    r = asst.local_answer("qui peut armer le reel ?", {"autorisation": view})["answer"]
+    r = rachelle_sujets.local_answer("qui peut armer le reel ?", {"autorisation": view})["answer"]
     assert "Moteur d'autorisation" in r and "Vous seul" in r and "je n'agis pas" in r
     line = next(x for x in report_health.analysis_checks(GuardConfig(), {"autorisation": view})
                 if x["label"] == "Moteur d'autorisation")

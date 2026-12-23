@@ -11,13 +11,14 @@ import numpy as np
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
-from trendguard import contrats, report_health
+from trendguard import contrats, contrats_analyse, report_health
 from trendguard import moteur_portefeuille as mp
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, PortfolioDecision
+from trendguard.contrats_analyse import PortfolioDecision
+from trendguard.contrats_base import ContractError
 
 P = ts.TrendParams()
 COV = np.array([[0.04, 0.018, 0.006], [0.018, 0.09, 0.012], [0.006, 0.012, 0.01]])
@@ -168,7 +169,7 @@ def test_the_portfolio_engine_never_changes_a_trade(logger, monkeypatch):
     assert bot.boot()
     _run(bot, fb, close, volume, SIM_FROM, SIM_FROM + 50)
     view = bot.state["portefeuille"]
-    assert view["decision"] in contrats.PORTFOLIO_DECISIONS and "error" not in view
+    assert view["decision"] in contrats_analyse.PORTFOLIO_DECISIONS and "error" not in view
     ref, fr_ = make_bot("paper", close, logger)
     assert ref.boot()
     monkeypatch.setattr(mp, "state", lambda *a, **k: 1 / 0)                  # moteur en panne
@@ -183,7 +184,7 @@ def test_rachelle_and_the_report_read_the_portfolio(market):
     day, c, pos = _book(close)
     st = mp.state(day, pos, c, 100.0, 25.0, P)
     view = mp.compact(st, mp.decide(st, mp.alternatives(st, c, P)), mp.alternatives(st, c, P))
-    r = asst.local_answer("que dit le moteur de portefeuille ?", {"portefeuille": view})["answer"]
+    r = rachelle_sujets.local_answer("que dit le moteur de portefeuille ?", {"portefeuille": view})["answer"]
     assert "Moteur de portefeuille" in r and "3 position(s)" in r and "rééquilibre jamais" in r
     line = next(x for x in report_health.analysis_checks(GuardConfig(), {"portefeuille": view})
                 if x["label"] == "Moteur de portefeuille")

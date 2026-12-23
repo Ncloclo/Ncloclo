@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """
 Stratégie « TrendGuard » — suivi de tendance multi-actifs, barres journalières.
 
@@ -23,23 +22,16 @@ Règles (clôtures JOURNALIÈRES, sans look-ahead) :
 
 Les fonctions de décision (update_positions / plan_entries) sont PARTAGÉES
 par le backtest et le bot live (trendguard_bot.py) : ce qui est validé est
-exactement ce qui est exécuté.
-
-CLI :
-  python trendguard_bot.py strategy download --data data/
-  python trendguard_bot.py strategy research --data data/ --out docs/TRENDGUARD_REPORT.md
+exactement ce qui est exécuté. Le rapport de recherche et sa ligne de
+commande sont dans rapport_recherche.py.
 """
 
 from __future__ import annotations
 
-import argparse
 import dataclasses
 import itertools
 import math
 import os
-import re
-import sys
-import textwrap
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -50,6 +42,7 @@ import pandas as pd
 # ══════════════════════════════════════════════════════════════════════
 # PARAMÈTRES (gelés après la recherche in-sample 2018-2022)
 # ══════════════════════════════════════════════════════════════════════
+
 
 @dataclass(frozen=True)
 class TrendParams:
@@ -848,7 +841,7 @@ def walk_forward(close: pd.DataFrame, volume: pd.DataFrame, base: TrendParams,
 
 
 # ══════════════════════════════════════════════════════════════════════
-# RAPPORT DE RECHERCHE
+# PÉRIODES DE JUGEMENT
 # ══════════════════════════════════════════════════════════════════════
 
 # Périodes de jugement, communes au bot et aux études : conception (règle
@@ -857,263 +850,3 @@ def walk_forward(close: pd.DataFrame, volume: pd.DataFrame, base: TrendParams,
 IS_PERIOD = ("2018-01-01", "2022-12-31")
 VERIFY_START = "2023-01-01"
 UNSEEN_START = "2026-05-24"
-
-
-def _fmt_m(m: Dict[str, float], trades: bool = True) -> str:
-    s = (f"| {m['cagr_pct']:+.1f} % | {m['total_return_pct']:+.1f} % | "
-         f"{m['max_dd_pct']:.1f} % | {m['sharpe']:.2f} | {m['calmar']:.2f} |")
-    if trades:
-        s += (f" {m['trades']} | {m['win_rate_pct']:.1f} % | "
-              f"{m['avg_win_r']:+.2f} R | {m['avg_loss_r']:+.2f} R | "
-              f"{m['expectancy_r']:+.2f} R | {m['profit_factor']:.2f} |")
-    else:
-        s += " — | — | — | — | — | — |"
-    return s
-
-
-_MD_DELIM = re.compile(r"^\|(\s*:?-+:?\s*\|)+\s*$")
-_MD_LIST = re.compile(r"^((?:[-*+]|\d+\.)\s+)")
-_MD_GLUE = re.compile(r" (?=[:;!?»])|(?<=«) ")   # typographie française
-
-
-def format_markdown(text: str, width: int = 80) -> str:
-    """Met en forme le Markdown généré selon les règles markdownlint du dépôt
-    (.markdownlint.jsonc) : lignes de texte repliées à `width` caractères,
-    séparateurs de tableau espacés (« | --- | »), blocs de code typés,
-    ligne vide avant une liste. Les
-    tableaux, titres et blocs de code ne sont pas repliés ; le rendu est
-    identique (un retour à la ligne simple ne coupe pas un paragraphe)."""
-    out: List[str] = []
-    in_code = False
-    for line in text.split("\n"):
-        stripped = line.strip()
-        if stripped.startswith("```"):
-            if not in_code and stripped == "```":
-                line = line.replace("```", "```text", 1)
-            in_code = not in_code
-            out.append(line)
-            continue
-        if in_code:
-            out.append(line)
-            continue
-        if _MD_DELIM.match(stripped):
-            cols = stripped.strip("|").split("|")
-            out.append("| " + " | ".join(
-                (":" if c.strip().startswith(":") else "") + "---"
-                + (":" if c.strip().endswith(":") else "") for c in cols) + " |")
-            continue
-        # Liste collée à un paragraphe (MD032) : ligne vide insérée.
-        if (_MD_LIST.match(line) and out and out[-1].strip()
-                and not _MD_LIST.match(out[-1]) and not out[-1].startswith(
-                    (" ", "|", "#", ">"))):
-            out.append("")
-        if (len(line) <= width or stripped.startswith(("|", "#"))
-                or not stripped):
-            out.append(line)
-            continue
-        prefix, rest = ("> ", line[2:]) if line.startswith("> ") else ("", line)
-        indent = rest[:len(rest) - len(rest.lstrip(" "))]
-        rest = rest[len(indent):]
-        m = _MD_LIST.match(rest)
-        marker = m.group(1) if m else ""
-        # Espace insécable provisoire : « : », « ; »… ne se retrouvent jamais
-        # seuls en début de ligne.
-        body = _MD_GLUE.sub("\u00a0", rest[len(marker):])
-        wrapped = textwrap.wrap(body, width=width,
-                                initial_indent=prefix + indent + marker,
-                                subsequent_indent=prefix + indent
-                                + " " * len(marker),
-                                break_long_words=False, break_on_hyphens=False)
-        out.extend(w.replace("\u00a0", " ") for w in wrapped)
-    return "\n".join(out)
-
-
-def write_markdown(path: str, text: str) -> None:
-    """Écrit un rapport Markdown mis en forme (format_markdown), en UTF-8 avec
-    des fins de ligne LF, comme le reste du dépôt."""
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(format_markdown(text) + "\n")
-
-
-def show_report(text: str, out: str = "") -> None:
-    """Affiche un rapport et, avec `out`, l'écrit aussi en Markdown."""
-    if out:
-        write_markdown(out, text)
-    print(text)
-
-
-def research_report(data_dir: str, out_path: str,
-                    oos_end: Optional[str] = None) -> str:
-    """Rapport de recherche (docs/TRENDGUARD_REPORT.md) sur les clôtures Coin
-    Metrics, actifs effondrés compris : protocole, paramètres retenus,
-    robustesse de la grille, résultats en 2018-2022 et hors échantillon
-    (2023 → `oos_end`). Écrit dans `out_path`, puis renvoyé."""
-    close, volume = load_coinmetrics(data_dir, DEFAULT_UNIVERSE)
-    oos_end = oos_end or str(close["btc"].dropna().index[-1].date())
-    oos = ("2023-01-01", oos_end)
-    p = TrendParams()
-    header = ("| Stratégie | CAGR | Total | Max DD | Sharpe | Calmar | Trades | "
-              "Gagnants | Gain moy. | Perte moy. | Espérance | PF |\n"
-              "|---|---|---|---|---|---|---|---|---|---|---|---|")
-    L: List[str] = []
-    L.append("# TrendGuard — rapport de recherche\n")
-    L.append(f"Données : Coin Metrics (clôtures USD journalières), "
-             f"{len([a for a in DEFAULT_UNIVERSE if a in close])} actifs dont "
-             f"des actifs effondrés/retirés (FTT, EOS, NEO, XTZ…) pour limiter "
-             f"le biais du survivant. Frais {p.fee*100:.1f} % + slippage "
-             f"{p.slippage*100:.1f} % par côté. Capital initial 10 000 USD.\n")
-    L.append("Protocole : conception et choix des paramètres sur "
-             f"**{IS_PERIOD[0]} → {IS_PERIOD[1]}** uniquement ; période "
-             f"**{oos[0]} → {oos[1]}** conservée intacte et évaluée une seule "
-             "fois avec les paramètres gelés.\n")
-    L.append("## Paramètres retenus\n")
-    L.append("```text\n" + "\n".join(f"{k} = {v}" for k, v in
-                                 dataclasses.asdict(p).items()) + "\n```\n")
-    grid = {"breakout_n": [20, 30, 50, 70],
-            "init_stop_atr": [2.0, 3.0, 4.0],
-            "trail_atr": [3.0, 4.0, 5.0, 6.0],
-            "regime_sma": [100, 150, 200]}
-    g = grid_search(close, volume, p, *IS_PERIOD, grid)
-    L.append("## 1. Robustesse in-sample (grille de "
-             f"{len(g)} combinaisons, 2018-2022)\n")
-    L.append(f"- Combinaisons rentables : **{(g.cagr_pct > 0).mean()*100:.0f} %**"
-             f" ; Sharpe > 0,5 : **{(g.sharpe > 0.5).mean()*100:.0f} %**")
-    q = g.sharpe.quantile([0.1, 0.5, 0.9]).round(2).tolist()
-    L.append(f"- Sharpe : P10 = {q[0]}, médiane = {q[1]}, P90 = {q[2]}")
-    L.append("- Les paramètres retenus sont au **centre du plateau** (et non "
-             "au meilleur point, ce qui serait du sur-ajustement).\n")
-    is_res = backtest(close, volume, p, *IS_PERIOD)
-    oos_res = backtest(close, volume, p, *oos)
-    L.append("## 2. Résultats\n")
-    L.append(header)
-    L.append("| TrendGuard in-sample 2018-2022 " + _fmt_m(is_res.metrics))
-    L.append("| **TrendGuard hors échantillon** " + _fmt_m(oos_res.metrics))
-    L.append("| Achat-conservation BTC (OOS) "
-             + _fmt_m(buy_and_hold(close, ["btc"], *oos), False))
-    L.append("| Panier équipondéré (OOS) "
-             + _fmt_m(buy_and_hold(close, DEFAULT_UNIVERSE, *oos), False))
-    L.append("| Achat-conservation BTC (IS) "
-             + _fmt_m(buy_and_hold(close, ["btc"], *IS_PERIOD), False))
-    L.append("")
-    yr = yearly_returns(pd.concat([is_res.equity,
-                                   oos_res.equity * is_res.equity.iloc[-1]
-                                   / oos_res.equity.iloc[0]]))
-    L.append("Rendement par année (IS puis OOS chaînés) : "
-             + ", ".join(f"{y} : {v:+.1f} %" for y, v in yr.items()) + "\n")
-    L.append("## 3. Tests de résistance (hors échantillon)\n")
-    stress = [
-        ("Frais et slippage × 2", dataclasses.replace(p, fee=0.002,
-                                                       slippage=0.002), None),
-        ("Risque 0,5 % par trade", dataclasses.replace(p, risk_pct=0.005), None),
-    ]
-    t_oos = pd.DataFrame(oos_res.trades)
-    contrib = t_oos.groupby("asset").pnl.sum().sort_values(ascending=False)
-    top = list(contrib.index[:3])
-    stress.append((f"Sans les 3 meilleurs actifs ({', '.join(top)})", p,
-                   [a for a in DEFAULT_UNIVERSE if a not in top]))
-    L.append("| Scénario | CAGR | Total | Max DD | Sharpe | Calmar | Trades | "
-             "Gagnants | Gain moy. | Perte moy. | Espérance | PF |\n"
-             "|---|---|---|---|---|---|---|---|---|---|---|---|")
-    for name, ps, uni in stress:
-        m = backtest(close, volume, ps, *oos, universe=uni).metrics
-        L.append(f"| {name} " + _fmt_m(m))
-    L.append("")
-    L.append("Contribution par actif (OOS, USD) : "
-             + ", ".join(f"{a.upper()} {v:+,.0f}" for a, v in contrib.items())
-             + "\n")
-    wf_rows, wf_eq = walk_forward(close, volume, p, "2021-01-01", oos[1])
-    wf_m = compute_metrics(wf_eq, [])
-    L.append("## 4. Walk-forward (ré-optimisation glissante)\n")
-    L.append("Optimisation du Sharpe sur les 3 années précédentes (grille "
-             "27 combinaisons), test sur les 6 mois suivants, 2021 → "
-             f"{oos[1]} :\n")
-    L.append(f"- Courbe OOS chaînée : CAGR **{wf_m['cagr_pct']:+.1f} %**, "
-             f"max DD {wf_m['max_dd_pct']:.1f} %, Sharpe {wf_m['sharpe']:.2f}")
-    pos = (wf_rows.oos_return_pct > 0).mean() * 100
-    L.append(f"- Fenêtres de 6 mois positives : {pos:.0f} % "
-             f"({len(wf_rows)} fenêtres)\n")
-    L.append("| Test | breakout | stop init. | trailing | Sharpe IS | "
-             "Rendement OOS | Trades |\n|---|---|---|---|---|---|---|")
-    for _, r in wf_rows.iterrows():
-        L.append(f"| {r.test_start} → {r.test_end} | {r.breakout_n} | "
-                 f"{r.init_stop_atr} | {r.trail_atr} | {r.is_sharpe:.2f} | "
-                 f"{r.oos_return_pct:+.1f} % | {r.oos_trades} |")
-    L.append("")
-    all_trades = is_res.trades + oos_res.trades
-    mc = monte_carlo(all_trades, p.risk_pct, n_trades=100)
-    L.append("## 5. Monte Carlo (5 000 séquences de 100 trades)\n")
-    L.append(f"- Rendement sur 100 trades : P5 {mc['ret_p5']:+.1f} % / "
-             f"médiane {mc['ret_p50']:+.1f} % / P95 {mc['ret_p95']:+.1f} %")
-    L.append(f"- Drawdown max : médiane {mc['dd_p50']:.1f} % / "
-             f"P95 {mc['dd_p95']:.1f} %")
-    L.append(f"- Probabilité de perte après 100 trades : "
-             f"{mc['prob_loss_pct']:.1f} %")
-    L.append(f"- Série de pertes consécutives : médiane "
-             f"{mc['losing_streak_p50']:.0f}, P95 {mc['losing_streak_p95']:.0f} "
-             f"(à accepter psychologiquement)")
-    L.append("- ⚠️ Le Monte Carlo suppose des trades indépendants : les "
-             "positions simultanées étant corrélées (crypto), il SOUS-ESTIME "
-             "le drawdown. Référence réaliste : le drawdown historique "
-             "(-25 à -35 %).\n")
-    L.append("## 6. Ce qu'il faut attendre (et ne pas attendre)\n")
-    L.append(f"- Taux de réussite ≈ {oos_res.metrics['win_rate_pct']:.0f}-"
-             f"{is_res.metrics['win_rate_pct']:.0f} % : la performance vient "
-             f"du ratio gain/perte ≈ {oos_res.metrics['payoff']:.1f}, pas d'un "
-             "taux de réussite élevé. Une stratégie annonçant à la fois un "
-             "taux de réussite très élevé et des gains très élevés est "
-             "presque toujours sur-ajustée.")
-    L.append(f"- Perte par trade ≈ 1 % du capital (moyenne "
-             f"{oos_res.metrics['avg_loss_r']:+.2f} R) ; le pire trade "
-             f"({oos_res.metrics['worst_r']:+.2f} R) vient d'un gap sous le "
-             "stop : le stop est évalué à la clôture.")
-    L.append("- Drawdowns de 25-35 % possibles ; mois sans nouvelle entrée "
-             "quand BTC est sous sa moyenne 150 j (capital protégé en USDT).")
-    L.append("- Performances passées ≠ performances futures. À valider en "
-             "paper puis testnet avant tout capital réel.\n")
-    text = format_markdown("\n".join(L))
-    os.makedirs(os.path.dirname(out_path) or ".", exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as fh:
-        fh.write(text)
-    return text
-
-
-def main(argv: Optional[List[str]] = None) -> int:
-    """Ligne de commande de la recherche : téléchargement Coin Metrics,
-    rapport de recherche ou backtest avec les paramètres gelés."""
-    for stream in (sys.stdout, sys.stderr):      # Windows : sortie redirigée
-        if hasattr(stream, "reconfigure"):
-            try:
-                stream.reconfigure(encoding="utf-8", errors="replace")
-            except Exception:            # sortie déjà configurée : l'affichage reste lisible
-                pass
-    ap = argparse.ArgumentParser(description="TrendGuard — recherche")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-    d = sub.add_parser("download", help="Télécharge les données Coin Metrics")
-    d.add_argument("--data", default="data")
-    r = sub.add_parser("research", help="Génère le rapport de recherche")
-    r.add_argument("--data", default="data")
-    r.add_argument("--out", default="docs/TRENDGUARD_REPORT.md")
-    b = sub.add_parser("backtest", help="Backtest avec les paramètres gelés")
-    b.add_argument("--data", default="data")
-    b.add_argument("--start", default="2018-01-01")
-    b.add_argument("--end", default="2100-01-01")
-    b.add_argument("--risk", type=float, default=0.01)
-    args = ap.parse_args(argv)
-    if args.cmd == "download":
-        ok = download_coinmetrics(args.data, DEFAULT_UNIVERSE)
-        print(f"{len(ok)} actifs téléchargés dans {args.data}/")
-        return 0
-    if args.cmd == "research":
-        print(research_report(args.data, args.out))
-        print(f"\nRapport écrit : {args.out}")
-        return 0
-    close, volume = load_coinmetrics(args.data, DEFAULT_UNIVERSE)
-    p = dataclasses.replace(TrendParams(), risk_pct=args.risk)
-    res = backtest(close, volume, p, args.start, args.end)
-    for k, v in res.metrics.items():
-        print(f"{k:<18} {v:,.2f}")
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())

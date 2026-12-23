@@ -4,7 +4,7 @@ annonces américaines de la semaine (Fed, inflation, emploi…), qui font
 souvent bouger le bitcoin.
 
 Source : le calendrier public de ForexFactory (le fichier de la semaine, sans
-clé), relu au plus toutes les 6 heures par le noyau de savoir (savoir.py).
+clé), relu au plus toutes les 6 heures par le noyau de savoir (collecte.py).
 Seules les annonces des États-Unis à fort impact sont gardées.
 
 Ce que le bot en fait : il les montre (panneau, raisonnement) et les garde en
@@ -95,10 +95,7 @@ def parse(raw: bytes) -> List[Dict[str, Any]]:
 def due(book: Any, now: datetime) -> bool:
     """Le calendrier est-il à relire (6 heures après la dernière lecture,
     une heure après une panne) ?"""
-    last = _when((book or {}).get("tried_at")) if isinstance(book, dict) else None
-    if last is None:
-        return True
-    return now - last >= timedelta(hours=RETRY_HOURS if book.get("error") else REFRESH_HOURS)
+    return mw.source_due(book, now, REFRESH_HOURS, RETRY_HOURS)
 
 
 def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes]) -> Dict[str, Any]:

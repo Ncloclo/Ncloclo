@@ -11,10 +11,23 @@ import re
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from trendguard import analyste, paiements, profil, report_render
+from trendguard import analyste, paiements, report_render
+from trendguard.devise import XOF_PER_EUR
 from trendguard.texte import decimales_prix, jour
 
-NAME = "Rachelle"
+from .rachelle_commun import (
+    AMOUNT_ASKED,
+    NAME,
+    RULES_DEFAULT,
+    AssetFacts,
+    asset_facts,
+    asset_label,
+    assets_named,
+    hm,
+    news_kind,
+    universe_size,
+)
+
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
 REFUSED = "🔒 I'm sorry, I can't answer this request: it concerns your security."
 MASKED = ("🔒 I'm sorry, I masked your message: it seemed to contain secret information (key, password or code). "
@@ -32,8 +45,6 @@ CLOSERS = ("Don't hesitate if you have another question.", "I remain at your dis
 SUGGESTIONS = ["What is the bot's goal?", "What will the bot do tonight?", "How is the crypto market doing?",
                "Am I safe?", "How do I pay in my country?", "What about the stock market?", "Connect my phone",
                "How do I use the panel?", "Create my access (password)", "What is a stop?"]
-
-RULES_DEFAULT = {"breakout_n": 30, "regime_sma": 150, "trail_atr": 5.0, "bear_trail_atr": 2.0}
 
 
 def num(v: Any, d: int = 2) -> str:
@@ -59,21 +70,6 @@ def px(v: Any) -> str:
     return num(a, decimales_prix(a))
 
 
-def hm(hours: Any) -> str:
-    try:
-        m = max(0, int(round(float(hours) * 60)))
-    except (TypeError, ValueError):
-        return "–"
-    return f"{m // 60} h {m % 60:02d}" if m >= 60 else f"{m} min"
-
-
-def universe_size(ctx: Dict[str, Any]) -> int:
-    """Nombre de cryptos suivies par le bot : 21 par défaut, plus si
-    TG_UNIVERSE en ajoute (jamais un « 21 » écrit en dur dans une réponse)."""
-    sel = (ctx.get("status") or {}).get("selection") or {}
-    return int(sel.get("universe") or 21)
-
-
 def rules(ctx: Dict[str, Any]) -> Dict[str, Any]:
     r = dict(RULES_DEFAULT, **((ctx.get("status") or {}).get("rules") or {}))
     bear = (f"{float(r['bear_trail_atr']):g} × in a bear market" if float(r["bear_trail_atr"]) > 0
@@ -85,21 +81,6 @@ def rules(ctx: Dict[str, Any]) -> Dict[str, Any]:
 def headlines(news: Dict[str, Any], category: Optional[str], n: int) -> List[str]:
     items = [i for i in news.get("items") or [] if category is None or i.get("category") == category]
     return [f"- {i['title']} ({i['source']})" for i in items[:n]]
-
-
-# Famille d'actualités que nomme la question (« actualités crypto », "crypto
-# news") : ses titres d'abord ; aucun mot reconnu, tous les titres.
-NEWS_KINDS = (("crypto", ("crypto", "cryptos", "cryptomonnaie", "cryptomonnaies", "bitcoin", "btc", "ethereum",
-                          "altcoin", "altcoins", "cryptocurrency", "cryptocurrencies")),
-              ("finance", ("bourse", "bourses", "finance", "financiere", "financieres", "economie",
-                           "economique", "actions", "wall street", "stock", "stocks", "economy")))
-
-
-def news_kind(message: str) -> Optional[str]:
-    """La famille d'actualités que nomme la question (crypto, finance), ou None."""
-    t = unicodedata.normalize("NFKD", message or "")
-    t = " " + re.sub(r"[^a-z0-9]+", " ", "".join(c for c in t if not unicodedata.combining(c)).lower()) + " "
-    return next((kind for kind, words in NEWS_KINDS if any(f" {w} " in t for w in words)), None)
 
 
 GLOSSARY = {
@@ -464,7 +445,7 @@ def a_report(ctx: Dict[str, Any]) -> str:
                 "strategy, skills, code) and sends it to you by e-mail and WhatsApp. The first one is not ready "
                 "yet: Settings ▸ Daily report ▸ Generate now.")
     ok, n = report_render.judged(r.get("score"))
-    return (f"**Daily report of {r.get('day')}**: {ok} compliant checks out of {n} verified. "
+    return (f"**Daily report of {jour(r.get('day'))}**: {ok} compliant checks out of {n} verified. "
             "Full report (in French): Settings ▸ Daily report ▸ Full report.")
 
 
@@ -611,7 +592,6 @@ BOT_STATES = {"running": "running", "stopped": "stopped", "starting": "starting"
               "restarting": "restarting automatically"}      # the bot itself (STATES: broker accounts)
 REASONS = {"STOP": "closing stop hit", "EXCHANGE_STOP": "catastrophe stop (placed on Binance) hit",
            "DELISTED": "delisted by Binance", "STOP_LATE": "closing stop (catch-up)", "TP": "profit taken"}
-FCFA_PER_EUR = 655.957                  # fixed parity of the CFA franc (BCEAO, BEAC)
 
 
 def _since(st: Dict[str, Any]) -> str:
@@ -667,7 +647,6 @@ def _trade_line(t: Dict[str, Any]) -> str:
 
 def a_trades(ctx: Dict[str, Any]) -> str:
     """Closed trades (count, success, latest), and why a named crypto was sold."""
-    from .assistant import assets_named  # late import: assistant imports this module
     st = ctx.get("status") or {}
     trades = list(ctx.get("trades") or [])
     since = _since(st)
@@ -718,57 +697,49 @@ def a_performance(ctx: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _asset_card(f: AssetFacts) -> str:
+    """The card of a crypto: price, position, today's reason, financial analysis, committee, news."""
+    a, r, p, fa, view = f.asset, f.row, f.position, f.analysis, f.committee
+    lines = [f"**{asset_label(a)}**"]
+    if r.get("price") is not None:
+        ch = f", {pc(r['change_pct'])} over 24 h" if r.get("change_pct") is not None else ""
+        span = (f" (high {px(r['high'])}, low {px(r['low'])})"
+                if r.get("high") is not None and r.get("low") is not None else "")
+        lines.append(f"- Price: {px(r['price'])} USDT{ch}{span}.")
+    else:
+        lines.append("- Price unavailable for now (Binance unreachable or crypto outside the universe).")
+    if r.get("volume_quote"):
+        lines.append(f"- Volume traded over 24 h: {num(float(r['volume_quote']) / 1e6, 1)} million USDT.")
+    if p:
+        gain = f", {pc(p['pnl_pct'])}" if p.get("pnl_pct") is not None else ""
+        dist = f" ({pc(p['stop_dist_pct'])} from the price)" if p.get("stop_dist_pct") is not None else ""
+        lines.append(f"- Held by the bot: bought at {px(p.get('entry'))}{gain}, stop at {px(p.get('stop'))}{dist}.")
+    elif r:
+        lines.append("- The bot does not hold it at the moment.")
+    if r.get("vetoed"):
+        lines.append(f"- Blocked by the watch: {r.get('veto_reason') or 'official Binance announcement'}.")
+    if r.get("why"):
+        lines.append(f"- Today's reason (in French): {r['why']}")
+    if fa.get("reco"):
+        reco = {"BUY_SIGNAL": "the rule's buy signal", "WATCH": "to watch", "NO_TRADE": "no trade"}
+        why = f" ({' ; '.join(fa['reasons'][:2])}, in French)" if fa.get("reasons") else ""
+        past = (f"; in comparable past cases, up after 30 days {num(fa['p_up'] * 100, 0)}% of the time "
+                f"({fa.get('cases')} cases)" if fa.get("p_up") is not None else "")
+        lines.append(f"- Financial analysis (candle of {jour(f.analysis_day)}) — {a.upper()}: "
+                     f"{reco.get(fa['reco'], fa['reco'])}{why}{past}. It helps to understand; it does not "
+                     "decide.")
+    if view.get("text"):
+        lines.append(f"- Agent committee (advisory, in French): {view['text']}")
+        lines += [f"  - {r}" for r in view.get("reasons", [])[1:3]]
+    lines += [f"- News: {i['title']} ({i.get('source', '')})" for i in f.news]
+    return "\n".join(lines)
+
+
 def a_asset(ctx: Dict[str, Any]) -> str:
-    """The card of a named crypto, all the bot knows of it (price, position, today's reason, its financial
-    analysis, the committee, news), with no price forecast."""
-    from .assistant import asset_label, assets_named  # late import: assistant imports this module
-    named = assets_named(ctx.get("message", ""), ctx)
-    if not named:
+    """All the bot knows of the named cryptos, with no price forecast."""
+    cards = [_asset_card(f) for f in asset_facts(ctx)]
+    if not cards:
         return a_crypto_market(ctx)
-    rows = {r.get("asset"): r for r in ctx.get("assets") or []}
-    held = {p.get("asset"): p for p in (ctx.get("positions") or {}).get("positions") or []}
-    views = (ctx.get("comite") or {}).get("views") or {}
-    fi = ctx.get("finance") or {}
-    news = (ctx.get("news") or {}).get("items") or []
-    cards = []
-    for a in named[:3]:
-        r = rows.get(a) or {}
-        lines = [f"**{asset_label(a)}**"]
-        if r.get("price") is not None:
-            ch = f", {pc(r['change_pct'])} over 24 h" if r.get("change_pct") is not None else ""
-            span = (f" (high {px(r['high'])}, low {px(r['low'])})"
-                    if r.get("high") is not None and r.get("low") is not None else "")
-            lines.append(f"- Price: {px(r['price'])} USDT{ch}{span}.")
-        else:
-            lines.append("- Price unavailable for now (Binance unreachable or crypto outside the universe).")
-        if r.get("volume_quote"):
-            lines.append(f"- Volume traded over 24 h: {num(float(r['volume_quote']) / 1e6, 1)} million USDT.")
-        p = held.get(a)
-        if p:
-            gain = f", {pc(p['pnl_pct'])}" if p.get("pnl_pct") is not None else ""
-            dist = f" ({pc(p['stop_dist_pct'])} from the price)" if p.get("stop_dist_pct") is not None else ""
-            lines.append(f"- Held by the bot: bought at {px(p.get('entry'))}{gain}, stop at {px(p.get('stop'))}{dist}.")
-        elif r:
-            lines.append("- The bot does not hold it at the moment.")
-        if r.get("vetoed"):
-            lines.append(f"- Blocked by the watch: {r.get('veto_reason') or 'official Binance announcement'}.")
-        if r.get("why"):
-            lines.append(f"- Today's reason (in French): {r['why']}")
-        fa = (fi.get("assets") or {}).get(a) or {}
-        if fa.get("reco"):
-            reco = {"BUY_SIGNAL": "the rule's buy signal", "WATCH": "to watch", "NO_TRADE": "no trade"}
-            why = f" ({' ; '.join(fa['reasons'][:2])}, in French)" if fa.get("reasons") else ""
-            past = (f"; in comparable past cases, up after 30 days {num(fa['p_up'] * 100, 0)}% of the time "
-                    f"({fa.get('cases')} cases)" if fa.get("p_up") is not None else "")
-            lines.append(f"- Financial analysis (candle of {jour(fi.get('day'))}) — {a.upper()}: "
-                         f"{reco.get(fa['reco'], fa['reco'])}{why}{past}. It helps to understand; it does not "
-                         "decide.")
-        if a in views and views[a].get("text"):
-            lines.append(f"- Agent committee (advisory, in French): {views[a]['text']}")
-            lines += [f"  - {r}" for r in views[a].get("reasons", [])[1:3]]
-        lines += [f"- News: {i['title']} ({i.get('source', '')})"
-                  for i in [i for i in news if a in (i.get("assets") or [])][:2]]
-        cards.append("\n".join(lines))
     cards.append("I give neither personal investment advice nor price forecasts: the bot only buys a crypto if its "
                  f"close breaks its {rules(ctx)['breakout_n']}-day high, in a bull market.")
     return "\n\n".join(cards)
@@ -864,19 +835,19 @@ def a_capacites(ctx: Dict[str, Any]) -> str:
         + ";",
         "- audio and video: speech transcribed by Whisper"
         + ("" if tools.get("whisper", True) and tools.get("ffmpeg", True) else " (install faster-whisper and FFmpeg)")
-        + "; I do not watch a video's images;",
+        + "; the pictures of a trading video are looked at by the study agents (Workshop, « Study » button), not in "
+          "this chat;",
         "- everything is read on this PC: your files' content only goes to the local model, never to an online AI."])
 
 
 def a_conversion(ctx: Dict[str, Any]) -> str:
     """Euro, dollar, USDT and CFA franc, at the current rate."""
-    from .assistant import AMOUNT_ASKED  # late import: assistant imports this module
     d = (ctx.get("status") or {}).get("devise") or {}
     eurusd = d.get("eurusdt")
     lines = ["**Conversions** (current rates, for information):",
              "- 1 euro = 655.957 CFA francs (fixed parity of the BCEAO and the BEAC)."]
     if eurusd:
-        lines.append(f"- 1 dollar ≈ {FCFA_PER_EUR / eurusd:,.1f} CFA francs (1 euro ≈ {eurusd:.4f} dollar, Binance "
+        lines.append(f"- 1 dollar ≈ {XOF_PER_EUR / eurusd:,.1f} CFA francs (1 euro ≈ {eurusd:.4f} dollar, Binance "
                      f"rate of {jour(d.get('at'))}).")
     if d.get("rate") and d.get("code") not in (None, "USDT", "USD", "FCFA", "XOF"):
         lines.append(f"- 1 USDT ≈ {float(d['rate']):,.2f} {d.get('label') or d['code']}.")
@@ -890,11 +861,11 @@ def a_conversion(ctx: Dict[str, Any]) -> str:
             v = 0.0
         unit = m.group(2).lower()
         if v > 0 and unit in ("$", "usdt", "usd", "dollar", "dollars"):
-            lines.append(f"- {v:,.2f} dollars ≈ {v * FCFA_PER_EUR / eurusd:,.0f} CFA francs ≈ {v / eurusd:,.2f} euros.")
+            lines.append(f"- {v:,.2f} dollars ≈ {v * XOF_PER_EUR / eurusd:,.0f} CFA francs ≈ {v / eurusd:,.2f} euros.")
         elif v > 0 and unit in ("€", "euro", "euros"):
-            lines.append(f"- {v:,.2f} euros = {v * FCFA_PER_EUR:,.0f} CFA francs ≈ {v * eurusd:,.2f} dollars.")
+            lines.append(f"- {v:,.2f} euros = {v * XOF_PER_EUR:,.0f} CFA francs ≈ {v * eurusd:,.2f} dollars.")
         elif v > 0:
-            lines.append(f"- {v:,.0f} CFA francs ≈ {v / FCFA_PER_EUR:,.2f} euros ≈ {v / FCFA_PER_EUR * eurusd:,.2f} "
+            lines.append(f"- {v:,.0f} CFA francs ≈ {v / XOF_PER_EUR:,.2f} euros ≈ {v / XOF_PER_EUR * eurusd:,.2f} "
                          "dollars.")
     if not eurusd:
         lines.append("- The dollar rate is not known to the bot yet (read from Binance at each cycle).")
@@ -1027,15 +998,6 @@ def why(src: str, cycle_label: str, sources: List[str]) -> List[str]:
     out += [f"source: {s}" for s in sources]
     out.append("she does not act: no answer places an order or changes a setting")
     return out
-
-
-def country_of(ctx: Dict[str, Any], device_country: str) -> str:
-    """Le pays dont parler : celui de l'appareil s'il est connu, sinon celui
-    du profil du bot."""
-    iso = str(device_country or "").strip().upper()
-    if iso in profil.names():
-        return iso
-    return str(((ctx.get("bourses") or {}).get("profile") or {}).get("country") or profil.DEFAULT_COUNTRY)
 
 
 # Keywords in other major languages (Spanish, Portuguese, German, Italian,

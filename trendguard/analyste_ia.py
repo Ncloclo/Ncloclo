@@ -32,9 +32,12 @@ import urllib.request
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+import v29
+
 from . import analyste as an
 from . import cyber, modeles
 from . import market_watch as mw
+from .reglages import spending_limit
 
 PROMPT_FILE = pathlib.Path(__file__).with_name("prompts") / "trendguard_v1_2.md"
 PROMPT_ID = "analyste"
@@ -392,7 +395,7 @@ def enabled(env: Dict[str, str]) -> Tuple[bool, str]:
         return False, ("seul le modèle local est configuré : il répond aux questions courtes, mais ne peut pas "
                        "lire le prompt complet de l'analyste (contexte trop court) ; il faut une IA en ligne "
                        "(python trendguard_bot.py watch set-key claude)")
-    if (env.get("TG_ANALYSTE_IA") or "").strip().lower() not in ("1", "true", "oui", "yes"):
+    if not v29._env_b("TG_ANALYSTE_IA", False, env):
         return False, "IA configurée mais pas activée pour l'analyste (TG_ANALYSTE_IA=true dans .env)"
     return True, "en service"
 
@@ -414,7 +417,7 @@ def socle(env: Dict[str, str], ledger_path: str = "") -> Tuple[Callable[[str, st
         if not modeles.fits(reg[name], system + user, env):
             raise ValueError(f"texte trop long pour {reg[name].label} (il lit {modeles.local_context(env)} jetons)")
         return modeles.chat_call(p, k, reg[name].model, system, [{"role": "user", "content": user}],
-                                 max_tokens=4096, web=web)
+                                 web=web)
 
     def main_call(system: str, user: str) -> Tuple[str, str]:
         led = modeles.Ledger(ledger_path)
@@ -464,7 +467,7 @@ def daily(view: Dict[str, Any], state: Dict[str, Any], env: Dict[str, str], now:
         return ia
     day = now.date().isoformat()
     calls = ia.get("appels", {}) if ia.get("jour") == day else {}
-    limit = int((env.get("TG_ANALYSTE_IA_APPELS") or DAILY_CALLS) or 0)
+    limit = int(spending_limit(env, "TG_ANALYSTE_IA_APPELS", str(DAILY_CALLS)) or 0)
     if sum(calls.values()) >= limit:
         ia.update(jour=day, appels=calls)
         state["ia"] = ia
@@ -501,7 +504,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"IA de l'analyste : {why}.")
         return 1
     task, demande = args[0], " ".join(args[1:]) or DAILY_DEMANDS.get(args[0], "")
-    close = an.ma.load(os.path.join(an.v29.APP_DIR, "data_multi"), list(an.CODES) + list(an.SUPPORT))
+    close = an.ma.load(os.path.join(v29.FILES_DIR, "data_multi"), list(an.CODES) + list(an.SUPPORT))
     now = datetime.now(timezone.utc)
     state = an.load_state()
     view = an.run(close, now, json.loads(json.dumps(state)))        # vue du jour, sans toucher à la mémoire

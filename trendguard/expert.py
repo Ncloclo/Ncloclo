@@ -43,7 +43,7 @@ from .cognitif import (
     trace,
     uncertainty,
 )
-from .systeme import Deps, read_state
+from .systeme import Deps, power_source, read_state
 from .texte import fr, jour, jour_heure
 
 GOAL = "analyse et diagnostic expert du bot, de sa stratégie et de son PC"
@@ -121,7 +121,6 @@ def t_log(ctx: Dict[str, Any]) -> Dict[str, Any]:
 def t_pc(ctx: Dict[str, Any]) -> Dict[str, Any]:
     from .report_health import resource_checks
     from .report_security import battery_check
-    from .systeme import power_source
     checks = resource_checks(ctx["deps"], ctx["root"])
     b = battery_check(power_source(ctx["deps"]))
     return {"checks": checks + ([b] if b else [])}

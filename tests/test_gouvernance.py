@@ -8,10 +8,18 @@ from datetime import datetime, timezone
 
 import pytest
 
-from panel import assistant as asst
-from trendguard import contrats, gouvernance, perception, porte_examen, report_health
+from panel import rachelle_sujets
+from trendguard import (
+    contrats,
+    contrats_rapports,
+    gouvernance,
+    perception,
+    porte_examen,
+    report_health,
+)
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, GovernanceReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import GovernanceReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 
@@ -64,6 +72,23 @@ def test_critical_boundaries_are_checked_in_the_code(monkeypatch):
     assert ("monde → ordres", False, "importe bot_execution") in bad["rows"]
 
 
+def test_a_module_added_tomorrow_is_watched_without_being_listed(tmp_path):
+    for d in gouvernance.CODE:
+        (tmp_path / d).mkdir()
+    (tmp_path / "trendguard" / "bot.py").write_text("from .bot_execution import Execution\n", encoding="utf-8")
+    assert [r[1] for r in gouvernance.reach(tmp_path)] == [True, True]                    # le bot, lui, en a le droit
+    new = tmp_path / "trendguard" / "nouveau.py"
+    for line in ("from .bot_execution import Execution", "from . import bot_execution", "from trendguard import bot_execution",
+                 "from trendguard.bot_execution import Execution", "import trendguard.bot_execution as x"):
+        new.write_text(line + "\n", encoding="utf-8")
+        assert ("nouveau → ordres", False, "importe bot_execution") in gouvernance.reach(tmp_path), line
+    new.write_text("import trendguard_bot as tg\n", encoding="utf-8")                      # le point d'entrée rend le bot
+    assert ("nouveau → bot", False, "importe trendguard_bot") in gouvernance.reach(tmp_path)
+    new.unlink()
+    (tmp_path / "panel" / "page.py").write_text("from trendguard.bot import TrendGuardBot\n", encoding="utf-8")
+    assert ("page → bot", False, "importe bot") in gouvernance.reach(tmp_path)
+
+
 def test_zero_silent_failure(tmp_path):
     assert gouvernance.silent_failures() == []
     for d in ("trendguard", "panel"):
@@ -101,7 +126,7 @@ def test_the_report_contract(tmp_path):
     assert contrats.validate("GovernanceReport", rep.as_dict()).valid
     assert "## Les dix portes de qualité" in gouvernance.render(r) and "## Qui peut quoi" in gouvernance.render(r)
     good = dataclasses.asdict(rep)
-    gates = tuple((k, "PASS") for k in contrats.QUALITY_GATES)
+    gates = tuple((k, "PASS") for k in contrats_rapports.QUALITY_GATES)
     base = {**good, "gates": gates, "readiness_score": 100.0, "p0_failures": (), "status": "READY", "bypasses": 0}
     assert GovernanceReport(**base)
     for change in ({"gates": gates[1:]}, {"gates": gates[:-1] + (("GOVERNANCE", "MAYBE"),)},
@@ -116,7 +141,7 @@ def test_the_report_contract(tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("qui est responsable de quoi dans le bot", {})["answer"]
+    r = rachelle_sujets.local_answer("qui est responsable de quoi dans le bot", {})["answer"]
     assert "Gouvernance" in r and "un seul responsable" in r and "je n'agis pas" in r
     g = _g(tmp_path)
     line = next(x for x in report_health.analysis_checks(g, {}) if x["label"] == "Gouvernance")

@@ -32,7 +32,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import v29
 
-from . import autonomy, contrats
+from . import autonomy, contrats, contrats_base
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -84,15 +84,15 @@ class Component:
 
     def __post_init__(self) -> None:
         if not re.fullmatch(r"TASK-\d{6}", self.task_id):
-            raise contrats.ContractError("INVALID_FIELD", f"{self.task_id} : identifiant TASK-000000 attendu")
+            raise contrats_base.ContractError("INVALID_FIELD", f"{self.task_id} : identifiant TASK-000000 attendu")
         for name, value, allowed in (("priority", self.priority, PRIORITIES),
                                      ("status", self.status, STATUSES + EXCEPTIONAL),
-                                     ("layer", self.layer, LAYERS), ("risk", self.risk, contrats.LEVELS4)):
+                                     ("layer", self.layer, LAYERS), ("risk", self.risk, contrats_base.LEVELS4)):
             if value not in allowed:
-                raise contrats.ContractError("INVALID_ENUM", f"{self.task_id} {name} : {value!r} inconnu")
+                raise contrats_base.ContractError("INVALID_ENUM", f"{self.task_id} {name} : {value!r} inconnu")
         for _target, kind in self.deps:
             if kind not in DEP_TYPES:
-                raise contrats.ContractError("INVALID_ENUM", f"{self.task_id} : dépendance {kind!r} inconnue")
+                raise contrats_base.ContractError("INVALID_ENUM", f"{self.task_id} : dépendance {kind!r} inconnue")
 
 
 def _c(n: int) -> str:
@@ -165,9 +165,10 @@ COMPONENTS: Tuple[Component, ...] = (
               note="aucune clé d'IA aujourd'hui : en service en mode dégradé sûr"),
     Component(_c(9), "Intelligence financière (savoir, veille, régimes, calendrier)", "P1", "MONITORED",
               "INTELLIGENCE", deps=((_c(5), "DATA"), (_c(8), "SOFT")),
-              files=("trendguard/savoir.py", "trendguard/market_watch.py", "trendguard/regimes.py",
-                     "trendguard/evenements.py"),
-              tests=("tests/test_savoir.py", "tests/test_market_watch.py", "tests/test_analyse.py"),
+              files=("trendguard/savoir.py", "trendguard/collecte.py", "trendguard/market_watch.py",
+                     "trendguard/regimes.py", "trendguard/evenements.py"),
+              tests=("tests/test_savoir.py", "tests/test_collecte.py", "tests/test_market_watch.py",
+                     "tests/test_analyse.py"),
               contracts=("KnowledgeHold.v1", "AIOpinion.v1", "ModelDisagreement.v1"),
               docs=("docs/SAVOIR.md", "docs/REGIMES.md"),
               security="sources jugées sur les cours réels ; seul un retrait annoncé par Binance bloque un achat",
@@ -292,8 +293,10 @@ COMPONENTS: Tuple[Component, ...] = (
               observability="registre des expériences", acceptance="proposer, éprouver, essayer, puis adopter"),
     Component(_c(22), "Panneau de contrôle et Rachelle", "P2", "MONITORED", "TRANSVERSE",
               deps=((_c(3), "SECURITY"), (_c(4), "DATA"), (_c(8), "SOFT")),
-              files=("panel/server.py", "panel/assistant.py", "panel/static/app.js", "panel/interface.py"),
-              tests=("tests/test_panel.py", "tests/test_assistant.py", "tests/test_interface.py"),
+              files=("panel/server.py", "panel/assistant.py", "panel/orchestre.py", "panel/static/app.js",
+                     "panel/interface.py"),
+              tests=("tests/test_panel.py", "tests/test_assistant.py", "tests/test_orchestre.py",
+                     "tests/test_interface.py"),
               contracts=("PanelCommand.v1", "InterfaceReadinessReport.v1"),
               docs=("docs/README.md", "docs/INTERFACE.md"), security="mot de passe, ce PC seulement, Rachelle refuse "
               "les secrets ; chaque commande classée, aucune n'exécute un ordre",
@@ -547,8 +550,9 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
             jok, jtext = False, f"illisible ({type(e).__name__})"
     items.append(("Journal financier intact", jok, jtext))
     notifier = alerts.build_notifier(None, dict(env))
-    items.append(("Alertes configurées", bool(getattr(notifier, "enabled", False)),
-                  "au moins un canal" if getattr(notifier, "enabled", False) else
+    reachable = notifier.enabled
+    notifier.close()                                  # rien n'est envoyé ici : ses fils d'envoi sont arrêtés
+    items.append(("Alertes configurées", reachable, "au moins un canal" if reachable else
                   "aucun canal : python trendguard_bot.py alerts configurer"))
     rep = {}
     for lock in (gcfg.lock_file, _paper_sibling(gcfg.lock_file)):
@@ -650,7 +654,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     v29.ensure_utf8_stdio()
     if args.action == "document":
         path = ROOT / "docs" / "FEUILLE_DE_ROUTE.md"
-        path.write_text(render(), encoding="utf-8")
+        path.write_text(render(), encoding="utf-8", newline="\n")
         print(f"{path} réécrit ({len(COMPONENTS)} composants)")
         return 0
     g = load_guard_config_from_env()

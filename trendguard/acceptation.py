@@ -36,10 +36,13 @@ import pandas as pd
 
 import v29
 
-from . import audit, donnees, porte
+from . import audit, donnees, porte, uptime
 from . import moteur_backtest as mb
 from . import trend_strategy as ts
-from .contrats import ContractError, OrderIntent, PaperAcceptanceReport
+from .contrats_base import ContractError
+from .contrats_ordres import OrderIntent
+from .contrats_rapports import PaperAcceptanceReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -56,8 +59,7 @@ BAND_FR = {"PAPER_READY": "prêt", "PAPER_READY_CANDIDATE": "presque prêt", "VA
 STATUS_FR = {"PASS": "conforme", "FAIL": "non conforme", "UNKNOWN": "non mesurable", "NOT_APPLICABLE": "sans objet"}
 OBSERVATION_DAYS = 30           # minimum (§48) ; 90 recommandés
 OBSERVATION_DAYS_RECOMMENDED = 90
-EVENTS_MIN = 100
-EVENTS_MIN_RARE = 30            # stratégie peu fréquente, justifiée (§48)
+EVENTS_MIN_RARE = 30            # 100 en général ; 30 pour une stratégie peu fréquente, justifiée (§48)
 RARE_JUSTIFICATION = ("stratégie de tendance journalière : environ 50 trades par an au backtest (430 depuis 2018), "
                       "100 événements demanderaient près d'un an")
 LATENCY_GATE_MS = 50.0          # contrôle du risque local, p95 (§31)
@@ -215,37 +217,19 @@ def _sample_check(halted: bool, now: datetime) -> Any:
 # Mesures sur le bot
 # ══════════════════════════════════════════════════════════════════════
 
-def _measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
-    """(état, détail) des critères mesurés sur le bot lui-même ; chaque
-    mesure dit ce qu'elle a vu."""
-    st, g, p, now = ctx["state"], ctx["gcfg"], ctx["params"], ctx["now"]
-    paper = st.get("paper") or {}
-    holdings = paper.get("holdings") or {}
-    trades = st.get("trades") or []
-    out: Dict[str, Tuple[str, str]] = {}
-    started = _parse(st.get("started_at"))
-    start_eq = float(st.get("start_equity") or 0)
-    out["AC-001"] = (("PASS", f"essai commencé le {jour(started)}, capital de départ connu")
-                     if started and start_eq > 0 and isinstance(paper.get("cash"), (int, float))
-                     else ("FAIL", "essai sans date de départ ou sans capital"))
-    mode = getattr(g, "run_mode", "paper")
-    out["AC-002"] = (("PASS", "mode paper : argent fictif, les clés Binance ne servent pas")
-                     if mode == "paper" else ("FAIL", f"mode {mode} : ce n'est pas un essai paper"))
-    halted = bool(st.get("halted"))
-    out["AC-003"] = (("PASS", "arrêt d'urgence déclenché, raison notée" if halted else "compte actif")
-                     if not halted or st.get("halt_reason") else ("FAIL", "arrêt d'urgence sans raison notée"))
-    jv = ctx.get("journal")
-    out["AC-004"] = ((("PASS" if jv["ok"] else "FAIL"), donnees.describe(jv)) if jv
-                     else ("UNKNOWN", "journal financier introuvable"))
-    cash = float(paper.get("cash", 0.0))
-    cost = sum(float(h.get("cost", 0.0)) for h in holdings.values())
-    gap = abs(cash + cost - (start_eq + float(st.get("realized_pnl_total") or 0.0)))
-    out["AC-005"] = (("PASS" if gap <= 0.01 else "FAIL"),
-                     f"liquidités + coût des positions − (capital de départ + résultat réalisé) = {fr(gap, '.4f')}")
-    bad = [a for a, h in holdings.items() if abs(float(h["cost"]) - float(h["qty"]) * float(h["entry"]) * (1 + p.fee))
-           > 1e-6 * max(1.0, float(h["cost"]))]
-    out["AC-006"] = (("PASS", f"{len(holdings)} position(s) : coût = quantité × prix × (1 + frais)") if not bad
-                     else ("FAIL", "coût incohérent : " + ", ".join(a.upper() for a in bad)))
+def _verdict(ok: Any, seen: str, wrong: str = "") -> Tuple[str, str]:
+    """Conforme, avec ce qui a été vu ; sinon non conforme, avec ce qui ne va pas."""
+    return ("PASS", seen) if ok else ("FAIL", wrong or seen)
+
+
+def _chain(checked: Optional[Dict[str, Any]], describe: Callable[[Dict[str, Any]], str], missing: str) -> Tuple[str, str]:
+    """Un journal chaîné (audit, finances) : intact, abîmé ou introuvable."""
+    return _verdict(checked["ok"], describe(checked)) if checked else ("UNKNOWN", missing)
+
+
+def _wrong_results(trades: Sequence[Dict[str, Any]], p: ts.TrendParams) -> List[str]:
+    """Trades clos dont le résultat noté ne se retrouve pas en le recalculant
+    (quantité, prix, frais, glissement) ; une vente partielle est à part."""
     wrong = []
     for t in trades:
         if not all(k in t for k in ("qty", "entry", "exit", "pnl")):
@@ -254,78 +238,139 @@ def _measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
             1 + p.fee)
         if abs(ref - float(t["pnl"])) > max(0.01, 1e-6 * abs(ref)) and not t.get("partial"):
             wrong.append(t.get("asset", "?"))
-    out["AC-007"] = (("PASS", f"{len(trades)} trade(s) clos recalculé(s) à 0,01 près") if not wrong
-                     else ("FAIL", "résultat recalculé différent : " + ", ".join(a.upper() for a in wrong)))
+    return wrong
+
+
+def _account_measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
+    """L'essai et ses comptes (AC-001 à AC-008)."""
+    st, p, mode = ctx["state"], ctx["params"], getattr(ctx["gcfg"], "run_mode", "paper")
+    paper, trades = st.get("paper") or {}, st.get("trades") or []
+    holdings = paper.get("holdings") or {}
+    started, start_eq = _parse(st.get("started_at")), float(st.get("start_equity") or 0)
+    halted = bool(st.get("halted"))
+    cash = float(paper.get("cash", 0.0))
+    cost = sum(float(h.get("cost", 0.0)) for h in holdings.values())
+    gap = abs(cash + cost - (start_eq + float(st.get("realized_pnl_total") or 0.0)))
+    bad = [a for a, h in holdings.items() if abs(float(h["cost"]) - float(h["qty"]) * float(h["entry"]) * (1 + p.fee))
+           > 1e-6 * max(1.0, float(h["cost"]))]
+    wrong = _wrong_results(trades, p)
     last = st.get("last_cycle_ts")
-    age_h = (now.timestamp() - float(last)) / 3600 if last else None
-    out["AC-008"] = (("PASS", f"capital revalorisé il y a {fr(age_h * 60, '.0f')} minute(s)") if age_h is not None
-                     and age_h <= 2 else ("FAIL", "bot à l'arrêt : pas de revalorisation depuis plus de 2 heures")
-                     if age_h is not None else ("UNKNOWN", "aucun cycle noté"))
+    age_h = (ctx["now"].timestamp() - float(last)) / 3600 if last else None
+    return {
+        "AC-001": _verdict(started and start_eq > 0 and isinstance(paper.get("cash"), (int, float)),
+                           f"essai commencé le {jour(started)}, capital de départ connu",
+                           "essai sans date de départ ou sans capital"),
+        "AC-002": _verdict(mode == "paper", "mode paper : argent fictif, les clés Binance ne servent pas",
+                           f"mode {mode} : ce n'est pas un essai paper"),
+        "AC-003": _verdict(not halted or st.get("halt_reason"),
+                           "arrêt d'urgence déclenché, raison notée" if halted else "compte actif",
+                           "arrêt d'urgence sans raison notée"),
+        "AC-004": _chain(ctx.get("journal"), donnees.describe, "journal financier introuvable"),
+        "AC-005": _verdict(gap <= 0.01, "liquidités + coût des positions − (capital de départ + résultat réalisé) = "
+                                        f"{fr(gap, '.4f')}"),
+        "AC-006": _verdict(not bad, f"{len(holdings)} position(s) : coût = quantité × prix × (1 + frais)",
+                           "coût incohérent : " + ", ".join(a.upper() for a in bad)),
+        "AC-007": _verdict(not wrong, f"{len(trades)} trade(s) clos recalculé(s) à 0,01 près",
+                           "résultat recalculé différent : " + ", ".join(a.upper() for a in wrong)),
+        "AC-008": ("UNKNOWN", "aucun cycle noté") if age_h is None else
+                  _verdict(age_h <= 2, f"capital revalorisé il y a {fr(age_h * 60, '.0f')} minute(s)",
+                           "bot à l'arrêt : pas de revalorisation depuis plus de 2 heures"),
+    }
+
+
+def _execution_measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
+    """Les ordres : glissement, dates, liquidité, trace (AC-013 à AC-019)."""
+    st, p = ctx["state"], ctx["params"]
+    trades, holdings = st.get("trades") or [], (st.get("paper") or {}).get("holdings") or {}
     no_slip = [t.get("asset", "?") for t in trades if "slippage_pct" not in t]
-    out["AC-013"] = (("PASS", f"glissement noté sur {len(trades)} sortie(s) ; achats au cours + "
-                      f"{fr(p.slippage * 100, 'g')} % (modèle)") if not no_slip
-                     else ("FAIL", "glissement absent : " + ", ".join(a.upper() for a in no_slip)))
-    order = [t.get("asset", "?") for t in trades
-             if _parse(t.get("entry_date")) and _parse(t.get("date")) and _parse(t["date"]) < _parse(t["entry_date"])]
-    future = [a for a, h in holdings.items() if _parse(h.get("entry_date")) and _parse(h["entry_date"]) > now]
-    out["AC-015"] = (("PASS", "aucune sortie avant son achat, aucun achat daté dans le futur") if not order + future
-                     else ("FAIL", "ordre des dates impossible : " + ", ".join(x.upper() for x in order + future)))
-    out["AC-018"] = (("PASS", f"volume moyen de 30 jours d'au moins {fr(p.min_volume_usd / 1e6, '.0f')} millions de "
-                      "dollars exigé avant tout achat") if p.min_volume_usd > 0 else ("FAIL", "filtre de liquidité éteint"))
-    out["AC-019"] = out["AC-004"] if jv else ("UNKNOWN", "journal financier introuvable")
+    disorder = [t.get("asset", "?") for t in trades if _parse(t.get("entry_date")) and _parse(t.get("date"))
+                and _parse(t["date"]) < _parse(t["entry_date"])]
+    disorder += [a for a, h in holdings.items() if _parse(h.get("entry_date")) and _parse(h["entry_date"]) > ctx["now"]]
+    return {
+        "AC-013": _verdict(not no_slip, f"glissement noté sur {len(trades)} sortie(s) ; achats au cours + "
+                                        f"{fr(p.slippage * 100, 'g')} % (modèle)",
+                           "glissement absent : " + ", ".join(a.upper() for a in no_slip)),
+        "AC-015": _verdict(not disorder, "aucune sortie avant son achat, aucun achat daté dans le futur",
+                           "ordre des dates impossible : " + ", ".join(x.upper() for x in disorder)),
+        "AC-018": _verdict(p.min_volume_usd > 0,
+                           f"volume moyen de 30 jours d'au moins {fr(p.min_volume_usd / 1e6, '.0f')} millions de "
+                           "dollars exigé avant tout achat", "filtre de liquidité éteint"),
+        "AC-019": _chain(ctx.get("journal"), donnees.describe, "journal financier introuvable"),
+    }
+
+
+def _risk_measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
+    """Les limites et les protections, essayées pour de bon (AC-020 à AC-029)."""
+    st, g, p, now = ctx["state"], ctx["gcfg"], ctx["params"], ctx["now"]
+    paper = st.get("paper") or {}
+    holdings, cash = paper.get("holdings") or {}, float(paper.get("cash", 0.0))
+    cost = sum(float(h.get("cost", 0.0)) for h in holdings.values())
     risk_used = sum(float(h.get("risk_quote", 0.0)) for h in holdings.values())
-    eq = float(st.get("last_equity") or start_eq or 0.0)
-    limits_ok = len(holdings) <= p.max_positions and (eq <= 0 or risk_used <= p.max_total_risk * eq + 1e-9)
-    out["AC-020"] = (("PASS" if limits_ok else "FAIL"),
-                     f"{len(holdings)} position(s) pour {p.max_positions} au plus, risque engagé "
-                     f"{fr(risk_used / eq * 100 if eq > 0 else 0, '.1f')} % pour {fr(p.max_total_risk * 100, '.0f')} %")
-    out["AC-021"] = (("PASS", f"exposition {fr(cost / eq * 100 if eq > 0 else 0, '.0f')} % du capital, jamais de levier")
-                     if cash >= -1e-6 else ("FAIL", "liquidités négatives : levier"))
+    eq = float(st.get("last_equity") or float(st.get("start_equity") or 0) or 0.0)
     kill = float(getattr(g, "kill_drawdown", 0.0) or 0.0)
     kill_ms = _timed(lambda: _sample_check(True, now), 50)
     blocked = _sample_check(True, now).status == "EMERGENCY_BLOCK"
-    out["AC-023"] = (("PASS" if 0 < kill < 1 and blocked and kill_ms <= LATENCY_KILL_MS else "FAIL"),
-                     f"arrêt d'urgence à −{fr(kill * 100, '.0f')} % ; achat bloqué en {fr(kill_ms, '.2f')} ms")
-    sm = porte.safe_mode(g)
-    out["AC-024"] = ("PASS", "mode sûr " + ("actif" if sm.active else "prêt") + " ; sans évaluation du risque valide, "
-                     "aucun achat")
     gate_ms = _timed(lambda: _sample_check(False, now))
-    out["AC-029"] = (("PASS" if gate_ms <= LATENCY_GATE_MS else "FAIL"),
-                     f"contrôle du risque d'un achat : {fr(gate_ms, '.2f')} ms au 95e centile "
-                     f"(cible {fr(LATENCY_GATE_MS, '.0f')} ms)")
-    up = (st.get("uptime") or {})
-    from . import uptime
-    week = uptime.summary(up, st.get("last_cycle_ts"), st.get("stopped_at"), now.timestamp()).get("week_pct")
-    out["AC-030"] = (("UNKNOWN", "historique de disponibilité trop court") if week is None else
-                     (("PASS" if week >= 99.9 else "FAIL"), f"{fr(week, '.1f')} % sur 7 jours (cible 99,9 %)"))
+    return {
+        "AC-020": _verdict(len(holdings) <= p.max_positions and (eq <= 0 or risk_used <= p.max_total_risk * eq + 1e-9),
+                           f"{len(holdings)} position(s) pour {p.max_positions} au plus, risque engagé "
+                           f"{fr(risk_used / eq * 100 if eq > 0 else 0, '.1f')} % pour {fr(p.max_total_risk * 100, '.0f')} %"),
+        "AC-021": _verdict(cash >= -1e-6, f"exposition {fr(cost / eq * 100 if eq > 0 else 0, '.0f')} % du capital, "
+                                          "jamais de levier", "liquidités négatives : levier"),
+        "AC-023": _verdict(0 < kill < 1 and blocked and kill_ms <= LATENCY_KILL_MS,
+                           f"arrêt d'urgence à −{fr(kill * 100, '.0f')} % ; achat bloqué en {fr(kill_ms, '.2f')} ms"),
+        "AC-024": ("PASS", "mode sûr " + ("actif" if porte.safe_mode(g).active else "prêt")
+                   + " ; sans évaluation du risque valide, aucun achat"),
+        "AC-029": _verdict(gate_ms <= LATENCY_GATE_MS, f"contrôle du risque d'un achat : {fr(gate_ms, '.2f')} ms au 95e "
+                                                       f"centile (cible {fr(LATENCY_GATE_MS, '.0f')} ms)"),
+    }
+
+
+def _traceability(ctx: Dict[str, Any]) -> Tuple[str, str]:
+    """Chaque trade remonte à son ordre, son contrôle du risque et sa décision (AC-031)."""
     lin = ctx.get("lineage")
-    if not jv or lin is None:
-        out["AC-031"] = ("UNKNOWN", "journal financier introuvable")
-    elif lin["untraced"]:
-        out["AC-031"] = ("FAIL", f"{len(lin['untraced'])} trade(s) sans lignée complète : " + ", ".join(lin["untraced"]))
-    else:
-        out["AC-031"] = ("PASS", f"{lin['traced']} trade(s) remontent à leur ordre, leur contrôle du risque et leur "
-                         "décision" + (" ; antérieurs au journal financier, signalés et exclus : "
-                                       + ", ".join(lin["before"]) if lin["before"] else ""))
-    av = ctx.get("audit")
-    out["AC-032"] = ((("PASS" if av["ok"] else "FAIL"), audit.describe(av)) if av else ("UNKNOWN", "audit introuvable"))
-    db = str(getattr(g, "db_file", ""))
-    out["AC-033"] = (("PASS", "base en mémoire (essai) : isolée") if db == ":memory:" else
-                     ("PASS", "une base par mode (paper, testnet, réel) : " + os.path.basename(db))
-                     if mode in os.path.basename(db) else ("FAIL", f"base {os.path.basename(db)} sans son mode"))
-    out["AC-034"] = ("PASS", "bot libre dans sa propre base (savoir) : il ne touche jamais le portefeuille principal")
-    q = st.get("qualite") or {}
-    out["AC-035"] = (("PASS" if (q.get("score") or 0) >= 50 else "FAIL",
-                      f"qualité des données du {jour(q.get('day'))} : {fr(q.get('score') or 0, '.0f')}/100 (achat refusé "
-                      "sous 50)") if q else ("UNKNOWN", "pas encore de note des données"))
+    if not ctx.get("journal") or lin is None:
+        return "UNKNOWN", "journal financier introuvable"
+    return _verdict(not lin["untraced"],
+                    f"{lin['traced']} trade(s) remontent à leur ordre, leur contrôle du risque et leur décision"
+                    + (" ; antérieurs au journal financier, signalés et exclus : " + ", ".join(lin["before"])
+                       if lin["before"] else ""),
+                    f"{len(lin['untraced'])} trade(s) sans lignée complète : " + ", ".join(lin["untraced"]))
+
+
+def _evidence_measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
+    """Disponibilité, traces, séparation des bases, données, tests (AC-030 à AC-043)."""
+    st, g = ctx["state"], ctx["gcfg"]
+    mode, db, q = getattr(g, "run_mode", "paper"), str(getattr(g, "db_file", "")), st.get("qualite") or {}
+    week = uptime.summary(st.get("uptime") or {}, st.get("last_cycle_ts"), st.get("stopped_at"),
+                          ctx["now"].timestamp()).get("week_pct")
     n_tests = sum(len(re.findall(r"^def test_", f.read_text(encoding="utf-8"), re.M))
                   for f in (ROOT / "tests").glob("test_*.py")) if (ROOT / "tests").is_dir() else 0
-    out["AC-041"] = ("UNKNOWN", f"{n_tests} tests dans le dépôt ; la couverture en lignes n'est pas mesurée (outil "
-                     "de couverture absent)")
-    ci = ROOT / ".github" / "workflows" / "checks.yml"
-    out["AC-043"] = (("PASS", "tous les tests rejoués par GitHub à chaque envoi (.github/workflows/checks.yml)")
-                     if ci.exists() else ("UNKNOWN", "contrôles GitHub introuvables sur ce PC"))
-    return out
+    return {
+        "AC-030": ("UNKNOWN", "historique de disponibilité trop court") if week is None else
+                  _verdict(week >= 99.9, f"{fr(week, '.1f')} % sur 7 jours (cible 99,9 %)"),
+        "AC-031": _traceability(ctx),
+        "AC-032": _chain(ctx.get("audit"), audit.describe, "audit introuvable"),
+        "AC-033": ("PASS", "base en mémoire (essai) : isolée") if db == ":memory:" else
+                  _verdict(mode in os.path.basename(db),
+                           "une base par mode (paper, testnet, réel) : " + os.path.basename(db),
+                           f"base {os.path.basename(db)} sans son mode"),
+        "AC-034": ("PASS", "bot libre dans sa propre base (savoir) : il ne touche jamais le portefeuille principal"),
+        "AC-035": _verdict((q.get("score") or 0) >= 50, f"qualité des données du {jour(q.get('day'))} : "
+                           f"{fr(q.get('score') or 0, '.0f')}/100 (achat refusé sous 50)")
+                  if q else ("UNKNOWN", "pas encore de note des données"),
+        "AC-041": ("UNKNOWN", f"{n_tests} tests dans le dépôt ; la couverture en lignes n'est pas mesurée (outil "
+                   "de couverture absent)"),
+        "AC-043": ("PASS", "tous les tests rejoués par GitHub à chaque envoi (.github/workflows/checks.yml)")
+                  if (ROOT / ".github" / "workflows" / "checks.yml").exists()
+                  else ("UNKNOWN", "contrôles GitHub introuvables sur ce PC"),
+    }
+
+
+def _measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
+    """(état, détail) des critères mesurés sur le bot lui-même ; chaque
+    mesure dit ce qu'elle a vu."""
+    return {**_account_measures(ctx), **_execution_measures(ctx), **_risk_measures(ctx), **_evidence_measures(ctx)}
 
 
 def _lineage(j: Any, state: Dict[str, Any]) -> Dict[str, Any]:
@@ -388,10 +433,10 @@ def divergence(state: Dict[str, Any], close: pd.DataFrame, volume: pd.DataFrame,
     for a, d in only_paper + only_bt:
         t = exits.get(a)
         if t and t.get("reason") in ("EXCHANGE_STOP", "DISASTER", "STOP_INTRADAY"):
-            explained.append(f"{a.upper()} ({d}) : stop de secours touché dans la journée (le backtest ne voit que "
+            explained.append(f"{a.upper()} ({jour(d)}) : stop de secours touché dans la journée (le backtest ne voit que "
                              "les clôtures)")
         else:
-            unexplained.append(f"{a.upper()} ({d})")
+            unexplained.append(f"{a.upper()} ({jour(d)})")
     return {"status": "OK", "from": first, "to": last, "paper_entries": len(paper_entries), "backtest_entries": len(bt),
             "matched": len(paper_entries & bt), "only_paper": only_paper, "only_backtest": only_bt,
             "explained": explained, "unexplained": unexplained,
@@ -596,7 +641,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .evolution import cached_history, params_for
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Critères d'acceptation du paper (AC-001 à AC-044)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
@@ -610,5 +655,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Rapport non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] == "ACCEPTED" else 1

@@ -1,6 +1,6 @@
 # Les indicateurs de marché auraient-ils aidé TrendGuard ?
 
-Historique Binance des 21 cryptos du bot jusqu'au 2026-11-22 ; VIX, indice du dollar et taux américains (Yahoo Finance) jusqu'au 2026-11-24. Règle, paramètres et régime BTC inchangés. Régénérer : `python -m research.macro --cache data_binance --multi data_multi`.
+Historique Binance des 21 cryptos du bot jusqu'au 22/11/2026 ; VIX, indice du dollar et taux américains (Yahoo Finance) jusqu'au 24/11/2026. Règle, paramètres et régime BTC inchangés. Régénérer : `python -m research.macro --cache data_binance --multi data_multi`.
 
 ## Filtres déclarés avant les mesures
 
@@ -15,7 +15,7 @@ Seuils d'usage courant, sans réglage. Valeur connue à la clôture des cryptos 
 
 ## Résultats
 
-| Stratégie | 2018-2022 : CAGR | baisse | Calmar | trades | jours bloqués | 2023 → 2026-11-22 : CAGR | baisse | Calmar | trades | jours bloqués | 24/05/2026 → 2026-11-22 : CAGR | baisse | Calmar | trades | jours bloqués |
+| Stratégie | 2018-2022 : CAGR | baisse | Calmar | trades | jours bloqués | 2023 → 22/11/2026 : CAGR | baisse | Calmar | trades | jours bloqués | 24/05/2026 → 22/11/2026 : CAGR | baisse | Calmar | trades | jours bloqués |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | TrendGuard sans filtre | +41,2 % | −25,4 % | 1,62 | 138 | 0 % | +32,0 % | −33,6 % | 0,95 | 180 | 0 % | +19,9 % | −10,5 % | 1,89 | 12 | 0 % |
 | Stress : VIX au-dessus de 30 | +45,0 % | −25,4 % | 1,77 | 134 | 11 % | +32,0 % | −33,6 % | 0,95 | 180 | 2 % | +19,9 % | −10,5 % | 1,89 | 12 | 2 % |
@@ -28,13 +28,13 @@ Seuils d'usage courant, sans réglage. Valeur connue à la clôture des cryptos 
 | Indicateur | Période | Condition vraie : trades, R moyen | Condition fausse : trades, R moyen |
 |---|---|---|---|
 | Stress | 2018-2022 | 7, −0,65 R | 131, +1,61 R |
-| Stress | 2023 → 2026-11-22 | 0, +0,00 R | 180, +0,73 R |
+| Stress | 2023 → 22/11/2026 | 0, +0,00 R | 180, +0,73 R |
 | Dollar fort | 2018-2022 | 65, +1,24 R | 73, +1,73 R |
-| Dollar fort | 2023 → 2026-11-22 | 51, +1,08 R | 129, +0,60 R |
+| Dollar fort | 2023 → 22/11/2026 | 51, +1,08 R | 129, +0,60 R |
 | Choc de taux | 2018-2022 | 20, +1,88 R | 118, +1,43 R |
-| Choc de taux | 2023 → 2026-11-22 | 20, +3,09 R | 160, +0,44 R |
+| Choc de taux | 2023 → 22/11/2026 | 20, +3,09 R | 160, +0,44 R |
 | Courbe inversée | 2018-2022 | 5, +0,57 R | 133, +1,53 R |
-| Courbe inversée | 2023 → 2026-11-22 | 107, +0,85 R | 73, +0,56 R |
+| Courbe inversée | 2023 → 22/11/2026 | 107, +0,85 R | 73, +0,56 R |
 
 ## Verdict (règle fixée avant les mesures)
 

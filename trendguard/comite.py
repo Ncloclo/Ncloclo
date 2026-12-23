@@ -45,7 +45,7 @@ from .agents import (
     Supervisor,
     View,
 )
-from .contrats import Confidence, Uncertainty
+from .contrats_base import Confidence, Uncertainty
 from .texte import fr, jour, prix
 
 RECOMMENDATIONS = ("ACHAT", "CONSERVER", "ATTENDRE", "PAS_DE_TRADE", "PLUS_DE_RECHERCHE", "BLOCAGE")
@@ -518,7 +518,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Comité d'agents financiers de TrendGuard (consultatif)")
     ap.add_argument("crypto", nargs="?", default="", help="ex. aave")
     ap.add_argument("--banc", action="store_true", help="scénarios de référence")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     if args.banc or not args.crypto:
@@ -560,4 +560,3 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"Désaccord : {DIS_LABELS[res.disagreement[0]]} ; consensus {fr(res.consensus[0], '+.0f')} ({res.consensus[1]})")
     print(f"Recommandation : {LABELS[view.recommendation].upper()} — " + " ; ".join(view.reasons))
     return 0
-

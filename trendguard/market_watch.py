@@ -33,6 +33,8 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import gzip
+import io
 import json
 import os
 import re
@@ -44,6 +46,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -52,10 +55,10 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 import v29
 
 from . import derives
-from .contrats import ModelConsensus, ModelDisagreement
+from .contrats_ia import ModelConsensus, ModelDisagreement
 from .texte import fr, jour
 
-DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_veille.db")
+DEFAULT_DB = os.path.join(v29.FILES_DIR, "trendguard_veille.db")
 UA = "Mozilla/5.0 (TrendGuard veille; lecture seule)"
 BINANCE_CMS = "https://www.binance.com/bapi/composite/v1/public/cms/article"
 DELIST_CATALOG = 161
@@ -63,6 +66,7 @@ VETO_DAYS = 90            # durée d'un veto après l'annonce de Binance
 NEWS_HOURS = 36           # fraîcheur des actualités retenues
 MAX_ITEMS = 60            # actualités transmises aux IA
 MEMORY_DAYS = 7
+MAX_BYTES = 50_000_000    # une page de données plus longue est refusée
 CATEGORIES = ("delisting", "hack", "regulation", "depeg", "macro", "listing",
               "partnership", "other")
 
@@ -91,13 +95,37 @@ class HttpError(RuntimeError):
         self.status = status
 
 
+def _body(r: Any, limit: int) -> bytes:
+    """Corps d'une réponse, décompressé, `limit` octets au plus."""
+    data = r.read(limit)
+    if str(r.headers.get("Content-Encoding") or "").lower() != "gzip":
+        return data
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as fh:
+        return fh.read(limit)
+
+
+def _refusal(e: urllib.error.HTTPError) -> str:
+    """Le début du message d'erreur d'un site, lisible même compressé."""
+    try:
+        return _body(e, 65_536)[:300].decode("utf-8", "replace")
+    except (OSError, EOFError, zlib.error):  # message coupé ou faux : le code d'erreur suffit
+        return str(e.reason)
+
+
 def http_get(url: str, timeout: float = 30.0, headers: Optional[Dict[str, str]] = None) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, **(headers or {})})
+    """Une page publique. Compressée quand le site le permet : plusieurs fois
+    moins de données, utile sur le partage de connexion d'un téléphone. Bornée
+    (MAX_BYTES) : une réponse sans fin est refusée au lieu de remplir la
+    mémoire du PC."""
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return r.read()
+            data = _body(r, MAX_BYTES + 1)
     except urllib.error.HTTPError as e:
-        raise HttpError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+        raise HttpError(e.code, _refusal(e)) from None
+    if len(data) > MAX_BYTES:
+        raise HttpError(413, f"réponse de plus de {MAX_BYTES // 1_000_000} Mo, refusée")
+    return data
 
 
 def http_json(url: str, timeout: float = 30.0) -> Any:
@@ -111,9 +139,9 @@ def http_post_json(url: str, payload: Dict[str, Any], headers: Dict[str, str],
                                           **headers})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            return json.loads(r.read())
+            return json.loads(_body(r, MAX_BYTES))
     except urllib.error.HTTPError as e:
-        raise HttpError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+        raise HttpError(e.code, _refusal(e)) from None
 
 
 def friendly_error(e: BaseException) -> str:
@@ -154,6 +182,17 @@ def source_due(book: Any, now: datetime, refresh_hours: float, retry_hours: floa
     if when is None:
         return True
     return now - when >= timedelta(hours=retry_hours if book.get("error") else refresh_hours)
+
+
+def session_due(book: Any, now: datetime, session: str, retry_hours: float) -> bool:
+    """À relire : une fois par séance de bourse (`read_for` du carnet : la
+    séance déjà lue), `retry_hours` après une panne ; jamais lue, toujours."""
+    when = last_try(book)
+    if when is None:
+        return True
+    if book.get("error"):
+        return now - when >= timedelta(hours=retry_hours)
+    return session != book.get("read_for")
 
 
 def refresh_book(memory: Any, key: str, now: datetime, due: Callable[[Any, datetime], bool],
@@ -863,7 +902,7 @@ def daily_report(universe: Iterable[str], held: Iterable[str], now: datetime, me
     for m in monitoring:
         alerts.append({"level": 2 if set(m["assets"]) & set(held) else 1,
                        "text": f"Binance place {', '.join(a.upper() for a in m['assets'])} sous "
-                               f"surveillance (Monitoring Tag, {m['date']}) : risque de retrait",
+                               f"surveillance (Monitoring Tag, {jour(m['date'])}) : risque de retrait",
                        "url": m["url"]})
     confirmed_needed = 2 if cons["providers"] >= 2 else 1
     for e in cons["events"]:
@@ -1008,7 +1047,7 @@ def cmd_set_key(name: str, env_path: Optional[str] = None,
     if len(key) < 16 or re.search(r"\s", key):
         print("❌ Clé refusée : format inattendu. Rien n'a été modifié.", file=out)
         return 1
-    tgc.set_env_var(env_path or tgc.ENV_FILE, p.key_env, key)
+    tgc.set_env_vars(env_path or tgc.ENV_FILE, {p.key_env: key})
     print(f"✅ Clé {p.label} enregistrée ({p.key_env}). Test : python trendguard_bot.py watch check", file=out)
     if not evaluate:
         return 0

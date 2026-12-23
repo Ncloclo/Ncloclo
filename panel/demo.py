@@ -196,8 +196,8 @@ class DemoData:
                 "next_close": (datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc)
                                + timedelta(days=2)).isoformat(), "assets": assets}
 
-    def selection_request(self) -> Dict[str, Any]:
-        return dict(self._sel, saved=True)
+    def selection_request(self, state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        return dict(self._sel, saved=True, unreadable=False)
 
     def save_selection(self, mode: str, manual: List[str]) -> Dict[str, Any]:
         if mode not in ("auto", "manual") or any(a not in BASE_PRICES for a in manual):
@@ -546,7 +546,7 @@ class DemoData:
                           "notes": ["achète XRP (avis +0,42)"], "trades": 4,
                           "top_sources": [["StockTwits", 1.8], ["Google Actualités", 1.2], ["Reddit", 0.7]],
                           "curve": [], "text": "Bot libre (argent fictif) : 103,40 USDT (+3,4 % depuis le "
-                                              "2026-10-06), 2 position(s) ; bot principal : +1,2 %"}}
+                                              "06/10/2026), 2 position(s) ; bot principal : +1,2 %"}}
 
     def log_tail(self, lines: int = 300) -> List[str]:
         now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")

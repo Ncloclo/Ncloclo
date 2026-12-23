@@ -1,8 +1,13 @@
+import atexit
 import logging
 import os
+import re
+import shutil
 import sys
+import tempfile
 import time
 from types import SimpleNamespace
+from urllib.parse import unquote
 
 import pytest
 
@@ -12,8 +17,50 @@ for path in (ROOT, HERE):
     if path not in sys.path:
         sys.path.insert(0, path)
 
+# Les essais ont leurs réglages et leurs fichiers : lancés sur le PC où le bot
+# tourne, ils donnent le même résultat que sur GitHub et ne touchent à aucune
+# de ses bases. Posé avant d'importer le bot, dont les emplacements par défaut
+# se calculent à l'import.
+os.environ["PYTHON_DOTENV_DISABLED"] = "1"              # le .env du bot n'est pas chargé
 import v29  # noqa: E402
+
+v29.FILES_DIR = tempfile.mkdtemp(prefix="trendguard_essais_")
+atexit.register(shutil.rmtree, v29.FILES_DIR, ignore_errors=True)
 from fake_binance import FakeBinance  # noqa: E402
+from trendguard import reglages  # noqa: E402
+
+for _name in [n for n in os.environ if reglages.setting(n) or n in v29.ENV_DOC]:
+    del os.environ[_name]                               # placés par VS Code (python.terminal.useEnvFile)
+
+BOT_FILES = re.compile(r"data_\w+|trendguard[_.](?!\w+\.py$).+|\.env|rapports|sauvegardes|rejeu_trendguard\.html")
+_opened = []
+
+
+def bot_file(path):
+    """Le nom du fichier du bot installé dans ce dossier que désigne `path`
+    (base, état, journal, données, .env), ou ""."""
+    if not isinstance(path, (str, bytes, os.PathLike)):
+        return ""                                       # descripteur déjà ouvert
+    path = os.fsdecode(path)
+    if path.startswith("file:"):                        # adresse SQLite (lecture seule)
+        path = unquote(path[5:].split("?", 1)[0])
+        path = path.lstrip("/") if os.name == "nt" else path
+    full, root = (os.path.normcase(os.path.abspath(p)) for p in (path, ROOT))
+    if not full.startswith(root + os.sep):
+        return ""
+    name = full[len(root) + 1:]
+    return name if BOT_FILES.fullmatch(name.split(os.sep)[0]) else ""
+
+
+def _guard(event, args):
+    """Refuse, et retient, l'ouverture d'un fichier du bot par un essai."""
+    if event in ("open", "sqlite3.connect", "os.remove", "os.rename", "os.mkdir", "os.scandir", "os.listdir"):
+        for name in filter(None, map(bot_file, args[:2] if event == "os.rename" else args[:1])):
+            _opened.append(name)
+            raise RuntimeError(f"un essai ouvre un fichier du bot : {name}")
+
+
+sys.addaudithook(_guard)
 
 
 def pytest_runtest_logreport(report):
@@ -36,6 +83,15 @@ def _exchange_clock_reset():
     v29.set_clock_offset_ms(0)
     yield
     v29.set_clock_offset_ms(0)
+
+
+@pytest.fixture(autouse=True)
+def _never_the_files_of_the_bot():
+    """Un essai qui ouvre un fichier du bot échoue, même si le code essayé a
+    avalé le refus."""
+    _opened.clear()
+    yield
+    assert not _opened, f"cet essai ouvre des fichiers du bot : {sorted(set(_opened))}"
 
 
 @pytest.fixture(scope="session")

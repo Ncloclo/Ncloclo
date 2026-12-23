@@ -398,7 +398,7 @@ def test_env_file_values_are_recognized_wherever_they_come_from(tmp_path, cap, p
     code = tmp_path / "v29" / "constants.py"
     code.write_text(open(v29.constants.__file__, encoding="utf-8").read(), encoding="utf-8")
     (tmp_path / ".env").write_text(f"TG_PAPER_CAPITAL={cap}\n", encoding="utf-8")
-    env = {k: v for k, v in os.environ.items() if k != "TG_PAPER_CAPITAL"}
+    env = {k: v for k, v in os.environ.items() if k not in ("TG_PAPER_CAPITAL", "PYTHON_DOTENV_DISABLED")}
     r = subprocess.run([sys.executable, "-c", "import runpy, sys; print('TG_PAPER_CAPITAL' in "
                         "runpy.run_path(sys.argv[1])['DOTENV_KEYS'])", str(code)],
                        env=dict(env, **posed), capture_output=True, text=True, timeout=60)

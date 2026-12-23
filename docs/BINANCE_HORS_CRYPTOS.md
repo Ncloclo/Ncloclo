@@ -1,6 +1,6 @@
 # Hors cryptos, mais sur Binance : or, euro, actions tokenisées
 
-Sous-jacents rejoués (Yahoo Finance) jusqu'au 2026-11-22, frais du bot sur Binance (0,1 % + 0,1 % de glissement par côté), règle de TrendGuard transposée (régime propre à chaque actif). Régénérer : `python -m research.binance_hors_cryptos --cache data_multi`.
+Sous-jacents rejoués (Yahoo Finance) jusqu'au 22/11/2026, frais du bot sur Binance (0,1 % + 0,1 % de glissement par côté), règle de TrendGuard transposée (régime propre à chaque actif). Régénérer : `python -m research.binance_hors_cryptos --cache data_multi`.
 
 Écartés avant les mesures : fonds à levier : SOXLB, SOXSB, KORUB, SNXXB, TQQQB ; sociétés non cotées : SpaceX (SPCXB), Anthropic (ANTB) ; cotations trop récentes : Circle (CRCLB), Nebius (NBISB), SanDisk (SNDKB).
 

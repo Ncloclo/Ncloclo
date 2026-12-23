@@ -27,84 +27,10 @@ LIVE_UNIVERSE_DEFAULT: Tuple[str, ...] = (
     "XLM", "ETC", "ZEC", "DASH", "NEO", "XTZ", "ALGO", "DOT", "UNI", "AAVE",
     "ICP")
 
-TG_ENV_DOC: Dict[str, str] = {
-    "RUN_MODE": "paper | live",
-    "ENABLE_LIVE_TRADING": "true pour autoriser le live",
-    "LIVE_TRADING_CONFIRMATION": "Doit valoir I_UNDERSTAND_RISK",
-    "BINANCE_API_KEY": "Clé API Binance (trading autorisé, retraits INTERDITS)",
-    "BINANCE_API_SECRET": "Secret API Binance",
-    "BINANCE_TESTNET": "true : Binance Spot testnet (live uniquement ; le paper suit le vrai marché)",
-    "TG_UNIVERSE": "Actifs tradés (CSV de bases, cotées en USDT)",
-    "TG_RISK_PCT": "Risque par trade en fraction d'equity (0.01 = 1 %)",
-    "TG_MAX_POSITIONS": "Nombre maximum de positions simultanées",
-    "TG_MAX_TOTAL_RISK": "Risque initial cumulé maximum (0.06 = 6 %)",
-    "TG_KILL_DRAWDOWN": "Drawdown depuis le pic qui bloque les entrées (0.40)",
-    "TG_KILL_RESUME_DAYS": "Arrêt d'urgence : reprise automatique prudente après N jours si le marché est redevenu haussier (0 = seulement par la commande resume)",
-    "TG_RISK_MAX_PCT": "Palier de risque : risque par achat que le bot peut choisir lui-même si son analyse le justifie (0.02 = 2 % au plus ; 0.01 = jamais plus de 1 %)",
-    "TG_HEARTBEAT_MIN": "Intervalle du battement de cœur dans le journal (min, 0 = off)",
-    "TG_MAX_CAPITAL": "Capital max géré par le bot en USDT (0 = tout le compte)",
-    "TG_PALIER_REEL": "Palier du réel, changé seulement par vous : controle (défaut : 2 achats par jour, 40 % du "
-                      "capital par jour, TG_MAX_CAPITAL exigé), limite (4 achats, 75 %), production",
-    "TG_DD_THROTTLE": "Profil prudent : baisse:multiplicateur (ex. 0.10:0.5) ; vide = off",
-    "TG_AUTO_DIAGNOSE_DAYS": "Auto-diagnostic tous les N jours (0 = désactivé)",
-    "TG_ANTICIPATION": "true : alerte quand une vente ou un achat sont probables à la prochaine clôture",
-    "TG_EVOLUTION": "true : évolution encadrée, le bot règle lui-même cassure et stops s'il réussit les épreuves",
-    "TG_RAPPORT": "true : rapport quotidien à 00:30 UTC (sécurité, diagnostic), gardé et envoyé par e-mail et WhatsApp",
-    "TG_AUTOCORRECTION": "true : le rapport applique seul les corrections sûres (veille du PC sur secteur : jamais)",
-    "TG_MISE_A_JOUR": "true : installe seules les Pull Requests fusionnées par le propriétaire (contrôles au vert)",
-    "TG_CLASSEMENT": "true : classement quotidien des cryptos par bénéfice (page Cryptos du panneau)",
-    "TG_KEEP_AWAKE": "true : l'ordinateur ne se met pas en veille tout seul pendant que le bot tourne",
-    "TG_MAX_SPREAD": "Ruse : achat différé si l'écart achat/vente dépasse ce seuil (0.005 = 0,5 %)",
-    "TG_ENTRY_RETRY_HOURS": "Ruse : durée des nouveaux essais d'un achat différé (heures)",
-    "TG_VEILLE": "true : annonces officielles Binance lues chaque jour (retrait = achats bloqués)",
-    "TG_VEILLE_IA": "true : rapport quotidien des IA (conseil seulement, clés dans .env)",
-    "TG_VEILLE_DB": "Base de la veille (mémoire des IA et des annonces)",
-    "TG_SAVOIR": "true : noyau de savoir (presse, moteurs de recherche, forums, réseau social, "
-                 "tendances, avis des IA), lu toutes les heures et jugé sur les cours réels",
-    "TG_SAVOIR_MINUTES": "Minutes entre deux lectures d'Internet par le noyau de savoir (15 au moins, 15 par défaut)",
-    "TG_FINANCE": "true : cœur d'intelligence financière (analyse consultative de chaque crypto à la décision, "
-                  "prévisions de fréquence évaluées à 30 jours ; ne change aucune décision)",
-    "TG_BOT_LIBRE": "true : bot libre, second portefeuille fictif qui agit librement sur le noyau de savoir "
-                    "et ses propres règles, à côté du bot principal (jamais d'argent réel)",
-    "TG_SAVOIR_DB": "Base du noyau de savoir (textes lus, avis des sources, reports d'achat)",
-    "PANEL_HOST": "Panneau : 127.0.0.1 (ce PC) ou 0.0.0.0 (téléphone, mot de passe requis)",
-    "PANEL_PORT": "Panneau : port web (8765)",
-    "TG_ALLOW_RECOVERY": "true : adopter les ordres du bot inconnus de la base (base perdue)",
-    "TG_PAPER_CAPITAL": "Capital initial du mode paper (USDT)",
-    "TG_PAPER_REEL": "true : en paper, achats et ventes au vrai carnet d'ordres de Binance (niveau par niveau), "
-                     "quantités arrondies aux règles de la paire, stops surveillés sur les plus bas de chaque minute",
-    "TG_PAPER_FRAIS": "Paper : frais Binance d'un ordre au marché (0.001 = 0,1 %, niveau de base)",
-    "TG_PAPER_FRAIS_BNB": "true : en paper, frais payés en BNB (25 % de moins, comme chez Binance)",
-    "TG_PAYS": "Votre pays, code ISO à deux lettres (CI par défaut) : heures, accès aux bourses et aux courtiers, "
-               "monnaie par défaut",
-    "TG_FUSEAU": "Votre fuseau horaire (ex. Europe/Paris) ; vide = celui de votre pays",
-    "TG_DEVISE": "Monnaie d'affichage du capital et d'un retrait complet : celle de votre pays par défaut "
-                 "(FCFA, EUR, NGN, USD… une soixantaine), ou USDT",
-    "TG_FRAIS_CHANGE": "Frais d'une conversion entre votre monnaie et l'USDT (P2P, mobile money, banque) : "
-                       "0.02 = 2 % par conversion (estimation à remplacer par vos vrais taux)",
-    "TG_IMPOT_PLUS_VALUES": "Impôt sur le gain d'un retrait complet, selon votre pays (0.0 par défaut ; 0.15 = 15 %)",
-    "TG_DB_FILE": "Base SQLite du bot",
-    "TG_LOG_FILE": "Fichier de log",
-    "TG_LOCK_FILE": "Fichier de verrou (une seule instance)",
-    "TG_HEALTH_MAX_AGE_SEC": "Âge max du dernier cycle réussi pour `health` (s)",
-    "TELEGRAM_TOKEN": "Token bot Telegram",
-    "TELEGRAM_CHAT_ID": "Chat ID destination",
-    "ALERT_LEVEL": "E-mail et WhatsApp : critical (alertes critiques) ou all (tout)",
-    "SMTP_HOST": "E-mail : serveur SMTP (ex. smtp.gmail.com)",
-    "SMTP_PORT": "E-mail : port (587 STARTTLS, 465 SSL)",
-    "SMTP_USER": "E-mail : identifiant SMTP",
-    "SMTP_PASSWORD": "E-mail : mot de passe (Gmail : mot de passe d'application)",
-    "ALERT_EMAIL_TO": "E-mail : adresse qui reçoit les alertes",
-    "WHATSAPP_PROVIDER": "WhatsApp : callmebot (gratuit) ou twilio",
-    "WHATSAPP_PHONE": "WhatsApp : numéro international (+225…)",
-    "CALLMEBOT_APIKEY": "WhatsApp CallMeBot : clé reçue de callmebot.com",
-    "TWILIO_ACCOUNT_SID": "WhatsApp Twilio : Account SID",
-    "TWILIO_AUTH_TOKEN": "WhatsApp Twilio : Auth Token",
-    "TWILIO_WHATSAPP_FROM": "WhatsApp Twilio : numéro expéditeur",
-    "PANEL_PASSWORD": "Panneau : mot de passe (obligatoire avec PANEL_HOST=0.0.0.0) ; set-panel-password",
-    "PANEL_ASSISTANT_IA": "Assistant du panneau : true = réponses rédigées par l'IA de la veille si une clé existe",
-    "PANEL_ASSISTANT_MODEL": "Assistant du panneau : modèle Claude (claude-sonnet-5-5 par défaut)",
-}
+
+class BadSettings(ValueError):
+    """Un réglage du .env illisible ou interdit : rien ne démarre, et le
+    message dit lequel, sans répéter sa valeur (ce peut être un secret)."""
 
 
 @dataclass(frozen=True)
@@ -151,9 +77,9 @@ class GuardConfig:
     auto_fix: bool = False
     auto_update: bool = False
     watch_db: str = ""
-    # Noyau de savoir (savoir.py) : lecture d'Internet toutes les heures,
-    # sources jugées sur les cours réels ; ne peut que reporter un achat.
-    # Activé par l'environnement.
+    # Noyau de savoir (savoir.py, collecte.py) : une lecture d'Internet toutes
+    # les savoir_minutes, sources jugées sur les cours réels ; ne peut que
+    # reporter un achat. Activé par l'environnement.
     savoir: bool = False
     savoir_minutes: int = 15
     savoir_db: str = ""
@@ -214,6 +140,8 @@ class GuardConfig:
             raise ValueError("BTC doit faire partie de l'univers (régime).")
         if self.max_capital < 0:
             raise ValueError("TG_MAX_CAPITAL doit être >= 0.")
+        if self.paper_capital <= 0:
+            raise ValueError("TG_PAPER_CAPITAL doit être > 0 (USDT fictifs).")
         if self.live_stage not in ("controle", "limite", "production"):
             raise ValueError("TG_PALIER_REEL doit être controle, limite ou production.")
         if not (0 < self.kill_drawdown < 1):
@@ -234,8 +162,7 @@ class GuardConfig:
             raise ValueError("TG_PAPER_FRAIS doit être dans [0, 0.01[ (0.001 = 0,1 %).")
         from . import devise, profil
         if self.devise not in devise.codes():
-            raise ValueError(f"TG_DEVISE : monnaie inconnue ({self.devise}) ; possibles : "
-                             + ", ".join(devise.codes()) + ".")
+            raise ValueError("TG_DEVISE : monnaie inconnue ; possibles : " + ", ".join(devise.codes()) + ".")
         if not re.fullmatch(r"[A-Z]{2}", self.pays):
             raise ValueError("TG_PAYS : votre pays en deux lettres (ex. CI, FR, NG, US).")
         if self.fuseau and not profil.valid_tz(self.fuseau):
@@ -246,9 +173,9 @@ class GuardConfig:
             raise ValueError("TG_IMPOT_PLUS_VALUES doit être dans [0, 1[ (0.15 = 15 %).")
         self.params.validate()
         for name, default in (
-                ("db_file", os.path.join(v29.APP_DIR, f"trendguard_{self.run_mode}.db")),
-                ("log_file", os.path.join(v29.APP_DIR, f"trendguard_{self.run_mode}.log")),
-                ("lock_file", os.path.join(v29.APP_DIR, f"trendguard_{self.run_mode}.lock"))):
+                ("db_file", os.path.join(v29.FILES_DIR, f"trendguard_{self.run_mode}.db")),
+                ("log_file", os.path.join(v29.FILES_DIR, f"trendguard_{self.run_mode}.log")),
+                ("lock_file", os.path.join(v29.FILES_DIR, f"trendguard_{self.run_mode}.lock"))):
             if not getattr(self, name):
                 object.__setattr__(self, name, default)
 
@@ -272,11 +199,13 @@ def parse_dd_throttle(raw: str) -> Tuple[Tuple[float, float], ...]:
         if not part:
             continue
         try:
-            thr, mult = part.split(":")
-            out.append((float(thr), float(mult)))
+            thr, mult = map(float, part.split(":"))
         except ValueError:
-            raise ValueError(f"TG_DD_THROTTLE invalide : {part!r} "
-                             f"(format baisse:multiplicateur, ex. 0.10:0.5)")
+            raise ValueError("TG_DD_THROTTLE : format illisible (baisse:multiplicateur, ex. 0.10:0.5).") from None
+        if not (0 < thr < 1 and 0 < mult <= 1):
+            raise ValueError("TG_DD_THROTTLE : la baisse doit être dans ]0, 1[ et le multiplicateur dans ]0, 1] "
+                             "(ex. 0.10:0.5).")
+        out.append((thr, mult))
     return tuple(sorted(out))
 
 
@@ -286,27 +215,75 @@ def _default_currency() -> str:
     return profil.display_currency(v29._env_s("TG_PAYS", "CI").upper())
 
 
+def _limit(name: str, default: float, top: Optional[float] = None) -> float:
+    """Une limite de votre argent. Illisible, elle n'est jamais remplacée par
+    la valeur par défaut, qui peut être bien plus large (TG_MAX_CAPITAL : 0,
+    tout le compte) : le bot refuse de démarrer. `top` : le plus haut permis
+    pour une part du capital ; « 6 » écrit pour 6 % ne limiterait plus rien."""
+    raw = os.environ.get(name, "")
+    if not raw.strip():
+        return default
+    try:
+        v = v29.read_number(raw)
+    except ValueError:
+        raise ValueError(f"{name} : nombre illisible (un nombre seul, ex. {default}).") from None
+    if top is not None and not 0 < v <= top:
+        raise ValueError(f"{name} doit être dans ]0, {top}] ({default} = {default * 100:g} % du capital).")
+    return v
+
+
+def _whole_limit(name: str, default: int, least: int = 0) -> int:
+    """Une limite en nombre entier (positions, jours), `least` au moins."""
+    raw = os.environ.get(name, "")
+    try:
+        v = v29.read_whole(raw) if raw.strip() else default
+    except ValueError:
+        raise ValueError(f"{name} : un nombre entier est attendu (ex. {default}).") from None
+    if v < least:
+        raise ValueError(f"{name} doit être >= {least}.")
+    return v
+
+
+def _testnet(run_mode: str) -> bool:
+    """Testnet ou vraie plateforme ? En mode réel, un mot inconnu n'est
+    jamais deviné : ce serait de l'argent réel par erreur."""
+    raw = v29._env_s("BINANCE_TESTNET", "")
+    if run_mode == "live" and raw and v29.yes_no(raw) is None:
+        raise ValueError("BINANCE_TESTNET : mot illisible ; écrivez true (testnet) ou false (argent réel).")
+    return v29._env_b("BINANCE_TESTNET", False)
+
+
 def load_guard_config_from_env() -> GuardConfig:
     """Configuration du bot lue dans l'environnement (.env) ; chaque variable
-    est documentée dans TG_ENV_DOC. Par défaut : paper, 1 % de risque par
-    achat (2 % au plus si l'analyse du bot le justifie), 6 % cumulé, 8
-    positions, arrêt d'urgence à −40 % levé seul après 60 jours si le marché
-    est redevenu haussier."""
+    est décrite dans reglages.py. Par défaut : paper, 1 % de risque par achat
+    (2 % au plus si l'analyse du bot le justifie), 6 % cumulé, 8 positions,
+    arrêt d'urgence à −40 % levé seul après 60 jours si le marché est redevenu
+    haussier. Un réglage illisible ou interdit : BadSettings."""
+    try:
+        return _read_config()
+    except ValueError as e:
+        raise BadSettings(str(e)) from None
+
+
+def _read_config() -> GuardConfig:
     uni = tuple(a.strip().upper() for a in
                 v29._env_s("TG_UNIVERSE", ",".join(LIVE_UNIVERSE_DEFAULT)).split(",")
                 if a.strip())
     params = dataclasses.replace(
         ts.TrendParams(),
-        risk_pct=v29._env_f("TG_RISK_PCT", 0.01),
-        max_positions=v29._env_i("TG_MAX_POSITIONS", 8),
-        max_total_risk=v29._env_f("TG_MAX_TOTAL_RISK", 0.06),
+        risk_pct=_limit("TG_RISK_PCT", 0.01, 0.02),
+        max_positions=_whole_limit("TG_MAX_POSITIONS", 8, 1),
+        max_total_risk=_limit("TG_MAX_TOTAL_RISK", 0.06, 0.5),
         dd_throttle=parse_dd_throttle(v29._env_s("TG_DD_THROTTLE", "")))
+    if params.max_total_risk < params.risk_pct:
+        raise ValueError("TG_MAX_TOTAL_RISK doit valoir au moins TG_RISK_PCT : sinon, aucun achat n'est possible.")
+    run_mode = v29._env_s("RUN_MODE", "paper").lower()
     return GuardConfig(
-        run_mode=v29._env_s("RUN_MODE", "paper").lower(),
+        run_mode=run_mode,
         universe=uni, params=params,
-        kill_drawdown=v29._env_f("TG_KILL_DRAWDOWN", 0.40),
-        kill_resume_days=v29._env_i("TG_KILL_RESUME_DAYS", 60),
-        risk_max_pct=v29._env_f("TG_RISK_MAX_PCT", 0.02),
+        kill_drawdown=_limit("TG_KILL_DRAWDOWN", 0.40),
+        kill_resume_days=_whole_limit("TG_KILL_RESUME_DAYS", 60),
+        risk_max_pct=_limit("TG_RISK_MAX_PCT", 0.02),
         heartbeat_min=v29._env_i("TG_HEARTBEAT_MIN", 15),
         auto_diagnose_days=v29._env_i("TG_AUTO_DIAGNOSE_DAYS", 7),
         watch=v29._env_b("TG_VEILLE", True),
@@ -317,13 +294,13 @@ def load_guard_config_from_env() -> GuardConfig:
         daily_report=v29._env_b("TG_RAPPORT", True),
         auto_fix=v29._env_b("TG_AUTOCORRECTION", True),
         auto_update=v29._env_b("TG_MISE_A_JOUR", True),
-        watch_db=v29._env_s("TG_VEILLE_DB", os.path.join(v29.APP_DIR, "trendguard_veille.db")),
+        watch_db=v29._env_s("TG_VEILLE_DB", os.path.join(v29.FILES_DIR, "trendguard_veille.db")),
         savoir=v29._env_b("TG_SAVOIR", True),
         savoir_minutes=v29._env_i("TG_SAVOIR_MINUTES", 15),
         finance=v29._env_b("TG_FINANCE", True),
         libre=v29._env_b("TG_BOT_LIBRE", True),
-        savoir_db=v29._env_s("TG_SAVOIR_DB", os.path.join(v29.APP_DIR, "trendguard_savoir.db")),
-        max_capital=v29._env_f("TG_MAX_CAPITAL", 0.0),
+        savoir_db=v29._env_s("TG_SAVOIR_DB", os.path.join(v29.FILES_DIR, "trendguard_savoir.db")),
+        max_capital=_limit("TG_MAX_CAPITAL", 0.0),
         live_stage=v29._env_s("TG_PALIER_REEL", "controle").lower(),
         keep_awake=v29._env_b("TG_KEEP_AWAKE", True),
         max_spread=v29._env_f("TG_MAX_SPREAD", 0.005),
@@ -338,9 +315,9 @@ def load_guard_config_from_env() -> GuardConfig:
         devise=v29._env_s("TG_DEVISE", _default_currency()).upper(),
         frais_change=v29._env_f("TG_FRAIS_CHANGE", 0.02),
         impot_plus_values=v29._env_f("TG_IMPOT_PLUS_VALUES", 0.0),
-        enable_live_trading=v29._env_b("ENABLE_LIVE_TRADING", False),
+        enable_live_trading=v29.live_switch(),
         live_confirmation=v29._env_s("LIVE_TRADING_CONFIRMATION", ""),
-        binance_testnet=v29._env_b("BINANCE_TESTNET", False),
+        binance_testnet=_testnet(run_mode),
         db_file=v29._env_s("TG_DB_FILE", ""),
         log_file=v29._env_s("TG_LOG_FILE", ""),
         lock_file=v29._env_s("TG_LOCK_FILE", ""),
@@ -379,19 +356,20 @@ def build_guard_logger(log_file: str) -> logging.Logger:
 # Le .env lu par le bot (v29 : load_dotenv depuis le dossier du projet), et
 # non celui du dossier courant : lancé d'ailleurs, set-keys écrirait des
 # clés que le bot ne lirait jamais.
-ENV_FILE = os.path.join(v29.APP_DIR, ".env")
+ENV_FILE = os.path.join(v29.FILES_DIR, ".env")
 
 
 # Empreintes SHA-256 (irréversibles) des clés Binance exposées, montrées dans
 # une conversation ou une capture : le bot refuse de les enregistrer, et le
 # centre de sécurité signale celle qui serait encore en service. Aucune clé
 # dans ce fichier, privé tout de même (.gitignore).
-EXPOSED_FILE = os.path.join(v29.APP_DIR, "trendguard.cles_exposees.json")
+EXPOSED_FILE = os.path.join(v29.FILES_DIR, "trendguard.cles_exposees.json")
 
 
 def exposed_fingerprints(path: Optional[str] = None) -> Set[str]:
-    """Empreintes des clés exposées connues (vide si le fichier manque)."""
-    data = autonomy.read_json(path or EXPOSED_FILE)
+    """Empreintes des clés exposées connues (vide si le fichier manque).
+    Illisible : OSError ou ValueError, jamais « aucune clé exposée »."""
+    data = autonomy.read_strict(path or EXPOSED_FILE)
     return {h for h in data.get("sha256", []) if isinstance(h, str) and len(h) == 64}
 
 
@@ -402,24 +380,39 @@ def is_exposed(value: str, path: Optional[str] = None) -> bool:
     return bool(v) and hashlib.sha256(v.encode()).hexdigest() in exposed_fingerprints(path)
 
 
-def set_env_var(path: str, name: str, value: str) -> None:
-    """Écrit NAME=value dans le fichier .env (remplace la ligne active
-    existante, sinon ajoute) ; fichier lisible par son seul propriétaire."""
+def any_exposed(*values: str) -> Optional[bool]:
+    """L'une de ces clés a-t-elle été exposée ? None : la liste des clés
+    exposées est illisible, on ne peut pas savoir."""
+    try:
+        return any(is_exposed(v) for v in values)
+    except (OSError, ValueError):
+        return None
+
+
+def why_unsafe(*values: str) -> str:
+    """Pourquoi refuser une clé que l'on vient de saisir, ou "" : montrée dans
+    une conversation, ou impossible de le savoir."""
+    seen = any_exposed(*values)
+    if seen is None:
+        return f"la liste des clés exposées ({os.path.basename(EXPOSED_FILE)}) est illisible, impossible de vérifier"
+    return "elle a été montrée dans une conversation, elle n'est plus sûre. Créez-en une neuve" if seen else ""
+
+
+def set_env_vars(path: str, values: Dict[str, str]) -> None:
+    """Écrit chaque NOM=valeur dans le fichier .env (remplace la ligne active
+    existante, sinon ajoute), toutes d'un coup : une coupure de courant laisse
+    l'ancien fichier entier ou le nouveau, jamais une clé sans son secret ni
+    un .env vide. Fichier lisible par son seul propriétaire."""
     lines = []
     if os.path.exists(path):
         with open(path, encoding="utf-8") as fh:
             lines = fh.read().splitlines()
-    out, done = [], False
+    out, left = [], dict(values)
     for line in lines:
-        if line.split("=", 1)[0].strip() == name and not line.lstrip().startswith("#"):
-            if not done:
-                out.append(f"{name}={value}")
-                done = True
-            continue
-        out.append(line)
-    if not done:
-        out.append(f"{name}={value}")
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        fh.write("\n".join(out) + "\n")
-    os.chmod(path, 0o600)
+        name = line.split("=", 1)[0].strip()
+        if name not in values or line.lstrip().startswith("#"):
+            out.append(line)
+        elif name in left:
+            out.append(f"{name}={left.pop(name)}")
+    out += [f"{name}={value}" for name, value in left.items()]
+    autonomy.write_text(path, "\n".join(out) + "\n", private=True)

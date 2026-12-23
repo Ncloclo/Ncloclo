@@ -2,7 +2,6 @@
 bot ↔ backtest, exécution live sur simulateur multi-paires."""
 
 import logging
-import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -16,6 +15,7 @@ import trendguard_bot as tg
 import v29
 from fake_binance import FakeBinanceMulti
 from trendguard import trend_strategy as ts
+from trendguard.markdown import format_markdown
 
 DAY = timedelta(days=1)
 START = datetime(2024, 1, 1, tzinfo=timezone.utc)
@@ -389,21 +389,6 @@ def test_live_requires_confirmation():
         tg.GuardConfig(run_mode="live", enable_live_trading=True)
 
 
-def test_tg_env_doc_complete():
-    # Variables lues par le bot, ses alertes (alerts.py) et son panneau.
-    import os
-    root = os.path.dirname(os.path.abspath(tg.__file__))
-    files = [os.path.join("trendguard", f + ".py") for f in (
-        "config", "bot", "selection", "explain", "replay", "cli", "alerts")]
-    src = "".join(open(os.path.join(root, f), encoding="utf-8").read()
-                  for f in files + [os.path.join("panel", "server.py"),
-                                    os.path.join("panel", "assistant.py")])
-    used = set(re.findall(
-        r'(?:os\.environ\.get\(|_env_[a-z]+\(|_env\(env,|env\.get\()\s*"([A-Z0-9_]+)"', src))
-    assert used - set(tg.TG_ENV_DOC) == set()
-    assert set(tg.TG_ENV_DOC) - used == set()
-
-
 def test_replay_matches_backtest(tmp_path):
     """Le rejeu paper (vrai bot, jour par jour) = backtest de recherche."""
     close, volume = synthetic_market()
@@ -472,19 +457,27 @@ def test_heartbeat_logged_once_per_interval(caplog):
     assert "capital" in beats[0] and "prochaine décision dans" in beats[0]
 
 
-def test_set_env_var_replaces_and_keeps_file_private(tmp_path):
+def test_the_env_file_changes_all_at_once_and_stays_private(tmp_path, monkeypatch):
     import os
     import stat
     env = tmp_path / ".env"
     env.write_text("# BINANCE_API_SECRET=exemple\nRUN_MODE=paper\nBINANCE_API_SECRET=\n")
-    tg.set_env_var(str(env), "BINANCE_API_SECRET", "S" * 64)
+    tg.set_env_vars(str(env), {"BINANCE_API_SECRET": "S" * 64})
     lines = env.read_text().splitlines()
     assert lines == ["# BINANCE_API_SECRET=exemple", "RUN_MODE=paper",
                      "BINANCE_API_SECRET=" + "S" * 64]
     if os.name == "posix":   # Windows ignore les droits Unix (ACL du profil)
         assert stat.S_IMODE(os.stat(env).st_mode) == 0o600
-    tg.set_env_var(str(env), "TG_RISK_PCT", "0.005")            # absente → ajoutée
-    assert env.read_text().splitlines()[-1] == "TG_RISK_PCT=0.005"
+    tg.set_env_vars(str(env), {"TG_RISK_PCT": "0.005", "RUN_MODE": "paper"})            # absente → ajoutée
+    assert env.read_text().splitlines()[1:] == ["RUN_MODE=paper", "BINANCE_API_SECRET=" + "S" * 64, "TG_RISK_PCT=0.005"]
+
+    def crash(*_a):
+        raise PermissionError("coupure")
+    before = env.read_bytes()
+    monkeypatch.setattr(os, "replace", crash)                  # coupé juste avant la fin : l'ancien fichier reste entier
+    with pytest.raises(PermissionError):
+        tg.set_env_vars(str(env), {"BINANCE_API_SECRET": "T" * 64})
+    assert env.read_bytes() == before and [f.name for f in tmp_path.iterdir()] == [".env"]
 
 
 def test_clean_api_secret():
@@ -872,7 +865,7 @@ def test_live_catch_up_closes_position_and_its_exchange_stop(logger):
 def test_format_markdown_rules():
     src = ("| a | b |\n|---|:--:|\n| 1 | 2 |\n\n```\nx = 1\n```\n\n"
            "- " + "mot " * 30 + ": fin ;\n")
-    out = ts.format_markdown(src)
+    out = format_markdown(src)
     assert "| --- | :---: |" in out
     assert "```text" in out
     lines = out.split("\n")
@@ -880,9 +873,9 @@ def test_format_markdown_rules():
     assert not any(line.lstrip().startswith((":", ";")) for line in lines)
     assert all(line.startswith("  ") for line in lines[lines.index(
         next(line for line in lines if line.startswith("- "))) + 1:] if line)
-    assert ts.format_markdown(out) == out                 # idempotent
+    assert format_markdown(out) == out                 # idempotent
     # Liste collée à un paragraphe : ligne vide insérée (MD032).
-    assert ts.format_markdown("Texte :\n- a\n- b") == "Texte :\n\n- a\n- b"
+    assert format_markdown("Texte :\n- a\n- b") == "Texte :\n\n- a\n- b"
 
 
 def test_repository_markdown_is_formatted():
@@ -898,7 +891,7 @@ def test_repository_markdown_is_formatted():
         pytest.skip("documentation absente (image Docker)")
     for name in names:
         text = open(os.path.join(root, name), encoding="utf-8").read().rstrip("\n")
-        assert ts.format_markdown(text) == text, name
+        assert format_markdown(text) == text, name
 
 
 def test_tools_share_the_single_entry_point(capsys, monkeypatch):

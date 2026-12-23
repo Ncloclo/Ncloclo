@@ -24,7 +24,8 @@ from . import (
     audit,
     autonomy,
     comite,
-    contrats,
+    contrats_analyse,
+    contrats_base,
     devise,
     donnees,
     evolution,
@@ -91,6 +92,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         self._started_at = time.time()
         self._last_alive = 0.0
         self._last_selection_try = 0.0
+        self._selection_unreadable = False
         self._last_anticipation = 0.0
         # Disponibilité (uptime.py) : relevée seulement en marche continue
         # (run_forever), pas pour un cycle isolé ni un rejeu.
@@ -337,6 +339,8 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                     book[a]["high"] = h.high
 
     def _record_trade(self, trade: Dict[str, Any]) -> None:
+        """Vente faite : notée et enregistrée aussitôt. Un arrêt brutal avant la
+        fin du cycle ne la fait ni oublier, ni refaire (paper)."""
         self.state.setdefault("trades", []).append(trade)
         self.state["realized_pnl_total"] = (
             float(self.state.get("realized_pnl_total", 0.0)) + float(trade["pnl"]))
@@ -347,9 +351,10 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         self._journal("record_trade", trade, float(trade.get("qty") or 0.0), self.g.run_mode, self.p.fee)
         self._audit("ordre.vente", trade["asset"], "exécuté", reason=str(trade.get("reason") or ""),
                     authorization=trace.get("authorization_id", ""), correlation_id=trace.get("decision_id", ""),
-                    after={"exit": contrats.money_or_none(trade.get("exit"), self.g.quote),
-                           "pnl": contrats.money_or_none(trade.get("pnl"), self.g.quote),
+                    after={"exit": contrats_base.money_or_none(trade.get("exit"), self.g.quote),
+                           "pnl": contrats_base.money_or_none(trade.get("pnl"), self.g.quote),
                            "r": round(float(trade.get("r") or 0.0), 4), "lesson": trade.get("lesson")})
+        self._save_state()
 
     def _audit(self, action: str, resource: str, result: str, actor: str = "bot",
                now: Optional[datetime] = None, **kw: Any) -> bool:
@@ -660,7 +665,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             # Contrat OHLCV.v1 : une bougie incohérente (plus haut sous la
             # clôture, volume négatif…) rend la crypto douteuse aujourd'hui ;
             # traitée comme une donnée absente (BTC : décision reportée).
-            bad = contrats.ohlcv_violations(df.tail(qualite.OHLCV_DAYS))
+            bad = contrats_analyse.ohlcv_violations(df.tail(qualite.OHLCV_DAYS))
             if bad:
                 self.logger.warning(f"[DATA] {s.symbol} : {bad} bougie(s) incohérente(s) sur "
                                     f"{qualite.OHLCV_DAYS} jours : écartée aujourd'hui")
@@ -744,7 +749,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         prise sur un jour passé."""
         self.logger.warning(
             f"[RATTRAPAGE] {len(missed)} clôture(s) non traitée(s) "
-            f"({missed[0]} → {missed[-1]}), bot arrêté ? Stops réévalués sur "
+            f"({jour(missed[0])} → {jour(missed[-1])}), bot arrêté ? Stops réévalués sur "
             f"ces clôtures ; sorties éventuelles au prix actuel.")
         holdings = self._holdings()
         late: List[Tuple[str, str]] = []
@@ -1127,7 +1132,15 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
     RANK_DAYS = 730
 
     def selection_request(self) -> Dict[str, Any]:
-        return read_selection(self.g)
+        """Choix du panneau ; illisible, le dernier que le bot a appliqué (dit
+        une fois dans le journal)."""
+        req = read_selection(self.g, self.state.get("selection"))
+        if req["unreadable"] and not self._selection_unreadable:
+            self.logger.warning("[SÉLECTION] choix des cryptos illisible : le bot garde le dernier appliqué "
+                                f"({'auto' if req['mode'] == 'auto' else 'manuelle, ' + str(len(req['manual']))}"
+                                " crypto(s)) ; enregistrez-le de nouveau dans la page Cryptos si cela dure")
+        self._selection_unreadable = req["unreadable"]
+        return req
 
     def _update_selection(self, close: pd.DataFrame, feats: Dict[str, pd.DataFrame],
                           regime: pd.Series, day: str, snap: Dict[str, Dict[str, float]],
@@ -1161,7 +1174,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             self._audit("selection.changee", "cryptos achetables", "appliqué", actor="vous (panneau)",
                         before=sorted(prev.get("active") or []), after=sorted(active),
                         correlation_id=f"D-{day}")
-        self.state["selection"] = {"mode": req["mode"], "active": active,
+        self.state["selection"] = {"mode": req["mode"], "active": active, "manual": req["manual"],
                                    "ranking": ranking, "day": day, "at": now.isoformat()}
         return set(active)
 

@@ -11,12 +11,13 @@ from datetime import timedelta
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import acceptation as ac
 from trendguard import contrats, report_health
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, PaperAcceptanceReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import PaperAcceptanceReport
 
 DAY = timedelta(days=1)
 
@@ -158,7 +159,7 @@ def test_the_report_contract_refuses_what_it_must():
 def test_rachelle_and_the_report_tell_the_verdict(paper_run):
     bot, close, _volume = paper_run
     r = ac.evaluate(bot.g, bot.state, now=close.index[-1].to_pydatetime() + DAY, params=bot.p)
-    text = asst.local_answer("le paper est-il accepte ? criteres d acceptation", {"acceptation": r})["answer"]
+    text = rachelle_sujets.local_answer("le paper est-il accepte ? criteres d acceptation", {"acceptation": r})["answer"]
     assert "Acceptation du paper" in text and "BLOQUÉ" in text and "jamais le réel" in text
     line = next(x for x in report_health.analysis_checks(GuardConfig(), {}) if x["label"] == "Acceptation du paper")
     assert line["ok"] is None and "acceptation du paper" in line["detail"]

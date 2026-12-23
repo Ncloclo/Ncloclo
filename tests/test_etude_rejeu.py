@@ -16,6 +16,7 @@ from trendguard import etude_regles as regles
 from trendguard import etude_rejeu as rejeu
 from trendguard import strategy_lab as lab
 from trendguard import trend_strategy as ts
+from trendguard.commun import strict_json
 
 # ---------- Le traducteur ----------
 
@@ -81,7 +82,7 @@ def test_replay_with_the_bot_costs_against_trendguard_and_btc(market):
     assert w["poids_median"] == pytest.approx(0.4 / w["distance_mediane"] * 100)
     stressed = rejeu.stressed(market.p)
     assert stressed.fee == 2 * market.p.fee and stressed.slippage == 2 * market.p.slippage
-    json.dumps(rejeu.jsonable(res), allow_nan=False)
+    json.dumps(strict_json(res), allow_nan=False)
 
 
 def test_the_lab_default_stop_is_unchanged_and_a_percent_stop_is_kept(market):

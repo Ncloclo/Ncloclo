@@ -40,8 +40,9 @@ import v29
 
 from . import acceptation, porte_examen
 from . import moteur_backtest as mb
-from . import trend_strategy as ts
-from .contrats import ContractError, LiveDeploymentReport
+from .contrats_base import ContractError
+from .contrats_rapports import LiveDeploymentReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -79,6 +80,13 @@ def current(gcfg: Any) -> str:
     if getattr(gcfg, "binance_testnet", False):
         return "SIMULATED_LIVE"
     return SETTING_STAGE.get(str(getattr(gcfg, "live_stage", "controle")), "CONTROLLED_LIVE")
+
+
+def learning_frozen(gcfg: Any) -> bool:
+    """L'évolution encadrée est-elle gelée ? Oui en réel contrôlé et en
+    production limitée : aucun essai ni changement avec de l'argent réel
+    avant la production."""
+    return current(gcfg) in LEARNING_FROZEN
 
 
 def stage_limits(stage: str, buys_today: int, bought_today: float, cost: float, equity: float,
@@ -434,7 +442,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .evolution import cached_history, params_for
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Exécution réelle par paliers (AC-001 à AC-060)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     ap.add_argument("--chaos", type=int, default=2_000)
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -455,5 +463,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Examen non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] == "READY_FOR_STAGED_LIVE_EXECUTION" else 1

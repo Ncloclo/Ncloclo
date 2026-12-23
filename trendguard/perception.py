@@ -33,8 +33,9 @@ import pandas as pd
 
 import v29
 
-from . import trend_strategy as ts
-from .contrats import ContractError, Observation, PerceptionReport
+from .contrats_base import ContractError, readiness_band
+from .contrats_rapports import Observation, PerceptionReport
+from .markdown import show_report
 from .texte import fr, fr_plain, jour
 
 VERSION = "perception-1.0.0"
@@ -219,16 +220,17 @@ def current(facts: List[Dict[str, Any]], universe: Sequence[str]) -> List[Dict[s
 
 
 @functools.lru_cache(maxsize=512)
-def _parse(path: str, _mtime_ns: int, _size: int) -> Tuple[str, ast.AST]:
-    text = pathlib.Path(path).read_text(encoding="utf-8")
-    return text, ast.parse(text)
+def _parse(text: str) -> ast.AST:
+    return ast.parse(text)
 
 
 def parsed(path: pathlib.Path) -> Tuple[str, ast.AST]:
-    """Le texte et l'arbre d'un fichier Python, relus seulement quand le
-    fichier change (date et taille)."""
-    st = pathlib.Path(path).stat()
-    return _parse(str(path), st.st_mtime_ns, st.st_size)
+    """Le texte et l'arbre d'un fichier Python : le texte est relu à chaque
+    fois, l'arbre refait seulement quand il change. Un contrôle juge ainsi le
+    contenu, jamais une date (sous Windows, deux écritures à 15 ms d'écart
+    peuvent avoir la même)."""
+    text = pathlib.Path(path).read_text(encoding="utf-8")
+    return text, _parse(text)
 
 
 def _imports(path: pathlib.Path) -> set:
@@ -247,7 +249,7 @@ def _imports(path: pathlib.Path) -> set:
                 names.add(n.module.split(".")[-1] if n.module.startswith(("trendguard.", "panel."))
                           else n.module.split(".")[0])
         elif isinstance(n, ast.Import):
-            names |= {a.name.split(".")[0] for a in n.names}
+            names |= {a.name.split(".")[1 if a.name.startswith(("trendguard.", "panel.")) else 0] for a in n.names}
     return names
 
 
@@ -300,10 +302,7 @@ P0 = ("provenance", "alignment", "security")
 
 def band(score: float, p0: Sequence[str]) -> str:
     """Bandes de l'étape 29 (§53) ; un P0 : NOT_READY quelle que soit la note."""
-    if p0:
-        return "NOT_READY"
-    return ("READY" if score >= 95 else "CANDIDATE" if score >= 90 else "VALIDATING" if score >= 80
-            else "DEVELOPMENT" if score >= 70 else "REJECTED")
+    return "NOT_READY" if p0 else readiness_band(score, "CANDIDATE")
 
 
 def quality(r: Dict[str, Any], took_s: float) -> Dict[str, Any]:
@@ -428,14 +427,14 @@ def render(r: Dict[str, Any]) -> str:
     lines += ["", "## Le cours de chaque crypto (fait le plus récent)", "",
               "| Crypto | bougie | clôture | état | confiance | source |", "| --- | --- | --- | --- | --- | --- |"]
     for f in r["current"]:
-        lines.append(f"| {f['entity'].upper()} | {f['day'] or '—'} | "
+        lines.append(f"| {f['entity'].upper()} | {jour(f['day']) or '—'} | "
                      + (fr_plain(f["value"], 6) if f["value"] is not None else "INCONNU")
                      + f" | {f['state']} | {f['confidence']} | {f['source'] or '—'} |")
     lines += ["", "## Conflits entre sources", ""]
     if r["conflicts"]:
         lines += ["| Fait | jour | gardé | contre | écart |", "| --- | --- | --- | --- | --- |"]
         for c in r["conflicts"]:
-            lines.append(f"| {c['entity'].upper()} {c['attribute']} | {c['day']} | {c['kept'][0]} "
+            lines.append(f"| {c['entity'].upper()} {c['attribute']} | {jour(c['day'])} | {c['kept'][0]} "
                          f"({fr_plain(c['kept'][1], 6)}) | " + ", ".join(f"{s} ({fr_plain(v, 6)})" for s, v in c["against"])
                          + f" | {fr(c['gap_pct'], '.2f')} % |")
     else:
@@ -460,7 +459,7 @@ def load_caches(universe: Sequence[str]) -> Dict[str, Optional[pd.DataFrame]]:
     from .evolution import load_history
     out: Dict[str, Optional[pd.DataFrame]] = {}
     for source, folder in (("cache de l'évolution", "data_evolution"), ("cache des études", "data_binance")):
-        path = os.path.join(v29.APP_DIR, folder)
+        path = os.path.join(v29.FILES_DIR, folder)
         have = [a for a in universe if os.path.exists(os.path.join(path, f"{a.lower()}.csv"))]
         try:
             out[source] = load_history(path, have, max_age_days=None)[0] if have else None
@@ -481,5 +480,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     r = evaluate(g, read_state(g.db_file) or {}, load_caches(g.universe))
     report_of(r)
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["quality"]["status"] == "READY" else 1

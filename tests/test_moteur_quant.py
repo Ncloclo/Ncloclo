@@ -13,10 +13,11 @@ import pandas as pd
 import pytest
 
 from test_trendguard import synthetic_market
-from trendguard import contrats
+from trendguard import contrats, contrats_analyse
 from trendguard import moteur_quant as mq
 from trendguard import trend_strategy as ts
-from trendguard.contrats import ContractError, QuantResult
+from trendguard.contrats_analyse import QuantResult
+from trendguard.contrats_base import ContractError
 
 RNG = np.random.default_rng(11)
 
@@ -53,7 +54,6 @@ def test_returns_and_annualization_are_explicit():
     px = pd.Series([100.0, 110.0, 99.0])
     assert list(mq.returns(px, "simple")) == pytest.approx([0.10, -0.10])
     assert list(mq.returns(px, "log")) == pytest.approx([math.log(1.1), math.log(0.9)])
-    assert mq.cumulative([0.10, -0.10]) == pytest.approx(-0.01)
     assert mq.annualized(1.0, 730) == pytest.approx(math.sqrt(2) - 1)
     for bad in (lambda: mq.returns(pd.Series([1.0, 0.0])), lambda: mq.returns(px, "relatif"),
                 lambda: mq.annualized(0.1, 0)):
@@ -262,9 +262,9 @@ def test_lab_is_reproducible_and_follows_its_contract(market, lab):
     assert lab["result_hash"] == again["result_hash"]
     assert lab["manifest"]["run_id"] != again["manifest"]["run_id"]
     res = mq.result_of(lab)
-    assert isinstance(res, QuantResult) and res.status in contrats.QUANT_STATUSES
+    assert isinstance(res, QuantResult) and res.status in contrats_analyse.QUANT_STATUSES
     assert contrats.validate("QuantResult", res.as_dict()).valid
-    assert contrats.PAST_NOT_PROMISE in res.limitations and lab["findings"]
+    assert contrats_analyse.PAST_NOT_PROMISE in res.limitations and lab["findings"]
     text = mq.render(lab)
     for section in ("## Conclusions", "## 5. La règle a-t-elle un pouvoir prédictif ?", "## 7. Manifeste",
                     "## 8. Limites"):
@@ -275,7 +275,7 @@ def test_lab_is_reproducible_and_follows_its_contract(market, lab):
 def test_quant_result_contract_refuses_what_it_must():
     good = dict(run_id="2b1f4f3c-6c2d-4f6a-9d7e-0c1b2a3d4e5f", status="VALIDATED", engine_version="quant-1.0.0",
                 dataset_hash="a", code_hash="b", result_hash="c", seed=7, assets=("btc", "eth"), findings=("x",),
-                warnings=(), limitations=(contrats.PAST_NOT_PROMISE,), created_at="2026-10-08T12:00:00+00:00")
+                warnings=(), limitations=(contrats_analyse.PAST_NOT_PROMISE,), created_at="2026-10-08T12:00:00+00:00")
     QuantResult(**good)
     for change in ({"assets": ("eth",)}, {"warnings": ("section incomplète",)}, {"limitations": ()},
                    {"authorized": True}, {"dataset_hash": ""}, {"status": "PROVEN"}):
@@ -293,8 +293,8 @@ def test_quant_command(tmp_path, monkeypatch, market):
 
 
 def test_rachelle_reads_the_lab_conclusions():
-    from panel import assistant as asst
-    r = asst.local_answer("que dit le laboratoire quantitatif ?", {})["answer"]
+    from panel import rachelle_fr_moteurs, rachelle_sujets
+    r = rachelle_sujets.local_answer("que dit le laboratoire quantitatif ?", {})["answer"]
     assert "python trendguard_bot.py quant" in r and "Laboratoire quantitatif" in r
-    assert asst.doc_points("QUANT.md") == [] or len(asst.doc_points("QUANT.md")) >= 3
-    assert asst.doc_points("ABSENT.md") == []
+    assert rachelle_fr_moteurs.doc_points("QUANT.md") == [] or len(rachelle_fr_moteurs.doc_points("QUANT.md")) >= 3
+    assert rachelle_fr_moteurs.doc_points("ABSENT.md") == []

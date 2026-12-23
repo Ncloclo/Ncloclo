@@ -38,14 +38,13 @@ Sécurité : les textes sont des données, jamais des instructions (un message
 manipulateur sur un forum n'a aucun effet) ; une source n'a aucun poids tant
 qu'elle n'a pas prouvé sa fiabilité, et le perd dès qu'elle ne la prouve plus.
 
-  python trendguard_bot.py savoir              # bilan
-  python trendguard_bot.py savoir collecter    # une lecture d'Internet
+La commande (`savoir`, `savoir collecter`) et l'ordre des lectures sont dans
+collecte.py.
 """
 
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import math
@@ -54,10 +53,7 @@ import pathlib
 import re
 import sqlite3
 import statistics
-import sys
-import urllib.error
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -65,23 +61,12 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set,
 
 import v29
 
-from . import (
-    analyste,
-    bibliotheque,
-    bourses,
-    brvm,
-    cot,
-    courtiers,
-    enso,
-    evenements,
-    flux,
-    multi_actifs,
-    pays,
-)
 from . import market_watch as mw
-from .texte import fr, jour
+from .config import load_guard_config_from_env
+from .market_watch import http_get
+from .texte import fr, jour_heure
 
-DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_savoir.db")
+DEFAULT_DB = os.path.join(v29.FILES_DIR, "trendguard_savoir.db")
 HORIZON = 7               # jours : un avis est jugé sur le cours 7 jours plus tard
 MIN_VIEW = 0.2            # avis net (|avis| ≥ 0,2) : seuls ceux-là sont jugés
 MIN_WEEKS = 20            # semaines vérifiées avant tout verdict
@@ -286,25 +271,6 @@ class Memory:
 Fetch = Callable[[str], bytes]
 
 
-def http_get(url: str, timeout: float = 20.0) -> bytes:
-    """Lecture compressée (gzip) quand le site le permet : plusieurs fois
-    moins de données, utile la nuit sur le partage de connexion d'un
-    téléphone."""
-    req = urllib.request.Request(url, headers={"User-Agent": mw.UA, "Accept-Encoding": "gzip"})
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
-            data = r.read()
-            return gzip.decompress(data) if r.headers.get("Content-Encoding", "").lower() == "gzip" else data
-    except urllib.error.HTTPError as e:
-        body = e.read()
-        if (e.headers.get("Content-Encoding") or "").lower() == "gzip":
-            try:                         # message d'erreur compressé : le rendre lisible
-                body = gzip.decompress(body)
-            except OSError:
-                pass
-        raise mw.HttpError(e.code, body[:300].decode("utf-8", "replace")) from None
-
-
 @dataclass
 class Context:
     fetch: Fetch
@@ -318,7 +284,6 @@ def source_command(argv: Optional[Sequence[str]], description: str, key: str, re
                    render: Callable[[Any, datetime], str], timeout: float) -> int:
     """Commande d'une source lue par le noyau de savoir (cot, enso) : `etat`
     affiche ce qui est gardé ; `lire` relit la source maintenant."""
-    from .config import load_guard_config_from_env
     ap = argparse.ArgumentParser(description=description)
     ap.add_argument("action", nargs="?", default="etat", choices=["etat", "lire"])
     args = ap.parse_args(argv)
@@ -764,7 +729,7 @@ def render(s: Dict[str, Any]) -> str:
     last = s.get("last_run") or {}
     if last:
         read = ", ".join(f"{k} {v}" for k, v in (last.get("read") or {}).items())
-        lines.append(f"Dernière lecture : {last.get('at', '?')} — {read or 'rien'}")
+        lines.append(f"Dernière lecture : {jour_heure(last.get('at', '?'))} — {read or 'rien'}")
         for k, e in (last.get("errors") or {}).items():
             lines.append(f"  ✗ {k} : {e}")
     for sc in (s.get("bilan") or {}).get("scores", []):
@@ -772,123 +737,3 @@ def render(s: Dict[str, Any]) -> str:
                 if sc["weeks"] >= 5 else "trop tôt pour une réussite")
         lines.append(f"  {sc['source']:<24} {sc['verdict']:<11} {sc['weeks']:>4} sem. {rate}")
     return "\n".join(lines)
-
-
-def main(argv: Optional[List[str]] = None) -> int:
-    """Ligne de commande du noyau de savoir : bilan (défaut), ou une lecture
-    d'Internet (collecter), calendrier économique compris."""
-    from .config import load_guard_config_from_env
-    ap = argparse.ArgumentParser(description="Noyau de savoir de TrendGuard")
-    ap.add_argument("action", nargs="?", default="bilan", choices=["bilan", "collecter"])
-    ap.add_argument("--detenues", default="", help="(collecter) cryptos détenues, séparées par des virgules")
-    args = ap.parse_args(argv)
-    v29.ensure_utf8_stdio()
-    gcfg = load_guard_config_from_env()
-    now = datetime.now(timezone.utc)
-    memory = Memory(gcfg.savoir_db or DEFAULT_DB)
-    try:
-        if args.action == "collecter":
-            held = [a for a in args.detenues.split(",") if a]
-            run = collect(memory, [a.lower() for a in gcfg.universe], held, now, watch_db=gcfg.watch_db)
-            try:            # calendrier économique : information, relu au plus toutes les 6 heures
-                evenements.refresh(memory, now, http_get)
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC calendrier économique illisible : {e}")
-            try:            # recherche en finance (arXiv) : des pistes, relues au plus une fois par jour
-                book = bibliotheque.refresh(memory, now, lambda url: http_get(url, bibliotheque.TIMEOUT))
-                if book.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC bibliothèque de recherche : "
-                          + (f"lecture ratée ({book['error']})" if book.get("error") else
-                             f"{len(book.get('new') or [])} nouveau(x) travail(aux) pertinent(s), "
-                             f"{len(book.get('papers') or [])} gardés"))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC bibliothèque de recherche illisible : {e}")
-            try:            # offre de stablecoins (DefiLlama) : information, relue au plus une fois par jour
-                flux.refresh(memory, now, http_get)
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC flux de stablecoins illisibles : {e}")
-            try:            # tous les marchés hors cryptos (Yahoo) : état et portefeuille fictif, une fois par jour
-                book = multi_actifs.refresh(memory, now, lambda url: http_get(url, 60),
-                                            os.path.join(v29.APP_DIR, "data_multi"), gcfg.paper_capital)
-                if book.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC marchés hors cryptos : "
-                          + (f"lecture ratée ({book['error']})" if book.get("error") else
-                             f"{len(book.get('rows') or [])} marchés lus, portefeuille fictif "
-                             f"{fr(book['portfolio']['equity'], ',.2f')} USDT"))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC marchés hors cryptos illisibles : {e}")
-            try:            # positionnement des fonds (rapport COT de la CFTC) : relu au plus une fois par jour
-                book = cot.refresh(memory, now, lambda url: http_get(url, cot.TIMEOUT))
-                if book.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC rapport COT : "
-                          + (f"lecture ratée ({book['error']})" if book.get("error") else
-                             f"{len(book.get('positions') or {})} marchés lus"
-                             + (f", {len(book['errors'])} en panne" if book.get("errors") else "")))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC rapport COT illisible : {e}")
-            try:            # climat (ENSO, indice ONI de la NOAA) : relu au plus une fois par semaine
-                book = enso.refresh(memory, now, lambda url: http_get(url, enso.TIMEOUT))
-                if book.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC climat (ENSO) : "
-                          + (f"lecture ratée ({book['error']})" if book.get("error") else
-                             enso.phase_text(book["etat"])))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC climat (ENSO) illisible : {e}")
-            try:            # analyste des matières premières (prompt v1.2) : une analyse par nouvelle séance
-                book = analyste.refresh(memory, now, os.path.join(v29.APP_DIR, "data_multi"))
-                if book.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC analyste : {len(book.get('analyses') or [])} marchés, "
-                          f"{len(book.get('alertes') or [])} alerte(s), {len(book.get('surveillance') or [])} en "
-                          f"surveillance ; IA : {(book.get('ia') or {}).get('etat', 'aucune')}")
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC analyste en panne : {e}")
-            try:            # BRVM (Abidjan) : ses deux pages publiques, une lecture par séance, après la clôture
-                book = brvm.refresh(memory, now, lambda url: http_get(url, 60), os.path.join(v29.APP_DIR, "data_brvm"))
-                if book.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC BRVM : "
-                          + (f"lecture ratée ({book['error']})" if book.get("error") else
-                             f"séance du {jour(book.get('session'))}, {len(book.get('stocks') or [])} actions, "
-                             f"historique de {book.get('sessions', 0)} séance(s)"))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC BRVM illisible : {e}")
-            try:            # bourses du monde : pages officielles (Nigeria, Kenya, Maroc, BVMAC) après chaque séance
-                book = bourses.refresh(memory, now, lambda url: http_get(url, 120), os.path.join(v29.APP_DIR, "data_bourses"),
-                                       os.path.join(v29.APP_DIR, "data_multi"))
-                for src, part in (book.get("official") or {}).items():
-                    if part.get("tried_at") == now.isoformat(timespec="seconds"):
-                        print(f"{now:%Y-%m-%d %H:%M:%S} UTC {bourses.BY_ID[src]['name']} : "
-                              + (f"lecture ratée ({part['error']})" if part.get("error") else
-                                 f"séance du {jour(part.get('session'))}, {len(part.get('stocks') or [])} titres"))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC bourses du monde illisibles : {e}")
-            try:            # courtiers : cours des cryptos sur dix autres plateformes (6 h), comptes démo (1 h)
-                book = courtiers.refresh(memory, now, [a.lower() for a in gcfg.universe])
-                pr = book.get("prices") or {}
-                if pr.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC cours comparés : "
-                          + (f"lecture ratée ({pr['error']})" if pr.get("error") else
-                             f"{sum(1 for p in pr.get('platforms') or [] if p['ok'])} plateformes lues, écart médian "
-                             f"de Binance {fr(pr.get('median_gap_pct') or 0.0, '.2f')} %, écarts notables : "
-                             f"{', '.join(a.upper() for a in pr.get('notable') or []) or 'aucun'}"))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC courtiers illisibles : {e}")
-            try:            # pays du monde (Banque mondiale, API ouverte) : relus une fois par semaine
-                book = pays.refresh(memory, now, lambda url: http_get(url, 60))
-                if book.get("tried_at") == now.isoformat(timespec="seconds"):
-                    print(f"{now:%Y-%m-%d %H:%M:%S} UTC pays du monde : "
-                          + (f"lecture ratée ({book['error']})" if book.get("error") else
-                             f"{len(book.get('countries') or {})} pays lus à la Banque mondiale"))
-            except Exception as e:
-                print(f"{now:%Y-%m-%d %H:%M:%S} UTC pays du monde illisibles : {e}")
-            got = sum(run["read"].values())
-            print(f"{now:%Y-%m-%d %H:%M:%S} UTC lecture : {got} texte(s) ; "
-                  + (f"en panne : {', '.join(run['errors'])}" if run["errors"] else "toutes les sources lues"))
-            return 0
-        print(render(summary(memory, now.date().isoformat())))
-        return 0
-    finally:
-        memory.close()
-
-
-if __name__ == "__main__":
-    sys.exit(main())

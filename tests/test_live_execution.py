@@ -233,6 +233,19 @@ def test_reconcile_recovers_lost_context(live_env):
     assert q.oco_order_id == p.oco_order_id
 
 
+def test_an_unreadable_open_order_is_told_and_hides_no_other(live_env, monkeypatch, caplog):
+    """Un ordre ouvert illisible n'est jamais passé sous silence (ce peut être
+    un stop) ; les protections lisibles sont retrouvées quand même."""
+    env = live_env
+    open_live_position(env)
+    p, real = env.ctx.position, env.fb.fetch_open_orders
+    known, p.oco_order_id = p.oco_order_id, None
+    monkeypatch.setattr(env.fb, "fetch_open_orders", lambda symbol=None: ["illisible", *real(symbol)])
+    with caplog.at_level("ERROR"):
+        assert len(env.ex.open_orders()) == len(real()) and env.eng._adopt_open_protection(env.ctx)
+    assert p.oco_order_id == known and "ordre ouvert illisible" in caplog.text
+
+
 def test_panic_flatten_sells_everything(live_env):
     env = live_env
     open_live_position(env)

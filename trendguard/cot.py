@@ -28,9 +28,12 @@ from __future__ import annotations
 import json
 import sys
 import urllib.parse
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from .commun import recent
+from .market_watch import friendly_error, refresh_book, source_due
+from .savoir import source_command
 from .texte import fr, jour, jour_heure
 
 KEY = "cot"                                     # méta du noyau de savoir
@@ -116,7 +119,6 @@ def summarize(code: str, rows: Sequence[Dict[str, Any]]) -> Optional[Dict[str, A
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, six heures après une panne."""
-    from .market_watch import source_due
     return source_due(book, now, REFRESH_HOURS, RETRY_HOURS)
 
 
@@ -125,13 +127,11 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
     """Lit les rapports s'il le faut (méta « cot » du noyau de savoir). Un
     contrat en panne n'empêche pas les autres ; ses dernières positions lues
     sont gardées."""
-    from .market_watch import refresh_book
     return refresh_book(memory, KEY, now, due, lambda book: _read(book, fetch, markets), force)
 
 
 def _read(book: Dict[str, Any], fetch: Callable[[str], bytes], markets: Sequence[str]) -> None:
     """Contrat par contrat : un contrat en panne n'empêche pas les autres."""
-    from .market_watch import friendly_error
     positions = dict(book.get("positions") or {})
     errors: List[str] = []
     tried = [c for c in markets if c in CONTRACTS]
@@ -151,11 +151,7 @@ def _read(book: Dict[str, Any], fetch: Callable[[str], bytes], markets: Sequence
 
 def fresh(entry: Any, now: datetime) -> bool:
     """Un rapport de moins de 14 jours (la CFTC publie chaque semaine)."""
-    try:
-        day = datetime.fromisoformat(str(entry["date"])).replace(tzinfo=timezone.utc)
-    except (KeyError, TypeError, ValueError):
-        return False
-    return now - day <= timedelta(days=STALE_DAYS)
+    return isinstance(entry, dict) and recent(entry.get("date"), now, STALE_DAYS)
 
 
 def opinion(code: str, book: Any, now: datetime) -> Dict[str, Any]:
@@ -204,7 +200,7 @@ def render(book: Any, now: datetime) -> str:
         idx = "—" if e.get("indice") is None else f"{fr(e['indice'], '.0f')}/100"
         tag = " (périmé)" if not fresh(e, now) else ""
         verdict = ("extrême acheteur" if o["avis"] < 0 else "extrême vendeur") if o["vote"] else "non extrême"
-        lines.append(f"  {CONTRACTS[code][1]:<34} {e['date']}{tag}  net {fr(e['net'], '+,.0f'):>10}  "
+        lines.append(f"  {CONTRACTS[code][1]:<34} {jour(e['date'])}{tag}  net {fr(e['net'], '+,.0f'):>10}  "
                      f"indice {idx:>7}  {verdict}")
     for code, why in NOT_COVERED.items():
         lines.append(f"  {code:<34} non couvert : {why}")
@@ -215,8 +211,7 @@ def render(book: Any, now: datetime) -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """`cot` : positions lues ; `cot lire` : relire maintenant."""
-    from . import savoir
-    return savoir.source_command(argv, "Positionnement des fonds (rapport COT de la CFTC)", KEY, refresh, render, TIMEOUT)
+    return source_command(argv, "Positionnement des fonds (rapport COT de la CFTC)", KEY, refresh, render, TIMEOUT)
 
 
 if __name__ == "__main__":

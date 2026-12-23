@@ -32,6 +32,9 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
+from .commun import recent
+from .market_watch import refresh_book, source_due
+from .savoir import source_command
 from .texte import fr, jour_heure
 
 KEY = "enso"                                    # méta du noyau de savoir
@@ -142,14 +145,12 @@ def summarize(rows: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par semaine, six heures après une panne."""
-    from .market_watch import source_due
     return source_due(book, now, REFRESH_HOURS, RETRY_HOURS)
 
 
 def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bool = False) -> Dict[str, Any]:
     """Lit l'indice s'il le faut (méta « enso » du noyau de savoir). En panne,
     la dernière phase lue est gardée."""
-    from .market_watch import refresh_book
 
     def read(book: Dict[str, Any]) -> None:
         book.update(etat=summarize(parse(fetch(URL))), error="", fetched_at=book["tried_at"])
@@ -159,11 +160,7 @@ def refresh(memory: Any, now: datetime, fetch: Callable[[str], bytes], force: bo
 def fresh(state: Any, now: datetime) -> bool:
     """Le dernier trimestre s'est achevé il y a moins de 75 jours (la NOAA
     publie chaque mois)."""
-    try:
-        end = datetime.fromisoformat(str(state["fin"])).replace(tzinfo=timezone.utc)
-    except (KeyError, TypeError, ValueError):
-        return False
-    return now - end <= timedelta(days=STALE_DAYS)
+    return isinstance(state, dict) and recent(state.get("fin"), now, STALE_DAYS)
 
 
 def phase_text(state: Dict[str, Any]) -> str:
@@ -227,8 +224,7 @@ def render(book: Any, now: datetime) -> str:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     """`enso` : phase lue ; `enso lire` : relire maintenant."""
-    from . import savoir
-    return savoir.source_command(argv, "Climat : oscillation ENSO (El Niño / La Niña), indice ONI de la NOAA", KEY, refresh, render, TIMEOUT)
+    return source_command(argv, "Climat : oscillation ENSO (El Niño / La Niña), indice ONI de la NOAA", KEY, refresh, render, TIMEOUT)
 
 
 if __name__ == "__main__":

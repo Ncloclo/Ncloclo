@@ -12,19 +12,19 @@ simulation jamais une observation.
 
 | Domaine | élément | valeur | nature | source | date |
 | --- | --- | --- | --- | --- | --- |
-| marché | tendance | haussière | interprété | lecture du marché de la règle | 2026-10-08 |
-| marché | volatilité | normale | interprété | lecture du marché de la règle | 2026-10-08 |
-| marché | appétit pour le risque | risk-on | interprété | lecture du marché de la règle | 2026-10-08 |
-| marché | phase | reprise | interprété | lecture du marché de la règle | 2026-10-08 |
-| données | qualité du jour | 100 | observé | note des données | 2026-10-08 |
-| portefeuille | capital | 95,97 | observé | état du bot | 2026-10-08 |
-| portefeuille | baisse depuis le plus haut | 4,03 | déduit | déduit du capital et du plus haut | 2026-10-08 |
-| portefeuille | positions | 0 | observé | état du bot | 2026-10-08 |
-| portefeuille | exposition (% du capital) | 0 | observé | moteur de portefeuille | 2026-10-08 |
-| stratégie | crypto la plus proche d'une cassure | TRX (+3,6 %) | observé | raisonnement de la règle | 2026-10-08 |
-| stratégie | garde « pas de trade » | laisse acheter | observé | garde du jour | 2026-10-08 |
-| sûreté | arrêt d'urgence | non | observé | état du bot | 2026-10-08 |
-| sûreté | mode sûr | non | observé | fichier du mode sûr | 2026-10-09 |
+| marché | tendance | haussière | interprété | lecture du marché de la règle | 08/10/2026 |
+| marché | volatilité | normale | interprété | lecture du marché de la règle | 08/10/2026 |
+| marché | appétit pour le risque | risk-on | interprété | lecture du marché de la règle | 08/10/2026 |
+| marché | phase | reprise | interprété | lecture du marché de la règle | 08/10/2026 |
+| données | qualité du jour | 100 | observé | note des données | 08/10/2026 |
+| portefeuille | capital | 95,97 | observé | état du bot | 08/10/2026 |
+| portefeuille | baisse depuis le plus haut | 4,03 | déduit | déduit du capital et du plus haut | 08/10/2026 |
+| portefeuille | positions | 0 | observé | état du bot | 08/10/2026 |
+| portefeuille | exposition (% du capital) | 0 | observé | moteur de portefeuille | 08/10/2026 |
+| stratégie | crypto la plus proche d'une cassure | TRX (+3,6 %) | observé | raisonnement de la règle | 08/10/2026 |
+| stratégie | garde « pas de trade » | laisse acheter | observé | garde du jour | 08/10/2026 |
+| sûreté | arrêt d'urgence | non | observé | état du bot | 08/10/2026 |
+| sûreté | mode sûr | non | observé | fichier du mode sûr | 09/10/2026 |
 | système | dernier cycle (minutes) | 0,8 | observé | état du bot | 2026-10-09T10:16 |
 
 ## Ce qui a changé

@@ -1,6 +1,6 @@
 # Les pays du monde, classés
 
-Classement MSCI de juin 2026 (revue d'accessibilité des marchés, annexe II, et résultats de la revue de classement du 23/06/2026) ; cours de Yahoo Finance jusqu'au 2026-11-25. Régénérer : `python -m research.pays --cache data_multi`. Le panneau les montre dans la page « Pays du monde », avec les chiffres de la Banque mondiale (API ouverte, relue chaque semaine).
+Classement MSCI de juin 2026 (revue d'accessibilité des marchés, annexe II, et résultats de la revue de classement du 23/06/2026) ; cours de Yahoo Finance jusqu'au 25/11/2026. Régénérer : `python -m research.pays --cache data_multi`. Le panneau les montre dans la page « Pays du monde », avec les chiffres de la Banque mondiale (API ouverte, relue chaque semaine).
 
 87 pays : 23 développés, 24 émergents, 5 frontières avancés, 23 frontières, 12 autonomes.
 
@@ -130,7 +130,7 @@ Classement MSCI de juin 2026 (revue d'accessibilité des marchés, annexe II, et
 
 ## La règle du bot par groupe de marchés
 
-| Groupe | Indices | 2018-2022 : règle CAGR | baisse | Calmar | achat-conservation CAGR | baisse | Calmar | 2023 → 2026-11-25 : règle CAGR | baisse | Calmar | achat-conservation CAGR | baisse | Calmar | 24/05/2026 → 2026-11-25 : règle CAGR | baisse | Calmar | achat-conservation CAGR | baisse | Calmar |
+| Groupe | Indices | 2018-2022 : règle CAGR | baisse | Calmar | achat-conservation CAGR | baisse | Calmar | 2023 → 25/11/2026 : règle CAGR | baisse | Calmar | achat-conservation CAGR | baisse | Calmar | 24/05/2026 → 25/11/2026 : règle CAGR | baisse | Calmar | achat-conservation CAGR | baisse | Calmar |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Développés | 23 | −0,1 % | −15,7 % | −0,00 | +2,5 % | −33,3 % | 0,08 | +3,4 % | −11,3 % | 0,30 | +13,3 % | −13,2 % | 1,01 | −16,7 % | −9,3 % | −1,79 | −1,8 % | −5,8 % | −0,31 |
 | Émergents | 21 | +5,4 % | −17,6 % | 0,31 | +3,8 % | −38,7 % | 0,10 | +7,9 % | −12,6 % | 0,63 | +11,8 % | −13,7 % | 0,86 | −11,0 % | −9,9 % | −1,11 | −14,8 % | −11,4 % | −1,30 |

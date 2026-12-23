@@ -1,6 +1,6 @@
 # Gouvernance de l'architecture
 
-Mesuré le 09/10/2026 par `python trendguard_bot.py gouvernance` (documents
+Mesuré le 23/12/2026 par `python trendguard_bot.py gouvernance` (documents
 transverses du prompt maître, [`GOUVERNANCE.md`](GOUVERNANCE.md)). Lecture
 seule.
 
@@ -13,11 +13,11 @@ seule.
 | Porte | P0 | résultat | preuve |
 | --- | --- | --- | --- |
 | fonctionnel | non | PASS | 25 composants, chacun avec ses tests |
-| contrats | oui | PASS | 66 contrats au registre, document à jour |
+| contrats | oui | PASS | 68 contrats au registre, document à jour |
 | sécurité | oui | PASS | aucune adresse hors de la liste blanche, aucune capacité offensive |
 | performance | non | WAIVED | pas de banc global : chaque moteur mesure son temps dans son examen |
-| fiabilité | non | FAIL | disponibilité sur 7 jours 87,4 % (objectif 99 %) |
-| intégrité des données | oui | PASS | journal d'audit intact (3 événements), une source de vérité par donnée |
+| fiabilité | non | FAIL | disponibilité sur 7 jours 70,2 % (objectif 99 %) |
+| intégrité des données | oui | PASS | journal d'audit intact (2 événements), une source de vérité par donnée |
 | observabilité | non | PASS | aucune exception large ignorée sans raison écrite |
 | reprise après panne | non | PASS | 18 services, chacun avec sa procédure de reprise |
 | reproductibilité | non | PASS | versions des bibliothèques figées (requirements-docker.txt) |
@@ -28,10 +28,10 @@ seule.
 | Plan | responsabilité | A | R | C | I |
 | --- | --- | --- | --- | --- | --- |
 | A Fondation | Stockage canonique (base, journal financier) | `donnees.py` | `donnees.py` | `controle.py` | `report_health.py` |
-| A Fondation | Contrats de données | `contrats.py` | `contrats.py` | — | `chantiers.py` |
+| A Fondation | Contrats de données | `contrats.py` | `contrats.py`, `contrats_base.py`, `contrats_ordres.py`, `contrats_ia.py`, `contrats_analyse.py`, `contrats_rapports.py` | — | `chantiers.py` |
 | A Fondation | Journal d'audit | `audit.py` | `audit.py` | `cyber.py` | vous |
 | B Données et connaissances | Qualité des données | `qualite.py` | `qualite.py`, `garde.py` | `perception.py` | `report_health.py` |
-| B Données et connaissances | Recherche externe et vérification des sources | `recherche.py` | `recherche.py`, `savoir.py`, `market_watch.py` | `modeles.py` | — |
+| B Données et connaissances | Recherche externe et vérification des sources | `recherche.py` | `recherche.py`, `savoir.py`, `collecte.py`, `market_watch.py` | `modeles.py` | — |
 | B Données et connaissances | Mémoire durable | `memoire.py` | `memoire.py` | `recherche.py` | — |
 | C Perception et cognition | Perception | `perception.py` | `perception.py` | `qualite.py` | — |
 | C Perception et cognition | Raisonnement (diagnostic) | `cognitif.py` | `cognitif.py`, `expert.py` | `monde.py` | vous |
@@ -57,7 +57,7 @@ seule.
 | H Opérations réelles | Alertes | `alerts.py` | `alerts.py` | — | vous |
 | I Apprentissage | Apprentissage et évolution encadrée | `apprentissage.py` | `apprentissage.py`, `evolution.py`, `learning.py` | `jumeau.py` | vous |
 | J Sécurité | Cybersécurité | `cyber.py` | `cyber.py`, `report_security.py` | `controle.py` | vous |
-| K Interface humaine | Interface humaine | `interface.py` | `server.py`, `assistant.py`, `interface.py` | — | vous |
+| K Interface humaine | Interface humaine | `interface.py` | `server.py`, `assistant.py`, `orchestre.py`, `interface.py` | — | vous |
 | K Interface humaine | Armer le réel, changer le risque, lever le mode sûr | vous | vous | `autorisation.py` | — |
 
 ## Qui peut quoi
@@ -105,26 +105,8 @@ seule.
 
 | Frontière | tenue | preuve |
 | --- | --- | --- |
-| perception → ordres | oui | aucun lien direct |
-| jumeau → ordres | oui | aucun lien direct |
-| objectifs → ordres | oui | aucun lien direct |
-| monde → ordres | oui | aucun lien direct |
-| causal → ordres | oui | aucun lien direct |
-| recherche → ordres | oui | aucun lien direct |
-| memoire → ordres | oui | aucun lien direct |
-| cognitif → ordres | oui | aucun lien direct |
-| expert → ordres | oui | aucun lien direct |
-| comite → ordres | oui | aucun lien direct |
-| agents → ordres | oui | aucun lien direct |
-| modeles → ordres | oui | aucun lien direct |
-| savoir → ordres | oui | aucun lien direct |
-| finance → ordres | oui | aucun lien direct |
-| apprentissage → ordres | oui | aucun lien direct |
-| cyber → ordres | oui | aucun lien direct |
-| controle → ordres | oui | aucun lien direct |
-| assistant → ordres | oui | aucun lien direct |
-| interface → ordres | oui | aucun lien direct |
-| server → ordres | oui | aucun lien direct |
+| tout autre module → ordres | oui | 173 modules lus : `bot.py` seulement |
+| tout autre module → bot | oui | 173 modules lus : `cli.py`, `replay.py`, `replay_animation.py`, `exam.py` seulement |
 | tout le code → Binance (achat) | oui | 1 appel(s) d'achat ; après la porte et la validation finale : oui |
 | risque → porte → autorisation | oui | le moteur de risque nourrit le contrôle, contrôle avant autorisation |
 | jumeau → production | oui | aucune bibliothèque réseau, aucune écriture dans le bot |

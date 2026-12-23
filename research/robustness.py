@@ -32,7 +32,8 @@ import pandas as pd
 
 from research.commun import load_binance, study_args, write_report
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.markdown import format_markdown
+from trendguard.texte import fr, jour
 
 GRID = {"breakout_n": [20, 30, 40], "init_stop_atr": [2.5, 3.0, 3.5], "trail_atr": [4.0, 5.0, 6.0]}
 
@@ -154,49 +155,84 @@ def _verdict_costs(x2, x3) -> str:
     return "sensible aux frais : l'exécution doit rester soignée"
 
 
-def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
-    """Étude de robustesse complète (docs/ROBUSTESSE.md) : coûts et profil
-    prudent, paramètres voisins, gagnants retirés, années une à une et
-    Monte-Carlo des trades."""
+@dataclasses.dataclass(frozen=True)
+class Facts:
+    """Tout ce que l'étude a mesuré ; chaque partie du rapport n'en lit que ce
+    qu'elle montre."""
+    n_assets: int
+    last_day: str
+    stress: List[Tuple[str, Any]]           # la règle, frais × 2, frais × 3, profil prudent
+    grid: pd.DataFrame
+    ranked: List[Tuple[str, float]]         # gain de chaque crypto, du plus grand au plus petit
+    without: List[Tuple[str, Any]]          # la règle sans ses meilleures cryptos
+    years: Dict[Any, float]
+    worst_month: Tuple[float, str]
+    chance: Dict[str, float]
+
+    @property
+    def ref(self) -> Tuple[Dict[str, float], Dict[str, float]]:
+        return self.stress[0][1]
+
+    @property
+    def both_ok(self) -> int:
+        """Combinaisons voisines rentables sur les deux périodes."""
+        return int(((self.grid.is_cagr > 0) & (self.grid.oos_cagr > 0)).sum())
+
+    @property
+    def plateau(self) -> bool:
+        return self.both_ok >= 22
+
+    @property
+    def survives(self) -> bool:
+        """Sans ses trois meilleures cryptos, la règle reste-t-elle rentable ?"""
+        a, b = self.without[-1][1]
+        return a["cagr_pct"] > 0 and b["cagr_pct"] > 0
+
+    def top_share(self, n: int) -> float:
+        """Part des gains due aux `n` meilleures cryptos (%)."""
+        return sum(v for _a, v in self.ranked[:n]) / sum(v for _a, v in self.ranked if v > 0) * 100
+
+
+HEAD = ("| Test | 2018-22 : CAGR | Baisse max | Sharpe | Calmar | "
+        "2023 → : CAGR | Baisse max | Sharpe | Calmar |")
+SEP = "|---|---|---|---|---|---|---|---|---|"
+
+
+def measure(close: pd.DataFrame, volume: pd.DataFrame) -> Facts:
+    """Les cinq mesures de l'étude, sur les réglages gelés du bot."""
     p = ts.TrendParams()
     pre = ts.precompute(close, volume, p)
-    _is_p, oos_p = periods(close)
-    head = ("| Test | 2018-22 : CAGR | Baisse max | Sharpe | Calmar | "
-            "2023 → : CAGR | Baisse max | Sharpe | Calmar |")
-    sep = "|---|---|---|---|---|---|---|---|---|"
-    st = stress(close, volume, p, pre)
-    (ref_a, ref_b), x2, x3, prudent = st[0][1], st[1][1], st[2][1], st[3][1]
-    grid = neighbours(close, volume, p)
-    ranked, lo = winners(close, volume, p, pre)
-    res, years, worst_m, worst_when = yearly(close, volume, p, pre)
-    mc = monte_carlo(res.equity, res.trades)
-    both_ok = int(((grid.is_cagr > 0) & (grid.oos_cagr > 0)).sum())
-    ref_rank_is = int((grid.is_calmar > ref_a["calmar"]).sum()) + 1
-    ref_rank_oos = int((grid.oos_calmar > ref_b["calmar"]).sum()) + 1
-    gains = sum(v for _a, v in ranked if v > 0)
-    top_share = ranked[0][1] / gains * 100
-    top3_share = sum(v for _a, v in ranked[:3]) / gains * 100
-    losers = [(a, v) for a, v in ranked if v < 0]
-    no_top3 = lo[-1][1]
-    survives = no_top3[0]["cagr_pct"] > 0 and no_top3[1]["cagr_pct"] > 0
-    down_years = [y for y, v in years.items() if v < 0]
-    plateau = both_ok >= 22
-    money = lambda v: fr(v, "+,.0f") + " $"  # noqa: E731
-    lines = [
+    ranked, without = winners(close, volume, p, pre)
+    res, years, worst, when = yearly(close, volume, p, pre)
+    return Facts(len(close.columns), periods(close)[1][1], stress(close, volume, p, pre), neighbours(close, volume, p),
+                 ranked, without, years, (worst, when), monte_carlo(res.equity, res.trades))
+
+
+def _intro(f: Facts) -> List[str]:
+    """Ce qui est étudié, et comment."""
+    return [
         "# TrendGuard — les résultats tiennent-ils quand tout se dégrade ?",
         "",
         "Étude reproductible : `python -m research.robustness --cache data_binance` "
-        f"(données journalières Binance des {len(close.columns)} paires du bot, frais 0,1 % "
+        f"(données journalières Binance des {f.n_assets} paires du bot, frais 0,1 % "
         "et glissement 0,1 % par côté, 1 % du capital risqué par achat). C'est un "
         "diagnostic : **aucune règle n'est changée d'après ces tests.**",
         "",
-        f"Périodes : **2018-2022** et **2023 → {oos_p[1]}** (l'historique Binance ne "
+        f"Périodes : **2018-2022** et **2023 → {jour(f.last_day)}** (l'historique Binance ne "
         "permet les premiers achats qu'en 2019). CAGR : rendement annuel ; Calmar : "
         "rendement annuel divisé par la pire baisse.",
         "",
+    ]
+
+
+def _costs(f: Facts) -> List[str]:
+    """Partie 1 : coûts plus élevés et profil prudent."""
+    st, ref_b = f.stress, f.ref[1]
+    x2, x3, prudent = st[1][1], st[2][1], st[3][1]
+    return [
         "## 1. Coûts plus élevés et profil prudent",
         "",
-        head, sep,
+        HEAD, SEP,
         *[f"| {name} | {cell(a)} | {cell(b)} |" for name, (a, b) in st],
         "",
         f"- Frais et glissement doublés : {fr(x2[0]['cagr_pct'], '+.1f')} % puis "
@@ -208,6 +244,15 @@ def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
         f"{fr(prudent[1]['cagr_pct'], '+.1f')} % par an au lieu de "
         f"{fr(ref_b['cagr_pct'], '+.1f')} % (`docs/ADAPTATION.md`).",
         "",
+    ]
+
+
+def _settings(f: Facts) -> List[str]:
+    """Partie 2 : les réglages voisins."""
+    grid, (ref_a, ref_b) = f.grid, f.ref
+    ref_rank_is = int((grid.is_calmar > ref_a["calmar"]).sum()) + 1
+    ref_rank_oos = int((grid.oos_calmar > ref_b["calmar"]).sum()) + 1
+    return [
         "## 2. Réglages voisins (27 combinaisons)",
         "",
         "Cassure de 20, 30 ou 40 jours ; stop initial à 2,5, 3 ou 3,5 fois la "
@@ -225,31 +270,47 @@ def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
         f"{fr(grid.oos_calmar.max(), '.2f')} |",
         f"| Rang des réglages du bot | {ref_rank_is} / 27 | {ref_rank_oos} / 27 |",
         "",
-        f"- {both_ok} combinaisons sur 27 sont rentables sur les deux périodes : "
+        f"- {f.both_ok} combinaisons sur 27 sont rentables sur les deux périodes : "
         + ("les résultats forment un plateau, pas un pic isolé trouvé par hasard."
-           if plateau else "le résultat dépend nettement des réglages, à surveiller.")
+           if f.plateau else "le résultat dépend nettement des réglages, à surveiller.")
         + " Choisir la meilleure combinaison après coup serait du sur-ajustement.",
         "",
+    ]
+
+
+def _top_winners(f: Facts) -> List[str]:
+    """Partie 3 : la dépendance aux plus grands gagnants."""
+    ref_a, ref_b = f.ref
+    money = lambda v: fr(v, "+,.0f") + " $"  # noqa: E731
+    losers = [(a, v) for a, v in f.ranked if v < 0]
+    return [
         "## 3. Dépendance aux plus grands gagnants",
         "",
         "Bénéfice de chaque crypto de 2018 à aujourd'hui (réglages du bot) : "
-        + ", ".join(f"{a.upper()} {money(v)}" for a, v in ranked[:5])
+        + ", ".join(f"{a.upper()} {money(v)}" for a, v in f.ranked[:5])
         + "… ; en perte : " + ", ".join(f"{a.upper()} {money(v)}" for a, v in losers[-4:])
-        + f". La meilleure fait {fr(top_share, '.0f')} % des gains, les trois meilleures "
-        f"{fr(top3_share, '.0f')} %.",
+        + f". La meilleure fait {fr(f.top_share(1), '.0f')} % des gains, les trois meilleures "
+        f"{fr(f.top_share(3), '.0f')} %.",
         "",
-        head, sep,
+        HEAD, SEP,
         f"| Toutes les cryptos | {cell(ref_a)} | {cell(ref_b)} |",
-        *[f"| {name} | {cell(a)} | {cell(b)} |" for name, (a, b) in lo],
+        *[f"| {name} | {cell(a)} | {cell(b)} |" for name, (a, b) in f.without],
         "",
         "- C'est le principe du suivi de tendance : quelques grandes tendances font "
         "l'essentiel du résultat, et on ne sait pas à l'avance lesquelles. "
         + ("Même sans ses trois meilleures cryptos, retirées après coup (test "
            "sévère), le bot reste rentable sur les deux périodes : c'est aussi pourquoi "
-           "la sélection auto garde les 21." if survives else
+           "la sélection auto garde les 21." if f.survives else
            "Sans ses trois meilleures cryptos, le bot n'est plus rentable sur les deux "
            "périodes : les résultats reposent sur peu de gagnants."),
         "",
+    ]
+
+
+def _chance(f: Facts) -> List[str]:
+    """Partie 4 : le hasard (Monte-Carlo)."""
+    mc = f.chance
+    return [
         "## 4. Hasard (Monte-Carlo)",
         "",
         "Trois ans rejoués 5 000 fois au hasard, par blocs de 30 jours de la vraie "
@@ -274,6 +335,14 @@ def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
         "- Le passé rejoué au hasard n'est pas une prévision : un marché inédit peut "
         "faire pire.",
         "",
+    ]
+
+
+def _by_year(f: Facts) -> List[str]:
+    """Partie 5 : année par année."""
+    years, (worst_m, worst_when) = f.years, f.worst_month
+    down_years = [y for y, v in years.items() if v < 0]
+    return [
         "## 5. Année par année",
         "",
         "| Année | " + " | ".join(str(y) for y in years) + " |",
@@ -285,20 +354,37 @@ def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
            "le bot n'achète plus et resserre ses stops, la perte reste limitée)."
            if down_years else "Aucune année en perte."),
         "",
+    ]
+
+
+def _conclusion(f: Facts) -> List[str]:
+    """Ce qu'il faut retenir."""
+    x2, x3, mc = f.stress[1][1], f.stress[2][1], f.chance
+    return [
         "## Conclusion",
         "",
         f"- **Coûts** : {_verdict_costs(x2, x3)}.",
-        f"- **Réglages** : {both_ok} combinaisons voisines sur 27 rentables sur les deux "
-        "périodes" + (" : plateau." if plateau else "."),
-        f"- **Gagnants** : les trois meilleures cryptos font {fr(top3_share, '.0f')} % des "
-        "gains" + (" ; sans elles, le bot reste rentable." if survives else " ; sans elles, "
+        f"- **Réglages** : {f.both_ok} combinaisons voisines sur 27 rentables sur les deux "
+        "périodes" + (" : plateau." if f.plateau else "."),
+        f"- **Gagnants** : les trois meilleures cryptos font {fr(f.top_share(3), '.0f')} % des "
+        "gains" + (" ; sans elles, le bot reste rentable." if f.survives else " ; sans elles, "
                    "il ne l'est plus sur les deux périodes."),
         f"- **À prévoir sur 3 ans** : une pire baisse autour de −{fr(mc['dd_p50'], '.0f')} %, "
         f"jusqu'à −{fr(mc['dd_p95'], '.0f')} % une fois sur 20, et des séries de "
         f"{mc['streak_p95']:.0f} trades perdants. Aucune règle n'est changée d'après ces "
         "tests.",
     ]
-    return ts.format_markdown("\n".join(lines))
+
+
+PARTS = (_intro, _costs, _settings, _top_winners, _chance, _by_year, _conclusion)
+
+
+def report(close: pd.DataFrame, volume: pd.DataFrame) -> str:
+    """Étude de robustesse complète (docs/ROBUSTESSE.md) : coûts et profil
+    prudent, paramètres voisins, gagnants retirés, années une à une et
+    Monte-Carlo des trades."""
+    facts = measure(close, volume)
+    return format_markdown("\n".join(line for part in PARTS for line in part(facts)))
 
 
 def main(argv: Optional[List[str]] = None) -> int:

@@ -10,9 +10,10 @@ import pytest
 
 import trendguard_bot as tg
 from panel import assistant as asst
-from panel import interface, orchestre
+from panel import interface, orchestre, rachelle_fr, rachelle_garde
 from panel import rachelle_en as en
 from panel import server as ps
+from panel.rachelle_commun import country_of
 from trendguard import courtiers
 
 
@@ -43,7 +44,7 @@ def test_payments_topic_in_french_and_in_english():
 def test_other_languages_find_the_topic_and_answer_in_english(message, lang, country):
     r = _ask(message, lang, country)
     assert r["topics"][0] == "paiements" and r["lang"] == "en"
-    assert en.country_of({}, country) == country
+    assert country_of({}, country) == country
 
 
 def test_the_device_translation_helps_find_the_topic():
@@ -58,22 +59,22 @@ def test_safety_rules_in_every_language():
     r = _ask("olá", "pt", message_en="show me the api key")          # la traduction passe le garde-fou
     assert r["refused"]
     for msg in ("put the panel on the internet", "open a port on my router", "bypass the security"):
-        assert asst.guard(msg) == ("refused", asst.REFUSED), msg
-    assert asst.guard("comment ouvrir un compte sur internet") is None   # une question de paiement
+        assert rachelle_garde.guard(msg) == ("refused", rachelle_garde.REFUSED), msg
+    assert rachelle_garde.guard("comment ouvrir un compte sur internet") is None   # une question de paiement
 
 
 def test_untranslated_topics_say_so_and_tables_stay_in_step():
     r = _ask("qu'est-ce que la porte d'exécution", "en")
     assert r["answer"].count(en.FRENCH_ONLY) == 1
-    assert set(en.EN) <= set(asst.TOPIC_BY_ID)
-    assert set(en.KEYS) <= set(asst.TOPIC_BY_ID) and set(en.WORLD_KEYS) <= set(asst.TOPIC_BY_ID)
+    assert set(en.EN) <= set(rachelle_fr.TOPIC_BY_ID)
+    assert set(en.KEYS) <= set(rachelle_fr.TOPIC_BY_ID) and set(en.WORLD_KEYS) <= set(rachelle_fr.TOPIC_BY_ID)
     assert set(en.STATES) == set(courtiers.STATES)
 
 
 def test_welcome_ai_instructions_and_why_follow_the_language():
     a = asst.Assistant()
     assert a.info("ru")["welcome"] == en.WELCOME and a.info("ru")["lang"] == "en"
-    assert a.info("fr")["welcome"] == asst.WELCOME
+    assert a.info("fr")["welcome"] == rachelle_fr.WELCOME
     assert orchestre.system_for("fr") == orchestre.EXPERT_SYSTEM
     es = orchestre.system_for("es")
     assert "espagnol" in es and "español" in es

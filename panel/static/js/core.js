@@ -12,7 +12,7 @@ export const el = (tag, cls, text) => {
   if (text != null) e.textContent = text;
   return e;
 };
-// Un texte qui reste tel quel dans toutes les langues : nom de fichier, mots cités.
+// Un texte qui reste tel quel dans toutes les langues : nom de fichier, de lieu ou de marque, mots cités.
 export const verbatim = (tag, cls, text) => {
   const e = el(tag, cls, text);
   e.setAttribute("translate", "no");

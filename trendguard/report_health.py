@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 
 from . import (
     acceptation,
@@ -46,6 +46,7 @@ from . import (
     postmortem,
     recherche,
     registre,
+    reglages,
     risque,
     savoir,
     sre,
@@ -232,6 +233,16 @@ def risk_check(gcfg: Any) -> Check:
                f"−{fr(gcfg.kill_drawdown * 100, 'g')} %",
                "" if wise else "Revenez aux limites sages : 1 % par achat (2 % au plus par "
                                "palier), 6 % cumulé, 8 positions, arrêt à −40 % (fichier .env).")
+
+
+def settings_check(env: Mapping[str, str]) -> Check:
+    """Les réglages du fichier .env, lus comme vous les avez écrits : ni nom
+    inconnu (faute de frappe), ni valeur illisible."""
+    bad = reglages.problems(env)
+    return chk("Réglages du fichier .env", not bad,
+               "tous lus comme vous les avez écrits" if not bad else " ; ".join(bad),
+               "" if not bad else "Corrigez ces réglages dans le fichier .env (liste et valeurs possibles : "
+                                  "python trendguard_bot.py docs), puis relancez le bot.")
 
 
 def mode_check(gcfg: Any) -> Check:
@@ -565,7 +576,7 @@ def _cached_close(gcfg: Any) -> Tuple[Any, Any]:
     """Cours en cache de l'évolution (jamais retéléchargés ici) ; rien si le
     cache manque."""
     import v29
-    path = os.path.join(v29.APP_DIR, "data_evolution")
+    path = os.path.join(v29.FILES_DIR, "data_evolution")
     have = [a for a in gcfg.universe if os.path.exists(os.path.join(path, f"{a.lower()}.csv"))]
     if not have:
         return None, None
@@ -580,6 +591,11 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     qualité des données, VaR, tests de résistance, attribution des
     résultats, calendrier économique, registre des expériences. Des
     informations, jamais des points à corriger."""
+    return (_market_checks(st) + _gate_checks(gcfg, st) + _engine_checks(gcfg, st) + _decision_checks(gcfg, st))
+
+
+def _market_checks(st: Dict[str, Any]) -> List[Check]:
+    """Les données, le risque du portefeuille et le calendrier."""
     out: List[Check] = []
     q = st.get("qualite") or {}
     if q.get("text"):
@@ -601,6 +617,12 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
                         if nxt else "aucune annonce américaine importante dans les 48 heures")
                        + f" ; {(ev.get('reaction') or {}).get('text', '')}"
                        + (f" ; dernière lecture ratée : {ev['error']}" if ev.get("error") else "")))
+    return out
+
+
+def _gate_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
+    """La porte d'exécution, les journaux et le moteur de risque."""
+    out: List[Check] = []
     pt = st.get("porte") or {}
     if pt.get("day"):
         out.append(chk("Porte d'exécution", None,
@@ -652,85 +674,76 @@ def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
             text += f" Calibrage de la VaR : {view['model']}."
         out.append(chk("Moteur de risque", False if view.get("error") else None, text,
                        "Lire le journal du bot ([RISQUE]) : sans évaluation, aucun achat." if view.get("error") else ""))
+    return out
+
+
+def _measured(label: str, make: Callable[[], Check]) -> Check:
+    """Un bilan du rapport ; s'il ne peut pas être mesuré, il le dit, et les
+    autres continuent."""
     try:
+        return make()
+    except Exception as e:
+        return chk(label, None, f"état non mesuré ({type(e).__name__})")
+
+
+def _engine_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
+    """Les bilans des moteurs, chacun mesuré à part : celui qui échoue
+    n'empêche pas les autres."""
+    def paper() -> Check:
         close, volume = _cached_close(gcfg)
         ac = acceptation.evaluate(gcfg, st, close=close, volume=volume, params=evolution.params_for(gcfg))
-        out.append(chk("Acceptation du paper", None, acceptation.describe(ac)))
-    except Exception as e:               # une évaluation impossible n'empêche pas le rapport
-        out.append(chk("Acceptation du paper", None, f"évaluation impossible ({type(e).__name__})"))
-    try:
+        return chk("Acceptation du paper", None, acceptation.describe(ac))
+
+    def control() -> Check:
         cp = controle.evaluate(gcfg, st, light=True)
-        worst = cp["incidents"][0]["severity"] if cp["incidents"] else ""
-        out.append(chk("Plan de contrôle", False if worst in ("P0", "P1") else None, controle.describe(cp),
-                       "Suivez la procédure de l'incident : python trendguard_bot.py controle" if worst in ("P0", "P1")
-                       else ""))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Plan de contrôle", None, f"état non mesuré ({type(e).__name__})"))
-    try:
+        urgent = bool(cp["incidents"]) and cp["incidents"][0]["severity"] in ("P0", "P1")
+        return chk("Plan de contrôle", False if urgent else None, controle.describe(cp),
+                   "Suivez la procédure de l'incident : python trendguard_bot.py controle" if urgent else "")
+
+    def models() -> Check:
         ap = apprentissage.evaluate(gcfg, st)
-        out.append(chk("Gouvernance des modèles", None if ap["boundaries"]["ok"] else False, apprentissage.describe(ap),
-                       "" if ap["boundaries"]["ok"] else "Une frontière de l'apprentissage n'est plus tenue : "
-                                                         "python trendguard_bot.py apprentissage"))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Gouvernance des modèles", None, f"état non mesuré ({type(e).__name__})"))
-    try:
+        return chk("Gouvernance des modèles", None if ap["boundaries"]["ok"] else False, apprentissage.describe(ap),
+                   "" if ap["boundaries"]["ok"] else "Une frontière de l'apprentissage n'est plus tenue : "
+                                                     "python trendguard_bot.py apprentissage")
+
+    def security() -> Check:
         cy = cyber.evaluate(gcfg, st, light=True, report={})
-        out.append(chk("Cybersécurité", None if cy["egress"]["ok"] else False, cyber.describe(cy),
-                       "" if cy["egress"]["ok"] else "Adresse Internet hors liste blanche dans le code : "
-                                                     "python trendguard_bot.py cyber"))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Cybersécurité", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        rc = recherche.evaluate(gcfg, st)
-        out.append(chk("Recherche et connaissances", None, recherche.describe(rc)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Recherche et connaissances", None, f"état non mesuré ({type(e).__name__})"))
-    try:
+        return chk("Cybersécurité", None if cy["egress"]["ok"] else False, cyber.describe(cy),
+                   "" if cy["egress"]["ok"] else "Adresse Internet hors liste blanche dans le code : "
+                                                 "python trendguard_bot.py cyber")
+
+    def memory() -> Check:
         mm = memoire.evaluate(gcfg, st)
-        out.append(chk("Mémoire", False if mm["health"]["p0"] else None, memoire.describe(mm)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Mémoire", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        mo = monde.evaluate(gcfg, st)
-        out.append(chk("Modèle du monde", None, monde.describe(mo)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Modèle du monde", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        ca = causal.evaluate(gcfg, st)
-        out.append(chk("Intelligence causale", None, causal.describe(ca)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Intelligence causale", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        sr = sre.evaluate(gcfg, st, record=True)
-        out.append(chk("Fiabilité (SRE)", None, sre.describe(sr)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Fiabilité (SRE)", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        ig = ingenierie.evaluate(gcfg)
-        out.append(chk("Ingénierie et exploitation", None, ingenierie.describe(ig)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Ingénierie et exploitation", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        gv = gouvernance.evaluate(gcfg, st)
-        out.append(chk("Gouvernance", None, gouvernance.describe(gv)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Gouvernance", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        pc = perception.evaluate(gcfg, st, perception.load_caches(gcfg.universe))
-        out.append(chk("Perception", None, perception.describe(pc)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Perception", None, f"état non mesuré ({type(e).__name__})"))
-    try:
+        return chk("Mémoire", False if mm["health"]["p0"] else None, memoire.describe(mm))
+
+    def twin() -> Check:
         close, volume = _cached_close(gcfg)
-        jm = jumeau.evaluate(gcfg, st, close, volume, params=evolution.params_for(gcfg), light=True)
-        out.append(chk("Jumeau numérique", None, jumeau.describe(jm)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Jumeau numérique", None, f"état non mesuré ({type(e).__name__})"))
-    try:
-        ob = objectifs.evaluate(gcfg, st)
-        out.append(chk("Mission et objectifs", None, objectifs.describe(ob)))
-    except Exception as e:               # jamais bloquant
-        out.append(chk("Mission et objectifs", None, f"état non mesuré ({type(e).__name__})"))
+        return chk("Jumeau numérique", None, jumeau.describe(
+            jumeau.evaluate(gcfg, st, close, volume, params=evolution.params_for(gcfg), light=True)))
+
+    def told(label: str, describe: Callable[[Any], str], evaluate: Callable[[], Any]) -> Tuple[str, Callable[[], Check]]:
+        return label, lambda: chk(label, None, describe(evaluate()))
+
+    return [_measured(label, make) for label, make in (
+        ("Acceptation du paper", paper), ("Plan de contrôle", control), ("Gouvernance des modèles", models),
+        ("Cybersécurité", security),
+        told("Recherche et connaissances", recherche.describe, lambda: recherche.evaluate(gcfg, st)),
+        ("Mémoire", memory),
+        told("Modèle du monde", monde.describe, lambda: monde.evaluate(gcfg, st)),
+        told("Intelligence causale", causal.describe, lambda: causal.evaluate(gcfg, st)),
+        told("Fiabilité (SRE)", sre.describe, lambda: sre.evaluate(gcfg, st, record=True)),
+        told("Ingénierie et exploitation", ingenierie.describe, lambda: ingenierie.evaluate(gcfg)),
+        told("Gouvernance", gouvernance.describe, lambda: gouvernance.evaluate(gcfg, st)),
+        told("Perception", perception.describe,
+             lambda: perception.evaluate(gcfg, st, perception.load_caches(gcfg.universe))),
+        ("Jumeau numérique", twin),
+        told("Mission et objectifs", objectifs.describe, lambda: objectifs.evaluate(gcfg, st)))]
+
+
+def _decision_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
+    """Ce que chaque moteur a dit de la dernière décision, et le registre des
+    expériences."""
+    out: List[Check] = []
     out.append(chk("Paliers du réel", None, deploiement.describe(gcfg) + " ; exécutions : "
                    + deploiement.describe_quality(st.get("qualite_execution"))))
     au = st.get("autorisation") or {}

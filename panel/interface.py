@@ -21,14 +21,14 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from trendguard import acceptation, autorisation, moteur_risque, porte, porte_examen
 from trendguard.bot_types import last_closed_day
-from trendguard.contrats import InterfaceReadinessReport
-from trendguard.texte import fr
+from trendguard.contrats_rapports import InterfaceReadinessReport
+from trendguard.texte import fr, jour
+
+from . import rachelle_en
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 VERSION = "interface-1.0.0"
 CLASSES = ("READ", "ANALYZE", "SIMULATE", "RECOMMEND", "MODIFY", "EXECUTE")
-CLASS_FR = {"READ": "lire", "ANALYZE": "analyser", "SIMULATE": "simuler (sans effet)", "RECOMMEND": "recommander",
-            "MODIFY": "modifier (contrôlé)", "EXECUTE": "exécuter (action réelle)"}
 FRESH = ("LIVE", "FRESH", "STALE", "UNKNOWN", "OFFLINE")
 FRESH_FR = {"LIVE": "en direct", "FRESH": "à jour", "STALE": "ancienne", "UNKNOWN": "inconnue", "OFFLINE": "bot arrêté"}
 FRESH_EN = {"LIVE": "live", "FRESH": "up to date", "STALE": "old", "UNKNOWN": "unknown", "OFFLINE": "bot stopped"}
@@ -152,7 +152,6 @@ def why(reply: Dict[str, Any], st: Dict[str, Any], now: Optional[datetime] = Non
     now = now or datetime.now(timezone.utc)
     src = str(reply.get("source") or "local")
     if not str(lang or "fr").lower().startswith("fr"):
-        from . import rachelle_en
         f = freshness_view(st, now)
         age = f["cycle"]["age_s"]
         label = FRESH_EN[f["cycle"]["state"]] + (f" (last cycle {age / 60:.0f} min ago)" if age is not None else "")
@@ -184,7 +183,7 @@ def global_status(gcfg: Any, st: Dict[str, Any], now: Optional[datetime] = None)
                      "detail": f"{ready} agent(s) prêt(s) sur {len(agents)}" if agents else "comité pas encore réuni"}
     q = st.get("qualite") or {}
     out["donnees"] = {"level": _lvl((q.get("score") or 0) >= porte.QUALITY_MIN if q else None, q.get("day") != day),
-                      "detail": f"{fr(q.get('score') or 0, '.0f')}/100 le {q.get('day')}" if q else "non notées"}
+                      "detail": f"{fr(q.get('score') or 0, '.0f')}/100 le {jour(q.get('day'))}" if q else "non notées"}
     pf = st.get("portefeuille") or {}
     out["finance"] = {"level": "UNKNOWN" if not pf else "WARNING" if pf.get("error") else "OK",
                       "detail": "moteur de portefeuille" + (" en erreur" if pf.get("error") else "")}

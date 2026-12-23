@@ -6,7 +6,8 @@ régulièrement les IA, qui rassemble tout dans un noyau qui grandit, se fait
 son propre avis et agit seul.
 
 Ce document dit ce que le bot fait désormais, ce qu'il ne fait pas, et
-pourquoi. Code : `trendguard/savoir.py`.
+pourquoi. Code : `trendguard/savoir.py` (le noyau : ce qu'il garde, comment il
+juge) et `trendguard/collecte.py` (une lecture d'Internet, source par source).
 
 ## Ce qu'il lit, toutes les 15 minutes
 
@@ -118,8 +119,9 @@ Chaque IA devient alors une source du noyau, jugée comme les autres.
 Une lecture dure une quinzaine de secondes, dans un processus à part : le bot
 surveille ses stops pendant ce temps, et une source en panne n'arrête ni les
 autres ni le bot. Les pages sont demandées compressées : environ 300 Ko par
-lecture, 25 à 30 Mo par jour (`TG_SAVOIR_MINUTES=60` pour quatre fois moins). Le noyau pèse 0,5 Mo au départ (dont l'historique de
-Fear & Greed) et grandit d'environ 150 Ko par jour.
+lecture, 25 à 30 Mo par jour (`TG_SAVOIR_MINUTES=60` pour quatre fois moins). Le
+noyau pèse 0,5 Mo au départ (dont l'historique de Fear & Greed) et grandit
+d'environ 150 Ko par jour.
 
 | Variable | Rôle |
 | --- | --- |

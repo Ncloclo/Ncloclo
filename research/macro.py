@@ -37,7 +37,7 @@ from research.commun import load_binance, study_args, write_report
 from trendguard import multi_actifs as ma
 from trendguard import savoir
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 CODES = ("vix", "dxy", "us10y", "us3m")
@@ -111,12 +111,12 @@ def _cells(rs: List[ts.PortfolioResult], blocked: Optional[np.ndarray], index: p
 def render(close: pd.DataFrame, base: List[ts.PortfolioResult], tested: List[Dict[str, Any]],
            periods: List[Tuple[str, str]], end: str, macro_end: str) -> str:
     """Rapport Markdown."""
-    names = ["2018-2022", f"2023 → {end}", f"24/05/2026 → {end}"]
+    names = ["2018-2022", f"2023 → {jour(end)}", f"24/05/2026 → {jour(end)}"]
     head = " | ".join(f"{n} : CAGR | baisse | Calmar | trades | jours bloqués" for n in names)
     lines = [
         "# Les indicateurs de marché auraient-ils aidé TrendGuard ?", "",
-        f"Historique Binance des 21 cryptos du bot jusqu'au {end} ; VIX, indice du dollar et taux américains "
-        f"(Yahoo Finance) jusqu'au {macro_end}. Règle, paramètres et régime BTC inchangés. Régénérer : "
+        f"Historique Binance des 21 cryptos du bot jusqu'au {jour(end)} ; VIX, indice du dollar et taux américains "
+        f"(Yahoo Finance) jusqu'au {jour(macro_end)}. Règle, paramètres et régime BTC inchangés. Régénérer : "
         "`python -m research.macro --cache data_binance --multi data_multi`.", "",
         "## Filtres déclarés avant les mesures", "",
         "Aucun nouvel achat de crypto ce jour-là si :", ""]

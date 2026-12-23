@@ -90,7 +90,9 @@ le bot fait un cycle :
    « Sujets : mot, mot… », jamais le texte ni le résumé ; Claude cherche aussi
    sur le web (5 recherches au plus, comptées 0,05 $). Le bot mesure l'accord
    entre leurs réponses. Plafond : `TG_ATELIER_BUDGET_USD_JOUR` (1 par
-   défaut) ; atteint, il continue avec le modèle local, Wikipédia et arXiv.
+   défaut) ; ce qu'il en reste limite la longueur de chaque réponse, et un
+   appel qui pourrait le dépasser n'est pas fait. Le plafond atteint, il
+   continue avec le modèle local, Wikipédia et arXiv.
    `TG_ATELIER_PARTAGE=rien` : aucune IA en ligne.
 4. **S'exercer** : les questions (du modèle local, des phrases à trou, vos
    leçons) reviennent à 1, 2, 4, 8 puis 16 jours (boîtes de Leitner). Le bot

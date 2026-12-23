@@ -12,11 +12,9 @@ MODULE = pathlib.Path(fs.__file__)
 
 
 def test_curriculum_lists_every_lesson():
-    prog = fs.curriculum()
-    assert len(prog) == len(fs.LESSONS) >= 10
-    codes = [x["code"] for x in prog]
-    assert len(codes) == len(set(codes))                     # pas de doublon
-    assert all(x["titre"] and x["source"] for x in prog)
+    codes = [x.code for x in fs.LESSONS]
+    assert len(codes) == len(set(codes)) >= 10               # pas de doublon
+    assert all(x.titre and x.source for x in fs.LESSONS)
     assert "jamais offensif" in fs.summary().lower()
 
 

@@ -1,4 +1,4 @@
-# Le comité d'agents aurait-il aidé ? (données Binance jusqu'au 2026-09-27)
+# Le comité d'agents aurait-il aidé ? (données Binance jusqu'au 27/09/2026)
 
 Étude reproductible : `python -m research.comite --cache data_binance`. Boucle du bot, profil prudent ; avis du comité calculé avec les seules données connues le jour de chaque achat ; agent sentiment neutre (pas d'historique).
 

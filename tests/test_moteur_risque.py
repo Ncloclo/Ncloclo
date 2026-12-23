@@ -15,13 +15,14 @@ import pandas as pd
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
-from trendguard import contrats, donnees, porte, report_health
+from trendguard import contrats, contrats_ordres, donnees, porte, report_health
 from trendguard import moteur_risque as mr
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, OrderIntent, SafeModeState
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ordres import OrderIntent, SafeModeState
 
 P = ts.TrendParams()
 NOW = datetime(2026, 9, 28, 0, 5, tzinfo=timezone.utc)
@@ -100,7 +101,8 @@ def test_var_calibration_tests():
     spread = ([False] * 20 + [True]) * 10
     assert mr.christoffersen(clustered)["p_value"] < 0.01 < mr.christoffersen(spread)["p_value"]
     x = np.random.default_rng(5).normal(0, 0.02, 1500)
-    assert mr.rolling_var_backtest(x)["verdict"] == "VaR bien calibrée"
+    told = [mr.var_es(x[t - mr.DAYS:t], 0.95)[0] for t in range(mr.DAYS, len(x))]
+    assert mr.var_backtest(told, list(x[mr.DAYS:]))["verdict"] == "VaR bien calibrée"
     pv, pe = mr.prudent(x, 0.99)
     assert pv == max(mr.var_es(x, 0.99)[0], mr.parametric(x.mean(), x.std(ddof=1), 0.99)[0],
                      mr.student(*mr.moments(x)[:2], mr.moments(x)[3], 0.99)[0]) and pe >= pv
@@ -124,7 +126,7 @@ def test_a_full_assessment_of_a_portfolio(market):
     a = mr.assess(day, c, volume, pos, 25.0, 100.0, 110.0, P, 1.0, {"kill": 0.40, "data_quality": 100.0},
                   "PRE", "paper", [], NOW)
     assert contrats.validate("RiskAssessment", a.as_dict()).valid and not a.authorized
-    assert a.path[-1] == a.state and a.state in contrats.RISK_STATES and set(a.components) == set(mr.SCORE_WEIGHTS)
+    assert a.path[-1] == a.state and a.state in contrats_ordres.RISK_STATES and set(a.components) == set(mr.SCORE_WEIGHTS)
     m = a.metrics
     for key in ("95_1", "99_1", "95_10", "99_5"):
         for method, (v, e) in m["var"][key].items():
@@ -173,9 +175,9 @@ def test_blocked_only_for_what_already_stops_buying(market):
         ok, detail = mr.gate(mr.compact(case), day, NOW)
         assert not ok and detail.startswith("risque bloqué")
     with pytest.raises(ContractError):
-        contrats.RiskAssessment(**dict(run().__dict__, approval="RISK_BLOCKED"))       # blocage sans raison
+        contrats_ordres.RiskAssessment(**dict(run().__dict__, approval="RISK_BLOCKED"))       # blocage sans raison
     with pytest.raises(ContractError):
-        contrats.RiskAssessment(**dict(run().__dict__, authorized=True))
+        contrats_ordres.RiskAssessment(**dict(run().__dict__, authorized=True))
 
 
 def test_the_gate_wants_a_fresh_valid_assessment(market):
@@ -243,7 +245,7 @@ def test_the_risk_engine_never_changes_a_trade(logger):
     assert bot.boot()
     _run(bot, fb, close, volume, SIM_FROM, SIM_FROM + 50)
     view = bot.state["moteur_risque"]
-    assert view["pre"]["state"] in contrats.RISK_STATES and view["post"]["approval"] in contrats.RISK_APPROVALS
+    assert view["pre"]["state"] in contrats_ordres.RISK_STATES and view["post"]["approval"] in contrats_ordres.RISK_APPROVALS
     assert bot.journal.counts()["fin_risk_assessments"] >= 2 * 45 and bot.journal.verify()["ok"]
     ref, fr_ = make_bot("paper", close, logger)
     assert ref.boot()
@@ -275,9 +277,9 @@ def test_rachelle_and_the_report_read_the_risk_engine(market):
     day, c, pos = _book(close)
     view = mr.compact(mr.assess(day, c, volume, pos, 25.0, 100.0, 100.0, P, 1.0, {}, "POST", "paper", [], NOW))
     st = {"moteur_risque": {"day": day, "post": view, "added": {"var95_pct": 0.4}}}
-    r = asst.local_answer("que dit le moteur de risque ?", st)["answer"]
+    r = rachelle_sujets.local_answer("que dit le moteur de risque ?", st)["answer"]
     assert "VaR d'un jour" in r and "aucun achat" in r and "pas une probabilité de gain" in r
-    assert "python trendguard_bot.py risque" in asst.local_answer("moteur de risque", {})["answer"]
+    assert "python trendguard_bot.py risque" in rachelle_sujets.local_answer("moteur de risque", {})["answer"]
     line = next(x for x in report_health.analysis_checks(GuardConfig(), st) if x["label"] == "Moteur de risque")
     assert line["ok"] is None and "Achats du jour : VaR à 95 % +0,4 point(s)" in line["detail"]
     bad = {"moteur_risque": {"day": day, "pre": {"day": day, "error": "ValueError : x"}}}

@@ -113,7 +113,7 @@ def record(path: str, entry: Dict[str, Any], now: Optional[datetime] = None) -> 
     """Ajoute l'expérience au registre (numéro, date, version du code) et la
     renvoie ; sans fichier (tests, rejeu), elle n'est que numérotée."""
     now = now or datetime.now(timezone.utc)
-    data = autonomy.read_json(path) if path else {}
+    data = autonomy.read_to_rewrite(path) if path else {}
     entries = data.get("entries") if isinstance(data.get("entries"), list) else []
     n = int(data.get("next") or len(entries) + 1)
     entry = dict(entry, id=f"E{n:04d}", at=now.isoformat(timespec="seconds"),
@@ -230,7 +230,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Registre des expériences de TrendGuard")
     ap.add_argument("action", nargs="?", default="liste", choices=["liste", "voir", "rejouer", "controle", "carte"])
     ap.add_argument("numero", nargs="?", default="", help="(voir, rejouer) numéro de l'expérience, ex. E0012")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     gcfg = load_guard_config_from_env()

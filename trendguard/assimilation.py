@@ -46,12 +46,14 @@ import time
 import urllib.parse
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import autonomy, cursus, documents, modeles
 from . import market_watch as mw
 from .modele_local import local_json, resting
+from .reglages import spending_limit
+from .texte import fr
 
 STATE = "assimilation.json"
 CYCLE_MINUTES = 20                  # un cycle d'apprentissage toutes les 20 minutes
@@ -65,7 +67,9 @@ WEB_CALLS_DAY = 200                 # lectures du web par jour, au plus
 YOUTUBE_DAY = 90                    # recherches YouTube par jour (quota gratuit : 100)
 BUDGET_USD_DAY = Decimal("1")       # IA en ligne : plafond par jour (TG_ATELIER_BUDGET_USD_JOUR)
 WEB_SEARCH_USD = Decimal("0.05")    # recherches web de Claude : 5 au plus, comptées 0,01 $ chacune
-SHARES = ("sujets", "rien")         # TG_ATELIER_PARTAGE
+WEB_READ_TOKENS = 30_000            # pages qu'elles lui font lire, réservées d'avance sur le budget
+ANSWER_TOKENS = 1500                # longueur d'une réponse d'une IA en ligne
+ANSWER_MIN = 2000                   # en dessous (réflexion comprise), l'appel ne donnerait rien
 LOCAL, EXTRACTS = "modèle local", "extraits du texte"      # qui a compris un document
 READS = 3                           # lectures d'un même document par le modèle local, au plus
 KEYWORDS = 8
@@ -102,20 +106,18 @@ _RUN = threading.Lock()             # un seul cycle à la fois (panneau, bouton,
 
 def share_mode(env: Optional[Dict[str, str]] = None) -> str:
     """Ce qui peut partir vers les IA en ligne : « sujets » (mots-clés
-    seulement, par défaut) ou « rien »."""
+    seulement, par défaut, et le plus qui puisse partir, même pour « tout »)
+    ou « rien » (« non », ou un mot inconnu : dans le doute, rien ne sort)."""
     env = os.environ if env is None else env
     v = (env.get("TG_ATELIER_PARTAGE") or "sujets").strip().lower()
-    return v if v in SHARES else "sujets"
+    return "sujets" if v in ("sujets", "tout") else "rien"
 
 
 def budget(env: Optional[Dict[str, str]] = None) -> Decimal:
-    """Dépense permise par jour pour les IA en ligne de l'Atelier, en USD."""
-    env = os.environ if env is None else env
-    try:
-        v = Decimal(str(env.get("TG_ATELIER_BUDGET_USD_JOUR") or BUDGET_USD_DAY).replace(",", "."))
-    except InvalidOperation:
-        return BUDGET_USD_DAY
-    return v if v.is_finite() and v >= 0 else BUDGET_USD_DAY
+    """Dépense permise par jour pour les IA en ligne de l'Atelier, en USD
+    (illisible : 0, comme les autres plafonds)."""
+    return spending_limit(os.environ if env is None else env, "TG_ATELIER_BUDGET_USD_JOUR",
+                          str(BUDGET_USD_DAY)) or Decimal(0)
 
 
 def today(now: float) -> str:
@@ -143,7 +145,7 @@ class Learner:
 
     def state(self) -> Dict[str, Any]:
         """Ce que le bot sait de son apprentissage (assimilation.json)."""
-        st = autonomy.read_json(self.path())
+        st = autonomy.read_to_rewrite(self.path())
         for key in ("docs", "quiz", "days"):
             if not isinstance(st.get(key), dict):
                 st[key] = {}
@@ -412,7 +414,7 @@ class Learner:
         try:
             papers = parse(self._read(ARXIV + urllib.parse.urlencode(
                 {"search_query": "all:" + " AND all:".join(query.split()[:3]), "max_results": 3}), day))
-        except Exception:
+        except Exception:                       # arXiv injoignable : les autres sources suffisent
             return 0
         papers = [p for p in papers if kw is None or relevant(f"{p['title']} {p['summary']}", kw)]
         for p in papers:
@@ -478,26 +480,34 @@ class Learner:
                 topic: str) -> Tuple[Dict[str, str], int]:
         """Pose `question` (et rien d'autre) à chaque IA en ligne dont la clé
         et le prix sont déclarés, dans le budget du jour ; Claude cherche aussi
-        sur le web. Chaque réponse entre dans la bibliothèque, « à vérifier ».
-        Rend (réponses par IA, IA essayées)."""
+        sur le web. Ce qui reste du budget limite la longueur de la réponse :
+        un appel qui pourrait le dépasser n'est pas fait. Chaque réponse entre
+        dans la bibliothèque, « à vérifier ». Rend (réponses par IA, IA
+        essayées)."""
         day, limit = self.day(st), budget(self.env)
         priced = modeles.prices(self.env)
         keys = {p.name: (p, k) for p, k, _m in mw.configured(self.env)}
         answers: Dict[str, str] = {}
         tried = 0
+        waiting: List[str] = []                       # IA que le reste du budget ne peut pas payer
         for m in modeles.registry(self.env):
             if m.kind != "CLOUD" or m.provider not in keys or m.provider not in priced:
                 continue                              # sans prix déclaré, la dépense serait invisible
-            if Decimal(day["usd"]) >= limit:
-                self.note(st, f"budget du jour atteint ({limit} $) : IA en ligne en pause jusqu'à demain")
-                break
             p, key = keys[m.provider]
             web = m.provider == "claude"
+            price = priced[m.provider]
+            left = limit - Decimal(day["usd"])
+            if web:
+                left -= WEB_SEARCH_USD + WEB_READ_TOKENS * price[0] / 1_000_000
+            room = modeles.affordable(price, system + question, left)
+            if room < ANSWER_MIN:
+                waiting.append(m.label)
+                continue
             tried += 1
 
-            def call(mm: Any, p: Any = p, key: str = key, web: bool = web) -> Any:
+            def call(mm: Any, p: Any = p, key: str = key, web: bool = web, room: int = room) -> Any:
                 return modeles.chat_call(p, key, mm.model, system, [{"role": "user", "content": question}],
-                                         max_tokens=1500, web=web)
+                                         out_tokens=ANSWER_TOKENS, ceiling=room, web=web)
             try:
                 ex = modeles.execute("atelier", ("atelier.interroger", system), question, call, env=self.env,
                                      base_privacy="PUBLIC", models=[m])
@@ -512,6 +522,8 @@ class Learner:
                 self.lib.add_derived("avis_ia", f"Avis de {m.label} : {topic}"[:160],
                                      f"Question : {question}\n\nRéponse de {m.label} ({m.model}) :\n{ex.text}",
                                      source, provider=m.provider)
+        if waiting:
+            self.note(st, f"budget du jour atteint ({fr(limit, '.2f')} $) : {', '.join(waiting)} en pause jusqu'à demain")
         return answers, tried
 
     # ══════════════════════════════════════════════════════════════════
@@ -753,8 +765,7 @@ def mw_key(question: str) -> str:
 
 
 def _get(url: str) -> bytes:
-    from .savoir import http_get
-    return http_get(url, TIMEOUT)
+    return mw.http_get(url, TIMEOUT)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -772,6 +783,7 @@ class Runner:
         self.learner, self.studies = learner, studies
         self.every, self.first = every, first
         self.studied = False                           # le dernier pas a lancé une étude
+        self.failure = ""                              # la dernière panne écrite (une fois, pas à chaque pas)
         self.stop = threading.Event()
         self.thread: Optional[threading.Thread] = None
 
@@ -793,10 +805,24 @@ class Runner:
         while True:
             try:
                 self.step()
-            except Exception:                               # le panneau ne s'arrête jamais pour ça
-                pass
+                self.failure = ""
+            except Exception as x:                          # le panneau ne s'arrête jamais pour ça
+                self.tell(x)
             if self.stop.wait(self.every):
                 return
+
+    def tell(self, x: Exception) -> None:
+        """Une panne du fil s'écrit dans le journal de l'Atelier : sans cela,
+        le bot cesserait d'apprendre sans que personne ne le sache."""
+        text = f"apprentissage en panne : {mw.friendly_error(x)}"
+        if text == self.failure:
+            return
+        try:
+            with self.learner.session(wait=5) as st:
+                self.learner.note(st, text)
+            self.failure = text
+        except (OSError, ValueError):                       # rien ne peut s'écrire (disque plein, cycle en cours) :
+            return                                          # nouvel essai au pas suivant
 
     def step(self) -> str:
         """Un pas : rien pendant une étude ; une étude s'il y en a une à faire

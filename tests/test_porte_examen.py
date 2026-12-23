@@ -14,13 +14,15 @@ from types import SimpleNamespace
 import pytest
 from test_market_watch import _run
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import contrats, porte, report_health
 from trendguard import porte_examen as pe
 from trendguard import trend_strategy as ts
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, GateReadinessReport, OrderIntent, SafeModeState
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ordres import OrderIntent, SafeModeState
+from trendguard.contrats_rapports import GateReadinessReport
 
 NOW = datetime(2026, 10, 8, 0, 3, tzinfo=timezone.utc)
 DAY = "2026-10-07"
@@ -217,7 +219,7 @@ def test_the_examination_and_its_contract(tmp_path):
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
     view = {"day": DAY, "approved": 2, "refused": 0, "final_checked": 2, "final_blocked": 1, "revalidated": 1,
             "reasons": ["SOL : achat arrêté à la validation finale : mode sûr : activé depuis le contrôle"]}
-    r = asst.local_answer("la porte d'execution", {"porte": view})["answer"]
+    r = rachelle_sujets.local_answer("la porte d'execution", {"porte": view})["answer"]
     assert "Porte d'exécution" in r and "juste avant l'ordre" in r and "je n'agis pas" in r
     line = next(x for x in report_health.analysis_checks(GuardConfig(), {"porte": view})
                 if x["label"] == "Porte d'exécution")

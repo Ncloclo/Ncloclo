@@ -41,7 +41,8 @@ import v29
 from . import moteur_backtest as mb
 from . import moteur_risque as mr
 from . import trend_strategy as ts
-from .contrats import PAST_NOT_PROMISE, QuantResult
+from .contrats_analyse import PAST_NOT_PROMISE, QuantResult
+from .markdown import write_markdown
 from .registre import fingerprint, git_version
 from .texte import fr, fr_plain, jour
 
@@ -193,11 +194,6 @@ def returns(prices: pd.Series, kind: str = "log") -> pd.Series:
     if kind == "log":
         return np.log(p / p.shift(1)).dropna()
     raise ValueError(f"rendement {kind!r} inconnu (simple ou log)")
-
-
-def cumulative(simple: Sequence[float]) -> float:
-    """Rendement cumulé Π(1 + R_t) − 1."""
-    return float(np.prod(1.0 + _clean(simple)) - 1.0)
 
 
 def annualized(total: float, days: int, frequency: int = YEAR) -> float:
@@ -1217,24 +1213,34 @@ def _p(x: Optional[float]) -> str:
     return "< 0,001" if x < 0.001 else fr(x, ".3f")
 
 
-def render(r: Dict[str, Any]) -> str:
-    """docs/QUANT.md : le rapport du laboratoire, chiffres et conclusions."""
+def _head(r: Dict[str, Any]) -> List[str]:
+    """Titre, source et portée du rapport."""
     m = r["manifest"]
     ds = m["dataset"]
     lines = ["# Laboratoire quantitatif de TrendGuard", "",
-             f"Tiré des cours journaliers de Binance ({ds['first']} → {ds['last']}, {len(r['assets'])} cryptos) par "
+             f"Tiré des cours journaliers de Binance ({jour(ds['first'])} → {jour(ds['last'])}, {len(r['assets'])} cryptos) par "
              "`python trendguard_bot.py quant` (étape 8 du prompt maître, "
-             "[`MOTEUR_QUANT.md`](MOTEUR_QUANT.md)). Consultatif : rien ici ne change la règle.", "",
-             "## Conclusions", ""]
+             "[`MOTEUR_QUANT.md`](MOTEUR_QUANT.md)). Consultatif : rien ici ne change la règle."]
+    return lines
+
+
+def _findings(r: Dict[str, Any]) -> List[str]:
+    """Conclusions."""
+    lines = ["", "## Conclusions", ""]
     lines += [f"- {x}" for x in r["findings"]]
-    lines += ["", "## 1. Rendements et lois", "",
-              "| Crypto | depuis | rendement annualisé | volatilité annualisée | asymétrie | aplatissement (excès) "
-              "| pire jour | meilleur jour | loi | normalité |", "| --- | --- | --- | --- | --- | --- | --- | --- "
-              "| --- | --- |"]
+    return lines
+
+
+def _laws(r: Dict[str, Any]) -> List[str]:
+    """1. Rendements et lois."""
+    lines = ["", "## 1. Rendements et lois", "",
+             "| Crypto | depuis | rendement annualisé | volatilité annualisée | asymétrie | aplatissement (excès) "
+             "| pire jour | meilleur jour | loi | normalité |", "| --- | --- | --- | --- | --- | --- | --- | --- "
+             "| --- | --- |"]
     law = {"normal": "normale", "laplace": "Laplace", "student": "Student", None: "—"}
     for a, d in r["per_asset"].items():
         s = d["describe"]
-        lines.append(f"| {a.upper()} | {s['first']} | {fr(s['annual_return'] * 100, '+.0f')} % | "
+        lines.append(f"| {a.upper()} | {jour(s['first'])} | {fr(s['annual_return'] * 100, '+.0f')} % | "
                      f"{fr(s['annual_vol'] * 100, '.0f')} % | {fr(s['skew'], '+.2f')} | "
                      f"{fr(s['excess_kurtosis'], '.1f')} | {fr(s['min'] * 100, '+.0f')} % | "
                      f"{fr(s['max'] * 100, '+.0f')} % | {law[d['fit_best']]} | "
@@ -1249,9 +1255,14 @@ def render(r: Dict[str, Any]) -> str:
         nu = f["fits"]["student"]["params"]["nu"]
         lines += ["", f"Degrés de liberté de la loi de Student : {fr_plain(nu)} (plus c'est bas, plus les queues sont "
                   "épaisses ; une normale aurait l'infini)."]
+    return lines
+
+
+def _persistence(r: Dict[str, Any]) -> List[str]:
+    """2. Stationnarité, autocorrélation, persistance."""
     st = r["btc_stationarity"]
-    lines += ["", "## 2. Stationnarité, autocorrélation, persistance", "",
-              "| Série (BTC) | ADF | seuil 5 % | KPSS | seuil 5 % | conclusion |", "| --- | --- | --- | --- | --- | --- |"]
+    lines = ["", "## 2. Stationnarité, autocorrélation, persistance", "",
+             "| Série (BTC) | ADF | seuil 5 % | KPSS | seuil 5 % | conclusion |", "| --- | --- | --- | --- | --- | --- |"]
     for label, s in (("log du cours", st["price"]), ("rendements", st["returns"])):
         if s["status"] != "INSUFFICIENT_DATA":
             lines.append(f"| {label} | {fr(s['adf']['statistic'], '.2f')} ({s['adf']['p_band']}) | "
@@ -1269,8 +1280,14 @@ def render(r: Dict[str, Any]) -> str:
             continue
         lines.append(f"| {a.upper()} | {fr(v[5]['vr'], '.2f')} | {fr(v[10]['vr'], '.2f')} | {fr(v[30]['vr'], '.2f')} "
                      f"| {fr(v[30]['z'], '+.2f')} | {_p(r['vr_holm'].get(a))} | {_p(d['ljung_box_sq']['p_value'])} |")
-    g, vf = r["garch"], r["vol_forecasts"]
-    lines += ["", "## 3. Volatilité de BTC", ""]
+    return lines
+
+
+def _volatility(r: Dict[str, Any]) -> List[str]:
+    """3. Volatilité de BTC et sa prévision."""
+    g = r["garch"]
+    vf = r["vol_forecasts"]
+    lines = ["", "## 3. Volatilité de BTC", ""]
     if g.get("status") == "OK":
         lines.append(f"GARCH(1,1) : α {fr(g['alpha'], '.3f')}, β {fr(g['beta'], '.3f')}, persistance "
                      f"{fr(g['persistence'], '.3f')}, demi-vie d'un choc {fr(g['half_life_days'] or 0, '.0f')} jours ; "
@@ -1282,18 +1299,25 @@ def render(r: Dict[str, Any]) -> str:
                   "| Modèle | perte QLIKE | erreur quadratique (× 10⁶) |", "| --- | --- | --- |"]
         for name, d in vf["models"].items():
             lines.append(f"| {name} | {fr(d['qlike'], '.4f')} | {fr(d['mse'] * 1e6, '.2f')} |")
+    return lines
+
+
+def _links(r: Dict[str, Any]) -> List[str]:
+    """4. Liens entre cryptos."""
+    m = r["manifest"]
+    ds = m["dataset"]
     cv = r["covariance"]
     pc = r["pca"]
-    lines += ["", "## 4. Liens entre cryptos (trois ans)", "",
-              f"{cv['assets']} cryptos, {fr_plain(cv['days'])} jours communs. Covariance échantillon : conditionnement "
-              f"{fr(cv['sample']['condition'], ',.0f')} ; rétrécie (Ledoit-Wolf, δ = {fr(cv['shrinkage'], '.2f')}) : "
-              f"{fr(cv['shrunk']['condition'], ',.0f')} ; les deux positives. Corrélation moyenne "
-              f"{fr(pc['mean_correlation'], '.2f')} ; première composante {fr(pc['explained'][0] * 100, '.0f')} % de la "
-              f"variance, deuxième {fr(pc['explained'][1] * 100, '.0f')} % ; paris indépendants "
-              f"{fr(pc['effective_bets'], '.1f')}.", "",
-              "| Crypto | corrélation à BTC (Pearson) | Spearman | Kendall | les jours où BTC chute de 5 % | "
-              "les autres jours | bêta | part expliquée par BTC | α annualisé | p (BH) |",
-              "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    lines = ["", "## 4. Liens entre cryptos (trois ans)", "",
+             f"{cv['assets']} cryptos, {fr_plain(cv['days'])} jours communs. Covariance échantillon : conditionnement "
+             f"{fr(cv['sample']['condition'], ',.0f')} ; rétrécie (Ledoit-Wolf, δ = {fr(cv['shrinkage'], '.2f')}) : "
+             f"{fr(cv['shrunk']['condition'], ',.0f')} ; les deux positives. Corrélation moyenne "
+             f"{fr(pc['mean_correlation'], '.2f')} ; première composante {fr(pc['explained'][0] * 100, '.0f')} % de la "
+             f"variance, deuxième {fr(pc['explained'][1] * 100, '.0f')} % ; paris indépendants "
+             f"{fr(pc['effective_bets'], '.1f')}.", "",
+             "| Crypto | corrélation à BTC (Pearson) | Spearman | Kendall | les jours où BTC chute de 5 % | "
+             "les autres jours | bêta | part expliquée par BTC | α annualisé | p (BH) |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for a, d in r["dependence"].items():
         fm = r["factor"][a]
         lines.append(f"| {a.upper()} | {fr(d['pearson'], '.2f')} | {fr(d['spearman'], '.2f')} | "
@@ -1307,12 +1331,17 @@ def render(r: Dict[str, Any]) -> str:
                   + ("cointégrés" if co["cointegrated"] else "pas de cointégration prouvée")
                   + f" ; écart actuel {fr(co['zscore'], '+.1f')} écart-type de sa moyenne d'un an. Aucune stratégie "
                   "d'arbitrage n'en est tirée."]
-    lines += ["", "## 5. La règle a-t-elle un pouvoir prédictif ?", "",
-              "Signal d'achat de la règle (cassure du plus haut de "
-              f"{r['params']['breakout_n']} jours, momentum positif, liquidité), rendement des jours suivants "
-              "contre celui d'un jour ordinaire de la même crypto achetable :", "",
-              "| Signal | horizon | signaux | rendement moyen | médian | positifs | jour ordinaire | écart | "
-              "intervalle 95 % | p de Holm |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+    return lines
+
+
+def _prediction(r: Dict[str, Any]) -> List[str]:
+    """5. Pouvoir prédictif du signal, du momentum, et trades de la règle."""
+    lines = ["", "## 5. La règle a-t-elle un pouvoir prédictif ?", "",
+             "Signal d'achat de la règle (cassure du plus haut de "
+             f"{r['params']['breakout_n']} jours, momentum positif, liquidité), rendement des jours suivants "
+             "contre celui d'un jour ordinaire de la même crypto achetable :", "",
+             "| Signal | horizon | signaux | rendement moyen | médian | positifs | jour ordinaire | écart | "
+             "intervalle 95 % | p de Holm |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for label, study in (("règle (régime haussier)", r["breakout"]), ("cassure seule", r["breakout_all"])):
         for h, d in study["horizons"].items():
             if d.get("status") != "OK":
@@ -1324,7 +1353,7 @@ def render(r: Dict[str, Any]) -> str:
     mo = r["momentum"]
     if mo.get("status") == "OK":
         lines += ["", f"Momentum de la règle ({r['params']['mom_n']} jours) et rendement des {mo['horizon']} jours "
-                  f"suivants, {mo['dates']} dates sans chevauchement ({mo['first']} → {mo['last']}) : coefficient "
+                  f"suivants, {mo['dates']} dates sans chevauchement ({jour(mo['first'])} → {jour(mo['last'])}) : coefficient "
                   f"d'information moyen {fr(mo['ic_mean'], '+.3f')} (t {fr(mo['ic_test']['statistic'], '+.2f')}, p "
                   f"{_p(mo['ic_test']['p_value'])})" + (
                       f" ; momentum positif moins négatif {fr(mo['spread_mean'] * 100, '+.1f')} points "
@@ -1342,20 +1371,25 @@ def render(r: Dict[str, Any]) -> str:
                   f"{fr((t['top10_share'] or 0) * 100, '.0f')} % | {fr(t['t_test']['statistic'], '+.2f')} "
                   f"(p {_p(t['t_test']['p_value'])}) | {fr(t['boot']['ci95'][0], '+.2f')} à "
                   f"{fr(t['boot']['ci95'][1], '+.2f')} R |"]
+    return lines
+
+
+def _regimes(r: Dict[str, Any]) -> List[str]:
+    """6. Anomalies, ruptures, régimes cachés."""
     an = r["anomalies"]
-    lines += ["", "## 6. Anomalies, ruptures, régimes cachés", "",
-              f"Rendements à plus de {fr_plain(an['threshold'])} écarts robustes : {an['count']} "
-              f"(événements de marché {an['by_kind']['MARKET_EVENT']}, erreurs de données probables "
-              f"{an['by_kind']['DATA_ERROR']}, inexpliqués {an['by_kind']['UNKNOWN']})."]
+    lines = ["", "## 6. Anomalies, ruptures, régimes cachés", "",
+             f"Rendements à plus de {fr_plain(an['threshold'])} écarts robustes : {an['count']} "
+             f"(événements de marché {an['by_kind']['MARKET_EVENT']}, erreurs de données probables "
+             f"{an['by_kind']['DATA_ERROR']}, inexpliqués {an['by_kind']['UNKNOWN']})."]
     if an["top"]:
         lines += ["", "| Crypto | jour | rendement | écart robuste | lecture |", "| --- | --- | --- | --- | --- |"]
         kinds = {"MARKET_EVENT": "marché", "DATA_ERROR": "erreur de données probable", "UNKNOWN": "inexpliqué"}
         for d in an["top"]:
-            lines.append(f"| {d['asset'].upper()} | {d['day']} | {fr(d['return'] * 100, '+.0f')} % | "
+            lines.append(f"| {d['asset'].upper()} | {jour(d['day'])} | {fr(d['return'] * 100, '+.0f')} % | "
                          f"{fr(d['z'], '+.0f')} | {kinds[d['kind']]} |")
     if r["breaks"]:
         lines += ["", "Ruptures de la volatilité de BTC (Inclán-Tiao) : " + " ; ".join(
-            f"{b['day']} ({fr(b['vol_before'] * 100, '.0f')} % → {fr(b['vol_after'] * 100, '.0f')} %)"
+            f"{jour(b['day'])} ({fr(b['vol_before'] * 100, '.0f')} % → {fr(b['vol_after'] * 100, '.0f')} %)"
             for b in r["breaks"]) + "."]
     h = r["hmm"]
     if h.get("status") == "OK":
@@ -1364,13 +1398,34 @@ def render(r: Dict[str, Any]) -> str:
                   f"{fr(h['vol_annual'][1] * 100, '.0f')} %, {fr(h['duration_days'][1], '.0f')} jours ; BTC calme "
                   f"{fr(h['share_calm'] * 100, '.0f')} % du temps. Accord avec le régime de la règle (BTC au-dessus "
                   f"de sa moyenne de {r['params']['regime_sma']} jours) : {fr(h['agreement'] * 100, '.0f')} %."]
-    lines += ["", "## 7. Manifeste", "",
-              f"Exécution `{m['run_id']}`, moteur {m['engine_version']}, code `{m['git']}` (empreinte "
-              f"`{m['code_hash']}`), données `{ds['hash']}`, graine {m['seed']} ({m['generator']}), numpy "
-              f"{m['numpy']}, pandas {m['pandas']} ; empreinte du résultat `{r['result_hash']}` (refait, identique).",
-              "", "## 8. Limites", ""]
+    return lines
+
+
+def _manifest(r: Dict[str, Any]) -> List[str]:
+    """7. Manifeste : de quoi refaire le calcul."""
+    m = r["manifest"]
+    ds = m["dataset"]
+    lines = ["", "## 7. Manifeste", "",
+             f"Exécution `{m['run_id']}`, moteur {m['engine_version']}, code `{m['git']}` (empreinte "
+             f"`{m['code_hash']}`), données `{ds['hash']}`, graine {m['seed']} ({m['generator']}), numpy "
+             f"{m['numpy']}, pandas {m['pandas']} ; empreinte du résultat `{r['result_hash']}` (refait, identique)."]
+    return lines
+
+
+def _limits(r: Dict[str, Any]) -> List[str]:
+    """8. Limites."""
+    lines = ["", "## 8. Limites", ""]
     lines += [f"- {x}" for x in LIMITATIONS]
-    return "\n".join(lines)
+    return lines
+
+
+SECTIONS = (_head, _findings, _laws, _persistence, _volatility, _links, _prediction, _regimes,
+            _manifest, _limits)
+
+
+def render(r: Dict[str, Any]) -> str:
+    """docs/QUANT.md : le rapport du laboratoire, chiffres et conclusions."""
+    return "\n".join(line for part in SECTIONS for line in part(r))
 
 
 STATIONARITY_FR = {"STATIONARY": "stationnaire", "NON_STATIONARY": "non stationnaire", "UNCERTAIN": "incertaine",
@@ -1383,7 +1438,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .config import load_guard_config_from_env
     from .evolution import load_history, params_for
     ap = argparse.ArgumentParser(description="Laboratoire quantitatif de TrendGuard (consultatif)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     ap.add_argument("--graine", type=int, default=SEED)
     args = ap.parse_args(list(argv) if argv is not None else None)
@@ -1395,6 +1450,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     text = render(r)
     if args.out:
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-        ts.write_markdown(args.out, text)
+        write_markdown(args.out, text)
     print(text)
     return 0

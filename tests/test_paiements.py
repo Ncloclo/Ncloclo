@@ -72,15 +72,7 @@ def test_official_languages_of_every_country():
     assert all(code in profil.LANGUAGE_NAMES for v in langs.values() for code in v)
 
 
-def test_panel_language_follows_the_country_and_what_it_can_show():
-    assert profil.language_for("CI") == "fr"
-    assert profil.language_for("SN") == "fr"                  # le wolof d'abord, que le panneau n'écrit pas
-    assert profil.language_for("NG") == "en" and profil.language_for("RW") == "en"
-    assert profil.language_for("CM", ["en-CM"]) == "en" and profil.language_for("CM", ["fr-FR"]) == "fr"
-    assert profil.language_for("DE") == "en"                  # l'allemand, s'il ne sait pas l'afficher
-    assert profil.language_for("DE", can=["fr", "en", "de"]) == "de"
-    assert profil.language_for("MA") == "fr"                  # l'arabe, puis le français
-    assert profil.language_for("MA", can=["fr", "en", "ar"]) == "ar"
+def test_a_language_is_named_in_french_and_in_english():
     assert profil.language_name("zh") == "chinois" and profil.language_name("zh", "en") == "Chinese"
     assert profil.language_name("zh", "zh") == "中文" and profil.language_name("xx") == "xx"
 

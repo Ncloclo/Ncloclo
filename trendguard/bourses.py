@@ -28,7 +28,6 @@ import hashlib
 import html
 import io
 import json
-import math
 import os
 import re
 import sys
@@ -41,10 +40,14 @@ import pandas as pd
 
 import v29
 
-from . import brvm, profil
+from . import brvm, profil, savoir
 from . import multi_actifs as ma
 from . import trend_strategy as ts
-from .texte import fr
+from .commun import as_number
+from .commun import session_day as closed_session
+from .config import load_guard_config_from_env
+from .market_watch import HttpError, friendly_error, session_due
+from .texte import fr, jour
 
 KEY = "bourses"                         # méta du noyau de savoir
 READ_AFTER = (17, 0)                    # heure UTC : Lagos, Nairobi, Casablanca et Douala ont clos
@@ -52,8 +55,8 @@ RETRY_HOURS = 3                         # après une lecture ratée
 WAIT_CLOSE = "séance en cours : cours de clôture pas encore publiés"
 PAUSE = 3                               # secondes entre deux lectures d'un même site
 DESIGN, VERIFY_START = ts.IS_PERIOD, ts.VERIFY_START   # protocole de l'étude des pays (research/pays.py)
-CACHE = os.path.join(v29.APP_DIR, "data_bourses")
-BRVM_CACHE = os.path.join(v29.APP_DIR, "data_brvm")
+CACHE = os.path.join(v29.FILES_DIR, "data_bourses")
+BRVM_CACHE = os.path.join(v29.FILES_DIR, "data_brvm")
 Fetch = Callable[[str], bytes]
 
 AFRIQUE, AMERIQUES, EUROPE, ASIE, OCEANIE = "Afrique", "Amériques", "Europe", "Asie et Moyen-Orient", "Océanie"
@@ -249,17 +252,9 @@ def access_for(ex: Dict[str, Any], country: str) -> str:
     return ex["local"] if country in ex["countries"] else ex["foreign"]
 
 
-def _num(v: Any) -> Optional[float]:
-    try:
-        x = float(v)
-    except (TypeError, ValueError):
-        return None
-    return x if math.isfinite(x) else None
-
-
 def _en(text: str) -> Optional[float]:
     """Nombre écrit à l'anglaise : « 4,122.09 », « -6.35 »."""
-    return _num(re.sub(r"[,\s  ]", "", text or ""))
+    return as_number(re.sub(r"[,\s  ]", "", text or ""))
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -350,23 +345,23 @@ def parse_ngx(equities: Any, snapshot: Any) -> Dict[str, Any]:
     stocks, days = [], set()
     rows = equities if isinstance(equities, list) else []
     for e in rows:
-        sym, close, prev = str(e.get("Symbol") or "").strip(), _num(e.get("ClosePrice")), _num(e.get("PrevClosingPrice"))
+        sym, close, prev = str(e.get("Symbol") or "").strip(), as_number(e.get("ClosePrice")), as_number(e.get("PrevClosingPrice"))
         if not sym or close is None:
             continue
-        pct = _num(e.get("PercChange"))
+        pct = as_number(e.get("PercChange"))
         if pct is None and prev:
             pct = (close / prev - 1) * 100
         stocks.append({"symbol": sym, "name": sym, "close": close, "prev": prev, "change": pct,
-                       "volume": _num(e.get("Volume")), "sector": str(e.get("Sector") or "").capitalize()})
+                       "volume": as_number(e.get("Volume")), "sector": str(e.get("Sector") or "").capitalize()})
         if e.get("TradeDate"):
             days.add(str(e["TradeDate"])[:10])
     snap = snapshot if isinstance(snapshot, dict) else {}
-    asi = _num(snap.get("ASI"))
-    missing = sum(1 for e in rows if str(e.get("Symbol") or "").strip() and _num(e.get("ClosePrice")) is None)
+    asi = as_number(snap.get("ASI"))
+    missing = sum(1 for e in rows if str(e.get("Symbol") or "").strip() and as_number(e.get("ClosePrice")) is None)
     return {"session": max(days) if days else None, "stocks": stocks, "pending": bool(rows) and missing > 0,
             "indices": [{"name": "NGX All-Share (ASI)", "close": asi, "change": None}] if asi else [],
-            "activity": {"deals": _num(snap.get("DEALS")), "volume": _num(snap.get("VOLUME")),
-                         "value": _num(snap.get("VALUE")), "cap": _num(snap.get("CAP"))}}
+            "activity": {"deals": as_number(snap.get("DEALS")), "volume": as_number(snap.get("VOLUME")),
+                         "value": as_number(snap.get("VALUE")), "cap": as_number(snap.get("CAP"))}}
 
 
 def parse_nse_ke(page: str) -> Dict[str, Any]:
@@ -431,24 +426,13 @@ def parse_bvmac(text: str) -> Dict[str, Any]:
 def session_day(now: datetime) -> str:
     """La séance que montrent les pages : aujourd'hui après 17:00 UTC un jour
     de semaine, sinon le dernier jour de semaine passé."""
-    day = now if (now.hour, now.minute) >= READ_AFTER else now - timedelta(days=1)
-    while day.weekday() >= 5:
-        day -= timedelta(days=1)
-    return day.date().isoformat()
+    return closed_session(now, READ_AFTER)
 
 
 def due(part: Any, now: datetime) -> bool:
     """Une lecture par séance, après 17:00 UTC ; trois heures après une
     lecture ratée."""
-    if not isinstance(part, dict) or not part.get("tried_at"):
-        return True
-    try:
-        when = datetime.fromisoformat(str(part["tried_at"]))
-    except ValueError:
-        return True
-    if part.get("error"):
-        return (now - when).total_seconds() >= 3600 * RETRY_HOURS
-    return session_day(now) != part.get("read_for")
+    return session_due(part, now, session_day(now), RETRY_HOURS)
 
 
 def _fingerprint(got: Dict[str, Any]) -> str:
@@ -461,7 +445,6 @@ def _read_bvmac(fetch: Fetch, book: Dict[str, Any], now: datetime) -> Dict[str, 
     """Le dernier bulletin de la BVMAC pas encore lu (5 jours ouvrés au plus) :
     son adresse se déduit de sa date (dossier du mois, ou du mois suivant
     quand il est mis en ligne le mois d'après). Un seul PDF lu par séance."""
-    from .market_watch import HttpError
     last = book.get("session") or ""
     day, tried = datetime.fromisoformat(session_day(now)).date(), 0
     while tried < 5:
@@ -505,7 +488,6 @@ def read_official(memory_book: Dict[str, Any], source: str, fetch: Fetch, now: d
     l'historique du bot (data_bourses/), sauf si rien n'a changé depuis la
     dernière lecture (jour férié). La variation d'un indice que la page ne
     donne pas se calcule sur la séance précédente gardée."""
-    from .market_watch import friendly_error
     book = dict(memory_book.get(source) or {})
     if not (force or due(book, now)):
         return book
@@ -698,7 +680,7 @@ def render(v: Dict[str, Any]) -> str:
                                  + (f"  {fr(i['change'], '+.2f')} %" if i.get("change") is not None else ""))
             o = r.get("official_state")
             if o:
-                when = "/".join(reversed(o["session"].split("-"))) if o["session"] else "–"
+                when = jour(o["session"]) or "–"
                 lines.append(f"      page officielle : séance du {when}, {o['stocks']} titres, "
                              f"historique de {o['sessions']} séance(s)" + (f" ; lecture ratée : {o['error']}"
                                                                            if o["error"] else ""))
@@ -712,12 +694,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Bourses du monde (information seulement)")
     ap.add_argument("action", nargs="?", default="etat", choices=["etat", "lire"])
     args = ap.parse_args(argv)
-    from . import savoir
-    from .config import load_guard_config_from_env
     gcfg = load_guard_config_from_env()
     now = datetime.now(timezone.utc)
     memory = savoir.Memory(gcfg.savoir_db or savoir.DEFAULT_DB)
-    multi_cache = os.path.join(v29.APP_DIR, "data_multi")
+    multi_cache = os.path.join(v29.FILES_DIR, "data_multi")
     try:
         book = refresh(memory, now, lambda url: savoir.http_get(url, 120), CACHE, multi_cache,
                        force=args.action == "lire") if args.action == "lire" else memory.get(KEY)

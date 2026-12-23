@@ -17,7 +17,8 @@ import trendguard_bot as tg
 from test_trendguard import SIM_FROM, make_bot, run_days, synthetic_market
 from trendguard import audit, autonomy, chantiers, porte
 from trendguard import trend_strategy as ts
-from trendguard.contrats import ContractError, OrderIntent
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_ordres import OrderIntent
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NOW = datetime(2026, 10, 6, 1, 0, tzinfo=timezone.utc)

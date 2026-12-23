@@ -24,7 +24,8 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import audit, chantiers, contrats, controle, cyber, jumeau, perception, porte_examen, uptime
-from .contrats import GovernanceReport
+from .contrats_base import readiness_band
+from .contrats_rapports import GovernanceReport
 from .texte import fr, jour
 
 VERSION = "gouvernance-1.0.0"
@@ -40,12 +41,15 @@ PLANS = {"A": "Fondation", "B": "Données et connaissances", "C": "Perception et
 RACI: Tuple[Tuple[str, str, str, Tuple[str, ...], Tuple[str, ...], Tuple[str, ...]], ...] = (
     ("A", "Stockage canonique (base, journal financier)", "trendguard/donnees.py", ("trendguard/donnees.py",),
      ("trendguard/controle.py",), ("trendguard/report_health.py",)),
-    ("A", "Contrats de données", "trendguard/contrats.py", ("trendguard/contrats.py",), (), ("trendguard/chantiers.py",)),
+    ("A", "Contrats de données", "trendguard/contrats.py",
+     ("trendguard/contrats.py", "trendguard/contrats_base.py", "trendguard/contrats_ordres.py", "trendguard/contrats_ia.py",
+      "trendguard/contrats_analyse.py", "trendguard/contrats_rapports.py"), (), ("trendguard/chantiers.py",)),
     ("A", "Journal d'audit", "trendguard/audit.py", ("trendguard/audit.py",), ("trendguard/cyber.py",), (OWNER,)),
     ("B", "Qualité des données", "trendguard/qualite.py", ("trendguard/qualite.py", "trendguard/garde.py"),
      ("trendguard/perception.py",), ("trendguard/report_health.py",)),
     ("B", "Recherche externe et vérification des sources", "trendguard/recherche.py",
-     ("trendguard/recherche.py", "trendguard/savoir.py", "trendguard/market_watch.py"), ("trendguard/modeles.py",), ()),
+     ("trendguard/recherche.py", "trendguard/savoir.py", "trendguard/collecte.py", "trendguard/market_watch.py"),
+     ("trendguard/modeles.py",), ()),
     ("B", "Mémoire durable", "trendguard/memoire.py", ("trendguard/memoire.py",), ("trendguard/recherche.py",), ()),
     ("C", "Perception", "trendguard/perception.py", ("trendguard/perception.py",), ("trendguard/qualite.py",), ()),
     ("C", "Raisonnement (diagnostic)", "trendguard/cognitif.py", ("trendguard/cognitif.py", "trendguard/expert.py"),
@@ -92,7 +96,7 @@ RACI: Tuple[Tuple[str, str, str, Tuple[str, ...], Tuple[str, ...], Tuple[str, ..
      ("trendguard/apprentissage.py", "trendguard/evolution.py", "trendguard/learning.py"), ("trendguard/jumeau.py",), (OWNER,)),
     ("J", "Cybersécurité", "trendguard/cyber.py", ("trendguard/cyber.py", "trendguard/report_security.py"),
      ("trendguard/controle.py",), (OWNER,)),
-    ("K", "Interface humaine", "panel/interface.py", ("panel/server.py", "panel/assistant.py", "panel/interface.py"),
+    ("K", "Interface humaine", "panel/interface.py", ("panel/server.py", "panel/assistant.py", "panel/orchestre.py", "panel/interface.py"),
      (), (OWNER,)),
     ("K", "Armer le réel, changer le risque, lever le mode sûr", OWNER, (OWNER,), ("trendguard/autorisation.py",), ()),
 )
@@ -150,14 +154,16 @@ SYSTEM_OF_RECORD: Tuple[Tuple[str, str, str], ...] = (
     ("Journal d'audit", "trendguard/audit.py", "<bot>.audit.jsonl (chaîné)"),
 )
 
-# Modules d'intelligence et de conseil : jamais un lien direct vers
-# l'exécution des ordres (barrières non contournables).
-UPSTREAM = ("trendguard/perception.py", "trendguard/jumeau.py", "trendguard/objectifs.py", "trendguard/monde.py",
-            "trendguard/causal.py", "trendguard/recherche.py", "trendguard/memoire.py", "trendguard/cognitif.py",
-            "trendguard/expert.py", "trendguard/comite.py", "trendguard/agents.py", "trendguard/modeles.py",
-            "trendguard/savoir.py", "trendguard/finance.py", "trendguard/apprentissage.py", "trendguard/cyber.py",
-            "trendguard/controle.py", "panel/assistant.py", "panel/interface.py", "panel/server.py")
-EXECUTION = {"bot_execution"}
+# Qui peut atteindre les ordres (barrières non contournables) : l'exécution
+# n'est importée que par le bot, le bot que par ses commandes, ses rejeux et
+# son examen. Tout autre module (information, conseil, études, panneau) en est
+# séparé d'office, même écrit demain : la règle lit tout le code.
+CODE = ("trendguard", "panel", "research")
+REACH: Tuple[Tuple[str, Tuple[str, ...], Tuple[str, ...]], ...] = (
+    ("ordres", ("bot_execution",), ("trendguard/bot.py",)),
+    ("bot", ("bot", "trendguard_bot"),
+     ("trendguard/cli.py", "trendguard/replay.py", "trendguard/replay_animation.py", "research/exam.py")),
+)
 
 GATES = ("FUNCTIONAL", "CONTRACT", "SECURITY", "PERFORMANCE", "RELIABILITY", "DATA_INTEGRITY", "OBSERVABILITY",
          "FAILURE_RECOVERY", "REPRODUCIBILITY", "GOVERNANCE")
@@ -220,18 +226,28 @@ def system_of_record(rows: Sequence[Tuple[str, str, str]] = SYSTEM_OF_RECORD, ro
     return {"ok": not problems, "problems": problems, "count": len(rows)}
 
 
-def boundaries(root: pathlib.Path = ROOT) -> Dict[str, Any]:
-    """Frontières critiques (§19), vérifiées par lecture du code : aucun
-    module d'intelligence ou de conseil n'importe l'exécution des ordres ; un
-    seul appel d'achat dans tout le code, après la porte et la validation
-    finale ; la porte contrôle avant d'autoriser ; le jumeau et la
-    perception sont isolés ; la sécurité ne crée aucune permission."""
+def reach(root: pathlib.Path = ROOT) -> List[Tuple[str, bool, str]]:
+    """Qui atteint les ordres ou le bot (REACH). Tout le code est lu : un
+    module ajouté demain est surveillé sans être inscrit nulle part."""
     rows = []
-    for f in UPSTREAM:
-        p = root / f
-        bad = sorted(perception._imports(p) & EXECUTION) if p.exists() else []
-        rows.append((f"{pathlib.Path(f).stem} → ordres", not bad, "aucun lien direct" if not bad
-                     else "importe " + ", ".join(bad)))
+    code = [(f, perception._imports(f)) for d in CODE for f in sorted((root / d).glob("*.py"))]
+    for label, targets, allowed in REACH:
+        bad = [(f, sorted(names & set(targets))) for f, names in code
+               if names & set(targets) and f.relative_to(root).as_posix() not in allowed]
+        rows += [(f"{f.stem} → {label}", False, f"importe {', '.join(found)}") for f, found in bad]
+        if not bad:
+            only = ", ".join(f"`{pathlib.Path(m).name}`" for m in allowed)
+            rows.append((f"tout autre module → {label}", True, f"{len(code)} modules lus : {only} seulement"))
+    return rows
+
+
+def boundaries(root: pathlib.Path = ROOT) -> Dict[str, Any]:
+    """Frontières critiques (§19), vérifiées par lecture du code : seuls les
+    modules de REACH atteignent les ordres ou le bot ; un seul appel d'achat
+    dans tout le code, après la porte et la validation finale ; la porte
+    contrôle avant d'autoriser ; le jumeau et la perception sont isolés ; la
+    sécurité ne crée aucune permission."""
+    rows = reach(root)
     rt = porte_examen.routes(root)
     rows.append(("tout le code → Binance (achat)", rt["ok"],
                  f"{len(rt['calls'])} appel(s) d'achat ; après la porte et la validation finale : "
@@ -349,8 +365,7 @@ def gates(gcfg: Any, state: Mapping[str, Any], now: datetime, root: pathlib.Path
 
 def band(score: float) -> str:
     """Bandes des critères de sortie (§33)."""
-    return ("READY" if score >= 95 else "CANDIDATE" if score >= 90 else "VALIDATING" if score >= 80
-            else "DEVELOPMENT" if score >= 70 else "REJECTED")
+    return readiness_band(score, "CANDIDATE")
 
 
 def readiness(g: Dict[str, Tuple[str, str]]) -> Dict[str, Any]:

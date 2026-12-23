@@ -40,7 +40,10 @@ import v29
 
 from . import acceptation, autorisation, deploiement, evolution, moteur_quant, porte_examen
 from . import trend_strategy as ts
-from .contrats import ContractError, LearningGovernanceReport, ModelCard
+from .contrats_base import ContractError
+from .contrats_ia import ModelCard
+from .contrats_rapports import LearningGovernanceReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -303,12 +306,6 @@ def frozen_in(stages: Sequence[str]) -> List[str]:
     return [s for s in stages if s in deploiement.LEARNING_FROZEN]
 
 
-def evolution_allowed(gcfg: Any) -> bool:
-    """L'évolution peut-elle tourner à ce palier ? Non en réel contrôlé ni en
-    production limitée."""
-    return deploiement.current(gcfg) not in frozen_in(deploiement.STAGES)
-
-
 # ══════════════════════════════════════════════════════════════════════
 # Examen : AC-001 à AC-070 (§66-67, §70)
 # ══════════════════════════════════════════════════════════════════════
@@ -558,7 +555,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     frontières, examen ; écrit avec --out."""
     from .systeme import current
     ap = argparse.ArgumentParser(description="Apprentissage continu et gouvernance des modèles (AC-001 à AC-070)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
     g, r = current(evaluate, args.cache)
@@ -570,5 +567,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Registre ou verdict non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] != "NOT_READY" else 1

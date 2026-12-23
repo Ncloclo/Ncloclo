@@ -502,7 +502,7 @@ mots-clés. Chaque IA facture ses appels, à raison d'un rapport par jour.
 
 ### Noyau de savoir (`trendguard/savoir.py`, [`docs/SAVOIR.md`](docs/SAVOIR.md))
 
-Toutes les heures, dans un processus à part, le bot lit la presse
+Toutes les 15 minutes, dans un processus à part, le bot lit la presse
 spécialisée, Investing.com (ses flux RSS publics seulement), Google et Bing
 Actualités, les forums (Reddit, Hacker News), le réseau social StockTwits, les
 tendances de CoinGecko, l'indice Fear & Greed (avec tout son historique depuis
@@ -515,7 +515,7 @@ certitude. L'avis des seules sources prouvées peut reporter un achat, jamais
 plus (ni vente, ni achat, ni risque en plus, ni règle changée) ; chaque report
 est vérifié et le bot les suspend s'ils coûtent plus qu'ils n'évitent. Bilan
 dans le panneau (Veille ▸ Noyau de savoir), dans le rapport quotidien et avec
-`python trendguard_bot.py savoir`. Lecture toutes les 15 minutes.
+`python trendguard_bot.py savoir`.
 
 ### Prompt maître appliqué ([`docs/PLATEFORME.md`](docs/PLATEFORME.md))
 
@@ -737,7 +737,7 @@ fait le même contrôle sur les versions testées ; c'est celui de GitHub.
 ```bash
 python trendguard_bot.py strategy download --data data          # historique Coin Metrics
 python trendguard_bot.py strategy research --data data          # régénère le rapport
-python trendguard_bot.py docs                                   # variables d'environnement
+python trendguard_bot.py docs                                   # tous les réglages du fichier .env
 RUN_MODE=paper python trendguard_bot.py run                     # paper, prix réels Binance
 python trendguard_bot.py replay --data data --start 2025-06-01  # paper rejoué sur l'historique réel
 python trendguard_bot.py status                                 # état du portefeuille
@@ -765,7 +765,9 @@ python trendguard_bot.py alerts configurer                      # alertes e-mail
    automatiquement).
 2. Lancez `Terminal ▸ Exécuter la tâche… ▸ Installer les dépendances`.
 3. Copiez `.env.example` en `.env`. Les réglages par défaut conviennent pour le
-   mode paper.
+   mode paper. Un nombre s'y écrit avec un point ou une virgule, un choix par
+   `oui`/`non` ou `true`/`false` ; une limite d'argent que le bot ne peut pas
+   lire l'empêche de démarrer, et il dit laquelle.
 4. Ouvrez `Exécuter et déboguer`, choisissez une configuration, puis appuyez sur
    **F5** :
    - **TrendGuard — paper (prix réels Binance)** : le bot en continu, lancé

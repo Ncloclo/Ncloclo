@@ -15,7 +15,7 @@ Connors), écrites telles qu'ils les ont décrites, adaptées seulement à ce
 que permet Binance Spot (achat seul, même filtre de marché que TrendGuard).
 Leur histoire et ce qu'il faut en retenir : [`TRADING.md`](TRADING.md).
 
-## Données : Binance, paires tradées par le bot (21 actifs, jusqu'au 2026-09-27)
+## Données : Binance, paires tradées par le bot (21 actifs, jusqu'au 27/09/2026)
 
 ### 1. Tournoi (1 % de risque par trade pour toutes)
 

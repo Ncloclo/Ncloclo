@@ -593,8 +593,7 @@ def test_key_commands_write_the_env_file_the_bot_reads(monkeypatch):
     invalide."""
     import inspect
     import os
-    assert tg.ENV_FILE == os.path.join(os.path.dirname(os.path.abspath(tg.__file__)),
-                                       ".env")
+    assert tg.ENV_FILE == os.path.join(v29.FILES_DIR, ".env")
     for fn in (tg.cmd_set_keys, tg.cmd_set_secret):
         assert inspect.signature(fn).parameters["env_path"].default == tg.ENV_FILE
     monkeypatch.setenv("RUN_MODE", "live")          # live sans confirmation : invalide

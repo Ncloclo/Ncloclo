@@ -57,6 +57,8 @@ from trendguard import (
 )
 from trendguard import market_watch as mw
 from trendguard import trend_strategy as ts
+from trendguard.commun import strict_json
+from trendguard.config import BadSettings
 from trendguard.texte import fr
 
 from . import interface
@@ -90,17 +92,6 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml",
          ".webmanifest": "application/manifest+json", ".json": "application/json"}
-
-
-def _clean(obj: Any) -> Any:
-    """JSON strict : NaN et infini deviennent null."""
-    if isinstance(obj, float):
-        return obj if math.isfinite(obj) else None
-    if isinstance(obj, dict):
-        return {k: _clean(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_clean(v) for v in obj]
-    return obj
 
 
 def shown_peak(equity: Optional[float], peak: Optional[float]) -> Optional[float]:
@@ -230,7 +221,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         if pts:
             eq = pts[-1]["v"]
         last_cycle = st.get("last_cycle_ts")
-        p = self.g.params
+        p, in_force = self.g.params, evolution.params_for(self.g)
         return {
             "mode": self.g.run_mode, "demo": self.demo,
             "testnet": bool(self.g.binance_testnet and self.g.run_mode == "live"),
@@ -269,7 +260,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "evolution": evolution.summary(self.g),
             "learning": learning.summary(st.get("learning")),
             # Réglages de la stratégie en vigueur (l'évolution a pu les changer).
-            "rules": {k: getattr(evolution.params_for(self.g), k) for k in evolution.SPACE},
+            "rules": {k: getattr(in_force, k) for k in evolution.SPACE},
             "autonomy": self.control.autonomy(),
             "lan_urls": self.lan_urls, "password": bool(self.password),
             "server_time": now.isoformat(),
@@ -290,7 +281,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         départ, les 10 plus rentables sur 2 ans, bénéfice des achats ET des
         ventes)."""
         st = self.data.state() if st is None else st
-        req = self.data.selection_request()
+        req = self.data.selection_request(st)
         sel = st.get("selection") or {}
         universe = [b.lower() for b in self.g.universe]
         active = universe if req["mode"] == "auto" else req["manual"]
@@ -299,7 +290,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         top = [r["asset"] for r in ranking
                if r.get("eligible", True) and r["asset"] in universe][:self.MANUAL_TOP_N]
         return {"mode": req["mode"], "manual": req["manual"], "active": active,
-                "ranking": ranking, "day": sel.get("day"),
+                "unreadable": req["unreadable"], "ranking": ranking, "day": sel.get("day"),
                 "universe": len(universe), "note": self.SELECTION_NOTE,
                 "ranked": bool(ranking), "top": top, "n_top": self.MANUAL_TOP_N}
 
@@ -366,8 +357,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         """Données PUBLIQUES transmises à l'assistant : aucune clé, aucun
         mot de passe, rien du fichier .env. `rachelle` : les IA que son
         orchestre peut consulter, avec leur état mesuré."""
-        brokers = self.data.brokers()
-        st = self.data.state()
+        brokers, st, rep = self.data.brokers(), self.data.state(), self.report_view()
         models = modeles.status(path=modeles.ledger_path(getattr(self.g, "watch_db", "")))
         orchestra = getattr(self.assistant, "orchestra", None)
         return {"status": self.status(), "news": self.news_view(), "bourses": self.data.exchanges(),
@@ -378,31 +368,24 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                 "courtiers": {"accounts": brokers.get("accounts"), "prices": brokers.get("prices")},
                 "reasoning": self.data.reasoning(), "positions": self.data.positions(),
                 "anticipation": self.anticipation_view(), "security": self.security_view(),
-                "report": self.report_view(),
+                "report": rep,
                 "expert": autonomy.read_json(expert.path_for(self.g)) if expert.path_for(self.g) else {},
-                "comite": self.data.state().get("comite") or {},
                 "modeles": models,
-                "chantiers": chantiers.summary(self.g, self.data.state()),
-                "finance": self.data.state().get("finance") or {},
-                "strategie": self.data.state().get("strategie") or {},
-                "moteur_risque": self.data.state().get("moteur_risque") or {},
-                "portefeuille": self.data.state().get("portefeuille") or {},
-                "acceptation": acceptation.evaluate(self.g, self.data.state()),
-                "politique": self.data.state().get("politique") or {},
-                "autorisation": self.data.state().get("autorisation") or {},
-                "porte": {k: v for k, v in (self.data.state().get("porte") or {}).items() if k != "keys"},
-                "controle": self.controle_view(),
-                "cyber": self.cyber_view(),
-                "memoire": self.memoire_view(),
-                "monde": self.monde_view(),
-                "objectifs": self.objectifs_view(),
-                "jumeau": self.jumeau_view(),
-                "perception": self.report_line("Perception"),
-                "gouvernance": self.report_line("Gouvernance"),
-                "ingenierie": self.report_line("Ingénierie et exploitation"),
-                "sre": self.report_line("Fiabilité (SRE)"),
+                "chantiers": chantiers.summary(self.g, st),
+                "acceptation": acceptation.evaluate(self.g, st),
+                **{k: st.get(k) or {} for k in self.TOLD_AS_IS},
+                "porte": {k: v for k, v in (st.get("porte") or {}).items() if k != "keys"},
+                **self.sentences(st),
+                **{key: self.report_line(label, rep) for key, label in self.TOLD_BY_REPORT.items()},
                 "deploiement": {"text": deploiement.describe(self.g), "stage": deploiement.current(self.g),
-                                "quality": deploiement.describe_quality(self.data.state().get("qualite_execution"))}}
+                                "quality": deploiement.describe_quality(st.get("qualite_execution"))}}
+
+    # Ce que l'assistante reçoit de l'état du bot tel quel, puis ce qu'elle
+    # lit dans le dernier rapport (le panneau ne relance ni simulation ni
+    # lecture des caches).
+    TOLD_AS_IS = ("comite", "finance", "strategie", "moteur_risque", "portefeuille", "politique", "autorisation")
+    TOLD_BY_REPORT = {"jumeau": "Jumeau numérique", "perception": "Perception", "gouvernance": "Gouvernance",
+                      "ingenierie": "Ingénierie et exploitation", "sre": "Fiabilité (SRE)"}
 
     def btc_since(self, st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Le bitcoin conservé sans rien faire depuis le départ du bot (règle
@@ -434,55 +417,30 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                 "status": interface.global_status(self.g, st, now),
                 "freshness": interface.freshness_view(st, now, self.g.decision_delay_sec)}
 
-    def report_line(self, label: str) -> Dict[str, Any]:
-        """Une ligne du dernier rapport, telle quelle (le panneau ne relance
-        ni simulation ni lecture des caches)."""
-        for s in self.report_view().get("sections") or []:
+    @staticmethod
+    def report_line(label: str, rep: Dict[str, Any]) -> Dict[str, Any]:
+        """Une ligne du dernier rapport, telle quelle."""
+        for s in rep.get("sections") or []:
             for c in s.get("checks") or []:
                 if c.get("label") == label:
                     return {"text": c.get("detail") or "non mesuré"}
         return {"text": "pas encore dans le rapport"}
 
-    def jumeau_view(self) -> Dict[str, Any]:
-        """Jumeau numérique : la ligne du dernier rapport."""
-        return self.report_line("Jumeau numérique")
-
-    def objectifs_view(self) -> Dict[str, Any]:
-        """Mission et objectifs (objectifs.py) : une phrase."""
-        try:
-            return {"text": objectifs.describe(objectifs.evaluate(self.g, self.data.state()))}
-        except Exception as e:
-            return {"text": f"non mesuré ({type(e).__name__})"}
-
-    def monde_view(self) -> Dict[str, Any]:
-        """Modèle du monde (monde.py) : une phrase."""
-        try:
-            return {"text": monde.describe(monde.evaluate(self.g, self.data.state()))}
-        except Exception as e:
-            return {"text": f"non mesuré ({type(e).__name__})"}
-
-    def memoire_view(self) -> Dict[str, Any]:
-        """Mémoire (memoire.py) : une phrase."""
-        try:
-            return {"text": memoire.describe(memoire.evaluate(self.g, self.data.state()))}
-        except Exception as e:
-            return {"text": f"non mesurée ({type(e).__name__})"}
-
-    def cyber_view(self) -> Dict[str, Any]:
-        """Cybersécurité (cyber.py), lecture légère : une phrase."""
-        try:
-            return {"text": cyber.describe(cyber.evaluate(self.g, self.data.state(), light=True, report={}))}
-        except Exception as e:
-            return {"text": f"état non mesuré ({type(e).__name__})"}
-
-    def controle_view(self) -> Dict[str, Any]:
-        """Plan de contrôle (controle.py) : une phrase et les incidents ; une
-        mesure impossible ne bloque jamais l'assistante."""
-        try:
-            r = controle.evaluate(self.g, self.data.state(), light=True)
-        except Exception as e:
-            return {"text": f"état non mesuré ({type(e).__name__})", "incidents": []}
-        return {"text": controle.describe(r), "incidents": r["incidents"]}
+    def sentences(self, st: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+        """Une phrase par moteur (lecture légère), et les incidents du plan de
+        contrôle ; une mesure impossible ne bloque jamais l'assistante."""
+        out: Dict[str, Dict[str, Any]] = {"controle": {"incidents": []}}
+        for key, module, light in (("controle", controle, {"light": True}), ("cyber", cyber, {"light": True, "report": {}}),
+                                   ("memoire", memoire, {}), ("monde", monde, {}), ("objectifs", objectifs, {})):
+            told = out.setdefault(key, {})
+            try:
+                r = module.evaluate(self.g, st, **light)
+                told["text"] = module.describe(r)
+                if key == "controle":
+                    told["incidents"] = r["incidents"]
+            except Exception as e:
+                told["text"] = f"état non mesuré ({type(e).__name__})"
+        return out
 
     def anticipation_view(self) -> Dict[str, Any]:
         """Ce que le bot fera probablement à la prochaine clôture, avec les
@@ -837,7 +795,7 @@ class PanelHandler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def _json(self, code: int, payload: Dict[str, Any], extra: Optional[Dict[str, str]] = None) -> None:
-        data = json.dumps(_clean(payload), ensure_ascii=False, allow_nan=False).encode("utf-8")
+        data = json.dumps(strict_json(payload), ensure_ascii=False, allow_nan=False).encode("utf-8")
         self._headers(code, "application/json; charset=utf-8", len(data), extra)
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -1069,15 +1027,16 @@ def keep_warm(app: PanelApp, stop: threading.Event) -> None:
 
 def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = False,
          open_browser: bool = True) -> int:
-    """Lance le panneau : accès réseau refusé sans mot de passe, adresses
-    affichées, navigateur ouvert ; Ctrl+C ferme le panneau sans arrêter
-    le bot."""
+    """Lance le panneau : accès réseau refusé sans mot de passe (BadSettings,
+    comme un port impossible), adresses affichées, navigateur ouvert ; Ctrl+C
+    ferme le panneau sans arrêter le bot."""
     password = os.environ.get("PANEL_PASSWORD", "")
     loopback = host in LOOPBACK
     if not loopback and not password:
-        print("❌ Accès depuis le réseau (--host 0.0.0.0) : définissez d'abord un mot de passe "
-              "dans .env (PANEL_PASSWORD=...).", file=sys.stderr)
-        return 2
+        raise BadSettings("PANEL_PASSWORD : mot de passe obligatoire pour ouvrir le panneau au réseau (--host ou "
+                          "PANEL_HOST=0.0.0.0) ; commande set-panel-password.")
+    if not 0 <= port < 65536:
+        raise BadSettings("PANEL_PORT : un numéro de port va de 1 à 65535 (8765 par défaut).")
     lan = [f"http://{ip}:{port}" for ip in lan_ips()] if not loopback else []
     app = build_app(gcfg, demo, password, loopback, lan)
     try:

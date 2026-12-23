@@ -42,7 +42,9 @@ PROTECTED = (
     "v29/", ".github/", ".git/", ".env",
     "trendguard/porte.py", "trendguard/porte_examen.py", "trendguard/bot_execution.py",
     "trendguard/autorisation.py", "trendguard/deploiement.py", "trendguard/controle.py",
-    "trendguard/config.py", "trendguard/acceptation.py", "trendguard/contrats.py",
+    "trendguard/config.py", "trendguard/acceptation.py", "trendguard/contrats.py", "trendguard/contrats_base.py",
+    "trendguard/contrats_ordres.py", "trendguard/contrats_ia.py", "trendguard/contrats_analyse.py",
+    "trendguard/contrats_rapports.py",
     "trendguard/cyber.py", "trendguard/politique.py", "trendguard/moteur_risque.py",
     # Porte du réel, règle gelée, arrêt d'urgence, garde du jour, évolution,
     # journaux et mises à jour : un clic du Conseiller ne doit pas les changer.
@@ -50,7 +52,7 @@ PROTECTED = (
     "trendguard/garde.py", "trendguard/evolution.py", "trendguard/audit.py",
     "trendguard/donnees.py", "trendguard/maintenance.py", "trendguard/realisme.py", "trendguard_bot.py",
     "panel/editeur.py", "panel/atelier.py", "panel/server.py", "panel/security.py",
-    "panel/interface.py",
+    "panel/interface.py", "panel/rachelle_garde.py",
 )
 PROTECTED_WHY = ("lecture seule : ce fichier garde l'argent réel ou protège cet éditeur "
                  "(à modifier hors du panneau, avec une étude et une revue)")
@@ -185,7 +187,7 @@ class Editor:
     # ---------- Modifier, annuler ----------
 
     def _entries(self) -> List[Dict[str, Any]]:
-        items = autonomy.read_json(str(self.journal / "journal.json")).get("items")
+        items = autonomy.read_to_rewrite(str(self.journal / "journal.json")).get("items")
         return [x for x in items if isinstance(x, dict)] if isinstance(items, list) else []
 
     def _log(self, items: List[Dict[str, Any]]) -> None:

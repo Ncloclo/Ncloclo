@@ -17,14 +17,14 @@ import pytest
 
 import trendguard_bot as tg
 import v29
-from panel import assistant as pa
-from panel import demo
+from panel import demo, rachelle_fr
 from panel import server as ps
 from panel.control import BotControl
 from panel.data import BotData
 from panel.market import Market
 from test_trendguard import SIM_FROM, make_bot, run_days, synthetic_market
-from trendguard import anticipation, autonomy, report_health
+from trendguard import anticipation, autonomy, cli, report_health
+from trendguard.config import BadSettings
 
 
 def _cfg(tmp_path, **kw):
@@ -323,8 +323,12 @@ def test_expired_sessions_are_forgotten(tmp_path):
 
 def test_network_access_refused_without_password(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("PANEL_PASSWORD", raising=False)
-    assert ps.main(_cfg(tmp_path), host="0.0.0.0", port=0, demo=True, open_browser=False) == 2
-    assert "PANEL_PASSWORD" in capsys.readouterr().err
+    with pytest.raises(BadSettings, match="PANEL_PASSWORD"):
+        ps.main(_cfg(tmp_path), host="0.0.0.0", port=0, demo=True, open_browser=False)
+    # Un port impossible aussi est un réglage à corriger, dit comme les autres.
+    monkeypatch.setenv("PANEL_PORT", "99999")
+    assert cli.main(["panel", "--demo", "--no-open"]) == 2
+    assert "PANEL_PORT" in capsys.readouterr().err
 
 
 # ---------- Démarrer / arrêter le vrai bot ----------
@@ -671,8 +675,8 @@ def test_drawdown_is_never_positive():
     assert ps.shown_peak(None, None) is None and ps.shown_peak(10_000.0, None) == 10_000.0
     status = {"state": "running", "mode": "paper", "equity": 10_086.86, "start_equity": 10_000.0,
               "positions": 6, "max_positions": 8, "drawdown_pct": 0.0}
-    assert "aucune, le capital est à son plus haut" in pa.a_status({"status": status})
-    assert "−1,2 %" in pa.a_status({"status": dict(status, drawdown_pct=-1.2)})
+    assert "aucune, le capital est à son plus haut" in rachelle_fr.a_status({"status": status})
+    assert "−1,2 %" in rachelle_fr.a_status({"status": dict(status, drawdown_pct=-1.2)})
 
 
 def test_chart_window_is_the_rule_of_the_page():

@@ -8,10 +8,13 @@ import os
 from typing import Dict, FrozenSet
 
 VERSION_MODULE = "V29.6"
-# Les fichiers d'état par défaut sont placés à côté du programme (et non
-# dans le dossier courant) : un lancement depuis un autre dossier retrouve
-# la même base et le même verrou.
+# Le dossier du programme : code, gabarits, documentation.
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Le dossier des fichiers du bot (bases, états, journaux, .env, data_*) : placés
+# à côté du programme, et non dans le dossier courant, un lancement depuis un
+# autre dossier retrouve la même base et le même verrou. Un nom à part : les
+# essais ont le leur, posé avant d'importer le bot (tests/conftest.py).
+FILES_DIR = APP_DIR
 SCHEMA_VERSION = 11
 
 # Fichier .env (python-dotenv), à côté du programme.
@@ -19,7 +22,7 @@ SCHEMA_VERSION = 11
 DOTENV_KEYS: FrozenSet[str] = frozenset()
 try:
     from dotenv import dotenv_values, load_dotenv
-    _ENV_PATH = os.path.join(APP_DIR, ".env")
+    _ENV_PATH = os.path.join(FILES_DIR, ".env")
     load_dotenv(_ENV_PATH)
     # Variables dont la valeur est celle du .env : un programme lancé par
     # celui-ci ne doit pas en hériter (autonomy.child_env), sinon il garderait
@@ -32,7 +35,8 @@ except ImportError:
     pass
 
 
-_ENV_BOOL = ("1", "true", "yes", "on")
+_ENV_BOOL = ("1", "true", "yes", "on", "oui", "vrai")
+_ENV_NO = ("0", "false", "no", "off", "non", "faux")
 _LOG_ROOT = "v29"
 
 # Préfixes de client-id : permettent d'identifier nos ordres sur l'exchange.

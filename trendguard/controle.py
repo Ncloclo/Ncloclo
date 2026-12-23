@@ -50,9 +50,10 @@ from . import (
     systeme,
     uptime,
 )
-from . import trend_strategy as ts
 from .bot_types import last_closed_day
-from .contrats import ContractError, ControlPlaneReport
+from .contrats_base import ContractError
+from .contrats_rapports import ControlPlaneReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -219,7 +220,7 @@ def backups(gcfg: Any) -> List[str]:
     """Sauvegardes de la base du bot, de la plus ancienne à la plus récente."""
     lock = getattr(gcfg, "lock_file", "") or ""
     base = autonomy.sidecar(lock, "") if lock else ""
-    folder = os.path.join(os.path.dirname(base) if base else v29.APP_DIR, "sauvegardes")
+    folder = os.path.join(os.path.dirname(base) if base else v29.FILES_DIR, "sauvegardes")
     db = getattr(gcfg, "db_file", "") or ""
     stem = os.path.splitext(os.path.basename(db))[0] if db and db != ":memory:" else ""
     return sorted(glob.glob(os.path.join(folder, f"{stem}-????-??-??.db"))) if stem else []
@@ -245,6 +246,162 @@ def recovery(gcfg: Any, now: float,
             "last": os.path.basename(last)}
 
 
+# ---------- Santé de chaque service (§7) ----------
+
+def _health_pc(deps: systeme.Deps) -> Dict[str, Any]:
+    res = deps.extra.get("resources") if "resources" in deps.extra else systeme.pc_resources(None, str(ROOT))
+    if not res:
+        return _h("UNKNOWN", "ressources non mesurées")
+    free = float(res.get("disk_free") or 0.0)
+    mem = (res["memory_used"] / res["memory_limit"]) if res.get("memory_limit") else None
+    status = "DOWN" if free < DISK_MIN_GB else "DEGRADED" if free < DISK_LOW_GB or (mem or 0) > 0.95 else "HEALTHY"
+    return _h(status, f"{fr(free, '.1f')} Go libres" + (f", mémoire {fr(mem * 100, '.0f')} %" if mem else ""),
+              True, status != "DOWN", status == "HEALTHY")
+
+
+def _health_bot(state: Dict[str, Any], ts_now: float, day: str) -> Dict[str, Any]:
+    """Vivant : un cycle récent. Correct : la décision du jour est prise et non différée."""
+    last = state.get("last_cycle_ts")
+    age = ts_now - float(last) if last else None
+    alive = age is not None and age <= BOT_STALE_SEC
+    decided = state.get("last_decision_day") == day
+    deferred = bool(state.get("decision_deferred_since"))
+    return _h("DOWN" if not alive else "HEALTHY" if decided and not deferred else "DEGRADED",
+              ("aucun cycle noté" if age is None else f"dernier cycle il y a {uptime.fdur(age)}")
+              + ("" if decided else f" ; décision du {jour(day)} pas encore prise")
+              + (" ; décision différée (données ou Binance)" if deferred else ""), alive, alive, decided)
+
+
+def _health_binance(state: Dict[str, Any], ts_now: float) -> Dict[str, Any]:
+    """Jugée sur la dernière lecture de l'horloge de Binance par le bot."""
+    if state.get("decision_deferred_since"):
+        return _h("DEGRADED", "décision différée : Binance ou ses données ne répondent pas bien", True, False, False)
+    synced = state.get("clock_synced_at")
+    try:
+        age = ts_now - (float(synced) if isinstance(synced, (int, float)) else
+                        datetime.fromisoformat(str(synced)).timestamp())
+    except (TypeError, ValueError):
+        age = None
+    if age is not None and age <= 3 * 3600:
+        return _h("HEALTHY", f"horloge de Binance relue il y a {uptime.fdur(age)}", True, True, True)
+    return _h("UNKNOWN", "pas de lecture récente de Binance (bot arrêté ?)")
+
+
+def _health_internet(binance: Dict[str, Any]) -> Dict[str, Any]:
+    if binance["status"] == "HEALTHY":
+        return _h("HEALTHY", "Binance joignable", True, True, True)
+    return _h("UNKNOWN", "non mesuré sans lecture récente de Binance")
+
+
+def _health_supervisor(gcfg: Any) -> Dict[str, Any]:
+    lock = getattr(gcfg, "lock_file", "")
+    status = autonomy.supervisor_status(gcfg) if lock else {}
+    if status.get("running"):
+        return _h("HEALTHY", f"en marche, {status.get('restarts', 0)} relance(s)", True, True, True)
+    if lock not in ("", os.devnull, "/dev/null"):
+        return _h("DOWN", "à l'arrêt : le bot ne serait pas relancé après un plantage", False, False, False)
+    return _h("UNKNOWN", "sans fichier de verrou (essai)")
+
+
+def _health_data(state: Dict[str, Any]) -> Dict[str, Any]:
+    q = state.get("qualite") or {}
+    if not q:
+        return _h("UNKNOWN", "pas de note des données")
+    enough = (q.get("score") or 0) >= porte.QUALITY_MIN
+    return _h("HEALTHY" if enough else "DEGRADED",
+              f"qualité du {jour(q.get('day'))} : {fr(q.get('score') or 0, '.0f')}/100", True, True, enough)
+
+
+def _health_gate(state: Dict[str, Any]) -> Dict[str, Any]:
+    """La porte, les politiques et l'autorisation disent la même chose."""
+    bad = [x for key in ("politique", "autorisation") for x in (state.get(key) or {}).get("mismatch") or []]
+    return _h("DEGRADED" if bad else "HEALTHY",
+              ("écart entre la porte et les politiques ou l'autorisation : " + ", ".join(bad)) if bad
+              else f"{porte.POLICY_VERSION}, {politique.REGISTRY_VERSION}, {autorisation.POLICY_VERSION}",
+              True, True, not bad)
+
+
+def _health_risk(gcfg: Any, state: Dict[str, Any], now: datetime, day: str) -> Dict[str, Any]:
+    if not getattr(gcfg, "risk_engine", False):
+        return _h("UNKNOWN", "moteur de risque désactivé (essai)")
+    ok, why = moteur_risque.gate((state.get("moteur_risque") or {}).get("pre"), day, now)
+    return _h("HEALTHY" if ok else "DEGRADED", why, True, ok, ok)
+
+
+def _health_emergency(gcfg: Any, state: Dict[str, Any]) -> Dict[str, Any]:
+    """Arrêt d'urgence et mode sûr : prêts ou déclenchés, ils font leur travail."""
+    if state.get("halted"):
+        text = "arrêt d'urgence DÉCLENCHÉ : " + str(state.get("halt_reason") or "raison inconnue")
+    else:
+        text = "mode sûr ACTIF" if porte.safe_mode(gcfg).active else "prêts (ni arrêt d'urgence, ni mode sûr)"
+    return _h("HEALTHY", text, True, True, True)
+
+
+def _health_audit(gcfg: Any) -> Dict[str, Any]:
+    path = audit.path_for(gcfg)
+    if not (path and os.path.exists(path)):
+        return _h("UNKNOWN", "journal d'audit absent")
+    v = audit.verify(path)
+    return _h("HEALTHY" if v["ok"] else "DOWN", audit.describe(v), True, v["ok"], v["ok"])
+
+
+def _health_journal(gcfg: Any) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+    """Le journal financier (sa chaîne d'écritures), puis la base qui le garde."""
+    path = donnees.path_for(gcfg)
+    if not (path and path != ":memory:" and os.path.exists(path)):
+        return _h("UNKNOWN", "journal financier absent"), _h("UNKNOWN", "base en mémoire ou absente (essai)")
+    try:
+        j = donnees.Journal(path, readonly=True)
+        try:
+            v = j.verify()
+        finally:
+            j.close()
+        journal = _h("HEALTHY" if v["ok"] else "DOWN", donnees.describe(v), True, v["ok"], v["ok"])
+    except Exception as e:               # illisible : jamais une réussite
+        journal = _h("DOWN", f"illisible ({type(e).__name__})", False, False, False)
+    db = report_security.check_database(path)
+    return journal, _h({True: "HEALTHY", False: "DOWN"}.get(db["ok"], "UNKNOWN"), db["detail"], True, db["ok"], db["ok"])
+
+
+def _health_backup(d: Dict[str, Any]) -> Dict[str, Any]:
+    if not d["count"]:
+        return _h("UNKNOWN", d["restore"])
+    return _h("HEALTHY" if d["ok"] else "DEGRADED",
+              f"{d['count']} sauvegarde(s), la dernière il y a {fr(d['rpo_h'] or 0, '.0f')} h"
+              + (f" ; restauration d'essai en {fr(d['rto_s'], '.2f')} s" if d["rto_s"] is not None else ""),
+              True, True, d["ok"])
+
+
+def _health_report(state: Dict[str, Any], now: datetime) -> Dict[str, Any]:
+    last = state.get("report_day")
+    if last and (now.date() - datetime.fromisoformat(str(last)).date()).days <= 1:
+        return _h("HEALTHY", f"rapport du {jour(last)}", True, True, True)
+    return _h("DEGRADED", f"dernier rapport : {jour(last) or 'aucun'}", True, False, False)
+
+
+def _health_alerts(state: Dict[str, Any]) -> Dict[str, Any]:
+    sent = state.get("alerts_last") or {}
+    failing = sorted(ch for ch, v in sent.items() if isinstance(v, dict) and v.get("error"))
+    if failing:
+        return _h("DEGRADED", "en panne : " + ", ".join(failing) + " (cause dans le panneau)", True, False, False)
+    if sent:
+        return _h("HEALTHY", "canaux en ordre : " + ", ".join(sorted(sent)), True, True, True)
+    return _h("UNKNOWN", "aucun envoi noté")
+
+
+def _health_daily(last: Optional[str], day: str, done: str, missing: str) -> Dict[str, Any]:
+    """Une lecture attendue chaque jour (veille, noyau de savoir)."""
+    if last and last >= day:
+        return _h("HEALTHY", f"{done} le {jour(last)}", True, True, True)
+    return _h("DEGRADED" if last else "UNKNOWN", f"{missing} : {jour(last) or 'aucune'}")
+
+
+def _health_panel(deps: systeme.Deps) -> Dict[str, Any]:
+    port = int(deps.extra.get("panel_port", v29._env_i("PANEL_PORT", 8765)))
+    up = deps.extra["panel_up"] if "panel_up" in deps.extra else _panel_up(port)
+    return _h("HEALTHY" if up else "DOWN", "répond" if up else "ne répond pas", up, up, up)
+
+
 def health(gcfg: Any, state: Dict[str, Any], now: datetime, deps: Optional[systeme.Deps] = None,
            dr: Optional[Dict[str, Any]] = None) -> Dict[str, Dict[str, Any]]:
     """Santé de chaque service (§7) : vivant, prêt, correct pour le métier
@@ -253,114 +410,29 @@ def health(gcfg: Any, state: Dict[str, Any], now: datetime, deps: Optional[syste
     réussite."""
     deps = deps or systeme.Deps()
     ts_now = now.timestamp()
-    out: Dict[str, Dict[str, Any]] = {}
-    res = deps.extra.get("resources") if "resources" in deps.extra else systeme.pc_resources(None, str(ROOT))
-    if res:
-        free = float(res.get("disk_free") or 0.0)
-        mem = (res["memory_used"] / res["memory_limit"]) if res.get("memory_limit") else None
-        st = "DOWN" if free < DISK_MIN_GB else "DEGRADED" if free < DISK_LOW_GB or (mem or 0) > 0.95 else "HEALTHY"
-        out["pc"] = _h(st, f"{fr(free, '.1f')} Go libres" + (f", mémoire {fr(mem * 100, '.0f')} %" if mem else ""),
-                       True, st != "DOWN", st == "HEALTHY")
-    else:
-        out["pc"] = _h("UNKNOWN", "ressources non mesurées")
-    last = state.get("last_cycle_ts")
-    age = ts_now - float(last) if last else None
-    alive = age is not None and age <= BOT_STALE_SEC
     day = last_closed_day(now, getattr(gcfg, "decision_delay_sec", 120))
-    decided = state.get("last_decision_day") == day
-    deferred = bool(state.get("decision_deferred_since"))
-    out["bot"] = _h("DOWN" if not alive else "HEALTHY" if decided and not deferred else "DEGRADED",
-                    ("aucun cycle noté" if age is None else f"dernier cycle il y a {uptime.fdur(age)}")
-                    + ("" if decided else f" ; décision du {jour(day)} pas encore prise")
-                    + (" ; décision différée (données ou Binance)" if deferred else ""), alive, alive, decided)
-    synced = state.get("clock_synced_at")
-    try:
-        s_age = ts_now - (float(synced) if isinstance(synced, (int, float)) else
-                          datetime.fromisoformat(str(synced)).timestamp())
-    except (TypeError, ValueError):
-        s_age = None
-    out["binance"] = (_h("DEGRADED", "décision différée : Binance ou ses données ne répondent pas bien", True, False,
-                         False) if deferred else
-                      _h("HEALTHY", f"horloge de Binance relue il y a {uptime.fdur(s_age)}", True, True, True)
-                      if s_age is not None and s_age <= 3 * 3600 else
-                      _h("UNKNOWN", "pas de lecture récente de Binance (bot arrêté ?)"))
-    out["internet"] = (_h("HEALTHY", "Binance joignable", True, True, True) if out["binance"]["status"] == "HEALTHY"
-                       else _h("UNKNOWN", "non mesuré sans lecture récente de Binance"))
-    sup = autonomy.supervisor_status(gcfg) if getattr(gcfg, "lock_file", "") else {}
-    out["superviseur"] = (_h("HEALTHY", f"en marche, {sup.get('restarts', 0)} relance(s)", True, True, True)
-                          if sup.get("running") else
-                          _h("DOWN", "à l'arrêt : le bot ne serait pas relancé après un plantage", False, False, False)
-                          if getattr(gcfg, "lock_file", "") not in ("", os.devnull, "/dev/null") else
-                          _h("UNKNOWN", "sans fichier de verrou (essai)"))
-    q = state.get("qualite") or {}
-    out["donnees"] = (_h("HEALTHY" if (q.get("score") or 0) >= porte.QUALITY_MIN else "DEGRADED",
-                         f"qualité du {jour(q.get('day'))} : {fr(q.get('score') or 0, '.0f')}/100", True, True,
-                         (q.get("score") or 0) >= porte.QUALITY_MIN) if q else _h("UNKNOWN", "pas de note des données"))
-    pol, aut = state.get("politique") or {}, state.get("autorisation") or {}
-    bad = (pol.get("mismatch") or []) + (aut.get("mismatch") or [])
-    out["porte"] = _h("DEGRADED" if bad else "HEALTHY",
-                      ("écart entre la porte et les politiques ou l'autorisation : " + ", ".join(bad)) if bad
-                      else f"{porte.POLICY_VERSION}, {politique.REGISTRY_VERSION}, {autorisation.POLICY_VERSION}",
-                      True, True, not bad)
-    if getattr(gcfg, "risk_engine", False):
-        ok, why = moteur_risque.gate((state.get("moteur_risque") or {}).get("pre"), day, now)
-        out["risque"] = _h("HEALTHY" if ok else "DEGRADED", why, True, ok, ok)
-    else:
-        out["risque"] = _h("UNKNOWN", "moteur de risque désactivé (essai)")
-    sm = porte.safe_mode(gcfg)
-    halted = bool(state.get("halted"))
-    out["urgence"] = _h("HEALTHY", ("arrêt d'urgence DÉCLENCHÉ : " + str(state.get("halt_reason") or "raison inconnue"))
-                        if halted else ("mode sûr ACTIF" if sm.active else "prêts (ni arrêt d'urgence, ni mode sûr)"),
-                        True, True, True)
-    ap = audit.path_for(gcfg)
-    if ap and os.path.exists(ap):
-        v = audit.verify(ap)
-        out["audit"] = _h("HEALTHY" if v["ok"] else "DOWN", audit.describe(v), True, v["ok"], v["ok"])
-    else:
-        out["audit"] = _h("UNKNOWN", "journal d'audit absent")
-    jp = donnees.path_for(gcfg)
-    if jp and jp != ":memory:" and os.path.exists(jp):
-        try:
-            j = donnees.Journal(jp, readonly=True)
-            try:
-                jv = j.verify()
-            finally:
-                j.close()
-            out["journal"] = _h("HEALTHY" if jv["ok"] else "DOWN", donnees.describe(jv), True, jv["ok"], jv["ok"])
-        except Exception as e:           # illisible : jamais une réussite
-            out["journal"] = _h("DOWN", f"illisible ({type(e).__name__})", False, False, False)
-        db = report_security.check_database(jp)
-        out["base"] = _h({True: "HEALTHY", False: "DOWN"}.get(db["ok"], "UNKNOWN"), db["detail"], True, db["ok"],
-                         db["ok"])
-    else:
-        out["journal"] = _h("UNKNOWN", "journal financier absent")
-        out["base"] = _h("UNKNOWN", "base en mémoire ou absente (essai)")
-    d = dr if dr is not None else recovery(gcfg, ts_now)
-    out["sauvegarde"] = (_h("UNKNOWN", d["restore"]) if not d["count"] else
-                         _h("HEALTHY" if d["ok"] else "DEGRADED",
-                            f"{d['count']} sauvegarde(s), la dernière il y a {fr(d['rpo_h'] or 0, '.0f')} h"
-                            + (f" ; restauration d'essai en {fr(d['rto_s'], '.2f')} s" if d["rto_s"] is not None
-                               else ""), True, True, d["ok"]))
-    rday = state.get("report_day")
-    out["rapport"] = (_h("HEALTHY", f"rapport du {jour(rday)}", True, True, True)
-                      if rday and (now.date() - datetime.fromisoformat(str(rday)).date()).days <= 1 else
-                      _h("DEGRADED", f"dernier rapport : {jour(rday) or 'aucun'}", True, False, False))
-    al = state.get("alerts_last") or {}
-    failing = sorted(ch for ch, v in al.items() if isinstance(v, dict) and v.get("error"))
-    out["alertes"] = (_h("DEGRADED", "en panne : " + ", ".join(failing) + " (cause dans le panneau)", True, False,
-                         False) if failing else
-                      _h("HEALTHY", "canaux en ordre : " + ", ".join(sorted(al)), True, True, True) if al else
-                      _h("UNKNOWN", "aucun envoi noté"))
-    wday = state.get("last_watch_day")
-    out["veille"] = (_h("HEALTHY", f"annonces lues le {jour(wday)}", True, True, True) if wday and wday >= day else
-                     _h("DEGRADED" if wday else "UNKNOWN", f"dernière veille : {jour(wday) or 'aucune'}"))
-    sv = (state.get("savoir") or {}).get("day")
-    out["savoir"] = (_h("HEALTHY", f"lu le {jour(sv)}", True, True, True) if sv and sv >= day else
-                     _h("DEGRADED" if sv else "UNKNOWN", f"dernière lecture : {jour(sv) or 'aucune'}"))
-    port = int(deps.extra.get("panel_port", v29._env_i("PANEL_PORT", 8765)))
-    up = deps.extra["panel_up"] if "panel_up" in deps.extra else _panel_up(port)
-    out["panneau"] = _h("HEALTHY" if up else "DOWN", "répond" if up else "ne répond pas", up, up, up)
-    return out
+    binance = _health_binance(state, ts_now)
+    journal, base = _health_journal(gcfg)
+    return {
+        "pc": _health_pc(deps),
+        "bot": _health_bot(state, ts_now, day),
+        "binance": binance,
+        "internet": _health_internet(binance),
+        "superviseur": _health_supervisor(gcfg),
+        "donnees": _health_data(state),
+        "porte": _health_gate(state),
+        "risque": _health_risk(gcfg, state, now, day),
+        "urgence": _health_emergency(gcfg, state),
+        "audit": _health_audit(gcfg),
+        "journal": journal,
+        "base": base,
+        "sauvegarde": _health_backup(dr if dr is not None else recovery(gcfg, ts_now)),
+        "rapport": _health_report(state, now),
+        "alertes": _health_alerts(state),
+        "veille": _health_daily(state.get("last_watch_day"), day, "annonces lues", "dernière veille"),
+        "savoir": _health_daily((state.get("savoir") or {}).get("day"), day, "lu", "dernière lecture"),
+        "panneau": _health_panel(deps),
+    }
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -439,7 +511,7 @@ def record(gcfg: Any, current: List[Dict[str, Any]], now: datetime) -> Dict[str,
     fois est ouvert (détecté le…), un incident qui n'est plus vu est clos
     (résolu le…) ; les 200 derniers sont gardés."""
     path = incidents_path(gcfg)
-    book = autonomy.read_json(path) if path and os.path.exists(path) else {}
+    book = autonomy.read_to_rewrite(path) if path else {}
     items: Dict[str, Dict[str, Any]] = dict(book.get("items") or {})
     stamp = now.isoformat(timespec="seconds")
     seen = {i["id"] for i in current}
@@ -767,5 +839,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 1
     record(g, r["incidents"], datetime.fromisoformat(r["now"]))
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] == "READY_FOR_PRODUCTION_CONTROLLED_OPERATIONS" else 1

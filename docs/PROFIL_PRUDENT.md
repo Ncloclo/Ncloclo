@@ -1,16 +1,16 @@
 # Profil prudent : faut-il l'activer ?
 
-Historique Binance jusqu'au 2026-11-22. Régénérer : `python -m research.profil_prudent --cache data_binance --univers data_univers`.
+Historique Binance jusqu'au 22/11/2026. Régénérer : `python -m research.profil_prudent --cache data_binance --univers data_univers`.
 
 Le profil prudent divise le risque de chaque nouvel achat par 2 quand le capital est à plus de 10 % sous son plus haut (option `TG_DD_THROTTLE=0.10:0.5`, désactivée). Les pistes de la semaine (15/12/2026) le marquaient « à étudier » ; l'étude de septembre, sur les 21 paires, le trouvait moins bon sur 2018-2022 (`docs/ROBUSTESSE.md`).
 
 Protocole et règle de décision fixés avant les mesures : voir l'en-tête de `research/profil_prudent.py`.
 
-BTC acheté au début de chaque période et conservé, sans rien faire : 2018-2022 : +24 % au total, pire baisse −81,2 % ; 2023 → 2026-11-22 : +269 % au total, pire baisse −53,0 % ; 24/05/2026 → 2026-11-22 : −20 % au total, pire baisse −31,9 %.
+BTC acheté au début de chaque période et conservé, sans rien faire : 2018-2022 : +24 % au total, pire baisse −81,2 % ; 2023 → 22/11/2026 : +269 % au total, pire baisse −53,0 % ; 24/05/2026 → 22/11/2026 : −20 % au total, pire baisse −31,9 %.
 
 ## 21 paires (défaut du code) — frais et glissement du bot (0,1 % + 0,1 % par côté)
 
-| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
+| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | règle actuelle (sans profil) | +41,2 % | −25,4 % | 1,62 | 138 | +32,0 % | −33,6 % | 0,95 | 180 | +19,9 % | −10,5 % | 1,89 | 12 | −40,7 % | +149 % |
 | profil prudent 10 % → ×0,5 (l'option) | +31,8 % | −20,6 % | 1,54 | 142 | +27,3 % | −24,2 % | 1,13 | 179 | +19,9 % | −10,5 % | 1,89 | 12 | −33,7 % | +104 % |
@@ -21,7 +21,7 @@ BTC acheté au début de chaque période et conservé, sans rien faire : 2018-20
 
 ## 21 paires (défaut du code) — frais et glissement doublés
 
-| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
+| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | règle actuelle (sans profil) | +32,8 % | −21,6 % | 1,52 | 136 | +27,9 % | −33,8 % | 0,83 | 180 | +17,1 % | −10,4 % | 1,64 | 12 | −41,2 % | +118 % |
 | profil prudent 10 % → ×0,5 (l'option) | +30,4 % | −20,5 % | 1,48 | 141 | +19,7 % | −22,0 % | 0,90 | 183 | +17,1 % | −10,4 % | 1,64 | 12 | −33,8 % | +88 % |
@@ -32,7 +32,7 @@ BTC acheté au début de chaque période et conservé, sans rien faire : 2018-20
 
 ## 46 paires (bot paper) — frais et glissement du bot (0,1 % + 0,1 % par côté)
 
-| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
+| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | règle actuelle (sans profil) | +54,6 % | −29,2 % | 1,87 | 146 | +36,3 % | −31,2 % | 1,16 | 202 | +12,1 % | −11,9 % | 1,02 | 19 | −39,8 % | +209 % |
 | profil prudent 10 % → ×0,5 (l'option) | +43,6 % | −21,5 % | 2,03 | 151 | +27,4 % | −20,8 % | 1,32 | 202 | +4,4 % | −11,7 % | 0,38 | 20 | −33,7 % | +155 % |
@@ -43,7 +43,7 @@ BTC acheté au début de chaque période et conservé, sans rien faire : 2018-20
 
 ## 46 paires (bot paper) — frais et glissement doublés
 
-| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 2026-11-22 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
+| Variante | 2018-2022 : rendement/an | baisse max | Calmar | trades | 2023 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | 24/05/2026 → 22/11/2026 : rendement/an | baisse max | Calmar | trades | hasard : pire baisse 1 fois sur 20 | hasard : résultat médian sur 3 ans |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | règle actuelle (sans profil) | +49,5 % | −29,1 % | 1,70 | 145 | +32,3 % | −31,5 % | 1,02 | 200 | +9,2 % | −11,8 % | 0,78 | 19 | −40,1 % | +186 % |
 | profil prudent 10 % → ×0,5 (l'option) | +39,7 % | −21,4 % | 1,86 | 151 | +26,4 % | −20,7 % | 1,27 | 202 | +9,2 % | −11,8 % | 0,78 | 19 | −33,2 % | +134 % |

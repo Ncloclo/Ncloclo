@@ -31,7 +31,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .contrats import AuthorizationDecision
+from .contrats_ordres import AuthorizationDecision
 
 POLICY_VERSION = "autorisation-1.0.0"
 TTL_SECONDS = 300
@@ -55,8 +55,6 @@ ACTION_FR = {"READ": "lire", "ANALYZE": "analyser", "RECOMMEND": "recommander", 
                           "contrôles, commit annulable)"}
 CRITICAL = ("AUTHORIZE_BUY", "TRADE_LIVE", "CHANGE_RISK", "ARM_LIVE", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS",
             "MERGE_CODE")
-PRINCIPAL_TYPES = ("HUMAN_USER", "SYSTEM", "EXECUTION_SERVICE", "SERVICE_ACCOUNT", "AGENT", "AI_MODEL", "AUTOMATION",
-                   "EXTERNAL")
 # Identités : type, rôle, qui répond d'elles.
 PRINCIPALS: Dict[str, Dict[str, str]] = {
     "vous": {"type": "HUMAN_USER", "role": "SYSTEM_OWNER", "name": "vous, le propriétaire"},

@@ -38,7 +38,7 @@ from trendguard import multi_actifs as ma
 from trendguard import savoir
 from trendguard import strategy_lab as sl
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 # (code, nom et jeton Binance, symbole Yahoo du sous-jacent) : la liste du
 # bot (multi_actifs.BINANCE), déclarée avant les mesures ; les actions sont
@@ -85,7 +85,7 @@ def render(rows: List[Dict[str, Any]], sleeve: List[Dict[str, float]], edge: Tup
     per = "2018-2022 : CAGR | baisse | Calmar | 2023 → : CAGR | baisse | Calmar"
     lines = [
         "# Hors cryptos, mais sur Binance : or, euro, actions tokenisées", "",
-        f"Sous-jacents rejoués (Yahoo Finance) jusqu'au {end}, frais du bot sur Binance (0,1 % + 0,1 % "
+        f"Sous-jacents rejoués (Yahoo Finance) jusqu'au {jour(end)}, frais du bot sur Binance (0,1 % + 0,1 % "
         "de glissement par côté), règle de TrendGuard transposée (régime propre à chaque actif). "
         "Régénérer : `python -m research.binance_hors_cryptos --cache data_multi`.", "",
         "Écartés avant les mesures : " + " ; ".join(EXCLUDED) + ".", "",

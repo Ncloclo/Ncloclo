@@ -99,9 +99,11 @@ function renderSelection(sel) {
   $$("[data-sel]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sel === sel.mode)));
   $("#sel-count").textContent = `${sel.active.length} / ${sel.universe}`;
   $("#sel-actions").hidden = sel.mode === "auto";
-  $("#sel-help").textContent = sel.mode === "auto"
-    ? `Sélection auto (recommandée) : les ${sel.universe} cryptos suivies sont toutes cochées ; le bot n'en achète une que sur son signal, en marché haussier. ${sel.note} Le classement de chaque carte est affiché pour information.`
-    : `Sélection manuelle : au départ, les ${sel.n_top} cryptos les plus rentables sur 2 ans (bénéfice des achats ET des ventes) sont cochées${sel.top.length ? ` (${sel.top.map(up).join(", ")})` : ", dès que le classement est calculé"} ; cochez ou décochez celles que le bot peut acheter.${sel.active.length ? "" : " Tant qu'aucune n'est cochée, le bot n'achète rien."} Une crypto décochée déjà détenue reste gérée jusqu'à sa vente. Pour mémoire, la sélection auto a fait mieux par le passé.`;
+  const auto = `Sélection auto (recommandée) : les ${sel.universe} cryptos suivies sont toutes cochées ; le bot n'en achète une que sur son signal, en marché haussier. ${sel.note} Le classement de chaque carte est affiché pour information.`;
+  const manual = `Sélection manuelle : au départ, les ${sel.n_top} cryptos les plus rentables sur 2 ans (bénéfice des achats ET des ventes) sont cochées${sel.top.length ? ` (${sel.top.map(up).join(", ")})` : ", dès que le classement est calculé"} ; cochez ou décochez celles que le bot peut acheter.${sel.active.length ? "" : " Tant qu'aucune n'est cochée, le bot n'achète rien."} Une crypto décochée déjà détenue reste gérée jusqu'à sa vente. Pour mémoire, la sélection auto a fait mieux par le passé.`;
+  $("#sel-help").textContent = sel.unreadable
+    ? "Votre choix de cryptos est illisible pour l'instant : le bot garde le dernier qu'il a appliqué. Si ce message reste, refaites votre choix."
+    : sel.mode === "auto" ? auto : manual;
 }
 async function saveSelection(mode, manual, preset) {
   selVersion += 1;

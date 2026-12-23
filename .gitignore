@@ -10,38 +10,29 @@
 *.stop
 *.off
 *.alive
+# Écritures en cours et fichiers abîmés mis de côté (autonomy.write_json, read_to_rewrite)
+*.tmp
+*.abime
 *.superviseur.json
 *.selection.json
 *.evolution.json
-*.evolution.json.tmp
 # Registre des expériences (registre.py), journal d'audit (audit.py), mode sûr (porte.py)
 *.registre.json
-*.registre.json.tmp
 *.audit.jsonl
 *.expert.json
 *.modeles_banc.json
 *.verification.json
-*.verification.json.tmp
-*.modeles_banc.json.tmp
-*.expert.json.tmp
 *.modesur.json
-*.modesur.json.tmp
 *.incidents.json
 *.monde.json
-*.monde.json.tmp
 *.sre.json
-*.sre.json.tmp
-*.incidents.json.tmp
 *.rapport.json
-*.rapport.json.tmp
 # Alertes en pause après trois refus du mot de passe (alerts.py)
 *.alertes.json
-*.alertes.json.tmp
 *.cles_exposees.json
 # Maintenance autonome (maintenance.py) : réglages d'origine, arrêt des
 # corrections, redémarrage prévu
 *.restauration.json
-*.restauration.json.tmp
 *.autocorrection.off
 *.restart
 # Rapports quotidiens et sauvegardes de la base (report.py)

@@ -353,3 +353,39 @@ def test_a_gzipped_error_body_is_made_readable(monkeypatch):
     with pytest.raises(mw.HttpError) as e:
         savoir.http_get("https://example.org/feed")
     assert "slow down" in str(e.value) and e.value.status == 429
+
+
+def test_a_page_is_read_compressed_and_never_fills_the_memory(monkeypatch):
+    """Une seule lecture du web pour tout le bot : compressée quand le site le
+    permet, bornée (même une page qui gonfle en se décompressant), et une page
+    coupée est une erreur, jamais un texte illisible pris pour une donnée."""
+    import gzip
+    import io
+    import urllib.request
+    from types import SimpleNamespace
+
+    from panel import news
+    from trendguard import market_watch as mw
+    page, sent = {"body": b"", "zip": ""}, []
+
+    class Reply(io.BytesIO):
+        headers = SimpleNamespace(get=lambda name, default=None: page["zip"])
+
+    def opened(req, timeout=0):
+        sent.append(dict(req.header_items()))
+        return Reply(page["body"])
+    monkeypatch.setattr(urllib.request, "urlopen", opened)
+    page.update(body=gzip.compress(b'{"ok": 1}'), zip="gzip")
+    assert mw.http_json("https://example.org/a") == {"ok": 1} == news.http_json("https://example.org/a")
+    assert all(h["Accept-encoding"] == "gzip" for h in sent) and "Mozilla" in sent[1]["User-agent"]
+    page.update(body=b"texte simple", zip="")
+    assert savoir.http_get("https://example.org/b") == b"texte simple"
+    monkeypatch.setattr(mw, "MAX_BYTES", 1000)
+    for body, zipped in ((b"x" * 2000, ""), (gzip.compress(b"x" * 500_000), "gzip")):
+        page.update(body=body, zip=zipped)
+        with pytest.raises(mw.HttpError) as e:
+            mw.http_get("https://example.org/c")
+        assert e.value.status == 413
+    page.update(body=gzip.compress(b"une page assez longue pour etre coupee")[:-12], zip="gzip")
+    with pytest.raises((EOFError, OSError)):
+        mw.http_get("https://example.org/d")

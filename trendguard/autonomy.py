@@ -32,6 +32,7 @@ import json
 import logging
 import os
 import plistlib
+import re
 import shlex
 import shutil
 import signal
@@ -50,6 +51,8 @@ from . import environnement, suivi
 ROOT = v29.APP_DIR
 BOT_SCRIPT = os.path.join(ROOT, "trendguard_bot.py")
 CREATE_NO_WINDOW = 0x08000000        # Windows : process sans fenêtre de console
+LEFTOVER = re.compile(r"\.\d+-\d+\.tmp$")   # fichier provisoire de write_text (process-fil)
+TOOL_LOG_MAX = 2_000_000             # octets : au-delà, le journal d'un outil passe en « .1 »
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -103,7 +106,9 @@ def _rm(path: str) -> None:
 
 
 def read_json(path: str) -> Dict[str, Any]:
-    """Contenu d'un fichier JSON du bot, ou {} s'il est absent ou illisible."""
+    """Contenu d'un fichier JSON du bot, ou {} s'il est absent ou illisible :
+    pour afficher. Avant de le réécrire : read_to_rewrite ; quand le prendre
+    pour vide serait dangereux : read_strict."""
     try:
         with open(path, encoding="utf-8") as fh:
             data = json.load(fh)
@@ -112,46 +117,91 @@ def read_json(path: str) -> Dict[str, Any]:
         return {}
 
 
-def read_to_rewrite(path: str, attempts: int = 10) -> Dict[str, Any]:
-    """Comme read_json, pour un fichier que l'on va réécrire : pris à tort
-    pour vide, il serait effacé par l'écriture suivante. Refusé par Windows
-    pendant qu'un autre process l'écrit, il est redemandé (10 fois, toutes les
-    50 ms), puis l'erreur remonte ; abîmé, il est mis de côté (« .abime »)."""
+def read_strict(path: str, attempts: int = 10) -> Dict[str, Any]:
+    """Contenu d'un fichier JSON du bot ; {} seulement s'il n'existe pas.
+    Refusé par Windows pendant qu'un autre process l'écrit, il est redemandé
+    (10 fois, toutes les 50 ms), puis OSError ; abîmé : ValueError."""
     for k in range(attempts):
         try:
             with open(path, encoding="utf-8") as fh:
                 data = json.load(fh)
+            break
         except FileNotFoundError:
             return {}
-        except ValueError:
-            data = None
         except OSError:
             if k == attempts - 1:
                 raise
             time.sleep(0.05)
-            continue
-        if isinstance(data, dict):
-            return data
-        break
-    os.replace(path, path + ".abime")
-    return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{os.path.basename(path)} : contenu inattendu")
+    return data
+
+
+def read_to_rewrite(path: str, attempts: int = 10) -> Dict[str, Any]:
+    """Comme read_strict, pour un fichier que l'on va réécrire : pris à tort
+    pour vide, il serait effacé par l'écriture suivante. Abîmé, il est mis de
+    côté (« .abime ») et l'on repart de {}."""
+    try:
+        return read_strict(path, attempts)
+    except ValueError:
+        os.replace(path, path + ".abime")
+        return {}
 
 
 def write_json(path: str, data: Dict[str, Any], attempts: int = 10) -> None:
-    """Écriture atomique (état du superviseur, de l'évolution, du rapport).
-    Sous Windows, remplacer un fichier qu'un autre process lit à cet instant
-    échoue (accès refusé) : nouvel essai 10 fois, toutes les 50 ms."""
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=1)
-    for k in range(attempts):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if k == attempts - 1:
-                raise
-            time.sleep(0.05)
+    """Écriture atomique d'un fichier JSON du bot (write_text)."""
+    write_text(path, json.dumps(data, ensure_ascii=False, indent=1), attempts)
+
+
+def write_text(path: str, text: str, attempts: int = 10, private: bool = False) -> None:
+    """Écriture atomique d'un fichier du bot. Chaque écriture a son propre
+    fichier provisoire : deux écritures simultanées (deux clics dans le
+    panneau, le bot et une commande) ne se mélangent jamais, la dernière finie
+    l'emporte. Posée sur le disque (fsync) avant de remplacer l'ancienne : une
+    coupure de courant laisse l'une ou l'autre, jamais un fichier vide. Sous
+    Windows, remplacer un fichier qu'un autre process lit à cet instant échoue
+    (accès refusé) : nouvel essai 10 fois, toutes les 50 ms. `private` :
+    lisible par son seul propriétaire, dès sa création (le .env)."""
+    path = os.path.realpath(path)            # un lien reste un lien : c'est le fichier visé qui change
+    tmp = f"{path}.{os.getpid()}-{threading.get_ident()}.tmp"
+    try:
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if private else 0o666), "w",
+                  encoding="utf-8") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        for k in range(attempts):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                if k == attempts - 1:
+                    raise
+                time.sleep(0.05)
+    finally:
+        _rm(tmp)                             # déjà renommé, sauf en cas d'échec
+
+
+def sweep_leftovers(root: str, older_sec: float = 86400) -> int:
+    """Retire les fichiers provisoires de write_text qu'une coupure de courant
+    a laissés dans `root` et ses dossiers data_* : jamais un autre fichier, et
+    seulement après un jour (une écriture en cours n'est pas touchée). Rend
+    leur nombre."""
+    limit, n = time.time() - older_sec, 0
+    places = [(root, os.listdir(root))]
+    for d in places[0][1]:
+        if d.startswith("data_"):
+            places += [(here, files) for here, _dirs, files in os.walk(os.path.join(root, d))]
+    for here, names in places:
+        for name in names:
+            path = os.path.join(here, name)
+            try:
+                if LEFTOVER.search(name) and os.path.getmtime(path) < limit:
+                    os.remove(path)
+                    n += 1
+            except OSError:                  # déjà parti, ou tenu par un autre process : la nuit prochaine
+                continue
+    return n
 
 
 def child_env(**extra: str) -> Dict[str, str]:
@@ -172,6 +222,11 @@ def launch_tool(gcfg: Any, args: List[str], log_ext: str) -> bool:
     if os.name == "nt":
         kw["creationflags"] = CREATE_NO_WINDOW
     log = sidecar(gcfg.lock_file, log_ext) or os.devnull
+    try:
+        if log != os.devnull and os.path.exists(log) and os.path.getsize(log) > TOOL_LOG_MAX:
+            os.replace(log, log + ".1")
+    except OSError:                          # l'outil précédent y écrit encore : au prochain lancement
+        pass
     try:
         with open(log, "a", encoding="utf-8") as out:
             subprocess.Popen([sys.executable, BOT_SCRIPT, *args], stdout=out, **kw)
@@ -438,12 +493,16 @@ class Supervisor:
                     self._status("external")
                     self._wait(self.EXTERNAL_POLL_SEC)
                     continue
-                started = self.clock()
-                self._start_bot()
-                pid = getattr(self.child, "pid", None)
-                self.log.info(f"[SUPERVISEUR] bot lancé (pid {pid})")
-                self._status("running", bot_pid=pid)
-                code = self._watch(started)
+                started, refused = self.clock(), ""
+                try:
+                    self._start_bot()
+                except OSError as e:         # fichier tenu, mémoire pleine… : comme un plantage, nouvel essai
+                    code, refused = -1, f"lancement refusé par le système : {type(e).__name__}"
+                else:
+                    pid = getattr(self.child, "pid", None)
+                    self.log.info(f"[SUPERVISEUR] bot lancé (pid {pid})")
+                    self._status("running", bot_pid=pid)
+                    code = self._watch(started)
                 self.child = None
                 if code == RESTART_CODE and not self.stop_wanted():
                     self.log.info("[SUPERVISEUR] redémarrage prévu (nouvelle version installée) "
@@ -460,8 +519,8 @@ class Supervisor:
                 wait = self.BACKOFF_SEC[min(self.crashes, len(self.BACKOFF_SEC) - 1)]
                 self.crashes += 1
                 self.restarts += 1
-                why = "bloqué, arrêté de force" if code is None else f"code de sortie {code}"
-                tail = self._console_tail()
+                why = refused or ("bloqué, arrêté de force" if code is None else f"code de sortie {code}")
+                tail = "" if refused else self._console_tail()
                 self.log.error(f"[SUPERVISEUR] le bot s'est arrêté sur une erreur ({why}) "
                                f"→ relance dans {_fdur(wait)}" + (f"\n{tail}" if tail else ""))
                 self.notify(f"⚠️ TrendGuard s'est arrêté sur une erreur ({why}) : relance "

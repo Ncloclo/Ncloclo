@@ -51,7 +51,7 @@ WHATSAPP_MAX = 1500          # caractères par message WhatsApp
 ERROR_MAX = 300              # caractères gardés d'une cause d'échec
 PAUSE_AFTER = 3              # refus du mot de passe à la suite avant la pause
 PAUSE_RETRY_SEC = 24 * 3600  # en pause : un essai par jour
-PAUSE_FILE = os.path.join(v29.APP_DIR, "trendguard.alertes.json")
+PAUSE_FILE = os.path.join(v29.FILES_DIR, "trendguard.alertes.json")
 RETRY_EVERY_SEC = 300        # alerte critique ratée faute de réseau : nouvel essai toutes les 5 min…
 RETRY_FOR_SEC = 6 * 3600     # … pendant 6 h au plus
 
@@ -105,17 +105,17 @@ class Pause:
     def note(self, name: str, error: Optional[Exception]) -> None:
         """Résultat d'un essai : réussi (None), mot de passe refusé, ou autre
         panne (réseau…), qui ne compte pas."""
-        state = autonomy.read_json(self.path)
-        already = int((state.get(name) or {}).get("refusals") or 0)
-        if error is None:
-            if name not in state:
-                return
-            del state[name]
-        elif refused(error, already):
-            state[name] = {"refusals": already + 1, "last_try": self.clock()}
-        else:
-            return
         try:
+            state = autonomy.read_to_rewrite(self.path)
+            already = int((state.get(name) or {}).get("refusals") or 0)
+            if error is None:
+                if name not in state:
+                    return
+                del state[name]
+            elif refused(error, already):
+                state[name] = {"refusals": already + 1, "last_try": self.clock()}
+            else:
+                return
             if state:
                 autonomy.write_json(self.path, state)
             else:
@@ -139,11 +139,7 @@ class EmailChannel:
 
     @classmethod
     def from_env(cls, env: Dict[str, str]) -> "EmailChannel":
-        try:
-            port = int(_env(env, "SMTP_PORT", "587"))
-        except ValueError:
-            port = 587
-        return cls(_env(env, "SMTP_HOST"), port, _env(env, "SMTP_USER"),
+        return cls(_env(env, "SMTP_HOST"), v29._env_i("SMTP_PORT", 587, env), _env(env, "SMTP_USER"),
                    env.get("SMTP_PASSWORD", ""), _env(env, "ALERT_EMAIL_TO"))
 
     @property
@@ -590,9 +586,8 @@ def cmd_configure(env_path: Optional[str] = None, read: Callable[[str], str] = i
     except (EOFError, KeyboardInterrupt):
         say("\nAnnulé. Rien n'a été modifié.")
         return 1
-    for k, v in values.items():
-        tgc.set_env_var(path, k, v)
-        os.environ[k] = v
+    tgc.set_env_vars(path, values)
+    os.environ.update(values)
     say(f"✅ Réglages enregistrés dans {path}. Test : python trendguard_bot.py alerts tester")
     return 0
 

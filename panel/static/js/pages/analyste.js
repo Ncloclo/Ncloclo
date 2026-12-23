@@ -5,7 +5,7 @@
 // prévisions d'entraînement donnent la calibration. La partie IA s'allume
 // quand une IA est configurée et activée. Information seulement : aucun ordre.
 
-import { $, $$, api, el, fdate, ftime, nf, table } from "../core.js";
+import { $, $$, api, el, fdate, ftime, nf, table, verbatim } from "../core.js";
 import { register } from "../navigation.js";
 
 const FILTERS = [["all", "Toutes"], ["signal", "Alertes et surveillance"], ["energie", "Énergie"],
@@ -98,11 +98,10 @@ function bar(v) {
 function card(a) {
   const c = el("article", "an-card " + a.statut);
   c.dataset.market = a.marche;
-  const h = el("div", "an-head"), name = el("h3", "", a.nom);
-  name.setAttribute("translate", "no");
+  const h = el("div", "an-head");
   const [cls, label] = STATUS[a.statut] || STATUS.rien;
   const title = el("div", "an-title");
-  title.append(name, el("span", "sub", DOMAIN[a.domaine] || ""));
+  title.append(verbatim("h3", "", a.nom), el("span", "sub", DOMAIN[a.domaine] || ""));
   h.append(title, el("span", "tag " + cls, label));
   const line = el("p", "an-line");
   const arrow = a.direction === "haussier" ? "▲" : a.direction === "baissier" ? "▼" : "◆";

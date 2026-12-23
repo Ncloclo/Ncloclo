@@ -47,12 +47,13 @@ import pandas as pd
 
 import v29
 
-from . import autonomy, evenements
+from . import autonomy, cot, enso, evenements, savoir
 from . import multi_actifs as ma
+from .config import load_guard_config_from_env
 from .texte import fr, jour, jour_heure
 
 KEY = "analyste"                                  # méta du noyau de savoir : la dernière vue
-CACHE = os.path.join(v29.APP_DIR, "data_analyste")
+CACHE = os.path.join(v29.FILES_DIR, "data_analyste")
 MEMORY_FILE = "memoire.json"                      # mémoire de l'analyste : journal, scorecards, prévisions
 HORIZON = 20                                      # séances : thèse « moyen terme (1-6 semaines) »
 TRAINING = 5                                      # séances : prévisions d'entraînement
@@ -550,7 +551,6 @@ def expert_positionnement(code: str, cot_book: Any, now: datetime) -> Opinion:
     """L'analyste positionnement (prompt, §5) : le rapport COT de la CFTC
     (`cot.py`). Il ne vote qu'aux extrêmes de l'indice COT ; ailleurs il
     informe sans voter, et s'abstient sans rapport frais."""
-    from . import cot
     o = cot.opinion(code, cot_book, now)
     args = (Arg("positionnement", o["texte"], "D"),) if o["texte"] else ()
     return Opinion("positionnement", float(o["avis"]), args, o["changerait"], abstains=not o["vote"],
@@ -562,7 +562,6 @@ def expert_climat(code: str, enso_book: Any, now: datetime) -> Opinion:
     Niña lue chez la NOAA (`enso.py`) et son effet habituel sur ce marché. Il
     informe sans voter : l'effet n'est pas mesuré par le bot et peut être déjà
     dans le prix."""
-    from . import enso
     o = enso.opinion(code, enso_book, now)
     args = tuple(a for a in (Arg("meteo", o["donnee"], "D") if o["donnee"] else None,
                              Arg("meteo", o["effet"], "C") if o["effet"] else None) if a)
@@ -885,8 +884,8 @@ def gaps(state: Dict[str, Any], analyses: Sequence[Dict[str, Any]], rel: Sequenc
 # ══════════════════════════════════════════════════════════════════════
 
 def load_state(cache: str = CACHE) -> Dict[str, Any]:
-    state = autonomy.read_json(os.path.join(cache, MEMORY_FILE))
-    return state if isinstance(state, dict) else {}
+    """La mémoire de l'analyste, que ses appelants réécrivent ensuite."""
+    return autonomy.read_to_rewrite(os.path.join(cache, MEMORY_FILE))
 
 
 def save_state(state: Dict[str, Any], cache: str = CACHE) -> None:
@@ -963,7 +962,6 @@ def books_of(memory: Any, now: datetime) -> Dict[str, Any]:
     """Ce que le noyau de savoir garde pour l'analyste : actualités des trois
     derniers jours, calendrier, positionnement des fonds (COT), climat (ENSO).
     Le cycle quotidien et la commande lisent les mêmes."""
-    from . import cot, enso
     return {"headlines": headlines_of(memory, now), "events_book": memory.get(evenements.KEY),
             "cot_book": memory.get(cot.KEY), "enso_book": memory.get(enso.KEY)}
 
@@ -1054,11 +1052,9 @@ def render(v: Dict[str, Any]) -> str:
 def _saved_books(now: datetime) -> Dict[str, Any]:
     """Les carnets du noyau de savoir de ce PC, pour la commande ; rien s'il
     est illisible (l'analyse se fait alors sans eux, comme avant)."""
-    from . import savoir
-    from .config import load_guard_config_from_env
     try:
         memory = savoir.Memory(load_guard_config_from_env().savoir_db or savoir.DEFAULT_DB)
-    except Exception:
+    except Exception:                        # base absente ou illisible : analyse sans ces carnets
         return {}
     try:
         return books_of(memory, now)
@@ -1072,7 +1068,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="trendguard_bot.py analyste", description=__doc__.split("\n\n")[0])
     ap.add_argument("action", nargs="?", default="etat",
                     help="etat (défaut), lire (analyse maintenant), un marché, ou ia [etat | <tâche> <demande>]")
-    ap.add_argument("--data", default=os.path.join(v29.APP_DIR, "data_multi"))
+    ap.add_argument("--data", default=os.path.join(v29.FILES_DIR, "data_multi"))
     raw = list(sys.argv[1:] if argv is None else argv)
     if raw[:1] == ["ia"]:
         from . import analyste_ia

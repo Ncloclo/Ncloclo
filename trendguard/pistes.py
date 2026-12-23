@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 
 from . import trend_strategy as ts
+from .market_watch import cadence_due
 from .texte import fr, jour
 
 KEY = "bibliotheque_verdicts"       # méta du noyau de savoir (à part : jamais écrasée par une lecture)
@@ -123,7 +124,6 @@ def store(memory: Any, results: Dict[str, Dict[str, Any]], today: str) -> Dict[s
 
 def due(book: Any, today: str) -> bool:
     """À refaire : jamais fait, ou fait il y a au moins EVERY_DAYS jours."""
-    from .market_watch import cadence_due
     return cadence_due(book, today, EVERY_DAYS)
 
 

@@ -20,10 +20,13 @@ import html
 import os
 import re
 import time
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
+
+from .commun import session_day as closed_session
+from .market_watch import refresh_book, session_due
 
 INDICES_URL = "https://www.brvm.org/fr/indices"
 STOCKS_URL = "https://www.brvm.org/fr/cours-actions/0"
@@ -85,24 +88,13 @@ def parse_stocks(page: str) -> List[Dict[str, Any]]:
 def session_day(now: datetime) -> str:
     """La séance que montre la page : aujourd'hui après la clôture d'un jour
     de semaine, sinon le dernier jour de semaine passé."""
-    day = now if (now.hour, now.minute) >= READ_AFTER else now - timedelta(days=1)
-    while day.weekday() >= 5:
-        day -= timedelta(days=1)
-    return day.date().isoformat()
+    return closed_session(now, READ_AFTER)
 
 
 def due(book: Any, now: datetime) -> bool:
     """À relire une fois par séance, après la clôture ; trois heures après une
     panne."""
-    if not isinstance(book, dict) or not book.get("tried_at"):
-        return True
-    try:
-        when = datetime.fromisoformat(book["tried_at"])
-    except ValueError:
-        return True
-    if book.get("error"):
-        return (now - when).total_seconds() >= 3600 * RETRY_HOURS
-    return session_day(now) != book.get("read_for")
+    return session_due(book, now, session_day(now), RETRY_HOURS)
 
 
 def _fingerprint(indices: List[Dict[str, Any]], stocks: List[Dict[str, Any]]) -> str:
@@ -137,7 +129,6 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, force: bool = 
     """Une lecture par séance : indices, activité, actions ; la séance entre
     dans l'historique du bot, sauf si la page n'a pas changé (jour férié).
     Une panne est notée, jamais bloquante."""
-    from .market_watch import refresh_book
 
     def read(book: Dict[str, Any]) -> None:
         indices, activity = parse_indices(fetch(INDICES_URL).decode("utf-8", "replace"))

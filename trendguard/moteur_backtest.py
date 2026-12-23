@@ -50,7 +50,8 @@ import v29
 
 from . import moteur_strategie as ms
 from . import trend_strategy as ts
-from .contrats import NO_GUARANTEE, BacktestResult
+from .commun import moments
+from .contrats_analyse import NO_GUARANTEE, BacktestResult
 from .registre import fingerprint, git_version
 from .texte import fr, fr_plain, jour
 
@@ -218,16 +219,6 @@ def validate_data(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: ts.Tre
 # ---------- Statistique (§39-40) ----------
 
 _N = NormalDist()
-
-
-def moments(x: np.ndarray) -> Tuple[float, float, float, float]:
-    """Moyenne, écart-type, asymétrie, aplatissement (3 pour une loi normale)."""
-    x = np.asarray(x, dtype=float)
-    m, s = float(x.mean()), float(x.std(ddof=1))
-    if s <= 0:
-        return m, 0.0, 0.0, 3.0
-    z = (x - m) / s
-    return m, s, float((z ** 3).mean()), float((z ** 4).mean())
 
 
 def sharpe_stats(daily: np.ndarray, trials: int = 1, trials_var: Optional[float] = None) -> Dict[str, Any]:
@@ -788,43 +779,75 @@ def report_accepted(text: Optional[str]) -> bool:
     return bool(m) and m.group(1).strip() in {STATUS_FR[s] for s in ACCEPTED}
 
 
-def render(r: Dict[str, Any]) -> str:
-    """Le rapport du backtest (§55) en Markdown : résumé, stratégie, données,
-    configuration, exécution et coûts, performance, hors échantillon,
-    robustesse, Monte-Carlo, stress, capacité, régimes, références,
-    statistique, biais, verdict, limites."""
-    v, m, s = r["verdict"], r["manifest"], r["stats"]
-    q = r["quality"]
+def _head(r: Dict[str, Any]) -> List[str]:
+    """Titre, commande et date des données."""
     lines = ["# Validation du backtest de la règle (moteur de backtest, étape 10)", "",
              f"Rapport reproductible : `python trendguard_bot.py validation --cache data_binance --out "
-             f"docs/VALIDATION.md`. Données Binance jusqu'au {jour(r['config']['end'])}.", "",
-             "## 1. Résumé", "",
+             f"docs/VALIDATION.md`. Données Binance jusqu'au {jour(r['config']['end'])}."]
+    return lines
+
+
+def _summary(r: Dict[str, Any]) -> List[str]:
+    """1. Résumé : verdict, réserves, rejets."""
+    q = r["quality"]
+    v = r["verdict"]
+    lines = ["", "## 1. Résumé", "",
              f"Verdict : **{STATUS_FR[v['status']]}**, {READY_FR[v['readiness']]}. Note de qualité "
              f"{fr(q['score'] * 100, '.0f')}/100.", ""]
     lines += [f"- Réserve : {w}" for w in v["warnings"]] + [f"- Rejet : {x}" for x in v["rejections"]]
-    lines += ["", f"> {NO_GUARANTEE}", "", "## 2. Stratégie et données", "",
-              f"Fiche `{m['strategy_id']}` v{m['strategy_version']} (empreinte {m['spec_hash']}) : "
-              + ("prête pour le backtest." if r["strategy"]["status"] == "READY_FOR_BACKTEST" else "BLOQUÉE."),
-              f"Données : {jour(m['dataset']['first'])} → {jour(m['dataset']['last'])}, {len(m['dataset']['assets'])} cryptos, "
-              f"empreinte {m['dataset']['hash']} ; note {fr(r['data']['score'], '.0f')}/100 ({r['data']['status']}).",
-              settings_text(r["config"]["params"]),
-              "", "| Contrôle des données | Résultat | Détail |", "| --- | --- | --- |"]
+    lines += ["", f"> {NO_GUARANTEE}"]
+    return lines
+
+
+def _data(r: Dict[str, Any]) -> List[str]:
+    """2. Stratégie et données."""
+    m = r["manifest"]
+    lines = ["", "## 2. Stratégie et données", "",
+             f"Fiche `{m['strategy_id']}` v{m['strategy_version']} (empreinte {m['spec_hash']}) : "
+             + ("prête pour le backtest." if r["strategy"]["status"] == "READY_FOR_BACKTEST" else "BLOQUÉE."),
+             f"Données : {jour(m['dataset']['first'])} → {jour(m['dataset']['last'])}, {len(m['dataset']['assets'])} cryptos, "
+             f"empreinte {m['dataset']['hash']} ; note {fr(r['data']['score'], '.0f')}/100 ({r['data']['status']}).",
+             settings_text(r["config"]["params"]),
+             "", "| Contrôle des données | Résultat | Détail |", "| --- | --- | --- |"]
     lines += [f"| {n} | {'✓' if ok else '✗' if crit else '!'} | {d} |" for n, ok, crit, d in r["data"]["checks"]]
-    lines += ["", "## 3. Configuration et manifeste", "",
-              f"Moteur {m['engine_version']}, code `{m['git']}` (empreinte {m['code_hash']}), configuration "
-              f"{m['config_hash']}, environnement {m['environment_hash']} (Python {m['environment']['python']}, "
-              f"numpy {m['environment']['numpy']}, pandas {m['environment']['pandas']}), graine {m['seed']}. "
-              f"Résultat {m['result_hash']} ; refait : " + ("identique." if r["reproducible"] else "DIFFÉRENT."),
-              "", "## 4. Exécution et coûts", ""]
+    return lines
+
+
+def _setup(r: Dict[str, Any]) -> List[str]:
+    """3. Configuration et manifeste."""
+    m = r["manifest"]
+    lines = ["", "## 3. Configuration et manifeste", "",
+             f"Moteur {m['engine_version']}, code `{m['git']}` (empreinte {m['code_hash']}), configuration "
+             f"{m['config_hash']}, environnement {m['environment_hash']} (Python {m['environment']['python']}, "
+             f"numpy {m['environment']['numpy']}, pandas {m['environment']['pandas']}), graine {m['seed']}. "
+             f"Résultat {m['result_hash']} ; refait : " + ("identique." if r["reproducible"] else "DIFFÉRENT.")]
+    return lines
+
+
+def _costs_model(r: Dict[str, Any]) -> List[str]:
+    """4. Exécution et coûts."""
+    lines = ["", "## 4. Exécution et coûts", ""]
     lines += [f"- {MODELS_FR[k]} : {r['config'][k]}" for k in MODELS_FR]
-    lines += ["", "## 5. Performance et risque", "", "| Période | CAGR | Pire baisse | Sharpe | Calmar | Trades |",
-              "| --- | --- | --- | --- | --- | --- |", _row("2018-2022 (apprentissage)", r["is"]),
-              _row("Depuis 2023 (hors échantillon)", r["oos"]), _row("2018 → aujourd'hui", r["full"]), ""]
+    return lines
+
+
+def _performance(r: Dict[str, Any]) -> List[str]:
+    """5. Performance et risque."""
+    lines = ["", "## 5. Performance et risque", "", "| Période | CAGR | Pire baisse | Sharpe | Calmar | Trades |",
+             "| --- | --- | --- | --- | --- | --- |", _row("2018-2022 (apprentissage)", r["is"]),
+             _row("Depuis 2023 (hors échantillon)", r["oos"]), _row("2018 → aujourd'hui", r["full"]), ""]
     f = r["full"]
     lines += [f"Gagnants {fr(f.get('win_rate_pct', 0), '.0f')} %, gain moyen {fr(f.get('avg_win_r', 0), '.2f')} R, "
               f"perte moyenne {fr(f.get('avg_loss_r', 0), '.2f')} R, espérance {fr(f.get('expectancy_r', 0), '+.2f')} R "
               f"par trade (frais compris), facteur de profit {fr(f.get('profit_factor', 0), '.2f')}, "
-              f"durée moyenne {fr(f.get('avg_days', 0), '.0f')} jours.", "", "## 6. Hors échantillon et walk-forward", ""]
+              f"durée moyenne {fr(f.get('avg_days', 0), '.0f')} jours."]
+    return lines
+
+
+def _out_of_sample(r: Dict[str, Any]) -> List[str]:
+    """6. Hors échantillon et walk-forward."""
+    v = r["verdict"]
+    lines = ["", "## 6. Hors échantillon et walk-forward", ""]
     ratio = v["oos_ratio"]
     lines.append("Sharpe depuis 2023 / Sharpe 2018-2022 : " + (fr(ratio, ".2f") if ratio is not None else "non mesurable")
                  + f" ; risque de sur-ajustement {r['overfitting']['level']}"
@@ -834,21 +857,37 @@ def render(r: Dict[str, Any]) -> str:
                  f"Walk-forward 2020 → aujourd'hui (réglages choisis sur les 3 années précédentes, testés 6 mois) : "
                  f"{wf['positive']}/{wf['windows']} fenêtres en gain, CAGR enchaîné {fr(wf['cagr_pct'], '+.1f')} %, "
                  f"pire baisse {fr(wf['max_dd_pct'], '.1f')} %, réglages changés {wf['changes']} fois.")
+    return lines
+
+
+def _plateau(r: Dict[str, Any]) -> List[str]:
+    """7. Robustesse : réglages voisins."""
     nb = r["neighbours"]
-    lines += ["", "## 7. Robustesse : réglages voisins", ""]
+    lines = ["", "## 7. Robustesse : réglages voisins", ""]
     lines.append("Non mesurée (rapport rapide)." if nb is None else
                  f"{nb['n']} réglages voisins : {fr(nb['plateau'] * 100, '.0f')} % gagnants sur les deux époques ; "
                  f"probabilité de sur-ajustement (PBO, {nb['pbo_detail']['combos']} découpages) "
                  f"{fr((nb['pbo'] or 0) * 100, '.0f')} % ; après correction des tests multiples, "
                  f"{nb['significant_holm']} voisins restent significatifs (Holm), {nb['significant_bh']} (BH).")
+    return lines
+
+
+def _paths(r: Dict[str, Any]) -> List[str]:
+    """8. Monte-Carlo."""
     mc = r["monte_carlo"]
-    lines += ["", "## 8. Monte-Carlo", "",
-              f"{mc['sims']} trajectoires de trois ans par blocs de 30 jours : rendement médian "
-              f"{fr(mc['ret_p50'], '+.0f')} % (5 % pires : {fr(mc['ret_p5'], '+.0f')} %), en perte "
-              f"{fr(mc['prob_loss'] * 100, '.0f')} % des fois ; pire baisse médiane {fr(mc['dd_p50'], '.0f')} %, "
-              f"{fr(mc['dd_p95'], '.0f')} % une fois sur 20 ; −40 % (arrêt d'urgence) atteint "
-              f"{fr(mc['p_ruin'] * 100, '.0f')} % des fois.", "", "## 9. Stress : coûts, glissement, retard", "",
-              "| Épreuve | CAGR 2018-2022 | CAGR depuis 2023 | Sharpe depuis 2023 |", "| --- | --- | --- | --- |"]
+    lines = ["", "## 8. Monte-Carlo", "",
+             f"{mc['sims']} trajectoires de trois ans par blocs de 30 jours : rendement médian "
+             f"{fr(mc['ret_p50'], '+.0f')} % (5 % pires : {fr(mc['ret_p5'], '+.0f')} %), en perte "
+             f"{fr(mc['prob_loss'] * 100, '.0f')} % des fois ; pire baisse médiane {fr(mc['dd_p50'], '.0f')} %, "
+             f"{fr(mc['dd_p95'], '.0f')} % une fois sur 20 ; −40 % (arrêt d'urgence) atteint "
+             f"{fr(mc['p_ruin'] * 100, '.0f')} % des fois."]
+    return lines
+
+
+def _stress(r: Dict[str, Any]) -> List[str]:
+    """9. Stress : coûts, glissement, retard."""
+    lines = ["", "## 9. Stress : coûts, glissement, retard", "",
+             "| Épreuve | CAGR 2018-2022 | CAGR depuis 2023 | Sharpe depuis 2023 |", "| --- | --- | --- | --- |"]
     for x in r["costs"]:
         lines.append(f"| Frais et glissement × {fr_plain(x['multiplier'])} | {fr(x['is'].get('cagr_pct', 0), '+.1f')} % | "
                      f"{fr(x['oos'].get('cagr_pct', 0), '+.1f')} % | {fr(x['oos'].get('sharpe', 0), '.2f')} |")
@@ -858,28 +897,51 @@ def render(r: Dict[str, Any]) -> str:
     for x in r["latency"][1:]:
         lines.append(f"| Achats {x['delay']} jour(s) en retard | {fr(x['is'].get('cagr_pct', 0), '+.1f')} % | "
                      f"{fr(x['oos'].get('cagr_pct', 0), '+.1f')} % | {fr(x['oos'].get('sharpe', 0), '.2f')} |")
-    lines += ["", "## 10. Capacité (depuis 2023)", "",
-              "| Capital | Part du volume (médiane, 95 %) | Impact estimé | CAGR | Sharpe | Réaliste |",
-              "| --- | --- | --- | --- | --- | --- |"]
+    return lines
+
+
+def _capacity(r: Dict[str, Any]) -> List[str]:
+    """10. Capacité."""
+    lines = ["", "## 10. Capacité (depuis 2023)", "",
+             "| Capital | Part du volume (médiane, 95 %) | Impact estimé | CAGR | Sharpe | Réaliste |",
+             "| --- | --- | --- | --- | --- | --- |"]
     for x in r["capacity"]:
         lines.append(f"| {fr(x['capital'], ',.0f')} USDT | {fr(x['participation_median'] * 100, '.3f')} % ; "
                      f"{fr(x['participation_p95'] * 100, '.3f')} % | {fr(x['impact_pct'], '.3f')} % | "
                      f"{fr(x['cagr_pct'], '+.1f')} % | {fr(x['sharpe'], '.2f')} | {'oui' if x['ok'] else 'non'} |")
-    lines += ["", "## 11. Régimes", "", "| Régime | Jours | Rendement | Sharpe | Pire jour | Achats |",
-              "| --- | --- | --- | --- | --- | --- |"]
+    return lines
+
+
+def _by_regime(r: Dict[str, Any]) -> List[str]:
+    """11. Régimes."""
+    lines = ["", "## 11. Régimes", "", "| Régime | Jours | Rendement | Sharpe | Pire jour | Achats |",
+             "| --- | --- | --- | --- | --- | --- |"]
     lines += [f"| {x['regime']} | {x['days']} | {fr(x['return_pct'], '+.0f')} % | {fr(x['sharpe'], '.2f')} | "
               f"{fr(x['worst_day_pct'], '.1f')} % | {x['trades']} |" for x in r["regimes"]]
-    b, rd = r["benchmarks"]["btc"], r["random"]
-    lines += ["", "## 12. Références", "",
-              f"BTC acheté et gardé : CAGR {fr(b.get('cagr_pct', 0), '+.1f')} %, pire baisse "
-              f"{fr(b.get('max_dd_pct', 0), '.1f')} % ; face à lui, la règle : alpha {fr(b['alpha_pct'], '+.1f')} %/an, "
-              f"bêta {fr(b['beta'], '.2f')}, corrélation {fr(b['correlation'], '.2f')}, capture haussière "
-              f"{fr(b['up_capture'] * 100, '.0f')} %, baissière {fr(b['down_capture'] * 100, '.0f')} %.",
-              f"Panier des cryptos à parts égales : CAGR {fr(r['benchmarks']['basket'].get('cagr_pct', 0), '+.1f')} %, "
-              f"pire baisse {fr(r['benchmarks']['basket'].get('max_dd_pct', 0), '.1f')} %.",
-              f"Achats au hasard au même rythme ({rd['runs']} tirages) : CAGR médian {fr(rd['cagr_median'], '+.1f')} %, "
-              f"Sharpe médian {fr(rd['sharpe_median'], '.2f')} ; la règle fait mieux {rd['beaten']} fois sur "
-              f"{rd['runs']}.", "", "## 13. Statistique", ""]
+    return lines
+
+
+def _references(r: Dict[str, Any]) -> List[str]:
+    """12. Références : BTC, panier, achats au hasard."""
+    b = r["benchmarks"]["btc"]
+    rd = r["random"]
+    lines = ["", "## 12. Références", "",
+             f"BTC acheté et gardé : CAGR {fr(b.get('cagr_pct', 0), '+.1f')} %, pire baisse "
+             f"{fr(b.get('max_dd_pct', 0), '.1f')} % ; face à lui, la règle : alpha {fr(b['alpha_pct'], '+.1f')} %/an, "
+             f"bêta {fr(b['beta'], '.2f')}, corrélation {fr(b['correlation'], '.2f')}, capture haussière "
+             f"{fr(b['up_capture'] * 100, '.0f')} %, baissière {fr(b['down_capture'] * 100, '.0f')} %.",
+             f"Panier des cryptos à parts égales : CAGR {fr(r['benchmarks']['basket'].get('cagr_pct', 0), '+.1f')} %, "
+             f"pire baisse {fr(r['benchmarks']['basket'].get('max_dd_pct', 0), '.1f')} %.",
+             f"Achats au hasard au même rythme ({rd['runs']} tirages) : CAGR médian {fr(rd['cagr_median'], '+.1f')} %, "
+             f"Sharpe médian {fr(rd['sharpe_median'], '.2f')} ; la règle fait mieux {rd['beaten']} fois sur "
+             f"{rd['runs']}."]
+    return lines
+
+
+def _statistics(r: Dict[str, Any]) -> List[str]:
+    """13. Statistique."""
+    s = r["stats"]
+    lines = ["", "## 13. Statistique", ""]
     ci = s.get("ci_sharpe_bootstrap", (0, 0))
     lines.append(f"Sharpe {fr(s.get('sharpe', 0), '.2f')} (intervalle à 95 % par blocs : {fr(ci[0], '.2f')} à "
                  f"{fr(ci[1], '.2f')}), t = {fr(s.get('t', 0), '.2f')}, p-valeur {fr(s.get('p_value', 1), '.4f')} ; "
@@ -887,15 +949,45 @@ def render(r: Dict[str, Any]) -> str:
                  + (f" ; dégonflé pour {s['trials']} essais {fr(s['dsr'] * 100, '.1f')} % (seuil du hasard "
                     f"{fr(s['sr0_annual'], '.2f')}), pour 100 essais (compte prudent) "
                     f"{fr((s.get('dsr_prudent') or 0) * 100, '.1f')} %" if s.get("dsr") is not None else "") + ".")
-    lines += ["", "## 14. Contrôles de biais (équipe rouge)", ""]
+    return lines
+
+
+def _red_team(r: Dict[str, Any]) -> List[str]:
+    """14. Contrôles de biais."""
+    lines = ["", "## 14. Contrôles de biais (équipe rouge)", ""]
     lines += [f"- {'✓' if ok else '✗'} {n} : {d}" for n, ok, d in r["red_team"]["findings"]]
-    lines += ["", "## 15. Prêt pour le moteur de risque ?", "", "| Critère | Résultat |", "| --- | --- |"]
+    return lines
+
+
+def _checklist(r: Dict[str, Any]) -> List[str]:
+    """15. Prêt pour le moteur de risque ?"""
+    v = r["verdict"]
+    q = r["quality"]
+    lines = ["", "## 15. Prêt pour le moteur de risque ?", "", "| Critère | Résultat |", "| --- | --- |"]
     lines += [f"| {n} | {x} |" for n, x in v["checklist"]]
     lines += ["", f"Note de qualité {fr(q['score'] * 100, '.0f')}/100 (" + ", ".join(
-        f"{QUALITY_FR[k]} {fr(val * 100, '.0f')}" for k, val in q["components"].items()) + f" ; {q['version']}).",
-        "", "## 16. Limites", ""]
+        f"{QUALITY_FR[k]} {fr(val * 100, '.0f')}" for k, val in q["components"].items()) + f" ; {q['version']})."]
+    return lines
+
+
+def _limits(r: Dict[str, Any]) -> List[str]:
+    """16. Limites."""
+    lines = ["", "## 16. Limites", ""]
     lines += [f"- {x}" for x in LIMITATIONS]
-    return "\n".join(lines)
+    return lines
+
+
+SECTIONS = (_head, _summary, _data, _setup, _costs_model, _performance, _out_of_sample, _plateau,
+            _paths, _stress, _capacity, _by_regime, _references, _statistics, _red_team, _checklist,
+            _limits)
+
+
+def render(r: Dict[str, Any]) -> str:
+    """Le rapport du backtest (§55) en Markdown : résumé, stratégie, données,
+    configuration, exécution et coûts, performance, hors échantillon,
+    robustesse, Monte-Carlo, stress, capacité, régimes, références,
+    statistique, biais, verdict, limites."""
+    return "\n".join(line for part in SECTIONS for line in part(r))
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -904,7 +996,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .config import load_guard_config_from_env
     from .evolution import load_history, params_for
     ap = argparse.ArgumentParser(description="Moteur de backtest de TrendGuard : validation de la règle")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     ap.add_argument("--rapide", action="store_true")
     ap.add_argument("--graine", type=int, default=7)
@@ -916,7 +1008,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     text = render(r)
     if args.out:
         os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
-        with open(args.out, "w", encoding="utf-8") as fh:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text + "\n")
     print(text)
     return 0 if r["verdict"]["status"] in ACCEPTED else 1

@@ -26,7 +26,7 @@ import pandas as pd
 
 from research.commun import load_binance, study_args
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 
 def run_variant(close: pd.DataFrame, volume: pd.DataFrame, pre, p: ts.TrendParams,
@@ -106,7 +106,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         a = run_variant(close, volume, pre, p, *is_p, **kw)
         b = run_variant(close, volume, pre, p, *oos_p, **kw)
         print(f"| {name} | {f(a)} | {f(b)} |")
-    print(f"\nIS = {is_p[0]} → {is_p[1]} ; OOS = {oos_p[0]} → {oos_p[1]} (Binance, "
+    print(f"\nIS = {jour(is_p[0])} → {jour(is_p[1])} ; OOS = {jour(oos_p[0])} → {jour(oos_p[1])} (Binance, "
           f"{len(close.columns)} paires)")
     return 0
 

@@ -23,7 +23,7 @@ import numpy as np
 from research.commun import load_binance, study_args
 from trendguard import evolution
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 PROFILE = ((0.10, 0.5),)
 
@@ -65,7 +65,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     pre = ts.precompute(close, volume, base)
     eras = [("2018-01-01", "2022-12-31"), ("2023-01-01", end)]
     btc_ret = close["btc"].pct_change().values
-    print(f"Données Binance jusqu'au {end}, profil prudent du bot.\n")
+    print(f"Données Binance jusqu'au {jour(end)}, profil prudent du bot.\n")
     print("| Règle | 2018-22 rendement | baisse | Calmar | depuis 2023 rendement | baisse | Calmar | "
           "hasard 1 fois sur 20 | jours sans achat |")
     print("|---|---|---|---|---|---|---|---|---|")

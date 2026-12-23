@@ -1,6 +1,6 @@
 # Laboratoire quantitatif de TrendGuard
 
-Tiré des cours journaliers de Binance (2017-08-17 → 2026-10-07, 21 cryptos) par
+Tiré des cours journaliers de Binance (17/08/2017 → 07/10/2026, 21 cryptos) par
 `python trendguard_bot.py quant` (étape 8 du prompt maître,
 [`MOTEUR_QUANT.md`](MOTEUR_QUANT.md)). Consultatif : rien ici ne change la
 règle.
@@ -39,27 +39,27 @@ règle.
 
 | Crypto | depuis | rendement annualisé | volatilité annualisée | asymétrie | aplatissement (excès) | pire jour | meilleur jour | loi | normalité |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| BTC | 2017-08-17 | +38 % | 67 % | −0,95 | 15,9 | −50 % | +20 % | Laplace | non normale |
-| ETH | 2017-08-17 | +26 % | 87 % | −0,88 | 12,1 | −59 % | +23 % | Laplace | non normale |
-| BNB | 2017-11-06 | +100 % | 93 % | +0,33 | 21,7 | −58 % | +53 % | Student | non normale |
-| XRP | 2018-05-04 | +6 % | 98 % | +0,59 | 18,8 | −54 % | +55 % | Student | non normale |
-| ADA | 2018-04-17 | +1 % | 99 % | +0,15 | 10,2 | −53 % | +54 % | Student | non normale |
-| DOGE | 2019-07-05 | +54 % | 125 % | +6,30 | 143,1 | −49 % | +159 % | Student | non normale |
-| TRX | 2018-06-11 | +26 % | 85 % | +0,25 | 32,9 | −57 % | +67 % | Student | non normale |
-| LINK | 2019-01-16 | +53 % | 107 % | −0,36 | 12,3 | −65 % | +49 % | Student | non normale |
-| LTC | 2017-12-13 | −15 % | 91 % | −0,60 | 9,3 | −49 % | +28 % | Student | non normale |
-| BCH | 2019-11-28 | +5 % | 96 % | −0,12 | 19,8 | −62 % | +46 % | Student | non normale |
-| XLM | 2018-05-31 | −5 % | 98 % | +1,09 | 16,8 | −46 % | +56 % | Student | non normale |
-| ETC | 2018-06-12 | −6 % | 98 % | −0,04 | 12,5 | −57 % | +36 % | Student | non normale |
-| ZEC | 2019-03-21 | +52 % | 112 % | −0,14 | 8,4 | −56 % | +49 % | Student | non normale |
-| DASH | 2019-03-28 | −7 % | 107 % | +0,43 | 11,5 | −49 % | +46 % | Student | non normale |
-| NEO | 2017-11-20 | −26 % | 107 % | −0,34 | 7,9 | −50 % | +37 % | Student | non normale |
-| XTZ | 2019-09-24 | −13 % | 102 % | −0,51 | 15,0 | −64 % | +40 % | Student | non normale |
-| ALGO | 2019-06-22 | −33 % | 111 % | −0,58 | 12,5 | −70 % | +41 % | Student | non normale |
-| DOT | 2020-08-18 | −15 % | 100 % | +0,25 | 9,9 | −48 % | +45 % | Student | non normale |
-| UNI | 2020-09-17 | +15 % | 114 % | +1,18 | 13,5 | −41 % | +69 % | Student | non normale |
-| AAVE | 2020-10-15 | +26 % | 109 % | +0,00 | 3,7 | −42 % | +28 % | Student | non normale |
-| ICP | 2021-05-11 | −58 % | 108 % | +0,13 | 6,1 | −36 % | +35 % | Student | non normale |
+| BTC | 17/08/2017 | +38 % | 67 % | −0,95 | 15,9 | −50 % | +20 % | Laplace | non normale |
+| ETH | 17/08/2017 | +26 % | 87 % | −0,88 | 12,1 | −59 % | +23 % | Laplace | non normale |
+| BNB | 06/11/2017 | +100 % | 93 % | +0,33 | 21,7 | −58 % | +53 % | Student | non normale |
+| XRP | 04/05/2018 | +6 % | 98 % | +0,59 | 18,8 | −54 % | +55 % | Student | non normale |
+| ADA | 17/04/2018 | +1 % | 99 % | +0,15 | 10,2 | −53 % | +54 % | Student | non normale |
+| DOGE | 05/07/2019 | +54 % | 125 % | +6,30 | 143,1 | −49 % | +159 % | Student | non normale |
+| TRX | 11/06/2018 | +26 % | 85 % | +0,25 | 32,9 | −57 % | +67 % | Student | non normale |
+| LINK | 16/01/2019 | +53 % | 107 % | −0,36 | 12,3 | −65 % | +49 % | Student | non normale |
+| LTC | 13/12/2017 | −15 % | 91 % | −0,60 | 9,3 | −49 % | +28 % | Student | non normale |
+| BCH | 28/11/2019 | +5 % | 96 % | −0,12 | 19,8 | −62 % | +46 % | Student | non normale |
+| XLM | 31/05/2018 | −5 % | 98 % | +1,09 | 16,8 | −46 % | +56 % | Student | non normale |
+| ETC | 12/06/2018 | −6 % | 98 % | −0,04 | 12,5 | −57 % | +36 % | Student | non normale |
+| ZEC | 21/03/2019 | +52 % | 112 % | −0,14 | 8,4 | −56 % | +49 % | Student | non normale |
+| DASH | 28/03/2019 | −7 % | 107 % | +0,43 | 11,5 | −49 % | +46 % | Student | non normale |
+| NEO | 20/11/2017 | −26 % | 107 % | −0,34 | 7,9 | −50 % | +37 % | Student | non normale |
+| XTZ | 24/09/2019 | −13 % | 102 % | −0,51 | 15,0 | −64 % | +40 % | Student | non normale |
+| ALGO | 22/06/2019 | −33 % | 111 % | −0,58 | 12,5 | −70 % | +41 % | Student | non normale |
+| DOT | 18/08/2020 | −15 % | 100 % | +0,25 | 9,9 | −48 % | +45 % | Student | non normale |
+| UNI | 17/09/2020 | +15 % | 114 % | +1,18 | 13,5 | −41 % | +69 % | Student | non normale |
+| AAVE | 15/10/2020 | +26 % | 109 % | +0,00 | 3,7 | −42 % | +28 % | Student | non normale |
+| ICP | 11/05/2021 | −58 % | 108 % | +0,13 | 6,1 | −36 % | +35 % | Student | non normale |
 
 BTC, lois ajustées (maximum de vraisemblance) :
 
@@ -171,7 +171,7 @@ même crypto achetable :
 | cassure seule | 60 j | 2 908 | +2,0 % | −2,0 % | 48 % | −0,5 % | +2,5 | −6,8 à +11,4 | 0,617 |
 
 Momentum de la règle (90 jours) et rendement des 30 jours suivants, 97 dates
-sans chevauchement (2018-08-22 → 2026-08-10) : coefficient d'information moyen
+sans chevauchement (22/08/2018 → 10/08/2026) : coefficient d'information moyen
 −0,009 (t −0,26, p 0,798) ; momentum positif moins négatif +0,0 points (p 0,977,
 51 dates).
 
@@ -189,25 +189,25 @@ de données probables 0, inexpliqués 14).
 
 | Crypto | jour | rendement | écart robuste | lecture |
 | --- | --- | --- | --- | --- |
-| DOGE | 2021-01-28 | +159 % | +50 | marché |
-| TRX | 2024-12-03 | +67 % | +31 | marché |
-| TRX | 2020-03-12 | −57 % | −27 | marché |
-| BTC | 2020-03-12 | −50 % | −23 | marché |
-| DOGE | 2021-04-16 | +70 % | +22 | marché |
-| BNB | 2020-03-12 | −58 % | −22 | marché |
-| BNB | 2021-02-19 | +53 % | +20 | marché |
-| ETH | 2020-03-12 | −59 % | −20 | marché |
-| DOGE | 2021-01-02 | +62 % | +20 | marché |
-| BCH | 2020-03-12 | −62 % | −19 | marché |
+| DOGE | 28/01/2021 | +159 % | +50 | marché |
+| TRX | 03/12/2024 | +67 % | +31 | marché |
+| TRX | 12/03/2020 | −57 % | −27 | marché |
+| BTC | 12/03/2020 | −50 % | −23 | marché |
+| DOGE | 16/04/2021 | +70 % | +22 | marché |
+| BNB | 12/03/2020 | −58 % | −22 | marché |
+| BNB | 19/02/2021 | +53 % | +20 | marché |
+| ETH | 12/03/2020 | −59 % | −20 | marché |
+| DOGE | 02/01/2021 | +62 % | +20 | marché |
+| BCH | 12/03/2020 | −62 % | −19 | marché |
 
-Ruptures de la volatilité de BTC (Inclán-Tiao) : 2017-12-06 (93 % → 130 %) ;
-2018-04-13 (130 % → 67 %) ; 2018-08-11 (67 % → 39 %) ; 2018-11-14 (39 % → 68
-%) ; 2019-04-02 (68 % → 92 %) ; 2019-07-19 (92 % → 58 %) ; 2020-03-08 (58 % →
-134 %) ; 2020-06-07 (134 % → 50 %) ; 2020-12-16 (50 % → 94 %) ; 2021-06-28 (94 %
-→ 69 %) ; 2022-06-20 (69 % → 62 %) ; 2022-11-12 (62 % → 49 %) ; 2023-03-30 (49 %
-→ 41 %) ; 2023-06-29 (41 % → 30 %) ; 2023-10-16 (30 % → 46 %) ; 2024-02-26 (46 %
-→ 65 %) ; 2024-05-27 (65 % → 50 %) ; 2025-04-12 (50 % → 31 %) ; 2025-09-25 (31 %
-→ 40 %) ; 2026-01-29 (40 % → 60 %) ; 2026-04-30 (60 % → 38 %).
+Ruptures de la volatilité de BTC (Inclán-Tiao) : 06/12/2017 (93 % → 130 %) ;
+13/04/2018 (130 % → 67 %) ; 11/08/2018 (67 % → 39 %) ; 14/11/2018 (39 % → 68
+%) ; 02/04/2019 (68 % → 92 %) ; 19/07/2019 (92 % → 58 %) ; 08/03/2020 (58 % →
+134 %) ; 07/06/2020 (134 % → 50 %) ; 16/12/2020 (50 % → 94 %) ; 28/06/2021 (94 %
+→ 69 %) ; 20/06/2022 (69 % → 62 %) ; 12/11/2022 (62 % → 49 %) ; 30/03/2023 (49 %
+→ 41 %) ; 29/06/2023 (41 % → 30 %) ; 16/10/2023 (30 % → 46 %) ; 26/02/2024 (46 %
+→ 65 %) ; 27/05/2024 (65 % → 50 %) ; 12/04/2025 (50 % → 31 %) ; 25/09/2025 (31 %
+→ 40 %) ; 29/01/2026 (40 % → 60 %) ; 30/04/2026 (60 % → 38 %).
 
 Modèle de Markov caché à deux états (BTC) : calme 33 % de volatilité, durée
 moyenne 8 jours ; agité 105 %, 4 jours ; BTC calme 70 % du temps. Accord avec le

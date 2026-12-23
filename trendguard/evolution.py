@@ -42,7 +42,6 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import itertools
-import json
 import math
 import os
 import sys
@@ -148,22 +147,20 @@ def state_path(gcfg: Any) -> str:
     return autonomy.sidecar(gcfg.lock_file, ".evolution.json")
 
 
-def load_state(path: str) -> Dict[str, Any]:
-    st: Dict[str, Any] = {}
-    if path:
-        try:
-            with open(path, encoding="utf-8") as fh:
-                raw = json.load(fh)
-            st = raw if isinstance(raw, dict) else {}
-        except (OSError, ValueError):
-            st = {}
+def load_state(path: str, read: Callable[[str], Dict[str, Any]] = autonomy.read_json) -> Dict[str, Any]:
+    """État de l'évolution, borné aux valeurs permises. `read` : read_json
+    pour afficher, read_strict pour le bot qui applique les réglages,
+    read_to_rewrite pour la routine qui réécrit l'état : pris à tort pour
+    vide, il perdrait niveau, réglages approuvés et historique."""
+    st = read(path) if path else {}
     try:
         st["level"] = min(max(int(st.get("level", 1)), 1), len(LEVELS))
         st["xp"] = max(int(st.get("xp", 0)), 0)
     except (TypeError, ValueError):
         st["level"], st["xp"] = 1, 0
     st["params"] = approved(st.get("params"))
-    st.setdefault("history", [])
+    if not isinstance(st.get("history"), list):
+        st["history"] = []
     return st
 
 
@@ -193,12 +190,20 @@ def apply(base: ts.TrendParams, over: Dict[str, float]) -> ts.TrendParams:
         return base
 
 
-def params_for(gcfg: Any) -> ts.TrendParams:
-    """Réglages en vigueur : ceux du .env, modifiés par l'évolution si elle
-    est activée (TG_EVOLUTION)."""
+def in_force(gcfg: Any, read: Callable[[str], Dict[str, Any]] = autonomy.read_json
+             ) -> Tuple[ts.TrendParams, float]:
+    """(réglages, palier de risque) en vigueur, lus en une fois : ceux du
+    .env, modifiés par l'évolution si elle est activée (TG_EVOLUTION)."""
     if not getattr(gcfg, "evolution", False) or not state_path(gcfg):
-        return gcfg.params
-    return apply(gcfg.params, load_state(state_path(gcfg))["params"])
+        return gcfg.params, 1.0
+    st = load_state(state_path(gcfg), read)
+    steps = risk_steps(gcfg.params, getattr(gcfg, "risk_max_pct", 0.02))
+    return apply(gcfg.params, st["params"]), risk_state(st, steps)["step"]
+
+
+def params_for(gcfg: Any) -> ts.TrendParams:
+    """Réglages en vigueur (cassure, stops, lecture du marché)."""
+    return in_force(gcfg)[0]
 
 
 def describe(cur: ts.TrendParams, change: Dict[str, float]) -> str:
@@ -465,15 +470,6 @@ def risk_state(st: Dict[str, Any], steps: List[float]) -> Dict[str, Any]:
     return r
 
 
-def risk_step_for(gcfg: Any) -> float:
-    """Palier de risque en vigueur (1.0 si l'évolution est désactivée) :
-    lu par le bot juste avant la décision quotidienne."""
-    if not getattr(gcfg, "evolution", False) or not state_path(gcfg):
-        return 1.0
-    steps = risk_steps(gcfg.params, getattr(gcfg, "risk_max_pct", 0.02))
-    return risk_state(load_state(state_path(gcfg)), steps)["step"]
-
-
 def _pct(p: ts.TrendParams, step: float) -> str:
     return fr(p.risk_pct * step * 100, "g") + " %"
 
@@ -555,7 +551,7 @@ def _risk_probation(r: Dict[str, Any], cur: ts.TrendParams, today: date,
                 "confirme", True)
     r.update(step=float(pr["old"]), rest_until=(today + timedelta(days=RISK_REST_DOWN)).isoformat())
     return (f"Essai raté : retour à {_pct(cur, pr['old'])} par achat ({versus}). Repos jusqu'au "
-            f"{r['rest_until']}.", "annule", True)
+            f"{jour(r['rest_until'])}.", "annule", True)
 
 
 def _risk_review(r: Dict[str, Any], cur: ts.TrendParams, today: date, judge: Callable[[], Judge],
@@ -669,6 +665,73 @@ def _register(record: Optional[Callable[[Dict[str, Any]], Any]], j: Judge, kind:
         print(f"Registre des expériences : expérience non notée ({type(e).__name__} : {e})")
 
 
+def _judge_trial(st: Dict[str, Any], base: ts.TrendParams, today: date, judge: Callable[[], Judge],
+                 note: Callable[..., None], record: Optional[Callable[[Dict[str, Any]], Any]]) -> None:
+    """Le réglage à l'essai : on attend la fin des 30 jours, puis il est
+    confirmé (et peut valoir une promotion) ou annulé, face aux anciens
+    réglages rejoués sur les mêmes jours."""
+    pr, day = st["probation"], today.isoformat()
+    lv = LEVELS[st["level"] - 1]
+    elapsed = (today - date.fromisoformat(pr["since"])).days
+    if elapsed < PROBATION_DAYS:
+        note(f"Période d'essai, jour {elapsed} sur {PROBATION_DAYS} : {pr['text']}.", "essai")
+        return
+    j = judge()
+    old, new = apply(base, pr["old"]), apply(base, pr["new"])
+    rn, ro = j.window_return(new, pr["since"], day), j.window_return(old, pr["since"], day)
+    st["probation"] = None
+    versus = (f"{fr(rn, '+.1f')} % en {elapsed} jours, contre {fr(ro, '+.1f')} % "
+              "avec les anciens réglages")
+    if rn >= ro - PROBATION_TOL:
+        st["xp"] += 1
+        text = f"Essai réussi : {pr['text']} ({versus}). Réglage confirmé."
+        if lv.promote_after and st["xp"] >= lv.promote_after and st["level"] < len(LEVELS):
+            st["level"] += 1
+            st["xp"] = 0
+            text += (f" Promotion : niveau {st['level']}, {LEVELS[st['level'] - 1].name} ; plus de liberté, "
+                     "épreuves plus exigeantes.")
+        st["rest_until"] = (today + timedelta(days=REST_AFTER_CONFIRM)).isoformat()
+        note(text, "confirme", alert=True)
+    else:
+        st["params"] = approved(pr["old"])
+        st["level"] = max(1, st["level"] - 1)
+        st["xp"] = 0
+        st["rest_until"] = (today + timedelta(days=REST_AFTER_REVERT)).isoformat()
+        note(f"Essai raté : {pr['text']} ({versus}). Retour aux anciens réglages à la "
+             f"prochaine décision ; niveau {st['level']}, {LEVELS[st['level'] - 1].name}.",
+             "annule", alert=True)
+    _register(record, j, "essai", {"ancien": old, "nouveau": new}, st["last_text"],
+              {"depuis": pr["since"], "rendement_nouveau": rn, "rendement_ancien": ro})
+
+
+def _try_neighbours(st: Dict[str, Any], base: ts.TrendParams, day: str, judge: Callable[[], Judge],
+                    note: Callable[..., None], record: Optional[Callable[[Dict[str, Any]], Any]]) -> Dict[str, Any]:
+    """Des réglages voisins sont éprouvés ; un seul entre à l'essai, s'il
+    réussit toutes les épreuves. Renvoie le compte rendu des épreuves."""
+    lv = LEVELS[st["level"] - 1]
+    cur = apply(base, st["params"])
+    res = search(judge(), cur, lv)
+    change, trials = res["chosen"], res.get("trials", [])
+    if change:
+        new = {k: v for k, v in {**st["params"], **change}.items() if v != getattr(base, k)}
+        text = describe(cur, change)
+        st["probation"] = {"since": day, "old": st["params"], "new": approved(new), "text": text}
+        st["params"] = approved(new)
+        note(f"Nouveau réglage adopté à la prochaine décision : {text}. Épreuves réussies : "
+             + ", ".join(t[0] for t in trials) + f". Essai de {PROBATION_DAYS} jours.",
+             "adopte", alert=True)
+    else:
+        why = (f" Le plus proche : {res['near']}." if res.get("near") and not res["failures"]
+               else f" {res['failures'][0]}." if res["failures"] else "")
+        note(f"{res['tried']} réglages essayés au niveau {lv.name} ; aucun ne réussit toutes "
+             f"les épreuves : le bot garde les siens.{why}", "garde")
+    tried = {"actuel": cur, **({"candidat": dataclasses.replace(cur, **change)} if change else {})}
+    _register(record, judge(), "evolution", tried, st["last_text"],
+              {"niveau": lv.name, "essayes": res["tried"], "premiere_epreuve": res["passed_first"],
+               "epreuves": [[t[0], bool(t[1]), t[2]] for t in trials]})
+    return {"tried": res["tried"], "passed_first": res["passed_first"], "trials": [list(t) for t in trials]}
+
+
 def run_daily(base: ts.TrendParams, path: str, today: date,
               judge_factory: Callable[[], Judge], storm: bool = False,
               notify: Callable[[str], None] = lambda _t: None,
@@ -683,13 +746,10 @@ def run_daily(base: ts.TrendParams, path: str, today: date,
     seul changement à l'essai à la fois, réglage ou palier. Chaque épreuve
     et chaque fin d'essai est notée par `record` (registre des expériences).
     État enregistré dans `path`, puis renvoyé."""
-    st = load_state(path)
+    st = load_state(path, autonomy.read_to_rewrite)
     day = today.isoformat()
     if st.get("last_run") == day and not force:
         return st
-    lv = LEVELS[st["level"] - 1]
-    cur = apply(base, st["params"])
-    report: Dict[str, Any] = {}
     judges: List[Judge] = []
 
     def judge() -> Judge:
@@ -706,73 +766,20 @@ def run_daily(base: ts.TrendParams, path: str, today: date,
             mark_change(st, text)
             notify(text)
 
-    pr = st.get("probation")
-    risk_trial = isinstance((st.get("risk") or {}).get("probation"), dict)
+    report: Dict[str, Any] = {}
     if storm:
         note("Tempête (arrêt d'urgence ou baisse de plus de 15 %) : aucun changement "
              "aujourd'hui, par sagesse.", "tempete")
-    elif isinstance(pr, dict):
-        elapsed = (today - date.fromisoformat(pr["since"])).days
-        if elapsed < PROBATION_DAYS:
-            note(f"Période d'essai, jour {elapsed} sur {PROBATION_DAYS} : {pr['text']}.", "essai")
-        else:
-            j = judge()
-            rn = j.window_return(apply(base, pr["new"]), pr["since"], day)
-            ro = j.window_return(apply(base, pr["old"]), pr["since"], day)
-            st["probation"] = None
-            versus = (f"{fr(rn, '+.1f')} % en {elapsed} jours, contre {fr(ro, '+.1f')} % "
-                      "avec les anciens réglages")
-            if rn >= ro - PROBATION_TOL:
-                st["xp"] += 1
-                text = f"Essai réussi : {pr['text']} ({versus}). Réglage confirmé."
-                if lv.promote_after and st["xp"] >= lv.promote_after and st["level"] < len(LEVELS):
-                    st["level"] += 1
-                    st["xp"] = 0
-                    nxt = LEVELS[st["level"] - 1]
-                    text += (f" Promotion : niveau {st['level']}, {nxt.name} ; plus de liberté, "
-                             "épreuves plus exigeantes.")
-                st["rest_until"] = (today + timedelta(days=REST_AFTER_CONFIRM)).isoformat()
-                note(text, "confirme", alert=True)
-            else:
-                st["params"] = approved(pr["old"])
-                st["level"] = max(1, st["level"] - 1)
-                st["xp"] = 0
-                st["rest_until"] = (today + timedelta(days=REST_AFTER_REVERT)).isoformat()
-                note(f"Essai raté : {pr['text']} ({versus}). Retour aux anciens réglages à la "
-                     f"prochaine décision ; niveau {st['level']}, {LEVELS[st['level'] - 1].name}.",
-                     "annule", alert=True)
-            _register(record, j, "essai", {"ancien": apply(base, pr["old"]), "nouveau": apply(base, pr["new"])},
-                      st["last_text"], {"depuis": pr["since"], "rendement_nouveau": rn, "rendement_ancien": ro})
+    elif isinstance(st.get("probation"), dict):
+        _judge_trial(st, base, today, judge, note, record)
     elif st.get("rest_until") and day < st["rest_until"]:
         note(f"Repos jusqu'au {jour(st['rest_until'])} : on laisse le marché juger le dernier "
              "changement.", "repos")
-    elif risk_trial:
+    elif isinstance((st.get("risk") or {}).get("probation"), dict):
         note("Le palier de risque est à l'essai : un seul changement à la fois, les réglages "
              "attendent la fin de l'essai.", "attend")
     else:
-        res = search(judge(), cur, lv)
-        report = {"tried": res["tried"], "passed_first": res["passed_first"],
-                  "trials": [list(t) for t in res.get("trials", [])]}
-        if res["chosen"]:
-            change = res["chosen"]
-            new = {k: v for k, v in {**st["params"], **change}.items() if v != getattr(base, k)}
-            text = describe(cur, change)
-            st["probation"] = {"since": day, "old": st["params"], "new": approved(new), "text": text}
-            st["params"] = approved(new)
-            note(f"Nouveau réglage adopté à la prochaine décision : {text}. Épreuves réussies : "
-                 + ", ".join(t[0] for t in res["trials"]) + f". Essai de {PROBATION_DAYS} jours.",
-                 "adopte", alert=True)
-        else:
-            why = (f" Le plus proche : {res['near']}." if res.get("near") and not res["failures"]
-                   else f" {res['failures'][0]}." if res["failures"] else "")
-            note(f"{res['tried']} réglages essayés au niveau {lv.name} ; aucun ne réussit toutes "
-                 f"les épreuves : le bot garde les siens.{why}", "garde")
-        tried = {"actuel": cur}
-        if res["chosen"]:
-            tried["candidat"] = dataclasses.replace(cur, **res["chosen"])
-        _register(record, judge(), "evolution", tried, st["last_text"],
-                  {"niveau": lv.name, "essayes": res["tried"], "premiere_epreuve": res["passed_first"],
-                   "epreuves": [[t[0], bool(t[1]), t[2]] for t in res.get("trials", [])]})
+        report = _try_neighbours(st, base, day, judge, note, record)
     if risk is not None:
         run_risk(st, apply(base, st["params"]), today, judge, risk["steps"], risk["kill"],
                  risk.get("dd"), risk.get("bull"), storm=storm,
@@ -786,7 +793,7 @@ def run_daily(base: ts.TrendParams, path: str, today: date,
 
 def reset(path: str, today: date) -> Dict[str, Any]:
     """Retour aux réglages d'origine (demandé par l'utilisateur)."""
-    st = load_state(path)
+    st = load_state(path, autonomy.read_to_rewrite)
     st.update(params={}, probation=None, level=1, xp=0,
               rest_until=(today + timedelta(days=REST_AFTER_RESET)).isoformat())
     r = risk_state(st, [1.0])
@@ -905,7 +912,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     """Ligne de commande de l'évolution encadrée : statut (défaut), routine
     quotidienne, examen (épreuves sans rien changer), retour aux réglages
     d'origine ou rappel des règles."""
-    from . import alerts
+    from . import alerts, deploiement
     from .config import load_guard_config_from_env
     ap = argparse.ArgumentParser(description="Évolution encadrée du bot TrendGuard")
     ap.add_argument("action", nargs="?", default="statut",
@@ -916,7 +923,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="(quotidien) baisse du capital depuis son plus haut (0.05 = 5 %%)")
     ap.add_argument("--marche", choices=["haussier", "baissier"], default=None,
                     help="(quotidien) marché lu par le bot à la décision")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     gcfg = load_guard_config_from_env()
@@ -933,6 +940,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.action in ("quotidien", "examen"):
         if args.action == "quotidien" and not gcfg.evolution:
             print(f"{stamp} Évolution désactivée (TG_EVOLUTION=false).")
+            return 0
+        if args.action == "quotidien" and deploiement.learning_frozen(gcfg):
+            print(f"{stamp} Évolution gelée au palier « {deploiement.STAGE_FR[deploiement.current(gcfg)]} » : aucun essai "
+                  "ni changement avec de l'argent réel avant la production.")
             return 0
 
         def judge() -> Judge:
@@ -980,13 +991,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     if st.get("probation"):
         print(f"En essai depuis le {jour_heure(st['probation']['since'])} : {st['probation']['text']}")
     for h in st["history"][-10:]:
-        print(f"  {h['day']} · {h['text']}")
+        print(f"  {jour(h['day'])} · {h['text']}")
     steps = risk_steps(gcfg.params, gcfg.risk_max_pct)
     r = risk_state(st, steps)
     print(f"\nPalier de risque : {_pct(gcfg.params, r['step'])} par achat (au plus "
           f"{_pct(gcfg.params, steps[-1])}, TG_RISK_MAX_PCT)")
     for h in r["history"][-5:]:
-        print(f"  {h['day']} · {h['text']}")
+        print(f"  {jour(h['day'])} · {h['text']}")
     print()
     _print_rules(print)
     return 0

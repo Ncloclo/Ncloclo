@@ -42,15 +42,15 @@ import pandas as pd
 
 import v29
 
+from . import commun
 from . import stress as stress_tests
 from . import trend_strategy as ts
-from .contrats import RiskAssessment
+from .contrats_ordres import RiskAssessment
 from .registre import fingerprint
 from .texte import fr, jour
 
 MODEL_VERSION = "risque-1.0.0"
 LIMITS_VERSION = "limites-1.0.0"
-SCORE_VERSION = "note-risque-1.0.0"
 LEVELS = (0.95, 0.99)
 HORIZONS = (1, 5, 10)
 DAYS = 365                      # historique des mesures
@@ -72,8 +72,8 @@ TRANSITIONS: Dict[str, Tuple[str, ...]] = {
     "RISK_HIGH": ("RISK_CALCULATING",), "RISK_CRITICAL": ("RISK_CALCULATING",),
     "RISK_BLOCKED": ("RISK_CALCULATING",),
 }
-APPROVALS = ("RISK_APPROVED", "RISK_APPROVED_WITH_LIMIT", "RISK_RESTRICTED", "RISK_BLOCKED")
 LEVEL_SCORE = {"LOW": 0.0, "MEDIUM": 1 / 3, "HIGH": 2 / 3, "CRITICAL": 1.0}
+LEVEL_ORDER = tuple(LEVEL_SCORE)          # du plus calme au plus grave
 SCORE_WEIGHTS = {"market": 0.15, "volatility": 0.10, "liquidity": 0.10, "concentration": 0.10, "leverage": 0.05,
                  "drawdown": 0.15, "tail": 0.10, "stress": 0.10, "model": 0.05, "operational": 0.10}
 # Seuils de lecture des composantes (versionnés) : bas, moyen, élevé, au-delà critique.
@@ -178,13 +178,10 @@ def _psd(cov: np.ndarray) -> bool:
 
 
 def moments(x: np.ndarray) -> Tuple[float, float, float, float]:
-    """Moyenne, écart-type, asymétrie, aplatissement en excès."""
-    x = np.asarray(x, dtype=float)
-    m, s = float(x.mean()), float(x.std(ddof=1)) if len(x) > 1 else 0.0
-    if s <= 0:
-        return m, 0.0, 0.0, 0.0
-    z = (x - m) / s
-    return m, s, float((z ** 3).mean()), float((z ** 4).mean() - 3)
+    """Moyenne, écart-type, asymétrie, aplatissement en excès (0 pour une loi
+    normale)."""
+    m, s, skew, kurt = commun.moments(x)
+    return m, s, skew, kurt - 3
 
 
 def hill(r: np.ndarray, share: float = 0.10) -> Optional[float]:
@@ -321,14 +318,6 @@ def var_backtest(predicted: Sequence[float], realized: Sequence[float], level: f
     return {**k, "independence_p": c["p_value"], "verdict": verdict}
 
 
-def rolling_var_backtest(daily: np.ndarray, level: float = 0.95, window: int = DAYS) -> Dict[str, Any]:
-    """VaR historique sur la fenêtre passée, comparée au jour suivant, sur
-    toute une courbe (le backtest de la règle)."""
-    x = np.asarray(daily, dtype=float)
-    pred = [var_es(x[t - window:t], level)[0] for t in range(window, len(x))]
-    return var_backtest(pred, x[window:].tolist(), level)
-
-
 def position_backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: ts.TrendParams, start: str,
                       end: str) -> Dict[float, Dict[str, Any]]:
     """La VaR du moteur, celle des positions du jour (§86, §93) : chaque jour
@@ -460,6 +449,285 @@ def advance(state: str, new: str) -> str:
     return new
 
 
+class _Assessment:
+    """Une évaluation en cours : le portefeuille ramené à des poids, et ce que
+    chaque étape y ajoute (mesures, niveau de chaque composante, alertes)."""
+
+    def __init__(self, close: pd.DataFrame, volume: Optional[pd.DataFrame], positions: Dict[str, Dict[str, float]],
+                 held: List[str], cash: float, equity: float, peak: float, p: ts.TrendParams, kill: float):
+        self.close, self.volume, self.p = close, volume, p
+        self.held, self.positions = held, {a: positions[a] for a in held}
+        self.cash, self.equity, self.peak, self.kill = cash, equity, peak, kill
+        self.values = {a: positions[a]["qty"] * positions[a]["price"] for a in held}
+        self.invested = sum(self.values.values())
+        self.w = np.array([self.values[a] / equity for a in held])
+        self.window = close[held].pct_change().iloc[-DAYS:] if held else pd.DataFrame()
+        self.rets = self.window.dropna(how="all").fillna(0.0).to_numpy() if held else np.zeros((0, 0))
+        self.measured = bool(held) and len(self.rets) >= MIN_DAYS
+        self.metrics: Dict[str, Any] = {
+            "invested_pct": self.invested / equity * 100, "cash_pct": cash / equity * 100, "positions": len(held),
+            "gross_leverage": self.invested / equity, "net_leverage": self.invested / equity}
+        self.comps: Dict[str, str] = {}
+        self.warnings: List[str] = []
+        self.violations: List[str] = []
+        self.alerts: List[Tuple[str, str, str]] = []
+
+    def measure_market(self, history: Sequence[Tuple[float, float]]) -> None:
+        """Pertes possibles, volatilité, queues, corrélations, et la qualité du
+        modèle qui les annonce. Sans position ou avec un historique trop
+        court, rien n'est inventé."""
+        if self.measured:
+            port = self.rets @ self.w
+            disagreement = self._losses(port)
+            self._volatility(port)
+            self._tail()
+            self._dependence(port)
+            self._model(history, disagreement)
+            return
+        if self.held:
+            self.warnings.append(f"historique trop court ({len(self.rets)} jours) : VaR non mesurée")
+        self.metrics.update({"var95_pct": 0.0, "es95_pct": 0.0, "var99_pct": 0.0, "es99_pct": 0.0})
+        for k in ("market", "volatility", "tail", "model"):
+            self.comps[k] = "MEDIUM" if self.held else "LOW"
+        self.metrics["concentration_corr_level"] = "LOW"
+
+    def _losses(self, port: np.ndarray) -> float:
+        """VaR et ES par quatre méthodes ; rend leur désaccord (la plus haute
+        VaR 99 % d'un jour sur la plus basse)."""
+        mu, sd, _skew, exk = moments(port)
+        rows = {}
+        for lv in LEVELS:
+            for h in HORIZONS:
+                hv, he = var_es(horizon_returns(port, h), lv)
+                nv, ne = parametric(mu, sd, lv, h)
+                tv, te, _nu = student(mu, sd, exk, lv, h)
+                mv, me = montecarlo(self.rets, self.w, lv, h, sims=MC_SIMS if h == 1 else 2000)
+                rows[f"{int(lv * 100)}_{h}"] = {"historical": (hv, he), "normal": (nv, ne), "student": (tv, te),
+                                                "montecarlo": (mv, me)}
+        self.metrics["var"] = rows
+        self.metrics["student_nu"] = student(mu, sd, exk, 0.99)[2]
+        v95, e95 = (max(rows["95_1"][k][i] for k in HEADLINE) for i in (0, 1))
+        v99, e99 = (max(rows["99_1"][k][i] for k in HEADLINE) for i in (0, 1))
+        methods = [x[0] for x in rows["99_1"].values() if x[0] > 0]
+        disagreement = max(methods) / min(methods) if methods else 1.0
+        self.metrics.update({"var95_pct": v95 * 100, "es95_pct": e95 * 100, "var99_pct": v99 * 100,
+                             "es99_pct": e99 * 100, "method_spread": disagreement})
+        self.comps["market"] = _level(v99 * 100, THRESHOLDS["market"])
+        return disagreement
+
+    def _volatility(self, port: np.ndarray) -> None:
+        sd = moments(port)[1]
+        ew = float(np.sqrt(pd.Series(port).ewm(alpha=1 - EWMA_LAMBDA, adjust=False).var().iloc[-1]))
+        vol = {"daily": sd, "weekly": sd * math.sqrt(7), "monthly": sd * math.sqrt(30), "annual": sd * math.sqrt(365),
+               "ewma_daily": ew, "forecast_annual": ew * math.sqrt(365),
+               "recent_ratio": float(np.std(port[-30:]) / sd) if sd > 0 else 1.0}
+        flags = [name for name, seen in (("VOLATILITY_EXPANSION", ew > 1.5 * sd),
+                                         ("VOLATILITY_COMPRESSION", ew < sd / 1.5),
+                                         ("VOLATILITY_BREAKOUT", sd > 0 and abs(port[-1]) > 4 * sd),
+                                         ("VOLATILITY_REGIME_CHANGE", vol["recent_ratio"] > 2)) if seen]
+        self.metrics["volatility"] = dict(vol, flags=flags)
+        self.comps["volatility"] = _level(vol["forecast_annual"] * 100, THRESHOLDS["volatility"])
+        if "VOLATILITY_EXPANSION" in flags or "VOLATILITY_BREAKOUT" in flags:
+            self.alerts.append(("WARNING", "VOLATILITY_SPIKE", "volatilité récente nettement au-dessus de l'année"))
+
+    def _tail(self) -> None:
+        """Les pires jours, sur trois ans : asymétrie, queues épaisses, sauts."""
+        days = self.close[self.held].pct_change().iloc[-TAIL_DAYS:].dropna(how="all").fillna(0.0).to_numpy() @ self.w
+        _mu, sd, skew, exk = moments(days)
+        hl = hill(days)
+        self.metrics["tail"] = {"skew": skew, "excess_kurtosis": exk, "hill": hl, "pot": pot(days),
+                                "jumps": int((np.abs(days) > 4 * max(sd, 1e-12)).sum()), "days": int(len(days)),
+                                "worst_day_pct": float(days.min() * 100) if len(days) else 0.0}
+        self.comps["tail"] = ("MEDIUM" if hl is None else "LOW" if hl >= 4 else "MEDIUM" if hl >= 3 else
+                              "HIGH" if hl >= 2 else "CRITICAL")
+
+    def _dependence(self, port: np.ndarray) -> None:
+        """Ce que les positions font ensemble : corrélations, part de chacune
+        dans le risque, VaR du régime en cours, diversification."""
+        close, window, m = self.close, self.window, self.metrics
+        btc = close["btc"].pct_change().iloc[-DAYS:].reindex(window.index).fillna(0.0).to_numpy() \
+            if "btc" in close else None
+        c = m["correlation"] = correlations(self.rets, btc)
+        cov = np.atleast_2d(np.cov(self.rets, rowvar=False))
+        sp = math.sqrt(max(float(self.w @ cov @ self.w), 0.0))
+        stand = float(np.sum(self.w * np.sqrt(np.diag(cov))))
+        m["contributions"] = contributions(self.rets, self.w, self.held)
+        reg = ts.btc_regime(close["btc"], self.p).reindex(window.index).fillna(False).to_numpy() \
+            if "btc" in close else None
+        if reg is not None and reg.size == len(port):
+            same = reg == reg[-1]
+            if same.sum() >= MIN_DAYS:
+                m["regime_var95_pct"] = var_es(port[same], 0.95)[0] * 100
+                m["regime"] = "BULL" if reg[-1] else "BEAR"
+        corr = c.get("pearson")
+        m["concentration_corr_level"] = _level(corr, THRESHOLDS["correlation"]) if corr is not None else "LOW"
+        dr = stand / sp if sp > 0 else 1.0
+        m["diversification_ratio"] = dr
+        m["effective_bets"] = dr ** 2
+        if c.get("crisis") is not None and corr is not None and c["crisis"] > corr + 0.2:
+            self.alerts.append(("NOTICE", "CORRELATION_SPIKE",
+                                "les cryptos détenues chutent ensemble les jours de crise"))
+
+    def _model(self, history: Sequence[Tuple[float, float]], disagreement: float) -> None:
+        """Le modèle lui-même : méthodes d'accord entre elles, VaR annoncée
+        comparée aux pertes réelles."""
+        if disagreement > 2:
+            self.warnings.append(f"méthodes de VaR en désaccord (de 1 à {fr(disagreement, '.1f')})")
+        bt = var_backtest([h[0] for h in history], [h[1] for h in history])
+        self.metrics["model"] = dict(bt)
+        self.comps["model"] = ("MEDIUM" if bt["verdict"] == "pas assez d'observations" or disagreement > 2 else
+                               "HIGH" if bt["verdict"] != "VaR bien calibrée" else "LOW")
+        if bt["verdict"] == "VaR sous-estimée":
+            self.alerts.append(("HIGH", "MODEL_DEGRADED",
+                                "la VaR annoncée est dépassée trop souvent : recalibrage requis"))
+
+    def measure_concentration(self) -> None:
+        inv, eq = self.invested, self.equity
+        shares = np.array([v / inv for v in self.values.values()]) if inv > 0 else np.array([])
+        hhi = float((shares ** 2).sum()) if len(shares) else 0.0
+        self.largest = max(self.values.values()) / eq if self.values else 0.0
+        self.metrics["concentration"] = {"hhi": hhi, "effective_positions": 1 / hhi if hhi > 0 else 0.0,
+                                         "largest_pct": self.largest * 100, "counterparty": "Binance",
+                                         "counterparty_pct": 100.0 if self.values else 0.0}
+        level = ("LOW" if inv / eq < 0.25 or (1 / hhi if hhi else 0) >= 4 else "MEDIUM" if 1 / hhi >= 2 else "HIGH")
+        self.comps["concentration"] = max(level, self.metrics["concentration_corr_level"], key=LEVEL_ORDER.index)
+
+    def measure_liquidity(self) -> None:
+        """Sortir de tout : en combien de jours, à quel coût ; aucun levier au
+        comptant."""
+        liq = liquidity(self.values, self.volume, self.close, self.p, self.equity)
+        self.metrics["liquidity"] = liq
+        self.comps["liquidity"] = _level(liq["days_at_10pct"], THRESHOLDS["liquidity"]) if not liq["unknown"] else "HIGH"
+        if liq["unknown"]:
+            self.alerts.append(("WARNING", "LIQUIDITY_WARNING",
+                                "volume inconnu pour " + ", ".join(a.upper() for a in liq["unknown"])))
+        self.metrics["lvar99_pct"] = self.metrics["var99_pct"] + liq["exit_cost_pct"]
+        self.comps["leverage"] = "LOW" if self.invested <= self.equity * (1 + 1e-9) else "CRITICAL"
+
+    def measure_drawdown(self) -> None:
+        self.dd = dd = max(0.0, 1 - self.equity / self.peak) if self.peak > 0 else 0.0
+        kill = self.kill
+        state, self.comps["drawdown"] = (
+            ("NORMAL_DRAWDOWN", "LOW") if dd < 0.5 * kill else ("WARNING_DRAWDOWN", "MEDIUM") if dd < 0.75 * kill else
+            ("CRITICAL_DRAWDOWN", "HIGH") if dd < kill else ("MAX_DRAWDOWN_BREACH", "CRITICAL"))
+        self.metrics["drawdown"] = {"peak": self.peak, "equity": self.equity, "drawdown_pct": dd * 100,
+                                    "kill_pct": kill * 100, "points_to_kill": (kill - dd) * 100, "state": state}
+        if state != "NORMAL_DRAWDOWN":
+            level, code = (("WARNING", "DRAWDOWN_WARNING") if state == "WARNING_DRAWDOWN" else
+                           ("CRITICAL", "DRAWDOWN_CRITICAL"))
+            self.alerts.append((level, code, f"baisse de {fr(dd * 100, '.1f')} % depuis le plus haut"))
+
+    def measure_budget(self, risk_mult: float) -> None:
+        """Le budget de risque : ce que les stops d'origine engagent, face au
+        plafond de la règle."""
+        eq = self.equity
+        risk = {a: float(x.get("risk_quote") or 0.0) for a, x in self.positions.items()}
+        initial = sum(risk.values())
+        to_stops = sum(x["qty"] * max(0.0, x["price"] - float(x.get("stop") or 0.0)) for x in self.positions.values())
+        cap = self.p.max_total_risk * max(risk_mult, 0.0) * eq
+        self.used = initial / cap if cap > 0 else (0.0 if initial == 0 else 99.0)
+        self.band = next((name for top, name in BUDGET_BANDS if self.used < top), "BLOCK")
+        self.metrics["budget"] = {"initial_pct": initial / eq * 100, "cap_pct": cap / eq * 100, "used": self.used,
+                                  "band": self.band, "to_stops_pct": to_stops / eq * 100,
+                                  "per_position": {a: v / eq * 100 for a, v in risk.items()}}
+
+    def measure_stress(self) -> None:
+        """Scénarios de crise, du pire au moins grave, le krach de référence,
+        et ce qu'il faudrait pour toucher l'arrêt d'urgence."""
+        m, eq, p = self.metrics, self.equity, self.p
+        rows = stress_tests.scenarios(self.positions, self.cash, eq) if self.held else []
+        if self.measured:
+            extra = [("Volatilité × 2 (VaR 99 % d'un jour)", 2 * m["var99_pct"]),
+                     ("Volatilité × 3 (VaR 99 % d'un jour)", 3 * m["var99_pct"]),
+                     ("Corrélations → 1 (VaR 99 % sans diversification)",
+                      sum(var_es(self.rets[:, k] * self.w[k], 0.99)[0] for k in range(len(self.held))) * 100),
+                     ("Liquidité ÷ 2 (coût de sortie doublé)", m["var99_pct"] + 2 * m["liquidity"]["exit_cost_pct"]),
+                     ("Écart et glissement × 5 (sortie de tout)", self.invested * 5 * (p.fee + p.slippage) / eq * 100),
+                     ("Pire jour des trois dernières années, rejoué", -m["tail"]["worst_day_pct"])]
+            rows = rows + [{"name": n, "loss_pct": round(v, 2), "loss_usdt": round(v / 100 * eq, 2)} for n, v in extra]
+        rows.sort(key=lambda r: -r["loss_pct"])
+        m["stress"] = rows
+        after = 1 - (1 - self.dd) * (1 - STRESS_REFERENCE * self.invested / eq)
+        m["stress_reference"] = {"crash_pct": STRESS_REFERENCE * 100, "drawdown_after_pct": after * 100,
+                                 "kill_pct": self.kill * 100, "kill_triggered": after >= self.kill}
+        self.comps["stress"] = _level(after * 100, THRESHOLDS["stress"])
+        m["reverse_stress"] = reverse_stress(self.positions, eq, self.peak, self.kill) if self.held else []
+
+    def measure_operations(self, ctx: Dict[str, Any]) -> None:
+        """Ce qui ne vient pas du marché : garde, mode sûr, qualité des
+        données, annonces, contrepartie."""
+        blocked = list(ctx.get("garde_blocked") or [])
+        q = ctx.get("data_quality")
+        level = "HIGH" if ctx.get("safe_mode") or blocked else "LOW"
+        if q is not None and q < 90:
+            level = max(level, "MEDIUM" if q >= 50 else "CRITICAL", key=LEVEL_ORDER.index)
+        self.comps["operational"] = level
+        self.metrics["operational"] = {"garde_blocked": blocked, "safe_mode": bool(ctx.get("safe_mode")),
+                                       "data_quality": q}
+        if ctx.get("events"):
+            self.warnings.append("annonce économique majeure dans les 48 h : " + ", ".join(ctx["events"][:2])
+                                 + " (prudence ; effet non prouvé)")
+        if self.values:
+            self.alerts.append(("NOTICE", "COUNTERPARTY_CONCENTRATION",
+                                "contrepartie unique : Binance (toutes les cryptos)"))
+
+    def limits(self) -> Tuple[Tuple[str, float, str], ...]:
+        """Chaque limite, la part déjà utilisée et son état."""
+        dd, kill, p = self.dd, self.kill, self.p
+        return (("Budget de risque (6 % au plus)", self.used, self.band),
+                ("Baisse depuis le plus haut (arrêt à −40 %)", dd / kill if kill > 0 else 0.0,
+                 "BLOCK" if dd >= kill else "RESTRICTED" if dd >= 0.75 * kill else "WARNING" if dd >= 0.5 * kill
+                 else "NORMAL"),
+                ("Positions (8 au plus)", len(self.held) / max(1, p.max_positions),
+                 "NORMAL" if len(self.held) < p.max_positions else "RESTRICTED"),
+                ("Taille d'une position (25 % au plus)", self.largest / max(p.max_position_pct, 1e-9),
+                 "NORMAL" if self.largest <= p.max_position_pct * 1.10 else "BLOCK"))
+
+    def decide(self, halted: bool) -> Tuple[float, str, str]:
+        """Note, état et décision pour les achats ; une limite franchie bloque
+        tout, quelle que soit la note."""
+        dd, kill, used, comps = self.dd, self.kill, self.used, self.comps
+        if halted:
+            self.violations.append("arrêt d'urgence déclenché")
+            self.alerts.append(("EMERGENCY", "KILL_SWITCH", "arrêt d'urgence : plus aucun achat"))
+        if dd >= kill:
+            self.violations.append(f"baisse de {fr(dd * 100, '.1f')} % : limite de {fr(kill * 100, '.0f')} % atteinte")
+        if used > 1.0 + 1e-9:
+            self.violations.append(f"budget de risque dépassé ({fr(used * 100, '.0f')} %)")
+        if comps["leverage"] == "CRITICAL":
+            self.violations.append("exposition supérieure au capital (levier) : impossible au comptant")
+        score = sum(SCORE_WEIGHTS[k] * LEVEL_SCORE[comps.get(k, "MEDIUM")] for k in SCORE_WEIGHTS)
+        highs = sum(1 for v in comps.values() if v == "HIGH")
+        mediums = sum(1 for v in comps.values() if v == "MEDIUM")
+        state = ("RISK_BLOCKED" if self.violations else "RISK_CRITICAL" if "CRITICAL" in comps.values() else
+                 "RISK_HIGH" if highs >= 2 or score >= 0.5 else
+                 "RISK_WARNING" if highs or mediums >= 3 or self.band != "NORMAL" or score >= 0.25 else "RISK_NORMAL")
+        approval = ("RISK_BLOCKED" if state == "RISK_BLOCKED" else
+                    "RISK_RESTRICTED" if used >= 0.85 or state == "RISK_CRITICAL" else
+                    "RISK_APPROVED_WITH_LIMIT" if used >= 0.70 or state in ("RISK_HIGH", "RISK_WARNING") else
+                    "RISK_APPROVED")
+        return score, state, approval
+
+    def confidence(self, quality: Optional[float]) -> float:
+        """Confiance dans l'évaluation : jours connus, qualité des données,
+        modèle calibré ou non."""
+        data = min(1.0, (len(self.rets) if self.held else DAYS) / DAYS) * ((quality / 100) if quality is not None else 1.0)
+        model = {"LOW": 1.0, "MEDIUM": 0.75, "HIGH": 0.5, "CRITICAL": 0.25}[self.comps.get("model", "MEDIUM")]
+        self.metrics["uncertainty"] = {"data_confidence": data, "model_confidence": model,
+                                       "note": "une confiance n'est pas une probabilité de gain"}
+        return data * model
+
+    def data_hash(self, day: str) -> str:
+        """Empreinte des cours qui ont servi à la mesure."""
+        if not self.held:
+            return "sans-position"
+        columns = self.held + (["btc"] if "btc" in self.close and "btc" not in self.held else [])
+        try:
+            return fingerprint(self.close[columns], None, day)["hash"]
+        except (KeyError, IndexError, ValueError):
+            return "inconnue"
+
+
 def assess(day: str, close: pd.DataFrame, volume: Optional[pd.DataFrame], positions: Dict[str, Dict[str, float]],
            cash: float, equity: float, peak: float, p: ts.TrendParams, risk_mult: float = 1.0,
            context: Optional[Dict[str, Any]] = None, phase: str = "PRE", mode: str = "paper",
@@ -494,220 +762,27 @@ def assess(day: str, close: pd.DataFrame, volume: Optional[pd.DataFrame], positi
                               required_actions=("aucun achat tant que le risque n'est pas mesurable",),
                               data_hash="")
     path.append(advance(path[-1], "RISK_VALIDATING"))
-    values = {a: positions[a]["qty"] * positions[a]["price"] for a in held}
-    invested = sum(values.values())
-    w = np.array([values[a] / equity for a in held])
-    window = close[held].pct_change().iloc[-DAYS:] if held else pd.DataFrame()
-    rets = window.dropna(how="all").fillna(0.0).to_numpy() if held else np.zeros((0, 0))
-    btc = close["btc"].pct_change().iloc[-DAYS:].reindex(window.index).fillna(0.0).to_numpy() \
-        if "btc" in close and held else None
-    metrics: Dict[str, Any] = {"invested_pct": invested / equity * 100, "cash_pct": cash / equity * 100,
-                               "positions": len(held), "gross_leverage": invested / equity, "net_leverage": invested / equity}
-    warnings: List[str] = []
-    alerts: List[Tuple[str, str, str]] = []
-    comps: Dict[str, str] = {}
-    measured = held and len(rets) >= MIN_DAYS
-    if held and not measured:
-        warnings.append(f"historique trop court ({len(rets)} jours) : VaR non mesurée")
-    if measured:
-        port = rets @ w
-        mu, sd, skew, exk = moments(port)
-        var_rows = {}
-        for lv in LEVELS:
-            for h in HORIZONS:
-                hv, he = var_es(horizon_returns(port, h), lv)
-                nv, ne = parametric(mu, sd, lv, h)
-                tv, te, nu = student(mu, sd, exk, lv, h)
-                mv, me = montecarlo(rets, w, lv, h, sims=MC_SIMS if h == 1 else 2000)
-                var_rows[f"{int(lv * 100)}_{h}"] = {"historical": (hv, he), "normal": (nv, ne), "student": (tv, te),
-                                                    "montecarlo": (mv, me)}
-        metrics["var"] = var_rows
-        metrics["student_nu"] = student(mu, sd, exk, 0.99)[2]
-        v95, e95 = (max(var_rows["95_1"][k][i] for k in HEADLINE) for i in (0, 1))
-        v99, e99 = (max(var_rows["99_1"][k][i] for k in HEADLINE) for i in (0, 1))
-        methods = [x[0] for x in var_rows["99_1"].values() if x[0] > 0]
-        disagreement = max(methods) / min(methods) if methods else 1.0
-        metrics.update({"var95_pct": v95 * 100, "es95_pct": e95 * 100, "var99_pct": v99 * 100, "es99_pct": e99 * 100,
-                        "method_spread": disagreement})
-        ew = float(np.sqrt(pd.Series(port).ewm(alpha=1 - EWMA_LAMBDA, adjust=False).var().iloc[-1]))
-        vol = {"daily": sd, "weekly": sd * math.sqrt(7), "monthly": sd * math.sqrt(30), "annual": sd * math.sqrt(365),
-               "ewma_daily": ew, "forecast_annual": ew * math.sqrt(365), "recent_ratio": float(np.std(port[-30:]) / sd)
-               if sd > 0 else 1.0}
-        flags = []
-        if ew > 1.5 * sd:
-            flags.append("VOLATILITY_EXPANSION")
-        if ew < sd / 1.5:
-            flags.append("VOLATILITY_COMPRESSION")
-        if sd > 0 and abs(port[-1]) > 4 * sd:
-            flags.append("VOLATILITY_BREAKOUT")
-        if vol["recent_ratio"] > 2:
-            flags.append("VOLATILITY_REGIME_CHANGE")
-        vol["flags"] = flags
-        metrics["volatility"] = vol
-        long_w = close[held].pct_change().iloc[-TAIL_DAYS:].dropna(how="all").fillna(0.0).to_numpy() @ w
-        _m, _s, lskew, lexk = moments(long_w)
-        metrics["tail"] = {"skew": lskew, "excess_kurtosis": lexk, "hill": hill(long_w), "pot": pot(long_w),
-                           "jumps": int((np.abs(long_w) > 4 * max(_s, 1e-12)).sum()), "days": int(len(long_w)),
-                           "worst_day_pct": float(long_w.min() * 100) if len(long_w) else 0.0}
-        metrics["correlation"] = correlations(rets, btc)
-        cov = np.atleast_2d(np.cov(rets, rowvar=False))
-        sp = math.sqrt(max(float(w @ cov @ w), 0.0))
-        stand = float(np.sum(w * np.sqrt(np.diag(cov))))
-        metrics["contributions"] = contributions(rets, w, held)
-        reg = ts.btc_regime(close["btc"], p).reindex(window.index).fillna(False).to_numpy() if "btc" in close else None
-        if reg is not None and reg.size == len(port):
-            same = reg == reg[-1]
-            if same.sum() >= MIN_DAYS:
-                metrics["regime_var95_pct"] = var_es(port[same], 0.95)[0] * 100
-                metrics["regime"] = "BULL" if reg[-1] else "BEAR"
-        comps["market"] = _level(v99 * 100, THRESHOLDS["market"])
-        comps["volatility"] = _level(vol["forecast_annual"] * 100, THRESHOLDS["volatility"])
-        hl = metrics["tail"]["hill"]
-        comps["tail"] = "MEDIUM" if hl is None else "LOW" if hl >= 4 else "MEDIUM" if hl >= 3 else "HIGH" if hl >= 2 \
-            else "CRITICAL"
-        corr = metrics["correlation"].get("pearson")
-        metrics["concentration_corr_level"] = _level(corr, THRESHOLDS["correlation"]) if corr is not None else "LOW"
-        dr = stand / sp if sp > 0 else 1.0
-        metrics["diversification_ratio"] = dr
-        metrics["effective_bets"] = dr ** 2
-        if "VOLATILITY_EXPANSION" in flags or "VOLATILITY_BREAKOUT" in flags:
-            alerts.append(("WARNING", "VOLATILITY_SPIKE", "volatilité récente nettement au-dessus de l'année"))
-        c = metrics["correlation"]
-        if c.get("crisis") is not None and corr is not None and c["crisis"] > corr + 0.2:
-            alerts.append(("NOTICE", "CORRELATION_SPIKE", "les cryptos détenues chutent ensemble les jours de crise"))
-        if disagreement > 2:
-            warnings.append(f"méthodes de VaR en désaccord (de 1 à {fr(disagreement, '.1f')})")
-        ex = {}
-        bt = var_backtest([h[0] for h in history], [h[1] for h in history]) if history else var_backtest([], [])
-        ex.update(bt)
-        metrics["model"] = ex
-        comps["model"] = ("MEDIUM" if bt["verdict"] == "pas assez d'observations" or disagreement > 2 else
-                          "HIGH" if bt["verdict"] != "VaR bien calibrée" else "LOW")
-        if bt["verdict"] == "VaR sous-estimée":
-            alerts.append(("HIGH", "MODEL_DEGRADED", "la VaR annoncée est dépassée trop souvent : recalibrage requis"))
-    else:
-        metrics.update({"var95_pct": 0.0, "es95_pct": 0.0, "var99_pct": 0.0, "es99_pct": 0.0})
-        for k in ("market", "volatility", "tail"):
-            comps[k] = "LOW" if not held else "MEDIUM"
-        comps["model"] = "LOW" if not held else "MEDIUM"
-        metrics["concentration_corr_level"] = "LOW"
-    weights_inv = np.array([values[a] / invested for a in held]) if invested > 0 else np.array([])
-    hhi = float((weights_inv ** 2).sum()) if len(weights_inv) else 0.0
-    largest = max(values.values()) / equity if values else 0.0
-    metrics["concentration"] = {"hhi": hhi, "effective_positions": 1 / hhi if hhi > 0 else 0.0,
-                                "largest_pct": largest * 100, "counterparty": "Binance",
-                                "counterparty_pct": 100.0 if values else 0.0}
-    conc = ("LOW" if invested / equity < 0.25 or (1 / hhi if hhi else 0) >= 4 else "MEDIUM" if 1 / hhi >= 2 else "HIGH")
-    order = ["LOW", "MEDIUM", "HIGH", "CRITICAL"]
-    comps["concentration"] = max(conc, metrics["concentration_corr_level"], key=order.index)
-    liq = liquidity(values, volume, close, p, equity)
-    metrics["liquidity"] = liq
-    comps["liquidity"] = _level(liq["days_at_10pct"], THRESHOLDS["liquidity"]) if not liq["unknown"] else "HIGH"
-    if liq["unknown"]:
-        alerts.append(("WARNING", "LIQUIDITY_WARNING", "volume inconnu pour " + ", ".join(a.upper() for a in liq["unknown"])))
-    metrics["lvar99_pct"] = metrics["var99_pct"] + liq["exit_cost_pct"]
-    comps["leverage"] = "LOW" if invested <= equity * (1 + 1e-9) else "CRITICAL"
-    dd = max(0.0, 1 - equity / peak) if peak > 0 else 0.0
-    dd_state = ("NORMAL_DRAWDOWN" if dd < 0.5 * kill else "WARNING_DRAWDOWN" if dd < 0.75 * kill else
-                "CRITICAL_DRAWDOWN" if dd < kill else "MAX_DRAWDOWN_BREACH")
-    metrics["drawdown"] = {"peak": peak, "equity": equity, "drawdown_pct": dd * 100, "kill_pct": kill * 100,
-                           "points_to_kill": (kill - dd) * 100, "state": dd_state}
-    comps["drawdown"] = {"NORMAL_DRAWDOWN": "LOW", "WARNING_DRAWDOWN": "MEDIUM", "CRITICAL_DRAWDOWN": "HIGH",
-                         "MAX_DRAWDOWN_BREACH": "CRITICAL"}[dd_state]
-    if dd_state == "WARNING_DRAWDOWN":
-        alerts.append(("WARNING", "DRAWDOWN_WARNING", f"baisse de {fr(dd * 100, '.1f')} % depuis le plus haut"))
-    elif dd_state in ("CRITICAL_DRAWDOWN", "MAX_DRAWDOWN_BREACH"):
-        alerts.append(("CRITICAL", "DRAWDOWN_CRITICAL", f"baisse de {fr(dd * 100, '.1f')} % depuis le plus haut"))
-    initial = sum(float(positions[a].get("risk_quote") or 0.0) for a in held)
-    to_stops = sum(positions[a]["qty"] * max(0.0, positions[a]["price"] - float(positions[a].get("stop") or 0.0))
-                   for a in held)
-    cap = p.max_total_risk * max(risk_mult, 0.0) * equity
-    used = initial / cap if cap > 0 else (0.0 if initial == 0 else 99.0)
-    band = next((name for top, name in BUDGET_BANDS if used < top), "BLOCK")
-    metrics["budget"] = {"initial_pct": initial / equity * 100, "cap_pct": cap / equity * 100, "used": used,
-                         "band": band, "to_stops_pct": to_stops / equity * 100,
-                         "per_position": {a: float(positions[a].get("risk_quote") or 0.0) / equity * 100 for a in held}}
-    rows = stress_tests.scenarios({a: positions[a] for a in held}, cash, equity) if held else []
-    extra = []
-    if measured:
-        extra = [("Volatilité × 2 (VaR 99 % d'un jour)", 2 * metrics["var99_pct"]),
-                 ("Volatilité × 3 (VaR 99 % d'un jour)", 3 * metrics["var99_pct"]),
-                 ("Corrélations → 1 (VaR 99 % sans diversification)",
-                  sum(var_es(rets[:, k] * w[k], 0.99)[0] for k in range(len(held))) * 100),
-                 ("Liquidité ÷ 2 (coût de sortie doublé)", metrics["var99_pct"] + 2 * liq["exit_cost_pct"]),
-                 ("Écart et glissement × 5 (sortie de tout)", invested * 5 * (p.fee + p.slippage) / equity * 100),
-                 ("Pire jour des trois dernières années, rejoué", -metrics["tail"]["worst_day_pct"])]
-    rows = rows + [{"name": n, "loss_pct": round(v, 2), "loss_usdt": round(v / 100 * equity, 2)} for n, v in extra]
-    rows.sort(key=lambda r: -r["loss_pct"])
-    metrics["stress"] = rows
-    dd_now = max(0.0, 1 - equity / peak) if peak > 0 else 0.0
-    after = 1 - (1 - dd_now) * (1 - STRESS_REFERENCE * invested / equity)
-    metrics["stress_reference"] = {"crash_pct": STRESS_REFERENCE * 100, "drawdown_after_pct": after * 100,
-                                   "kill_pct": kill * 100, "kill_triggered": after >= kill}
-    comps["stress"] = _level(after * 100, THRESHOLDS["stress"])
-    metrics["reverse_stress"] = reverse_stress({a: positions[a] for a in held}, equity, peak, kill) if held else []
-    blocked = list(ctx.get("garde_blocked") or [])
-    q = ctx.get("data_quality")
-    op = "LOW"
-    if ctx.get("safe_mode") or blocked:
-        op = "HIGH"
-    if q is not None and q < 90:
-        op = max(op, "MEDIUM" if q >= 50 else "CRITICAL", key=order.index)
-    comps["operational"] = op
-    metrics["operational"] = {"garde_blocked": blocked, "safe_mode": bool(ctx.get("safe_mode")), "data_quality": q}
-    if ctx.get("events"):
-        warnings.append("annonce économique majeure dans les 48 h : " + ", ".join(ctx["events"][:2])
-                        + " (prudence ; effet non prouvé)")
-    if values:
-        alerts.append(("NOTICE", "COUNTERPARTY_CONCENTRATION", "contrepartie unique : Binance (toutes les cryptos)"))
-    limits = (("Budget de risque (6 % au plus)", used, band),
-              ("Baisse depuis le plus haut (arrêt à −40 %)", dd / kill if kill > 0 else 0.0,
-               "BLOCK" if dd >= kill else "RESTRICTED" if dd >= 0.75 * kill else "WARNING" if dd >= 0.5 * kill
-               else "NORMAL"),
-              ("Positions (8 au plus)", len(held) / max(1, p.max_positions),
-               "NORMAL" if len(held) < p.max_positions else "RESTRICTED"),
-              ("Taille d'une position (25 % au plus)", largest / max(p.max_position_pct, 1e-9),
-               "NORMAL" if largest <= p.max_position_pct * 1.10 else "BLOCK"))
-    violations = []
-    if ctx.get("halted"):
-        violations.append("arrêt d'urgence déclenché")
-        alerts.append(("EMERGENCY", "KILL_SWITCH", "arrêt d'urgence : plus aucun achat"))
-    if dd >= kill:
-        violations.append(f"baisse de {fr(dd * 100, '.1f')} % : limite de {fr(kill * 100, '.0f')} % atteinte")
-    if used > 1.0 + 1e-9:
-        violations.append(f"budget de risque dépassé ({fr(used * 100, '.0f')} %)")
-    if comps["leverage"] == "CRITICAL":
-        violations.append("exposition supérieure au capital (levier) : impossible au comptant")
-    score = sum(SCORE_WEIGHTS[k] * LEVEL_SCORE[comps.get(k, "MEDIUM")] for k in SCORE_WEIGHTS)
-    highs = sum(1 for v in comps.values() if v == "HIGH")
-    mediums = sum(1 for v in comps.values() if v == "MEDIUM")
-    state = ("RISK_BLOCKED" if violations else "RISK_CRITICAL" if "CRITICAL" in comps.values() else
-             "RISK_HIGH" if highs >= 2 or score >= 0.5 else
-             "RISK_WARNING" if highs or mediums >= 3 or band != "NORMAL" or score >= 0.25 else "RISK_NORMAL")
-    approval = ("RISK_BLOCKED" if state == "RISK_BLOCKED" else
-                "RISK_RESTRICTED" if used >= 0.85 or state == "RISK_CRITICAL" else
-                "RISK_APPROVED_WITH_LIMIT" if used >= 0.70 or state in ("RISK_HIGH", "RISK_WARNING") else
-                "RISK_APPROVED")
+    a = _Assessment(close, volume, positions, held, cash, equity, peak, p, kill)
+    a.measure_market(history)
+    a.measure_concentration()
+    a.measure_liquidity()
+    a.measure_drawdown()
+    a.measure_budget(risk_mult)
+    a.measure_stress()
+    a.measure_operations(ctx)
+    score, state, approval = a.decide(bool(ctx.get("halted")))
     path.append(advance(path[-1], state))
-    days_known = len(rets) if held else DAYS
-    data_conf = min(1.0, days_known / DAYS) * ((q / 100) if q is not None else 1.0)
-    model_conf = {"LOW": 1.0, "MEDIUM": 0.75, "HIGH": 0.5, "CRITICAL": 0.25}[comps.get("model", "MEDIUM")]
-    metrics["uncertainty"] = {"data_confidence": data_conf, "model_confidence": model_conf,
-                              "note": "une confiance n'est pas une probabilité de gain"}
+    confidence = a.confidence(ctx.get("data_quality"))
     actions = []
     if state == "RISK_CRITICAL":
         actions.append("proposition : réduire l'exposition (décision humaine ; aucune vente forcée par le moteur)")
-    if band in ("RESTRICTED", "BLOCK"):
+    if a.band in ("RESTRICTED", "BLOCK"):
         actions.append("achats limités au budget de risque restant (déjà appliqué par la règle)")
-    try:
-        data_hash = fingerprint(close[held + (["btc"] if "btc" in close and "btc" not in held else [])],
-                                None, day)["hash"] if held else "sans-position"
-    except (KeyError, IndexError, ValueError):
-        data_hash = "inconnue"
     return RiskAssessment(**base, state=state, approval=approval, path=tuple(path), score=round(score, 4),
-                          confidence=round(data_conf * model_conf, 4), equity=float(equity), metrics=metrics,
-                          components=comps, limits=limits, warnings=tuple(warnings), violations=tuple(violations),
-                          alerts=tuple(alerts), required_actions=tuple(actions), data_hash=data_hash)
+                          confidence=round(confidence, 4), equity=float(equity), metrics=a.metrics,
+                          components=a.comps, limits=a.limits(), warnings=tuple(a.warnings),
+                          violations=tuple(a.violations), alerts=tuple(a.alerts), required_actions=tuple(actions),
+                          data_hash=a.data_hash(day))
 
 
 # ---------- Résumé, décision du jour, explication ----------
@@ -830,7 +905,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Moteur de risque de TrendGuard")
     ap.add_argument("action", nargs="?", default="etat", choices=["etat", "calibrage"])
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()

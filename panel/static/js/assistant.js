@@ -4,7 +4,7 @@
 // (panel/orchestre.py) l'approfondit : l'itinéraire de ses agents s'affiche
 // sous la réponse, puis la réponse approfondie, vérifiée et sourcée.
 
-import { $, api, el, lang, nf, reduceMotion, sleep, t, waitBase } from "./core.js";
+import { $, api, el, lang, nf, reduceMotion, sleep, t, verbatim, waitBase } from "./core.js";
 import { currentCountry } from "./geo.js";
 import { toEnglish } from "./i18n.js";
 
@@ -109,9 +109,7 @@ function chatMessage(role, text, extra = {}) {
   const li = el("li", `msg ${role}${extra.refused ? " refused" : ""}${extra.deep ? " deep" : ""}${extra.failed ? " failed" : ""}`);
   if (extra.deep) li.append(el("span", "msg-deep", extra.failed ? "Approfondissement interrompu" : `Réponse approfondie · solidité ${extra.deep}`));
   if (extra.quote) {                                                  // la question d'origine, si la conversation a continué
-    const q = el("q", "msg-quote", extra.quote.length > 140 ? extra.quote.slice(0, 139) + "…" : extra.quote);
-    q.setAttribute("translate", "no");
-    li.append(q);
+    li.append(verbatim("q", "msg-quote", extra.quote.length > 140 ? extra.quote.slice(0, 139) + "…" : extra.quote));
   }
   const bubble = el("div", "bubble");
   if (role === "user") bubble.setAttribute("translate", "no");        // vos mots restent les vôtres
@@ -269,9 +267,7 @@ function renderFiles() {
   filesRow.hidden = !CHAT.files.length;
   filesRow.replaceChildren(...CHAT.files.map((f) => {
     const chip = el("span", `chip file${f.id ? "" : " sending"}${f.error ? " bad" : ""}`);
-    const name = el("span", "file-name", `📎 ${f.name}`);
-    name.setAttribute("translate", "no");               // le nom du fichier reste le vôtre
-    chip.append(name);
+    chip.append(verbatim("span", "file-name", `📎 ${f.name}`));
     if (f.error) chip.append(el("span", "", f.error));
     else if (!f.id) chip.append(el("span", "file-p", `${Math.round((f.p || 0) * 100)} %`));
     const x = el("button", "file-x", "✕");

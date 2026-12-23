@@ -9,10 +9,12 @@ from datetime import datetime, timezone
 
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
+from trendguard import config as tgc
 from trendguard import contrats, cyber, report_health, systeme
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, SecurityPostureReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import SecurityPostureReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 
@@ -39,8 +41,15 @@ def test_the_inventory_names_every_asset_without_a_secret(tmp_path, monkeypatch)
     text = repr(inv)
     assert "cle-de-test" not in text and "secret-de-test" not in text           # présence, jamais la valeur
     assert next(a for a in inv if a["asset"] == "clé API Binance")["status"] == "présente"
-    monkeypatch.setattr(cyber, "is_exposed", lambda v: v == "cle-de-test-tres-secrete")
+    monkeypatch.setattr(tgc, "is_exposed", lambda v: v == "cle-de-test-tres-secrete")
     assert next(a for a in cyber.inventory(_g(tmp_path), {}) if a["asset"] == "clé API Binance")["status"] == "EXPOSÉE"
+    assert "montrée dans une conversation" in tgc.why_unsafe("cle-de-test-tres-secrete") and tgc.why_unsafe("autre") == ""
+
+    def refused(_v):
+        raise PermissionError("occupé")
+    monkeypatch.setattr(tgc, "is_exposed", refused)              # liste illisible : jamais « rien à signaler »
+    assert next(a for a in cyber.inventory(_g(tmp_path), {}) if a["asset"] == "clé API Binance")["status"] == "NON VÉRIFIÉE"
+    assert "illisible" in tgc.why_unsafe("autre")
 
 
 def test_every_outbound_host_is_on_the_allowlist(tmp_path):
@@ -116,7 +125,7 @@ def test_the_examination_and_its_contract(tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("la cybersecurite du bot", {"cyber": {"text": "11 actifs"}})["answer"]
+    r = rachelle_sujets.local_answer("la cybersecurite du bot", {"cyber": {"text": "11 actifs"}})["answer"]
     assert "Cybersécurité" in r and "jamais offensif" in r and "je n'agis pas" in r
     line = next(x for x in report_health.analysis_checks(_g(tmp_path), {}) if x["label"] == "Cybersécurité")
     assert "adresses Internet" in line["detail"]

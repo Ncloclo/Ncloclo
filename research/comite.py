@@ -28,7 +28,7 @@ import pandas as pd
 from research.commun import load_binance, study_args, write_report
 from trendguard import comite, regimes
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 PROFILE = ((0.10, 0.5),)
 KEYS = ("close", "vol", "prior_high", "mom", "age", "vol30")
@@ -77,7 +77,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         i = close.index.get_loc(t["entry_date"])
         rec = com.view(i, t["asset"], {}, 10_000.0)
         by.setdefault(rec, []).append(float(t["r"]))
-    lines = [f"# Le comité d'agents aurait-il aidé ? (données Binance jusqu'au {end})", "",
+    lines = [f"# Le comité d'agents aurait-il aidé ? (données Binance jusqu'au {jour(end)})", "",
              "Étude reproductible : `python -m research.comite --cache data_binance`. Boucle du bot, profil "
              "prudent ; avis du comité calculé avec les seules données connues le jour de chaque achat ; "
              "agent sentiment neutre (pas d'historique).", "",

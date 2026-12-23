@@ -11,6 +11,7 @@ from types import SimpleNamespace
 
 import trendguard_bot as tg
 from panel import assistant as pa
+from panel import rachelle_passages
 from panel import server as ps
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
@@ -189,6 +190,37 @@ def test_online_ais_get_the_topic_never_the_text_within_one_dollar_a_day(tmp_pat
     assert not sent
 
 
+def test_a_call_that_could_exceed_the_day_budget_is_not_made(tmp_path, monkeypatch):
+    """Ce qui reste du budget limite la longueur de la réponse : même la plus
+    longue possible, recherches web comprises, ne le dépasse pas."""
+    env = {"ANTHROPIC_API_KEY": "k1", "MISTRAL_API_KEY": "k2", "TG_LLM_PRIX_CLAUDE": "4/20",
+           "TG_LLM_PRIX_MISTRAL": "0.4/2", "TG_ATELIER_BUDGET_USD_JOUR": "0,3"}
+    lr, e, _clock = _learner(tmp_path, env)
+    asked = {}
+
+    def chat(p, key, model, system, messages, out_tokens=None, ceiling=None, web=False):
+        asked[p.name] = (ceiling, system + messages[0]["content"])
+        return "Une réponse.", (10, 10)
+
+    def run(purpose, prompt, user_text, call, env=None, base_privacy="", models=None, **kw):
+        text, _tokens = call(models[0])
+        return modeles.Execution(True, text, models[0].provider, models[0].model, cost_usd=Decimal("0.02"))
+    monkeypatch.setattr(modeles, "chat_call", chat)
+    monkeypatch.setattr(modeles, "execute", run)
+    st = lr.state()
+    prices = modeles.prices(env)
+    answers, tried = lr.consult(st, "Qu'est-ce que l'ATR ?", asm.ASK_PROMPT, e["id"], "ATR")
+    assert tried == 2 and len(answers) == 2
+    ceiling, text = asked["claude"]
+    worst = modeles.cost_of((len(text) // 3 + 1 + asm.WEB_READ_TOKENS, ceiling), prices["claude"]) + asm.WEB_SEARCH_USD
+    assert asm.ANSWER_MIN <= ceiling < 16_000 and worst <= Decimal("0.3")
+    lr.day(st)["usd"] = "0.2"                                         # il reste 0,10 $ : trop peu pour Claude seul
+    asked.clear()
+    answers, tried = lr.consult(st, "Qu'est-ce que l'ATR ?", asm.ASK_PROMPT, e["id"], "ATR")
+    assert set(asked) == {"mistral"} and tried == 1
+    assert "budget du jour atteint (0,30 $) : Claude" in st["log"][-1]["text"]
+
+
 def q_of(st, question):
     return st["quiz"][asm.mw_key(question)]
 
@@ -227,7 +259,7 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
     asm.show(lr.status(), lines.append)
     assert lines[0].startswith("Documents : 1") and any("sujets" in x for x in lines)
     assert asm.share_mode({"TG_ATELIER_PARTAGE": "tout"}) == "sujets"
-    assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "abc"}) == Decimal("1")
+    assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "abc"}) == 0             # plafond illisible : aucun appel payant
     assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "0,5"}) == Decimal("0.5")
 
 
@@ -283,6 +315,28 @@ def test_studies_and_learning_take_turns():
     assert asm.Runner(learner).step() == "cycle"                               # sans agents d'étude
 
 
+def test_a_learning_thread_that_fails_says_so_once(tmp_path, monkeypatch):
+    """Le fil d'apprentissage ne s'arrête jamais, mais sa panne se lit dans le
+    journal de l'Atelier, une seule fois tant qu'elle dure."""
+    lr, _e, _c = _learner(tmp_path)
+    r, turns = asm.Runner(lr, every=0, first=0), []
+
+    def step():
+        turns.append(1)
+        if len(turns) == 4:
+            r.stop.set()
+        if len(turns) != 3:                                            # une panne, guérie au troisième pas
+            raise RuntimeError("bibliothèque illisible")
+    monkeypatch.setattr(r, "step", step)
+    r._loop()
+    told = [x["text"] for x in lr.state()["log"] if "en panne" in x["text"]]
+    assert len(turns) == 4 and len(told) == 2 and all("bibliothèque illisible" in x for x in told)
+    # Rien ne peut s'écrire : le fil continue, et réessaiera.
+    monkeypatch.setattr(lr, "save", lambda st: (_ for _ in ()).throw(OSError("disque plein")))
+    r.tell(ValueError("autre panne"))
+    assert "autre panne" not in r.failure
+
+
 def test_the_panel_route_learns_now_but_never_in_demo(tmp_path):
     cfg = tg.GuardConfig(run_mode="paper", db_file=str(tmp_path / "tg.db"), log_file=str(tmp_path / "tg.log"),
                          lock_file=str(tmp_path / "tg.lock"), auto_diagnose_days=0)
@@ -316,9 +370,8 @@ def test_rachelle_keeps_your_documents_on_this_pc_and_marks_the_web_to_check(tmp
     lib.add_derived("web", "Wikipédia (fr) : Tontine", "Une tontine est une épargne collective rotative.", "x",
                     "https://fr.wikipedia.org/wiki/Tontine")
     found = lib.search("épargne collective rotative", 3)
-    assert "à vérifier" in pa.documents_context(found) and "rotative" in pa.documents_context(found)
-    assert pa.documents_context([{"kind": "texte", "name": "Carnet", "text": "privé", "score": 1}]) == ""
-    assert "à vérifier" in pa.from_documents({"answer": "", "topics": []}, found)["answer"]
+    shown = rachelle_passages.from_documents({"answer": "", "topics": []}, found)["answer"]
+    assert "rotative" in shown and "à vérifier" in shown
 
 
 def test_the_local_model_reads_the_text_and_only_it(tmp_path, monkeypatch):

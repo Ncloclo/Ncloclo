@@ -7,7 +7,7 @@ les données Binance, sont classés selon le régime du jour de l'achat. Le bot
 ne décide rien sur ces lectures : sa règle de marché reste BTC au-dessus de
 sa moyenne 150 jours ; elles servent à comprendre et à expliquer.
 
-## Données : 21 cryptos, 2018-01-01 → 2026-09-27, 313 trades
+## Données : 21 cryptos, 01/01/2018 → 27/09/2026, 313 trades
 
 ### Tendance de BTC le jour de l'achat
 

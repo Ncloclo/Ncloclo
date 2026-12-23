@@ -133,6 +133,8 @@ def test_daily_task_respects_the_calls_of_the_day(monkeypatch):
     assert out["derniere"]["tache"] == "rapport" and sent == [ia.DAILY_DEMANDS["rapport"]]
     ia.daily({"analyses": []}, state, {"TG_ANALYSTE_IA_APPELS": "1"}, monday)
     assert len(sent) == 1                                     # une par jour au plus
+    ia.daily({"analyses": []}, {}, {"TG_ANALYSTE_IA_APPELS": "beaucoup"}, monday)
+    assert len(sent) == 1                                     # limite illisible : aucun appel, jamais la limite par défaut
     assert ia.daily_task(datetime(2026, 12, 1, tzinfo=timezone.utc)) == "examen"
 
 

@@ -37,7 +37,10 @@ import v29
 
 from . import acceptation, audit, porte
 from . import trend_strategy as ts
-from .contrats import ContractError, GateReadinessReport, OrderIntent, SafeModeState
+from .contrats_base import ContractError
+from .contrats_ordres import OrderIntent, SafeModeState
+from .contrats_rapports import GateReadinessReport
+from .markdown import show_report
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -500,5 +503,5 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"Examen non conforme à son contrat : {e}")
         return 1
     text = render(r)
-    ts.show_report(text, args.out)
+    show_report(text, args.out)
     return 0 if r["status"] == "READY_FOR_CONTROLLED_LIVE_EXECUTION" else 1

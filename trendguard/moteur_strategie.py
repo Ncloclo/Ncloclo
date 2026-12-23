@@ -43,7 +43,7 @@ import v29
 
 from . import finance
 from . import trend_strategy as ts
-from .contrats import STRATEGY_REASONS, StrategyDecision
+from .contrats_analyse import STRATEGY_REASONS, StrategyDecision
 from .registre import fingerprint
 from .texte import fr, fr_plain, jour
 
@@ -471,7 +471,7 @@ def equivalence(compiled: Compiled, close: pd.DataFrame, volume: Optional[pd.Dat
             checked += 1
             signals += int(ref)
             if bool(ok[i]) != ref and len(diffs) < 50:
-                diffs.append(f"{a.upper()} {close.index[i].date()} : fiche {bool(ok[i])}, règle {ref}")
+                diffs.append(f"{a.upper()} {jour(close.index[i])} : fiche {bool(ok[i])}, règle {ref}")
     return {"checked": checked, "signals": signals, "mismatches": len(diffs), "examples": diffs[:5]}
 
 
@@ -531,7 +531,7 @@ def validate(spec: Dict[str, Any], p: ts.TrendParams, close: Optional[pd.DataFra
                       f"{fr_plain(eq['checked'])} cas, {fr_plain(eq['signals'])} signaux, "
                       f"{eq['mismatches']} écart(s)" + (" : " + " ; ".join(eq["examples"]) if eq["examples"] else "")))
         data = fingerprint(close, volume, str(close.index[-1].date()))
-        steps.append(("Données verrouillées", True, f"{data['first']} → {data['last']}, empreinte {data['hash']}"))
+        steps.append(("Données verrouillées", True, f"{jour(data['first'])} → {jour(data['last'])}, empreinte {data['hash']}"))
     else:
         steps.append(("Fuite vers le futur", False, "non vérifiable sans données"))
         steps.append(("Équivalence avec la règle exécutée", False, "non vérifiable sans données"))
@@ -726,7 +726,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .evolution import load_history, params_for
     ap = argparse.ArgumentParser(description="Moteur de stratégie de TrendGuard : la règle en fiche déclarative")
     ap.add_argument("action", nargs="?", default="fiche", choices=["fiche", "valider", "etats"])
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()

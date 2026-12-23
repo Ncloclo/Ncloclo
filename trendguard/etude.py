@@ -30,11 +30,12 @@ import pandas as pd
 import v29
 
 from . import autonomy, greffes, modeles, systeme
+from .commun import strict_json
 from .etude_agents import VERSION, Removed, Study, lesson_name, on_battery
 from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
 from .etude_carnet import SUFFIX
 from .etude_professeur import lesson
-from .etude_rejeu import MIN_TRADES, Market, jsonable, load_market, prepare
+from .etude_rejeu import MIN_TRADES, Market, load_market, prepare
 from .modele_local import resting
 from .texte import fr
 
@@ -62,7 +63,7 @@ def busy_pc() -> str:
 
 def load_recent() -> Prices:
     """L'historique à jour du bot (data_evolution), lu sans être rafraîchi."""
-    return load_market(os.path.join(v29.APP_DIR, "data_evolution"))
+    return load_market(os.path.join(v29.FILES_DIR, "data_evolution"))
 
 
 def passed(rep: Dict[str, Any]) -> bool:
@@ -130,7 +131,7 @@ class Analyzer:
     def save(self, rep: Dict[str, Any]) -> None:
         """Écrit un rapport, à chaque pas d'une étude."""
         os.makedirs(self.folder(), exist_ok=True)
-        autonomy.write_json(self._path(rep["id"]), jsonable(rep))
+        autonomy.write_json(self._path(rep["id"]), strict_json(rep))
 
     def memory(self) -> greffes.Memory:
         """La mémoire des idées essayées sur la règle du bot."""
@@ -252,7 +253,7 @@ class Analyzer:
 
     def alone(self) -> bool:
         """L'étude automatique est-elle permise (TG_ATELIER_ETUDE) ?"""
-        return (self.env().get(AUTO) or "true").strip().lower() not in ("0", "false", "non", "no")
+        return v29._env_b(AUTO, True, self.env(), unknown=False)
 
     def _tired(self) -> str:
         """Pourquoi le modèle local ne lirait rien en ce moment (vide : il

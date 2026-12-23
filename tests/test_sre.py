@@ -9,11 +9,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from trendguard import contrats, controle, report_health, sre, systeme
 from trendguard.bot_types import last_closed_day
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, SREReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import SREReport
 
 NOW = datetime(2026, 10, 9, 12, 0, tzinfo=timezone.utc)
 DAY = last_closed_day(NOW, 120)
@@ -115,7 +116,7 @@ def test_the_quality_and_its_contract(tmp_path):
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("pourquoi le pc s arrete et que prevois tu", {})["answer"]
+    r = rachelle_sujets.local_answer("pourquoi le pc s arrete et que prevois tu", {})["answer"]
     assert "Fiabilité" in r and "prévision" in r and "je n'agis pas" in r
     g = _g(tmp_path)
     line = next(x for x in report_health.analysis_checks(g, {}) if x["label"] == "Fiabilité (SRE)")

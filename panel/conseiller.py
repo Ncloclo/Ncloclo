@@ -42,7 +42,9 @@ from trendguard import assimilation as asm
 from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
 from trendguard.texte import fr
 
-from . import assistant as pa
+from .rachelle_garde import guard, redact
+from .rachelle_passages import PUBLIC_KINDS
+from .rachelle_sujets import local_answer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 STATE = "conseiller.json"
@@ -143,7 +145,7 @@ class Advisor:
 
     def state(self) -> Dict[str, Any]:
         """Réponses gardées, propositions, questions du bot."""
-        st = autonomy.read_json(self.path())
+        st = autonomy.read_to_rewrite(self.path())
         if not isinstance(st.get("answers"), list):
             st["answers"] = []
         for key in ("proposals", "questions"):
@@ -171,7 +173,7 @@ class Advisor:
         question = str(question or "").strip()[:MAX_QUESTION]
         if len(documents.words(question)) < 1:
             raise ValueError("posez une question")
-        g = pa.guard(question)
+        g = guard(question)
         if g:
             return {"question": "(masquée)", "refused": True, "text": g[1], "sections": [], "questions": [],
                     "recommendations": []}
@@ -181,7 +183,7 @@ class Advisor:
         # 1. Mémoire (sur ce PC)
         lesson = self.lib.lesson_for(question)
         found = self.lib.search(question, 6)
-        builtin = pa.local_answer(question, ctx or {})
+        builtin = local_answer(question, ctx or {})
         steps.append(f"mémoire : {len(found)} passage(s)" + (", une leçon" if lesson else ""))
         # 2 et 3. Web et autres IA : les mots de la question, puis la question seule
         df, n = self.lib.rarity()
@@ -220,9 +222,9 @@ class Advisor:
             main, how = builtin.get("answer", ""), "réponse intégrée du bot"
         steps.append("synthèse : " + how)
         # 5. Réponse finale
-        sections = [{"title": "Réponse", "text": pa.redact(main), "note": how}]
+        sections = [{"title": "Réponse", "text": redact(main), "note": how}]
         mem_items = ([{"text": "🎓 Votre leçon : " + lesson["answer"]}] if lesson else []) + \
-            [{"text": f"{p['name']} : « {_clip(p['text'], 300)} »" + (" (à vérifier)" if p["kind"] in pa.PUBLIC_KINDS
+            [{"text": f"{p['name']} : « {_clip(p['text'], 300)} »" + (" (à vérifier)" if p["kind"] in PUBLIC_KINDS
                                                                        else "")} for p in found[:4]]
         if builtin.get("topics"):
             mem_items.insert(0, {"text": "État du bot : " + _clip(builtin.get("answer", ""), 600)})

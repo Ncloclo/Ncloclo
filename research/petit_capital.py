@@ -27,7 +27,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from research.commun import load_binance, study_args, write_report
 from trendguard import trend_strategy as ts
-from trendguard.texte import fr, fr_plain
+from trendguard.texte import fr, fr_plain, jour
 
 CAPITALS = (10_000.0, 1_000.0, 100.0, 50.0, 30.0, 20.0)
 REFERENCE = 10_000.0
@@ -107,11 +107,11 @@ def _gap(rows: List[Dict[str, Any]], capital: float, rule: str) -> float:
 def render(rows: List[Dict[str, Any]], eras: List[Tuple[str, str]],
            btc: List[Dict[str, float]], end: str) -> str:
     """Rapport Markdown : tableau, lecture et limites."""
-    names = ["2018-2022 (conception)", f"2023 → {end}", f"24/05/2026 → {end} (jamais vue au gel)"]
+    names = ["2018-2022 (conception)", f"2023 → {jour(end)}", f"24/05/2026 → {jour(end)} (jamais vue au gel)"]
     head = " | ".join(f"{n} : rendement | baisse | trades" for n in names)
     lines = [
         "# Petit capital : 100 USDT comme 10 000 ?", "",
-        f"Données Binance des 21 paires du bot jusqu'au {end}, paramètres gelés, frais et "
+        f"Données Binance des 21 paires du bot jusqu'au {jour(end)}, paramètres gelés, frais et "
         "glissement de 0,1 % par côté. Régénérer : `python -m research.petit_capital --cache "
         "data_binance`.", "",
         "## Le problème", "",

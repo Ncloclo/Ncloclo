@@ -21,6 +21,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import autonomy
+from .markdown import show_report
 
 Check = Dict[str, Any]
 GB = 2 ** 30
@@ -359,8 +360,7 @@ def exam_main(argv: Optional[Sequence[str]], description: str, evaluate: Callabl
     écrit ; 0 si `ready`, sinon 1."""
     import argparse
 
-    from . import trend_strategy as ts
-    from .contrats import ContractError
+    from .contrats_base import ContractError
     ap = argparse.ArgumentParser(description=description)
     if cache is not None:
         ap.add_argument("--cache", default=cache)
@@ -372,7 +372,7 @@ def exam_main(argv: Optional[Sequence[str]], description: str, evaluate: Callabl
     except ContractError as e:
         print(f"{what} non conforme à son contrat : {e}")
         return 1
-    ts.show_report(render(r), args.out)
+    show_report(render(r), args.out)
     return 0 if ready(r) else 1
 
 

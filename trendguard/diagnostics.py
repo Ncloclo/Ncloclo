@@ -200,8 +200,8 @@ def check_system(exchange: Any, state: Dict[str, Any], expected_day: str,
     last_day = state.get("last_decision_day")
     if last_day:
         lvl = "OK" if last_day >= expected_day or running is False else "ALERTE"
-        out.append(Finding(S, lvl, f"Dernière décision journalière : {last_day} "
-                           f"(attendue : {expected_day})",
+        out.append(Finding(S, lvl, f"Dernière décision journalière : {jour(last_day)} "
+                           f"(attendue : {jour(expected_day)})",
                            "" if lvl == "OK" else "Décision manquée : vérifier "
                            "le journal (données ou réseau)."))
     if state.get("halted"):
@@ -242,7 +242,7 @@ def check_data(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams,
         if s.empty:
             continue
         if s.index[-1] < exp:
-            stale.append(f"{a.upper()} ({s.index[-1].date()})")
+            stale.append(f"{a.upper()} ({jour(s.index[-1])})")
         recent = s[s.index >= exp - pd.Timedelta(days=400)]
         if len(recent) > 1:
             full = pd.date_range(recent.index[0], recent.index[-1], freq="D")
@@ -455,7 +455,7 @@ def strategy_health(close: pd.DataFrame, volume: pd.DataFrame,
     last = str(close.index[-1].date())
     res = ts.backtest(close, volume, p, start, last)
     m = res.metrics
-    out = [Finding(S, "INFO", f"Backtest Binance {start} → {last} (paramètres actuels) : "
+    out = [Finding(S, "INFO", f"Backtest Binance {jour(start)} → {jour(last)} (paramètres actuels) : "
                    f"{fr(m['cagr_pct'], '+.1f')} %/an, baisse max {fr(m['max_dd_pct'], '.1f')} %, "
                    f"Sharpe {fr(m['sharpe'], '.2f')}, {m['trades']} trades, "
                    f"{m['win_rate_pct']:.0f} % gagnants, espérance "

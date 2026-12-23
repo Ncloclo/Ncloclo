@@ -64,7 +64,7 @@ def install_signal_handlers() -> None:
         try:
             if hasattr(signal, _s):
                 signal.signal(getattr(signal, _s), _handle_stop)
-        except Exception:
+        except (OSError, ValueError):             # hors du fil principal : l'arrêt se fait autrement
             pass
 
 

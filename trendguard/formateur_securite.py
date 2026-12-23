@@ -24,7 +24,9 @@ from __future__ import annotations
 
 import argparse
 import sys
-from typing import Dict, List, NamedTuple, Optional, Sequence
+from typing import NamedTuple, Optional, Sequence
+
+from .markdown import write_markdown
 
 VERSION = "formateur-securite-1.0.0"
 
@@ -183,11 +185,6 @@ def lesson(code: str) -> Optional[Lesson]:
     return next((x for x in LESSONS if x.code == code), None)
 
 
-def curriculum() -> List[Dict[str, str]]:
-    """Le programme : code, titre et source de chaque leçon."""
-    return [{"code": x.code, "titre": x.titre, "source": x.source} for x in LESSONS]
-
-
 def summary() -> str:
     """Une phrase : de quoi parle le cours."""
     return (f"Formateur sécurité : {len(LESSONS)} leçons défensives (concept, mécanisme, défense, bot), "
@@ -235,14 +232,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     écrire le cours."""
     import v29
 
-    from . import trend_strategy as ts
     ap = argparse.ArgumentParser(description="Formateur sécurité : cours défensif (jamais offensif)")
     ap.add_argument("lecon", nargs="?", default="", help="code d'une leçon (ex. injection) ; vide : le programme")
     ap.add_argument("--out", default="", help="écrire tout le cours dans ce fichier")
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     if args.out:
-        ts.write_markdown(args.out, render())
+        write_markdown(args.out, render())
         print(f"Cours écrit dans {args.out}")
         return 0
     if args.lecon:

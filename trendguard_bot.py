@@ -86,13 +86,12 @@ from trendguard.config import (
     DAY_MS,
     ENV_FILE,
     LIVE_UNIVERSE_DEFAULT,
-    TG_ENV_DOC,
     ExchangeTimeFormatter,
     GuardConfig,
     build_guard_logger,
     load_guard_config_from_env,
     parse_dd_throttle,
-    set_env_var,
+    set_env_vars,
 )
 from trendguard.explain import EXIT_WHY, WATCH_BAND_PCT, _explain_asset, _pc, explain_decision
 from trendguard.replay import HistoricalExchange, replay

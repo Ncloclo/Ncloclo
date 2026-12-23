@@ -5,7 +5,7 @@
 // du tout, l'état de la traduction de l'appareil s'affiche, avec le bouton
 // qui la télécharge (Chrome sur ordinateur, sur l'appareil, gratuitement).
 
-import { el, lang } from "./core.js";
+import { el, lang, verbatim } from "./core.js";
 import { choice, downloadLanguage, machine, setLanguage, WRITTEN } from "./i18n.js";
 
 export const languageName = (code, inLang = code) => {
@@ -42,15 +42,13 @@ export function languageControl(official = []) {
   auto.value = "";
   pick.append(auto);
   [...new Set(["fr", "en", ...Object.keys(WRITTEN), ...official, lang()])].forEach((code) => {
-    const o = el("option", "", `${languageName(code)} (${code})`);
+    const o = verbatim("option", "", `${languageName(code)} (${code})`);      // chaque langue, dans sa langue
     o.value = code;
-    o.setAttribute("translate", "no");                       // le nom de chaque langue, dans sa langue
     pick.append(o);
   });
   pick.value = choice();
   pick.addEventListener("change", () => setLanguage(pick.value));
-  const state = el("p", "sub lang-state"), name = el("strong", ""), text = el("span", "");
-  name.setAttribute("translate", "no");
+  const state = el("p", "sub lang-state"), name = verbatim("strong", ""), text = el("span", "");
   state.append(name, " : ", text);
   const dl = el("button", "btn small", "Télécharger la langue");
   dl.type = "button";

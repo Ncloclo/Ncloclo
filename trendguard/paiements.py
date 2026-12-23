@@ -31,7 +31,6 @@ KINDS: Tuple[Tuple[str, str, str], ...] = (
     ("transfert", "Envoi d'argent", "Money transfers"),
     ("crypto", "Vers les USDT du bot et retour", "To the bot's USDT and back"))
 KIND_CODES = tuple(k[0] for k in KINDS)
-SCOPES = ("pays", "zone", "monde")
 Care = Tuple[str, str]
 NONE: Care = ("", "")
 VERIFY: Care = ("disponibilité et frais à vérifier dans votre pays", "availability and fees to be checked in your country")

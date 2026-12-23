@@ -13,7 +13,7 @@ from test_panel import _cfg
 
 import trendguard_bot as tg
 import v29
-from panel import assistant as pa
+from panel import rachelle_sujets
 from panel import server as ps
 from trendguard import anticipation
 from trendguard import learning as lg
@@ -166,5 +166,5 @@ def test_panel_and_rachelle_show_what_the_bot_learned(tmp_path):
     app = ps.build_app(_cfg(tmp_path), demo=True)
     s = app.status()
     assert "carnets" in s["learning"]["text"]
-    ans = pa.local_answer("Le bot apprend-il de son expérience ?", {"status": s})["answer"]
+    ans = rachelle_sujets.local_answer("Le bot apprend-il de son expérience ?", {"status": s})["answer"]
     assert "Apprentissage libre" in ans and "évolution encadrée" in ans

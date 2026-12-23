@@ -39,7 +39,7 @@ from research.commun import load_binance, study_args, write_report
 from trendguard import realisme
 from trendguard import trend_strategy as ts
 from trendguard.config import LIVE_UNIVERSE_DEFAULT
-from trendguard.texte import fr
+from trendguard.texte import fr, jour
 
 SIZES = (100.0, 1_000.0, 2_500.0, 10_000.0, 25_000.0, 100_000.0, 250_000.0, 1_000_000.0)
 SAMPLES = 3                 # relevés par crypto (médiane : un relevé aberrant pèse peu)
@@ -85,7 +85,7 @@ def measure_market(exchange: Any, assets: List[str], samples: int = SAMPLES,
         for a in assets:
             try:
                 book = exchange.fetch_order_book(f"{a.upper()}/USDT", limit=BOOK_LEVELS)
-            except Exception:
+            except Exception:                # relevé perdu : la médiane se fait sur les autres
                 continue
             m = measure_book(book)
             if m is not None:
@@ -228,10 +228,10 @@ def report(close, volume, measured: Dict[str, Any], date: str) -> str:
     pre = ts.precompute(close, volume, p)
     end = str(close.index[-1].date())
     eras = [("2018-01-01", "2022-12-31", "2018-2022 (conception)"),
-            ("2023-01-01", end, f"2023 → {end}")]
+            ("2023-01-01", end, f"2023 → {jour(end)}")]
     L = ["# Coûts réels d'exécution sur Binance", "",
          f"Étude reproductible : `python -m research.couts --cache data_binance` "
-         f"(carnets relevés le {date[:10]}, {measured and len(measured)} paires, médiane de "
+         f"(carnets relevés le {jour(date)}, {measured and len(measured)} paires, médiane de "
          f"{SAMPLES} relevés de {BOOK_LEVELS} niveaux par côté).", "",
          "Les backtests du dépôt comptent 0,1 % de glissement par ordre pour toutes les cryptos. "
          "Ici, chaque crypto paie le coût mesuré dans son vrai carnet d'ordres (demi-écart plus "
@@ -265,7 +265,7 @@ def report(close, volume, measured: Dict[str, Any], date: str) -> str:
             tag = "coûts réels" if k == 1 else f"coûts réels × {int(k)}"
             L.append(_row(f"{name}, {tag}", m, led.mean_pct))
     L += ["", "## Capacité : jusqu'à quel capital ?", "",
-          f"Même stratégie de 2018 à {end}, coûts réels qui grandissent avec la taille des "
+          f"Même stratégie de 2018 à {jour(end)}, coûts réels qui grandissent avec la taille des "
           "ordres, et la règle du bot : pas d'achat quand le carnet propose moins de 3 fois "
           "le montant de l'achat à moins de 1 % du prix (profondeur mesurée aujourd'hui).", "",
           "| Capital de départ | Rendement par an | Baisse max | Calmar | Trades | Coût moyen payé par ordre |",

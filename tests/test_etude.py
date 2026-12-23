@@ -305,7 +305,8 @@ def test_a_report_of_the_first_version_is_shown_and_done_again(lib, desk):
 
 
 def test_new_files_are_studied_alone_when_the_pc_allows_it(lib, desk, monkeypatch):
-    lib.add_text("Déjà là", DOC)
+    before = lib.add_text("Déjà là", DOC)
+    lib._update(before["id"], added=time.time() - 60)      # l'horloge de Windows avance par pas de 15 ms
     an = desk()
     assert an.auto() is None and an.view()["auto"] == {"on": True, "why": "", "waiting": 0}
     e = lib.add_text("Nouveau", DOC)

@@ -16,7 +16,6 @@ import re
 import threading
 import time
 import urllib.parse
-import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -26,7 +25,6 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from trendguard import market_watch as mw
 
 UA = "Mozilla/5.0 (compatible; TrendGuard-panneau/1.0; +https://github.com/Ncloclo/Ncloclo)"
-MAX_BYTES = 3_000_000
 NEWS_TTL_SEC = 600
 MARKETS_TTL_SEC = 300
 KEEP_HOURS = 48
@@ -86,9 +84,9 @@ SPACE_RE = re.compile(r"\s+")
 
 
 def http_bytes(url: str, timeout: float = 20.0) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "*/*"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read(MAX_BYTES)
+    """Une page, demandée comme un navigateur (certains médias refusent les
+    programmes)."""
+    return mw.http_get(url, timeout, {"User-Agent": UA, "Accept": "*/*"})
 
 
 def http_json(url: str, timeout: float = 20.0) -> Any:

@@ -77,8 +77,6 @@ def update_extremes(p: Position, df: pd.DataFrame, live_price: float) -> None:
     p.low_since_sl_update = min(float(p.low_since_sl_update), live_price)
 
 
-_update_extremes = update_extremes
-
 _LEG_REASON = {"TP": "BARRIER_TP", "SL": "BARRIER_SL", "STOP": "BARRIER_SL"}
 
 
@@ -812,17 +810,13 @@ class ExecutionEngine:
         """Retrouve sur l'exchange nos ordres de protection ouverts
         (préfixes de client-id) et les rattache à la position."""
         try:
-            orders = self.ex.fetch_open_orders()
+            orders = self.ex.open_orders()
         except Exception as e:
             self.logger.warning(f"[PROT] open orders KO: {e}")
             return False
         p = ctx.position
         found = False
-        for o in orders:
-            try:
-                r = self.ex._parse_order(o)
-            except Exception:
-                continue
+        for r in orders:
             if r.side != "sell" or not r.client_id.startswith(
                     PROTECTION_CID_PREFIXES):
                 continue

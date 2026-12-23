@@ -9,10 +9,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from panel import assistant as asst
+from panel import rachelle_sujets
 from trendguard import autorisation, contrats, objectifs, report_health
 from trendguard.config import GuardConfig
-from trendguard.contrats import ContractError, PlanReport
+from trendguard.contrats_base import ContractError
+from trendguard.contrats_rapports import PlanReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 GATE = {"open": False, "items": [("Portes 1 à 7", True, "franchies"),
@@ -83,7 +84,7 @@ def test_the_quality_and_its_contract():
 
 
 def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
-    r = asst.local_answer("quand le bot pourra passer au reel", {"objectifs": {"text": "porte du réel : 7 sur 10"}})
+    r = rachelle_sujets.local_answer("quand le bot pourra passer au reel", {"objectifs": {"text": "porte du réel : 7 sur 10"}})
     assert "Mission et objectifs" in r["answer"] and "pas une promesse" in r["answer"]
     g = GuardConfig(lock_file=str(tmp_path / "x.lock"), db_file=str(tmp_path / "x.db"))
     line = next(x for x in report_health.analysis_checks(g, {"started_at": STATE["started_at"]})

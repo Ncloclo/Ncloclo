@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 import v29
 from trendguard import evolution, report, report_health, report_render, report_security, uptime
-from trendguard.config import exposed_fingerprints, is_exposed
+from trendguard.config import any_exposed, exposed_fingerprints
 from trendguard.texte import fr, jour, jour_heure
 
 
@@ -93,10 +93,13 @@ class SecurityCenter:
         """Clé partagée par erreur : la clé en service est-elle l'une des clés
         exposées connues (empreintes, jamais les clés) ?"""
         label = "Clé partagée par erreur"
+        exposed = any_exposed(os.environ.get("BINANCE_API_KEY", ""), os.environ.get("BINANCE_API_SECRET", ""))
+        if exposed is None:
+            return self._check(label, None, "liste des clés exposées illisible : impossible de vérifier")
         if not exposed_fingerprints():
             return self._check(label, None, "une clé montrée dans une conversation ou une capture doit "
                                             "être supprimée sur Binance")
-        if any(is_exposed(os.environ.get(n, "")) for n in ("BINANCE_API_KEY", "BINANCE_API_SECRET")):
+        if exposed:
             return self._check(label, False, "LA CLÉ EN SERVICE A ÉTÉ MONTRÉE dans une conversation : créez-"
                                              "en une neuve sur Binance, enregistrez-la avec set-keys, puis "
                                              "supprimez celle-ci")

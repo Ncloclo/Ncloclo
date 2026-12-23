@@ -34,7 +34,7 @@ import v29
 
 from . import controle
 from . import trend_strategy as ts
-from .contrats import CausalReport
+from .contrats_rapports import CausalReport
 from .texte import fr, jour
 
 VERSION = "causal-1.0.0"
@@ -292,4 +292,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .systeme import exam_main
     return exam_main(argv, "Intelligence causale", evaluate, report_of, render,
                      lambda r: r["quality"]["status"] == "READY",
-                     cache=os.path.join(v29.APP_DIR, "data_evolution"))
+                     cache=os.path.join(v29.FILES_DIR, "data_evolution"))

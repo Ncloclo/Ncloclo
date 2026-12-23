@@ -16,18 +16,26 @@ from test_contrats import _audited_bot
 from test_market_watch import _run
 
 from test_trendguard import DAY, SIM_FROM, feed, make_bot, synthetic_market
-from trendguard import audit, comite, contrats, donnees, modeles, qualite
+from trendguard import (
+    audit,
+    comite,
+    contrats,
+    contrats_analyse,
+    contrats_base,
+    donnees,
+    modeles,
+    qualite,
+)
 from trendguard import market_watch as mw
-from trendguard.contrats import (
+from trendguard.contrats_base import (
     Confidence,
     ContractError,
     Envelope,
-    LLMExecution,
-    ModelConsensus,
     Money,
     Provenance,
     Uncertainty,
 )
+from trendguard.contrats_ia import LLMExecution, ModelConsensus
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLAN = {"asset": "aave", "qty": 0.5, "entry": 100.0, "stop": 90.0, "cost": 50.05, "risk_quote": 5.0,
@@ -74,7 +82,7 @@ def test_negative_cases_are_refused_never_corrected():
     assert _code(lambda: Envelope("x", "s", "1", "bot", {})) == "INVALID_VERSION"
     assert _code(lambda: Envelope("x", "s", "1.0.0", "bot", {}, message_id="42")) == "INVALID_UUID"
     assert _code(lambda: Envelope("x", "s", "1.0.0", "bot", {}, classification="TOP")) == "INVALID_ENUM"
-    good = dict(execution_id=contrats.new_id(), request_id=contrats.new_id(), purpose="x", provider="p", model="m",
+    good = dict(execution_id=contrats_base.new_id(), request_id=contrats_base.new_id(), purpose="x", provider="p", model="m",
                 prompt_id="p", prompt_version="v", classification="PUBLIC", status="COMPLETED", latency_ms=5)
     assert LLMExecution(**good).input_tokens is None                          # inconnu, pas 0
     assert _code(lambda: LLMExecution(**dict(good, input_tokens=-3))) == "OUT_OF_RANGE"   # jetons négatifs
@@ -85,14 +93,14 @@ def test_negative_cases_are_refused_never_corrected():
 def test_money_and_unknown_values():
     m = Money.of(0.1 + 0.2, "USDT")
     assert m.amount.as_tuple().exponent >= -8 and m.as_dict() == {"amount": "0.3", "currency": "USDT"}
-    assert contrats.money_or_none(None, "USDT") is None                        # inconnu n'est pas zéro
-    assert contrats.money_or_none(float("nan"), "USDT") is None
+    assert contrats_base.money_or_none(None, "USDT") is None                        # inconnu n'est pas zéro
+    assert contrats_base.money_or_none(float("nan"), "USDT") is None
     assert Money("1250.50", "USD").as_dict()["amount"] == "1250.50"
 
 
 def test_envelope_and_error_envelope_with_migration():
     e = Envelope("Order.Proposed", "OrderIntent", "1.0.0", "bot_execution", {"asset": "aave"},
-                 provenance=Provenance("MARKET_DATA", "Binance", contrats.utc_now(), "VERIFIED"))
+                 provenance=Provenance("MARKET_DATA", "Binance", contrats_base.utc_now(), "VERIFIED"))
     d = e.as_dict()
     assert d["security"] == {"classification": "INTERNAL"} and d["producer"] == {"module": "bot_execution"}
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", d["occurred_at"])
@@ -115,13 +123,13 @@ def test_registry_owners_versions_and_classification():
     assert {"AuditEvent.v2", "OHLCV.v1", "DecisionRecord.v1", "Envelope.v1", "ErrorEnvelope.v2", "Confidence.v1",
             "ModelSelection.v1", "LLMExecution.v1", "ModelConsensus.v1", "CommitteeView.v1"} <= ids
     for c in contrats.REGISTRY:
-        assert contrats.SEMVER.match(c.version) and c.classification in contrats.CLASSIFICATIONS
+        assert contrats_base.SEMVER.match(c.version) and c.classification in contrats_base.CLASSIFICATIONS
         assert c.producer and c.consumer and c.files
         assert all((ROOT / f).exists() for f in c.files), c.contract_id
         assert c.version.split(".")[0] == c.contract_id.rsplit(".v", 1)[1]    # v2 = version 2.x.x
     with pytest.raises(ContractError):
         contrats.Contract("X.v1", "", "", "", "", "", "", "", "", "", "", "", 1, version="1")
-    assert set(modeles.PRIVACY) <= set(contrats.CLASSIFICATIONS)
+    assert set(modeles.PRIVACY) <= set(contrats_base.CLASSIFICATIONS)
 
 
 # ---------- Audit corrélé et causé (§4, §47-48, §53) ----------
@@ -184,8 +192,8 @@ def test_incoherent_candles_exclude_the_crypto_and_btc_defers(logger):
     import pandas as pd
     rows = pd.DataFrame({"open": [10, 10, 10], "high": [11, 9, 12], "low": [9, 9, 13], "close": [10, 10, 11],
                          "volume": [1, 1, -1]})
-    assert contrats.ohlcv_violations(rows) == 3                # plus haut trop bas, plus bas trop haut, volume
-    assert contrats.ohlcv_violations(rows.assign(high=float("nan"))) == 1        # inconnu n'est pas faux
+    assert contrats_analyse.ohlcv_violations(rows) == 3                # plus haut trop bas, plus bas trop haut, volume
+    assert contrats_analyse.ohlcv_violations(rows.assign(high=float("nan"))) == 1        # inconnu n'est pas faux
     close, volume = synthetic_market()
     bot, fb = make_bot("paper", close, logger)
     assert bot.boot()
@@ -247,7 +255,7 @@ def test_llm_executions_follow_their_contract():
         return "ok", (3, "beaucoup")                           # jetons illisibles : inconnus, pas inventés
     ex = modeles.execute("x", ("p", "v"), "bonjour", call, env=env, ledger=led)
     rows = led.last(2)
-    assert ex.ok and ex.tokens == (3, None) and contrats.UUID_RE.match(ex.request_id)
+    assert ex.ok and ex.tokens == (3, None) and contrats_base.UUID_RE.match(ex.request_id)
     assert {r["request_id"] for r in rows} == {ex.request_id} and len({r["execution_id"] for r in rows}) == 2
     with pytest.raises(ContractError):
         led.record("x", "p", "m", ("p", "v"), "PUBLIC", True, 5, tokens=(-1, 0))
