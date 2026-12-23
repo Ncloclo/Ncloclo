@@ -688,3 +688,20 @@ def test_last_report_is_sent_again_by_email_and_whatsapp(tmp_path):
     hub = alerts.AlertHub(FakeTelegram(enabled=False), [rec], async_mode=False)
     sent = rp.send_again(g, report, {}, hub)
     assert sent["rec"]["ok"] and rec.got and rp.load_latest(g)["delivery"]["rec"]["ok"]
+
+
+def test_github_checks_are_reported_once_when_proposals_are_unreachable():
+    """Contrôles lus, puis liste des propositions coupée : le rapport du
+    23/12 affichait la même ligne deux fois, avec deux résultats contraires."""
+    def gh(url):
+        if "/pulls" in url:
+            raise OSError("coupure")
+        return {"workflow_runs": [{"status": "completed", "conclusion": "failure", "name": "Contrôles"}]}
+
+    def run(cmd, **kw):
+        return SimpleNamespace(returncode=0, stderr="", stdout="https://github.com/moi/bot.git\n"
+                               if "remote" in cmd else "abc123\n" if "rev-parse" in cmd else "")
+    checks, proposals = rph.code_checks(".", rp.Deps(run=run), gh)
+    rows = [c for c in checks if c["label"] == "Contrôles GitHub de cette version"]
+    assert [c["ok"] for c in rows] == [False] and "Contrôles" in rows[0]["detail"] and proposals == []
+    assert next(c for c in checks if c["label"] == "Propositions GitHub")["ok"] is None

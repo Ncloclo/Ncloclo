@@ -492,10 +492,13 @@ def code_checks(root: str, deps: Deps, gh: Optional[Callable[[str], Any]]) -> Tu
                                                                      if ok else "en échec : " + ", ".join(bad)),
                            "" if ok is not False else "Demandez une correction : les contrôles "
                                                       "automatiques échouent."))
-            pulls = gh(f"https://api.github.com/repos/{slug}/pulls?state=open&per_page=20") or []
-            proposals = [f"{p.get('title')} — {p.get('html_url')}" for p in pulls if isinstance(p, dict)]
         except Exception as e:
             out.append(chk("Contrôles GitHub de cette version", None, f"injoignables ({type(e).__name__})"))
+        try:
+            pulls = gh(f"https://api.github.com/repos/{slug}/pulls?state=open&per_page=20") or []
+            proposals = [f"{p.get('title')} — {p.get('html_url')}" for p in pulls if isinstance(p, dict)]
+        except Exception as e:                    # le résultat des contrôles, déjà lu, reste seul affiché
+            out.append(chk("Propositions GitHub", None, f"injoignables ({type(e).__name__})"))
     try:
         r = deps.run([sys.executable, "-m", "ruff", "check", root, "--quiet"], cwd=root)
         if r.returncode == 0:
