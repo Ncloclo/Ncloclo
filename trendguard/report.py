@@ -74,7 +74,7 @@ LOCK_STALE_SEC = 1800
 
 def paths(gcfg: Any) -> Dict[str, str]:
     base = autonomy.sidecar(gcfg.lock_file, "")
-    root = os.path.dirname(base) if base else v29.APP_DIR
+    root = os.path.dirname(base) if base else v29.FILES_DIR
     return {"json": base + ".rapport.json" if base else "",
             "lock": base + ".rapport.lock" if base else "",
             "log": base + ".rapport.log" if base else os.devnull,

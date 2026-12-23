@@ -51,7 +51,7 @@ WHATSAPP_MAX = 1500          # caractères par message WhatsApp
 ERROR_MAX = 300              # caractères gardés d'une cause d'échec
 PAUSE_AFTER = 3              # refus du mot de passe à la suite avant la pause
 PAUSE_RETRY_SEC = 24 * 3600  # en pause : un essai par jour
-PAUSE_FILE = os.path.join(v29.APP_DIR, "trendguard.alertes.json")
+PAUSE_FILE = os.path.join(v29.FILES_DIR, "trendguard.alertes.json")
 RETRY_EVERY_SEC = 300        # alerte critique ratée faute de réseau : nouvel essai toutes les 5 min…
 RETRY_FOR_SEC = 6 * 3600     # … pendant 6 h au plus
 

@@ -164,8 +164,8 @@ class BotData:
     def __init__(self, gcfg: Any, market: Market):
         self.g = gcfg
         self.market = market
-        self.multi_cache = os.path.join(v29.APP_DIR, "data_multi")       # suivi quotidien (collecte.py)
-        self.brvm_cache = os.path.join(v29.APP_DIR, "data_brvm")         # séances de la BRVM gardées par le bot
+        self.multi_cache = os.path.join(v29.FILES_DIR, "data_multi")       # suivi quotidien (collecte.py)
+        self.brvm_cache = os.path.join(v29.FILES_DIR, "data_brvm")         # séances de la BRVM gardées par le bot
         self._multi: Optional[Tuple[Tuple[float, ...], pd.DataFrame]] = None
 
     # ---------- État ----------

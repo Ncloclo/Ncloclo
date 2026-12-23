@@ -442,7 +442,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .evolution import cached_history, params_for
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Exécution réelle par paliers (AC-001 à AC-060)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     ap.add_argument("--chaos", type=int, default=2_000)
     args = ap.parse_args(list(argv) if argv is not None else None)

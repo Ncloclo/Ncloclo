@@ -292,4 +292,4 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .systeme import exam_main
     return exam_main(argv, "Intelligence causale", evaluate, report_of, render,
                      lambda r: r["quality"]["status"] == "READY",
-                     cache=os.path.join(v29.APP_DIR, "data_evolution"))
+                     cache=os.path.join(v29.FILES_DIR, "data_evolution"))

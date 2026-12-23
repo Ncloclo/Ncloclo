@@ -53,7 +53,7 @@ from .config import load_guard_config_from_env
 from .texte import fr, jour, jour_heure
 
 KEY = "analyste"                                  # méta du noyau de savoir : la dernière vue
-CACHE = os.path.join(v29.APP_DIR, "data_analyste")
+CACHE = os.path.join(v29.FILES_DIR, "data_analyste")
 MEMORY_FILE = "memoire.json"                      # mémoire de l'analyste : journal, scorecards, prévisions
 HORIZON = 20                                      # séances : thèse « moyen terme (1-6 semaines) »
 TRAINING = 5                                      # séances : prévisions d'entraînement
@@ -1068,7 +1068,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="trendguard_bot.py analyste", description=__doc__.split("\n\n")[0])
     ap.add_argument("action", nargs="?", default="etat",
                     help="etat (défaut), lire (analyse maintenant), un marché, ou ia [etat | <tâche> <demande>]")
-    ap.add_argument("--data", default=os.path.join(v29.APP_DIR, "data_multi"))
+    ap.add_argument("--data", default=os.path.join(v29.FILES_DIR, "data_multi"))
     raw = list(sys.argv[1:] if argv is None else argv)
     if raw[:1] == ["ia"]:
         from . import analyste_ia

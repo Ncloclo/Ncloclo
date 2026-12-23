@@ -67,7 +67,10 @@ jour des uns ne casse plus les autres.
 Les fichiers de fonctionnement (base `*.db`, journaux `*.log`, verrous,
 choix du panneau) restent à la racine, à côté de `trendguard_bot.py`, et ne
 sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
-(`.vscode/settings.json`).
+(`.vscode/settings.json`). Dans le code, ce dossier s'appelle `v29.FILES_DIR` ;
+`v29.APP_DIR` est celui du programme. C'est le même en service, pas pendant les
+tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
+(`tests/conftest.py`).
 
 ## Le paquet `trendguard/`
 
@@ -258,7 +261,7 @@ séparés : `v29/` ne contient que le moteur, et l'ancien bot est rangé dans
 
 | Moteur (`v29/`) | Rôle |
 | --- | --- |
-| `constants.py` | constantes, dossier du programme, fichier `.env` |
+| `constants.py` | constantes, dossier du programme et dossier des fichiers du bot, fichier `.env` |
 | `utils.py` | variables d'environnement, secrets masqués, heure de Binance, client Binance |
 | `config.py` | configuration par paire |
 | `models.py` | types partagés : positions, portefeuille, contexte |

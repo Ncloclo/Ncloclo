@@ -25,10 +25,8 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import v29
-
 from . import acceptation, controle, porte_examen, report_security, systeme
-from .config import any_exposed, exposed_fingerprints
+from .config import ENV_FILE, any_exposed, exposed_fingerprints
 from .contrats_rapports import SecurityPostureReport
 from .texte import fr, jour
 
@@ -218,7 +216,7 @@ def inventory(gcfg: Any, state: Dict[str, Any], deps: Optional[systeme.Deps] = N
     from . import audit, donnees
     keys = all(bool(os.environ.get(n)) for n in SECRETS)
     exposed = any_exposed(*(os.environ.get(n, "") for n in SECRETS))
-    env = os.path.exists(os.path.join(v29.APP_DIR, ".env"))
+    env = os.path.exists(ENV_FILE)
     rows = [
         {"asset": "code", "type": "CODE", "criticality": 0, "status": "présent", "exposure": "GitHub public, sans secret"},
         {"asset": "Python et bibliothèques", "type": "RUNTIME", "criticality": 1, "status": "présent", "exposure": "ce PC"},

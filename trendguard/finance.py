@@ -660,7 +660,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Cœur d'intelligence financière de TrendGuard (consultatif)")
     ap.add_argument("crypto", help="ex. aave")
     ap.add_argument("--json", action="store_true")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()

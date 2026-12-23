@@ -23,7 +23,6 @@ import v29
 
 from . import alerts, autonomy, chantiers, devise, evolution, porte, reglages, suivi
 from . import bot as _bot
-from . import config as tgc
 from . import diagnostics as dg
 from . import trend_strategy as ts
 from .bot import TrendGuardBot
@@ -932,7 +931,7 @@ def _refuse(problem: str, command: str) -> int:
         return 2
     mode = "live" if v29._env_s("RUN_MODE", "").lower() == "live" else "paper"
     try:
-        with open(os.path.join(tgc.FILES_DIR, f"trendguard_{mode}.log"), "a", encoding="utf-8") as fh:
+        with open(os.path.join(v29.FILES_DIR, f"trendguard_{mode}.log"), "a", encoding="utf-8") as fh:
             fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},000 [CRITICAL] [RÉGLAGES] {text}\n")
     except OSError:                          # journal illisible : reste la fenêtre
         pass

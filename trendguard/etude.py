@@ -63,7 +63,7 @@ def busy_pc() -> str:
 
 def load_recent() -> Prices:
     """L'historique à jour du bot (data_evolution), lu sans être rafraîchi."""
-    return load_market(os.path.join(v29.APP_DIR, "data_evolution"))
+    return load_market(os.path.join(v29.FILES_DIR, "data_evolution"))
 
 
 def passed(rep: Dict[str, Any]) -> bool:

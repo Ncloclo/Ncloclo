@@ -923,7 +923,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                     help="(quotidien) baisse du capital depuis son plus haut (0.05 = 5 %%)")
     ap.add_argument("--marche", choices=["haussier", "baissier"], default=None,
                     help="(quotidien) marché lu par le bot à la décision")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     gcfg = load_guard_config_from_env()

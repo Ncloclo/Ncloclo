@@ -220,16 +220,17 @@ def current(facts: List[Dict[str, Any]], universe: Sequence[str]) -> List[Dict[s
 
 
 @functools.lru_cache(maxsize=512)
-def _parse(path: str, _mtime_ns: int, _size: int) -> Tuple[str, ast.AST]:
-    text = pathlib.Path(path).read_text(encoding="utf-8")
-    return text, ast.parse(text)
+def _parse(text: str) -> ast.AST:
+    return ast.parse(text)
 
 
 def parsed(path: pathlib.Path) -> Tuple[str, ast.AST]:
-    """Le texte et l'arbre d'un fichier Python, relus seulement quand le
-    fichier change (date et taille)."""
-    st = pathlib.Path(path).stat()
-    return _parse(str(path), st.st_mtime_ns, st.st_size)
+    """Le texte et l'arbre d'un fichier Python : le texte est relu à chaque
+    fois, l'arbre refait seulement quand il change. Un contrôle juge ainsi le
+    contenu, jamais une date (sous Windows, deux écritures à 15 ms d'écart
+    peuvent avoir la même)."""
+    text = pathlib.Path(path).read_text(encoding="utf-8")
+    return text, _parse(text)
 
 
 def _imports(path: pathlib.Path) -> set:
@@ -458,7 +459,7 @@ def load_caches(universe: Sequence[str]) -> Dict[str, Optional[pd.DataFrame]]:
     from .evolution import load_history
     out: Dict[str, Optional[pd.DataFrame]] = {}
     for source, folder in (("cache de l'évolution", "data_evolution"), ("cache des études", "data_binance")):
-        path = os.path.join(v29.APP_DIR, folder)
+        path = os.path.join(v29.FILES_DIR, folder)
         have = [a for a in universe if os.path.exists(os.path.join(path, f"{a.lower()}.csv"))]
         try:
             out[source] = load_history(path, have, max_age_days=None)[0] if have else None

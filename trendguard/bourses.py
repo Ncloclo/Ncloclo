@@ -55,8 +55,8 @@ RETRY_HOURS = 3                         # après une lecture ratée
 WAIT_CLOSE = "séance en cours : cours de clôture pas encore publiés"
 PAUSE = 3                               # secondes entre deux lectures d'un même site
 DESIGN, VERIFY_START = ts.IS_PERIOD, ts.VERIFY_START   # protocole de l'étude des pays (research/pays.py)
-CACHE = os.path.join(v29.APP_DIR, "data_bourses")
-BRVM_CACHE = os.path.join(v29.APP_DIR, "data_brvm")
+CACHE = os.path.join(v29.FILES_DIR, "data_bourses")
+BRVM_CACHE = os.path.join(v29.FILES_DIR, "data_brvm")
 Fetch = Callable[[str], bytes]
 
 AFRIQUE, AMERIQUES, EUROPE, ASIE, OCEANIE = "Afrique", "Amériques", "Europe", "Asie et Moyen-Orient", "Océanie"
@@ -697,7 +697,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     gcfg = load_guard_config_from_env()
     now = datetime.now(timezone.utc)
     memory = savoir.Memory(gcfg.savoir_db or savoir.DEFAULT_DB)
-    multi_cache = os.path.join(v29.APP_DIR, "data_multi")
+    multi_cache = os.path.join(v29.FILES_DIR, "data_multi")
     try:
         book = refresh(memory, now, lambda url: savoir.http_get(url, 120), CACHE, multi_cache,
                        force=args.action == "lire") if args.action == "lire" else memory.get(KEY)

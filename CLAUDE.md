@@ -379,6 +379,10 @@ le risque ou les verrous du réel.
   `read_to_rewrite` dès qu'on réécrit ensuite (un fichier abîmé est mis de côté
   en `.abime`) ; `read_strict` pour décider ; `write_json` ou `write_text` pour
   écrire.
+- **Dossier des fichiers du bot** : `v29.FILES_DIR` (bases, états, `data_*`,
+  `.env`) ; `v29.APP_DIR` est le programme (code, gabarits). Les essais ont leur
+  dossier et leurs réglages : un essai qui ouvre un fichier du bot échoue
+  (`tests/conftest.py`).
 - **Modules** : un métier par fichier, un nom importé de là où il est défini,
   aucun import en rond, aucune fonction de plus de 100 lignes hors `v29/` (trois
   exceptions voulues). Chaque module a sa ligne dans `docs/ARCHITECTURE.md`.

@@ -58,7 +58,7 @@ from . import derives
 from .contrats_ia import ModelConsensus, ModelDisagreement
 from .texte import fr, jour
 
-DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_veille.db")
+DEFAULT_DB = os.path.join(v29.FILES_DIR, "trendguard_veille.db")
 UA = "Mozilla/5.0 (TrendGuard veille; lecture seule)"
 BINANCE_CMS = "https://www.binance.com/bapi/composite/v1/public/cms/article"
 DELIST_CATALOG = 161

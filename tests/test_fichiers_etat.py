@@ -8,6 +8,7 @@ import dataclasses
 import json
 import logging
 import os
+import pathlib
 import threading
 import time
 from datetime import date, datetime, timezone
@@ -18,6 +19,7 @@ import pytest
 from test_autonomy import Clock, Proc
 from test_maintenance import Power
 
+import conftest
 import trendguard_bot as tg
 import v29
 from panel import conseiller, editeur
@@ -380,3 +382,18 @@ def test_state_files_are_json_objects_the_owner_can_read(tmp_path):
     path = str(tmp_path / "tg.essai.json")
     autonomy.write_json(path, {"texte": "réglage à l'essai"})
     assert "réglage à l'essai" in open(path, encoding="utf-8").read() and json.load(open(path, encoding="utf-8"))
+
+
+def test_no_test_touches_the_files_of_the_bot():
+    """Le verrou de conftest.py reconnaît un fichier du bot sous toutes ses
+    écritures, et lui seul."""
+    root = v29.APP_DIR
+    for name in (".env", "trendguard_paper.db", "trendguard.cles_exposees.json", os.path.join("data_multi", "or.csv")):
+        assert conftest.bot_file(os.path.join(root, name)) == name
+        assert conftest.bot_file(pathlib.Path(root, name).as_uri() + "?mode=ro") == name
+    for name in ("trendguard_bot.py", ".env.example", os.path.join("trendguard", "bot.py")):
+        assert conftest.bot_file(os.path.join(root, name)) == ""
+    assert not any(map(conftest.bot_file, (":memory:", 3, os.path.join(v29.FILES_DIR, "trendguard_paper.db"))))
+    with pytest.raises(RuntimeError, match="fichier du bot"):
+        open(os.path.join(root, ".env"), encoding="utf-8")
+    conftest._opened.clear()                        # ce refus-là était voulu

@@ -60,7 +60,7 @@ SAME_TOKEN_PCT = 25.0                   # au-delà : un autre jeton sous le mêm
 MIN_VOLUME = 10_000.0                   # USDT échangés en 24 h : en dessous, marché trop mince
 WIDE_SPREAD = 0.02                      # fourchette plus large : dernier cours plutôt que le milieu
 QUOTE = "USDT"
-CACHE = os.path.join(v29.APP_DIR, "data_courtiers")
+CACHE = os.path.join(v29.FILES_DIR, "data_courtiers")
 
 
 def _now_iso() -> str:

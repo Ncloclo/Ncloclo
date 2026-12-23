@@ -726,7 +726,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .evolution import load_history, params_for
     ap = argparse.ArgumentParser(description="Moteur de stratégie de TrendGuard : la règle en fiche déclarative")
     ap.add_argument("action", nargs="?", default="fiche", choices=["fiche", "valider", "etats"])
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()

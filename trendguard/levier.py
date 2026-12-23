@@ -199,7 +199,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     dans le noyau de savoir."""
     ap = argparse.ArgumentParser(description="Levier de TrendGuard : étude et verdict")
     ap.add_argument("action", nargs="?", default="statut", choices=["statut", "etude"])
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     gcfg = load_guard_config_from_env()

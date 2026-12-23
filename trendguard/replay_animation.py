@@ -38,8 +38,8 @@ from .replay import simulated_bot
 from .texte import fr, jour, jour_heure
 
 TEMPLATE = os.path.join(v29.APP_DIR, "templates", "rejeu_trendguard.html")
-DEFAULT_OUT = os.path.join(v29.APP_DIR, "rejeu_trendguard.html")
-DEFAULT_PAPER_DB = os.path.join(v29.APP_DIR, "trendguard_paper.db")
+DEFAULT_OUT = os.path.join(v29.FILES_DIR, "rejeu_trendguard.html")
+DEFAULT_PAPER_DB = os.path.join(v29.FILES_DIR, "trendguard_paper.db")
 # Gabarit en trois fichiers (structure, style, script), intégrés dans une
 # seule page à la génération : la page s'ouvre sans serveur ni fichier annexe.
 PLACEHOLDER = "/*__DATA__*/"

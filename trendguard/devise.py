@@ -39,7 +39,7 @@ FCFA = ("FCFA", "XOF", "XAF")
 YAHOO: Dict[str, Tuple[str, bool]] = {
     "EUR": ("eurusd", True), "GBP": ("gbpusd", True), "AUD": ("audusd", True), "NZD": ("nzdusd", True),
     "JPY": ("usdjpy", False), "CHF": ("usdchf", False), "CAD": ("usdcad", False)}
-MULTI_CACHE = os.path.join(v29.APP_DIR, "data_multi")
+MULTI_CACHE = os.path.join(v29.FILES_DIR, "data_multi")
 RATE_REFRESH_SEC = 3600
 
 

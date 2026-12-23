@@ -276,8 +276,10 @@ l'Atelier…).
   sans qu'on y pense (`gouvernance.reach`).
 - Les pannes avalées sans un mot (carnet d'ordres illisible, ordre ouvert non
   compris, notification perdue…) sont écrites dans le journal.
-- Les essais lisaient parfois les fichiers du bot en marche. Ils ont leurs
-  propres fichiers.
+- Lancés sur le PC du bot, les essais lisaient son `.env` et ouvraient
+  certaines de ses bases : leur résultat pouvait dépendre de vos réglages. Ils
+  ont leurs réglages et leur dossier (`v29.FILES_DIR`, posé par
+  `tests/conftest.py`), et un essai qui ouvre un fichier du bot échoue.
 
 ### Structure
 

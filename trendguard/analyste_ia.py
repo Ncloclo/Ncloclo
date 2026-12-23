@@ -504,7 +504,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"IA de l'analyste : {why}.")
         return 1
     task, demande = args[0], " ".join(args[1:]) or DAILY_DEMANDS.get(args[0], "")
-    close = an.ma.load(os.path.join(an.v29.APP_DIR, "data_multi"), list(an.CODES) + list(an.SUPPORT))
+    close = an.ma.load(os.path.join(v29.FILES_DIR, "data_multi"), list(an.CODES) + list(an.SUPPORT))
     now = datetime.now(timezone.utc)
     state = an.load_state()
     view = an.run(close, now, json.loads(json.dumps(state)))        # vue du jour, sans toucher à la mémoire

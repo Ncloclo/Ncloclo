@@ -229,7 +229,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         from . import pistes as tests
         if args.action == "tester":
-            print(tests.render(tests.run(memory, os.path.join(v29.APP_DIR, "data_evolution"),
+            print(tests.render(tests.run(memory, os.path.join(v29.FILES_DIR, "data_evolution"),
                                          list(gcfg.universe))))
             return 0
         book = (refresh(memory, datetime.now(timezone.utc), lambda url: savoir.http_get(url, TIMEOUT), force=True)

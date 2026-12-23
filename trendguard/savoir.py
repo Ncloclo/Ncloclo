@@ -66,7 +66,7 @@ from .config import load_guard_config_from_env
 from .market_watch import http_get
 from .texte import fr, jour_heure
 
-DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_savoir.db")
+DEFAULT_DB = os.path.join(v29.FILES_DIR, "trendguard_savoir.db")
 HORIZON = 7               # jours : un avis est jugé sur le cours 7 jours plus tard
 MIN_VIEW = 0.2            # avis net (|avis| ≥ 0,2) : seuls ceux-là sont jugés
 MIN_WEEKS = 20            # semaines vérifiées avant tout verdict

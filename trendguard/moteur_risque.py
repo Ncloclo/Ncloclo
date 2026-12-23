@@ -905,7 +905,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Moteur de risque de TrendGuard")
     ap.add_argument("action", nargs="?", default="etat", choices=["etat", "calibrage"])
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()

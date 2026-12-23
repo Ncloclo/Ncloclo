@@ -149,7 +149,7 @@ def test_what_the_bot_cannot_read_is_told(monkeypatch, tmp_path, capsys):
     assert cli.main(["status"]) == 2 and "TG_MAX_CAPITAL" in capsys.readouterr().err
     # … ou, sans console, dans le journal du bot et, pour le panneau, dans une fenêtre.
     shown = []
-    monkeypatch.setattr(config, "FILES_DIR", str(tmp_path))
+    monkeypatch.setattr(v29, "FILES_DIR", str(tmp_path))
     monkeypatch.setattr(cli.os, "name", "nt")
     monkeypatch.setattr(cli, "ctypes", type("C", (), {"windll": type("W", (), {"user32": type("U", (), {
         "MessageBoxW": staticmethod(lambda *a: shown.append(a))})})}))

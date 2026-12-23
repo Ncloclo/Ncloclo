@@ -73,8 +73,17 @@ def test_env_helpers(monkeypatch):
 def test_state_files_stay_next_to_the_entry_point():
     """Base, journaux, verrous et .env restent dans le dossier du projet,
     à côté de trendguard_bot.py, même avec le moteur rangé dans v29/."""
+    import subprocess
+    import sys
     assert os.path.isfile(os.path.join(v29.APP_DIR, "trendguard_bot.py"))
     assert os.path.dirname(v29.__file__) == os.path.join(v29.APP_DIR, "v29")
+    # Un programme lancé pour de bon (les essais ont leur dossier, conftest.py).
+    code = ("import v29; from trendguard import config, documents, modeles, savoir; print(v29.FILES_DIR);"
+            "print(*(x[len(v29.APP_DIR) + 1:] for x in (config.ENV_FILE, config.GuardConfig().db_file, savoir.DEFAULT_DB,"
+            " modeles.DEFAULT_DB, documents.DIR)))")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=v29.APP_DIR,
+                         timeout=120).stdout.splitlines()
+    assert out == [v29.APP_DIR, ".env trendguard_paper.db trendguard_savoir.db trendguard_modeles.db data_atelier"]
 
 
 def test_old_v29_bot_is_kept_apart_from_the_engine():

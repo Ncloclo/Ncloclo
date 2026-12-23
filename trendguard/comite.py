@@ -518,7 +518,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Comité d'agents financiers de TrendGuard (consultatif)")
     ap.add_argument("crypto", nargs="?", default="", help="ex. aave")
     ap.add_argument("--banc", action="store_true", help="scénarios de référence")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     if args.banc or not args.crypto:

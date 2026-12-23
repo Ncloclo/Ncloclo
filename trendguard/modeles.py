@@ -60,7 +60,7 @@ from .contrats_base import ContractError
 from .reglages import spending_limit
 from .texte import fr
 
-DEFAULT_DB = os.path.join(v29.APP_DIR, "trendguard_modeles.db")
+DEFAULT_DB = os.path.join(v29.FILES_DIR, "trendguard_modeles.db")
 PRIVACY = ("PUBLIC", "INTERNAL", "LOCAL_ONLY")
 BREAKER_FAILS = 3                 # échecs de suite : disjoncteur ouvert
 BREAKER_COOLDOWN = 15 * 60        # secondes avant un nouvel essai (demi-ouvert)

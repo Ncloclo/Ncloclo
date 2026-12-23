@@ -111,6 +111,7 @@ from .constants import (  # noqa: F401
     CID_STOP,
     DOTENV_KEYS,
     ENV_DOC,
+    FILES_DIR,
     PROTECTION_CID_PREFIXES,
     SCHEMA_VERSION,
     VERSION_MODULE,

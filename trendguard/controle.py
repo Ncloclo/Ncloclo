@@ -220,7 +220,7 @@ def backups(gcfg: Any) -> List[str]:
     """Sauvegardes de la base du bot, de la plus ancienne à la plus récente."""
     lock = getattr(gcfg, "lock_file", "") or ""
     base = autonomy.sidecar(lock, "") if lock else ""
-    folder = os.path.join(os.path.dirname(base) if base else v29.APP_DIR, "sauvegardes")
+    folder = os.path.join(os.path.dirname(base) if base else v29.FILES_DIR, "sauvegardes")
     db = getattr(gcfg, "db_file", "") or ""
     stem = os.path.splitext(os.path.basename(db))[0] if db and db != ":memory:" else ""
     return sorted(glob.glob(os.path.join(folder, f"{stem}-????-??-??.db"))) if stem else []

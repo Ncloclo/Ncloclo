@@ -576,7 +576,7 @@ def _cached_close(gcfg: Any) -> Tuple[Any, Any]:
     """Cours en cache de l'évolution (jamais retéléchargés ici) ; rien si le
     cache manque."""
     import v29
-    path = os.path.join(v29.APP_DIR, "data_evolution")
+    path = os.path.join(v29.FILES_DIR, "data_evolution")
     have = [a for a in gcfg.universe if os.path.exists(os.path.join(path, f"{a.lower()}.csv"))]
     if not have:
         return None, None

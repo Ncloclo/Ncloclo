@@ -230,7 +230,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="Registre des expériences de TrendGuard")
     ap.add_argument("action", nargs="?", default="liste", choices=["liste", "voir", "rejouer", "controle", "carte"])
     ap.add_argument("numero", nargs="?", default="", help="(voir, rejouer) numéro de l'expérience, ex. E0012")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     gcfg = load_guard_config_from_env()

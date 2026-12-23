@@ -555,7 +555,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     frontières, examen ; écrit avec --out."""
     from .systeme import current
     ap = argparse.ArgumentParser(description="Apprentissage continu et gouvernance des modèles (AC-001 à AC-070)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
     g, r = current(evaluate, args.cache)

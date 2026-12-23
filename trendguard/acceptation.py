@@ -641,7 +641,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .evolution import cached_history, params_for
     from .systeme import read_state
     ap = argparse.ArgumentParser(description="Critères d'acceptation du paper (AC-001 à AC-044)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()

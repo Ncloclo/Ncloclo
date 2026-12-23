@@ -436,7 +436,7 @@ def load_market(cache: Optional[str] = None) -> Tuple[pd.DataFrame, pd.DataFrame
     jamais rafraîchis, comme pour les études)."""
     from . import evolution
     from .config import LIVE_UNIVERSE_DEFAULT
-    return evolution.load_history(cache or os.path.join(v29.APP_DIR, "data_binance"), list(LIVE_UNIVERSE_DEFAULT),
+    return evolution.load_history(cache or os.path.join(v29.FILES_DIR, "data_binance"), list(LIVE_UNIVERSE_DEFAULT),
                                   max_age_days=None)
 
 

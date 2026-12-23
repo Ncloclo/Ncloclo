@@ -51,7 +51,7 @@ import v29
 
 from . import autonomy, figures
 
-DIR = os.path.join(v29.APP_DIR, "data_atelier")
+DIR = os.path.join(v29.FILES_DIR, "data_atelier")
 MAX_UPLOAD = 2 * 1024 ** 3          # 2 Go par fichier (une vidéo longue)
 MAX_TEXT = 1_000_000                # caractères d'une note tapée dans le panneau
 MAX_XML = 50 * 1024 ** 2            # partie d'un document Office lue au plus

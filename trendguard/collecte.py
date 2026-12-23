@@ -43,7 +43,7 @@ from .texte import fr, jour
 
 def _cache(name: str) -> str:
     """Dossier de données d'une source, à côté du bot."""
-    return os.path.join(v29.APP_DIR, name)
+    return os.path.join(v29.FILES_DIR, name)
 
 
 def _just_read(book: Dict[str, Any], now: datetime) -> bool:

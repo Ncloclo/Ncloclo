@@ -346,7 +346,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .evolution import load_history, params_for
     ap = argparse.ArgumentParser(description="Moteur de politiques de TrendGuard")
     ap.add_argument("action", nargs="?", default="registre", choices=["registre", "simulation"])
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     args = ap.parse_args(list(argv) if argv is not None else None)
     v29.ensure_utf8_stdio()
     if args.action == "registre":

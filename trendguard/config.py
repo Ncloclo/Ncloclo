@@ -20,7 +20,6 @@ from . import autonomy
 from . import trend_strategy as ts
 
 DAY_MS = 86_400_000
-FILES_DIR = v29.APP_DIR              # base, journal et verrou du bot ; les tests ont le leur (conftest.py)
 
 # Actifs du backtest encore cotés en USDT sur Binance (XMR, FTT, EOS exclus).
 LIVE_UNIVERSE_DEFAULT: Tuple[str, ...] = (
@@ -174,9 +173,9 @@ class GuardConfig:
             raise ValueError("TG_IMPOT_PLUS_VALUES doit être dans [0, 1[ (0.15 = 15 %).")
         self.params.validate()
         for name, default in (
-                ("db_file", os.path.join(FILES_DIR, f"trendguard_{self.run_mode}.db")),
-                ("log_file", os.path.join(FILES_DIR, f"trendguard_{self.run_mode}.log")),
-                ("lock_file", os.path.join(FILES_DIR, f"trendguard_{self.run_mode}.lock"))):
+                ("db_file", os.path.join(v29.FILES_DIR, f"trendguard_{self.run_mode}.db")),
+                ("log_file", os.path.join(v29.FILES_DIR, f"trendguard_{self.run_mode}.log")),
+                ("lock_file", os.path.join(v29.FILES_DIR, f"trendguard_{self.run_mode}.lock"))):
             if not getattr(self, name):
                 object.__setattr__(self, name, default)
 
@@ -295,12 +294,12 @@ def _read_config() -> GuardConfig:
         daily_report=v29._env_b("TG_RAPPORT", True),
         auto_fix=v29._env_b("TG_AUTOCORRECTION", True),
         auto_update=v29._env_b("TG_MISE_A_JOUR", True),
-        watch_db=v29._env_s("TG_VEILLE_DB", os.path.join(v29.APP_DIR, "trendguard_veille.db")),
+        watch_db=v29._env_s("TG_VEILLE_DB", os.path.join(v29.FILES_DIR, "trendguard_veille.db")),
         savoir=v29._env_b("TG_SAVOIR", True),
         savoir_minutes=v29._env_i("TG_SAVOIR_MINUTES", 15),
         finance=v29._env_b("TG_FINANCE", True),
         libre=v29._env_b("TG_BOT_LIBRE", True),
-        savoir_db=v29._env_s("TG_SAVOIR_DB", os.path.join(v29.APP_DIR, "trendguard_savoir.db")),
+        savoir_db=v29._env_s("TG_SAVOIR_DB", os.path.join(v29.FILES_DIR, "trendguard_savoir.db")),
         max_capital=_limit("TG_MAX_CAPITAL", 0.0),
         live_stage=v29._env_s("TG_PALIER_REEL", "controle").lower(),
         keep_awake=v29._env_b("TG_KEEP_AWAKE", True),
@@ -357,14 +356,14 @@ def build_guard_logger(log_file: str) -> logging.Logger:
 # Le .env lu par le bot (v29 : load_dotenv depuis le dossier du projet), et
 # non celui du dossier courant : lancé d'ailleurs, set-keys écrirait des
 # clés que le bot ne lirait jamais.
-ENV_FILE = os.path.join(v29.APP_DIR, ".env")
+ENV_FILE = os.path.join(v29.FILES_DIR, ".env")
 
 
 # Empreintes SHA-256 (irréversibles) des clés Binance exposées, montrées dans
 # une conversation ou une capture : le bot refuse de les enregistrer, et le
 # centre de sécurité signale celle qui serait encore en service. Aucune clé
 # dans ce fichier, privé tout de même (.gitignore).
-EXPOSED_FILE = os.path.join(v29.APP_DIR, "trendguard.cles_exposees.json")
+EXPOSED_FILE = os.path.join(v29.FILES_DIR, "trendguard.cles_exposees.json")
 
 
 def exposed_fingerprints(path: Optional[str] = None) -> Set[str]:

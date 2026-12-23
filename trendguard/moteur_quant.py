@@ -1438,7 +1438,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     from .config import load_guard_config_from_env
     from .evolution import load_history, params_for
     ap = argparse.ArgumentParser(description="Laboratoire quantitatif de TrendGuard (consultatif)")
-    ap.add_argument("--cache", default=os.path.join(v29.APP_DIR, "data_evolution"))
+    ap.add_argument("--cache", default=os.path.join(v29.FILES_DIR, "data_evolution"))
     ap.add_argument("--out", default="")
     ap.add_argument("--graine", type=int, default=SEED)
     args = ap.parse_args(list(argv) if argv is not None else None)
