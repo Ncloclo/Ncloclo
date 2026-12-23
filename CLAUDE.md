@@ -353,13 +353,44 @@ quatrième diagnostic). Règles désormais suivies partout :
 - Rapports générés (`docs/*_ETAT.md`, acceptation, validation…) : dates par
   `texte.jour`, comme ailleurs. Page autonome : JSON strict (NaN et infini
   deviennent `null`).
-- Nombre de cryptos suivies lu dans l'état (`rachelle_en.universe_size`),
+- Nombre de cryptos suivies lu dans l'état (`rachelle_commun.universe_size`),
   jamais « 21 » en dur ; plafond de positions lu dans la configuration.
 - Mouvement extrême : une seule règle (`qualite.EXTREME`, volume
   `qualite.heavy_volume`).
 - État du code (23/12/2026) : une version est jugée par le seul flux
   `checks.yml`, terminé (`systeme.ci_status`) ; les fichiers modifiés se lisent
   par `systeme.changed_files`, sans `.vscode/` (réécrit par l'éditeur).
+
+### Code rangé et réglages (23/12/2026)
+
+Demande de l'utilisateur : audit expert, correction, harmonisation et structure
+de tout le code (`docs/DIAGNOSTIC_CODE.md`, « Suite du 23 décembre 2026 » ;
+règles détaillées dans `docs/ARCHITECTURE.md`). Rien n'a changé dans la règle,
+le risque ou les verrous du réel.
+
+- **Réglages** : tout réglage a sa ligne dans `trendguard/reglages.py`, dans
+  `.env.example`, et se lit par `v29._env_b`, `_env_f`, `_env_i` ou, pour une
+  limite d'argent, `config._limit` (illisible : le bot refuse de démarrer,
+  `BadSettings`). Un message nomme le réglage, jamais sa valeur. Avant,
+  `TG_MAX_CAPITAL=1 000` valait « tout le compte ». `ENABLE_LIVE_TRADING` garde
+  ses mots d'origine : « oui » n'ouvre pas le réel.
+- **Fichiers d'état** : `autonomy.read_json` pour afficher seulement ;
+  `read_to_rewrite` dès qu'on réécrit ensuite (un fichier abîmé est mis de côté
+  en `.abime`) ; `read_strict` pour décider ; `write_json` ou `write_text` pour
+  écrire.
+- **Modules** : un métier par fichier, un nom importé de là où il est défini,
+  aucun import en rond, aucune fonction de plus de 100 lignes hors `v29/` (trois
+  exceptions voulues). Chaque module a sa ligne dans `docs/ARCHITECTURE.md`.
+  `tests/test_structure.py` refuse le reste.
+- **Contrats** : `contrats_base`, `_ordres`, `_ia`, `_analyse`, `_rapports`.
+  **Rachelle** : `rachelle_*.py`, un fichier par rôle ; `assistant.py` ne fait que
+  les relier.
+- **Ordres** : seul `bot.py` importe `bot_execution` ; `gouvernance.reach` lit tout
+  le code pour le vérifier.
+- **Fonctions communes** : `commun.py`, `texte.py`, `markdown.py`,
+  `market_watch.http_get` (taille bornée). Ne pas en recopier.
+- Une panne ne s'avale pas sans un mot : elle va dans le journal, et un contrôle
+  impossible s'affiche « non vérifié », jamais « conforme ».
 
 ### Menu et pages (22/12/2026)
 

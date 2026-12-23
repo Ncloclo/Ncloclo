@@ -1,7 +1,7 @@
 # Coûts réels d'exécution sur Binance
 
 Étude reproductible : `python -m research.couts --cache data_binance` (carnets
-relevés le 2026-11-23, 21 paires, médiane de 3 relevés de 1000 niveaux par
+relevés le 23/11/2026, 21 paires, médiane de 3 relevés de 1000 niveaux par
 côté).
 
 Les backtests du dépôt comptent 0,1 % de glissement par ordre pour toutes les
@@ -48,14 +48,14 @@ pour ce montant.
 | 2018-2022 (conception), coûts réels | +41,7 % | −25,1 % | 1,66 | 139 | 0,036 % |
 | 2018-2022 (conception), coûts réels × 2 | +41,5 % | −25,2 % | 1,64 | 139 | 0,071 % |
 | 2018-2022 (conception), coûts réels × 3 | +41,3 % | −25,4 % | 1,63 | 139 | 0,105 % |
-| 2023 → 2026-11-22, glissement fixe du dépôt | +32,0 % | −33,6 % | 0,95 | 180 | 0,10 % (fixe) |
-| 2023 → 2026-11-22, coûts réels | +33,8 % | −33,6 % | 1,00 | 182 | 0,015 % |
-| 2023 → 2026-11-22, coûts réels × 2 | +31,6 % | −33,7 % | 0,94 | 182 | 0,030 % |
-| 2023 → 2026-11-22, coûts réels × 3 | +32,7 % | −33,8 % | 0,97 | 180 | 0,045 % |
+| 2023 → 22/11/2026, glissement fixe du dépôt | +32,0 % | −33,6 % | 0,95 | 180 | 0,10 % (fixe) |
+| 2023 → 22/11/2026, coûts réels | +33,8 % | −33,6 % | 1,00 | 182 | 0,015 % |
+| 2023 → 22/11/2026, coûts réels × 2 | +31,6 % | −33,7 % | 0,94 | 182 | 0,030 % |
+| 2023 → 22/11/2026, coûts réels × 3 | +32,7 % | −33,8 % | 0,97 | 180 | 0,045 % |
 
 ## Capacité : jusqu'à quel capital ?
 
-Même stratégie de 2018 à 2026-11-22, coûts réels qui grandissent avec la taille
+Même stratégie de 2018 à 22/11/2026, coûts réels qui grandissent avec la taille
 des ordres, et la règle du bot : pas d'achat quand le carnet propose moins de 3
 fois le montant de l'achat à moins de 1 % du prix (profondeur mesurée
 aujourd'hui).

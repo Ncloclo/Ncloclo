@@ -1,6 +1,6 @@
 # Petit capital : 100 USDT comme 10 000 ?
 
-Données Binance des 21 paires du bot jusqu'au 2026-11-22, paramètres gelés, frais et glissement de 0,1 % par côté. Régénérer : `python -m research.petit_capital --cache data_binance`.
+Données Binance des 21 paires du bot jusqu'au 22/11/2026, paramètres gelés, frais et glissement de 0,1 % par côté. Régénérer : `python -m research.petit_capital --cache data_binance`.
 
 ## Le problème
 
@@ -10,7 +10,7 @@ Règle actuelle (`trend_strategy.size_position`) : pas d'achat si la position, r
 
 ## Résultats
 
-| Capital | Règle | 2018-2022 (conception) : rendement | baisse | trades | 2023 → 2026-11-22 : rendement | baisse | trades | 24/05/2026 → 2026-11-22 (jamais vue au gel) : rendement | baisse | trades | achats refusés |
+| Capital | Règle | 2018-2022 (conception) : rendement | baisse | trades | 2023 → 22/11/2026 : rendement | baisse | trades | 24/05/2026 → 22/11/2026 (jamais vue au gel) : rendement | baisse | trades | achats refusés |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 10 000 USDT | ancienne (10 USDT à l'achat) | +460,1 % | −25,4 % | 138 | +194,3 % | −33,6 % | 180 | +9,5 % | −10,5 % | 12 | 10 / 98 / 0 |
 | 10 000 USDT | actuelle (5 USDT + 5 % au stop) | +460,1 % | −25,4 % | 138 | +194,3 % | −33,6 % | 180 | +9,5 % | −10,5 % | 12 | 10 / 98 / 0 |
@@ -31,7 +31,7 @@ Achats refusés : un par jour et par crypto signalée dont la taille passe sous 
 ## Lecture
 
 - **100 USDT, règle actuelle** : à 5,8 points au plus du rendement de 10 000 USDT sur chaque période (ancienne règle : 24,5 points).
-- **2023 → 2026-11-22** : l'ancienne règle faisait mieux avec 100 USDT (+218,8 % contre +195,0 %). Les achats qu'elle refusait ont, sur cette période, plutôt perdu. C'est de la chance, pas une règle : ce n'est plus la stratégie validée avec 10 000 USDT.
+- **2023 → 22/11/2026** : l'ancienne règle faisait mieux avec 100 USDT (+218,8 % contre +195,0 %). Les achats qu'elle refusait ont, sur cette période, plutôt perdu. C'est de la chance, pas une règle : ce n'est plus la stratégie validée avec 10 000 USDT.
 - **Capital plancher** : de 10 000 à 100 USDT, l'écart avec 10 000 USDT reste sous 10 points sur chaque période. En dessous, de plus en plus d'achats sont refusés, et à 20 USDT plus aucun ne passe.
 
 ## Limites

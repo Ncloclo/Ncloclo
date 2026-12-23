@@ -1,6 +1,6 @@
 # Combiner TrendGuard avec d'autres stratégies ?
 
-Données Binance des 21 paires du bot jusqu'au 2026-11-22, frais et glissement de 0,1 % par côté, 1 % de risque par trade dans chaque manche. Régénérer : `python -m research.combinaisons --cache data_binance`.
+Données Binance des 21 paires du bot jusqu'au 22/11/2026, frais et glissement de 0,1 % par côté, 1 % de risque par trade dans chaque manche. Régénérer : `python -m research.combinaisons --cache data_binance`.
 
 Protocole fixé avant les mesures : combinaisons déclarées à l'avance, choix sur 2018-2022, vérification depuis 2023 ; une combinaison n'est proposée que si elle bat TrendGuard seule sur les deux périodes.
 

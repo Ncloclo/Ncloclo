@@ -1,6 +1,6 @@
 # Au-delà des cryptos : or, pétrole, devises, indices, obligations
 
-Historique journalier Yahoo Finance jusqu'au 2026-11-22 ; règle de TrendGuard transposée (`trendguard/multi_actifs.py`) : paramètres gelés, régime propre à chaque actif (au-dessus de sa moyenne de 150 séances), achats seulement, sans levier. Régénérer : `python -m research.multi_actifs --cache data_multi`.
+Historique journalier Yahoo Finance jusqu'au 22/11/2026 ; règle de TrendGuard transposée (`trendguard/multi_actifs.py`) : paramètres gelés, régime propre à chaque actif (au-dessus de sa moyenne de 150 séances), achats seulement, sans levier. Régénérer : `python -m research.multi_actifs --cache data_multi`.
 
 Pourquoi deux modèles de coûts : avec les frais de Binance, le coût d'un aller-retour mange 23 à 45 % du risque de chaque trade sur les devises, les indices et les obligations (stop médian à 0,9-1,8 % du prix), contre 4,6 % pour TrendGuard sur les cryptos. Ces marchés coûtent 10 à 20 fois moins chez un courtier.
 

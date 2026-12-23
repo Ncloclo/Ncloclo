@@ -1,12 +1,12 @@
 # Le bot gagnerait-il à utiliser un levier ?
 
-Historique Binance des 21 cryptos du bot jusqu'au 2026-11-22 ; règle, paramètres et régime BTC inchangés. Régénérer : `python -m research.levier --cache data_binance`. Le bot refait la même étude chaque semaine (`python trendguard_bot.py levier etude`), sur son univers et l'historique le plus récent ; son verdict s'affiche dans la page Veille du panneau.
+Historique Binance des 21 cryptos du bot jusqu'au 22/11/2026 ; règle, paramètres et régime BTC inchangés. Régénérer : `python -m research.levier --cache data_binance`. Le bot refait la même étude chaque semaine (`python trendguard_bot.py levier etude`), sur son univers et l'historique le plus récent ; son verdict s'affiche dans la page Veille du panneau.
 
 ## Ce que fait le levier
 
 Le levier multiplie la taille de chaque position : à 2×, une perte au stop coûte 2 % du capital au lieu de 1 %, et le bot emprunte dès que ses positions dépassent son capital. Gains et pertes sont multipliés ensemble, et l'emprunt coûte des intérêts (marge) ou un financement (contrats perpétuels).
 
-Mesure : la stratégie rejouée sans levier, puis ses rendements journaliers multipliés par le levier de la veille, moins le coût de l'emprunt (10 % par an sur la part empruntée). Exposition moyenne sans levier : 2018-2022 : 17 % ; 2023 → 2026-11-22 : 33 % ; 24/05/2026 → 2026-11-22 : 24 %.
+Mesure : la stratégie rejouée sans levier, puis ses rendements journaliers multipliés par le levier de la veille, moins le coût de l'emprunt (10 % par an sur la part empruntée). Exposition moyenne sans levier : 2018-2022 : 17 % ; 2023 → 22/11/2026 : 33 % ; 24/05/2026 → 22/11/2026 : 24 %.
 
 ## Politiques et règle, fixées avant les mesures
 
@@ -16,7 +16,7 @@ Mesure : la stratégie rejouée sans levier, puis ses rendements journaliers mul
 
 ## Résultats
 
-| Politique | 2018-2022 : CAGR | pire baisse | Calmar | jours d'emprunt | 2023 → 2026-11-22 : CAGR | pire baisse | Calmar | jours d'emprunt | 24/05/2026 → 2026-11-22 : CAGR | pire baisse | Calmar | jours d'emprunt | Verdict de la règle |
+| Politique | 2018-2022 : CAGR | pire baisse | Calmar | jours d'emprunt | 2023 → 22/11/2026 : CAGR | pire baisse | Calmar | jours d'emprunt | 24/05/2026 → 22/11/2026 : CAGR | pire baisse | Calmar | jours d'emprunt | Verdict de la règle |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | sans levier | +41,2 % | −25,4 % | 1,62 | 0 % | +32,0 % | −33,6 % | 0,95 | 0 % | +19,9 % | −10,5 % | 1,89 | 0 % | référence |
 | 1,25× fixe | +51,4 % | −31,5 % | 1,63 | 5 % | +38,9 % | −40,3 % | 0,97 | 19 % | +24,1 % | −13,1 % | 1,84 | 21 % | refusé : pire baisse −40 %, sous −30 % |

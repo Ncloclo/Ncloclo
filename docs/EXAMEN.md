@@ -6,7 +6,7 @@ diagnostic : **aucune règle n'est changée d'après cet examen.**
 ## 1. Intelligence : chaque règle compte-t-elle ?
 
 Chaque règle est retirée à tour de rôle, sur l'historique Binance des 21 cryptos
-du bot : 2018-2022, puis 2023 → 2026-09-27 (frais et glissement 0,1 % par côté,
+du bot : 2018-2022, puis 2023 → 27/09/2026 (frais et glissement 0,1 % par côté,
 1 % du capital risqué par achat). Une règle est utile si le Calmar (rendement
 annuel divisé par la pire baisse) est meilleur avec elle.
 

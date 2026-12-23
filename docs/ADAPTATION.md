@@ -216,10 +216,10 @@ bloque tout achat jusqu'à la commande `resume` :
 
 | Réglages | Période | Arrêt d'urgence | Capital final | Pire baisse | Arrêts | Reprises | Jours sans achat |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| essai : 5 % / 20 % / 20 | 2018 → | bloqué | 87 527 | −40,7 % | 2023-03-22 | – | 1286 |
-| essai : 5 % / 20 % / 20 | 2018 → | reprise après 60 j | 415 731 | −40,7 % | 2023-03-22, 2024-10-25 | 2023-05-21, 2024-12-24 | 120 |
-| essai : 5 % / 20 % / 20 | 2023 → | bloqué | 18 810 | −40,7 % | 2024-10-25 | – | 703 |
-| essai : 5 % / 20 % / 20 | 2023 → | reprise après 60 j | 43 689 | −40,7 % | 2024-10-25 | 2024-12-24 | 60 |
+| essai : 5 % / 20 % / 20 | 2018 → | bloqué | 87 527 | −40,7 % | 22/03/2023 | – | 1286 |
+| essai : 5 % / 20 % / 20 | 2018 → | reprise après 60 j | 415 731 | −40,7 % | 22/03/2023, 25/10/2024 | 21/05/2023, 24/12/2024 | 120 |
+| essai : 5 % / 20 % / 20 | 2023 → | bloqué | 18 810 | −40,7 % | 25/10/2024 | – | 703 |
+| essai : 5 % / 20 % / 20 | 2023 → | reprise après 60 j | 43 689 | −40,7 % | 25/10/2024 | 24/12/2024 | 60 |
 
 Le vrai bot, rejoué jour par jour depuis le 01/01/2023 avec ces réglages et la
 reprise prudente, finit exactement au même capital : 43 689 USDT.

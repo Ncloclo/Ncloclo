@@ -186,32 +186,152 @@ Ce qui a été mis en commun, sans changer aucune règle ni aucun résultat :
 | --- | --- |
 | huit lectures périodiques (arXiv, BRVM, COT, ENSO, stablecoins, marchés, pays, calendrier économique) recopiaient leur squelette : date de l'essai, panne notée, carnet gardé | `market_watch.refresh_book` ; la date du dernier essai, `market_watch.last_try` |
 | sept examens écrivaient chacun les tableaux « Familles » et « Critères », et deux calculaient chacun la note | `acceptation.criteria_tables` et `acceptation.grade` |
-| dix-neuf commandes écrivaient leur rapport `--out` à la main, sans fins de ligne LF | `trend_strategy.write_markdown` (LF, comme le dépôt) et `show_report` |
+| dix-neuf commandes écrivaient leur rapport `--out` à la main, sans fins de ligne LF | `write_markdown` (LF, comme le dépôt) et `show_report`, aujourd'hui dans `markdown.py` |
 | chaque commande d'examen relisait réglages et état, parfois l'historique | `systeme.current` ; une commande d'examen ordinaire, `systeme.exam_main` |
 | cinq examens lisaient l'historique gardé avec la même garde | `evolution.cached_history` |
-| huit contrats d'examen vérifiaient note, comptes et bande ligne à ligne | `contrats._graded` et `contrats._exam_header` |
+| huit contrats d'examen vérifiaient note, comptes et bande ligne à ligne | `_graded` et `_exam_header`, aujourd'hui dans `contrats_rapports.py` |
 | les commandes `cot` et `enso` étaient identiques | `savoir.source_command` |
 | le panneau ouvrait le noyau de savoir de trois façons | `BotData._open_savoir` |
 | les périodes de jugement (2018-2022, 2023, 24/05/2026) écrites dans seize modules | `trend_strategy.IS_PERIOD`, `VERIFY_START`, `UNSEEN_START` |
 
-Laissé, comme en septembre : le moteur `v29/` (porte les ordres réels) et
-les fonctions longues des moteurs de risque et de contrôle
-(`moteur_risque.assess`, `report_health.analysis_checks`), qui énumèrent
-des contrôles indépendants ; les découper ne les rendrait pas plus sûres.
+Laissé ce jour-là, comme en septembre : le moteur `v29/` (porte les ordres
+réels) et les fonctions longues des moteurs de risque et de contrôle
+(`moteur_risque.assess`, `report_health.analysis_checks`), découpées depuis,
+le 23 décembre.
+
+## Suite du 23 décembre 2026 : audit du code entier
+
+Demande : « analyse profonde, diagnostic, audit, correction, harmonisation,
+puis structure de tout le code ». Le bot, le panneau, les études et le moteur
+d'ordres ont été relus. Aucune règle de trading, aucun réglage de risque,
+aucune clé n'a changé, et le bot est resté en argent fictif.
+
+### Le défaut le plus sérieux : des limites d'argent remplacées en silence
+
+Le fichier `.env` n'acceptait que l'écriture anglaise. Un nombre à la
+française, une unité écrite à côté ou une faute de frappe étaient remplacés
+par la valeur par défaut, parfois bien plus large. Le seul avertissement
+partait dans une console que le bot, lancé sans fenêtre, n'a pas.
+
+| Écrit dans le `.env` | Compris avant | Compris maintenant |
+| --- | --- | --- |
+| `TG_RISK_PCT=0,005` (0,5 % par achat) | 1 % par achat | 0,5 % |
+| `TG_MAX_TOTAL_RISK=0,03` | 6 % de risque cumulé | 3 % |
+| `TG_KILL_DRAWDOWN=0,25` | arrêt d'urgence à −40 % | à −25 % |
+| `TG_MAX_CAPITAL=1 000` | tout le compte | 1 000 USDT |
+| `TG_MAX_CAPITAL=500 USDT` | tout le compte | refus de démarrer, réglage nommé |
+| `BINANCE_TESTNET=oui`, en mode réel | la vraie plateforme | le testnet |
+| `TG_SAVOIR=oui` | noyau de savoir éteint | allumé |
+| `PANEL_ASSISTANT_IA=off` | IA de Rachelle allumées | éteintes |
+| `TG_MAX_CAPTIAL=500` (faute de frappe) | rien, sans un mot | signalé au démarrage et chaque nuit |
+
+Le `.env` du bot en service ne contenait aucune de ces écritures : ses
+réglages se lisent à l'identique avant et après.
+
+La règle, désormais (`trendguard/reglages.py`) :
+
+- **Une seule table** décrit les 103 réglages. Un test vérifie qu'elle dit la
+  même chose que le code et que `.env.example` : 30 réglages manquaient à la
+  commande `docs`, 17 au fichier d'exemple.
+- **Une seule lecture** : oui et non en français comme en anglais, « 0,005 »,
+  « 10 000 ». Sont signalés « 1,000 » (mille, ou un ?) et « 15,5 » là où il
+  faut un nombre entier.
+- **Une limite d'argent illisible** : le bot ne démarre pas et nomme le
+  réglage, jamais sa valeur (ce peut être un secret).
+- **Un plafond de dépense des IA illisible** vaut zéro ; un accord illisible
+  vaut non.
+- **Le reste** (nom inconnu, valeur mal écrite) est dit dans le journal au
+  démarrage et dans le rapport de la nuit.
+- **L'interrupteur de l'argent réel** garde ses mots d'origine : « oui » ne
+  l'ouvre pas.
+
+### Fichiers d'état : une lecture ratée n'efface plus rien
+
+Quinze modules lisaient leur fichier d'état en tolérant l'échec (illisible :
+vide), puis le réécrivaient. Sous Windows, un antivirus ou une sauvegarde peut
+refuser une lecture un instant : l'état entier disparaissait alors (réglages
+approuvés de l'évolution, registre des expériences, bibliothèque de
+l'Atelier…).
+
+- `autonomy.read_to_rewrite` attend, réessaie, et met de côté un fichier abîmé
+  (`.abime`) au lieu de l'effacer. `read_json`, tolérante, ne sert plus qu'à
+  afficher, ou à relire ce qui se recalcule ou se télécharge de nouveau.
+- Chaque écriture passe par son propre fichier temporaire, puis un
+  remplacement d'un seul geste. Les restes d'une écriture coupée sont retirés
+  la nuit.
+- **Choix des cryptos illisible** : le bot le prenait pour « auto », donc toutes
+  les cryptos devenaient achetables. Il garde le dernier choix appliqué, sinon
+  il n'achète rien.
+- **Achat et vente** : l'état est enregistré aussitôt, plus seulement en fin de
+  cycle. Aucun achat si la dernière écriture de la base a échoué (vingtième
+  contrôle de la porte, `porte.v4`).
+
+### Contrôles qui rassuraient sans avoir vérifié
+
+- Si la liste des clés exposées ne se lit pas, la cybersécurité répond « non
+  vérifié », et plus « rien à signaler ».
+- « Seul le bot envoie des ordres » était vérifié sur une liste de vingt modules
+  écrite à la main. Tout le code est lu : un module ajouté demain est surveillé
+  sans qu'on y pense (`gouvernance.reach`).
+- Les pannes avalées sans un mot (carnet d'ordres illisible, ordre ouvert non
+  compris, notification perdue…) sont écrites dans le journal.
+- Les essais lisaient parfois les fichiers du bot en marche. Ils ont leurs
+  propres fichiers.
+
+### Structure
+
+| Mesure | Avant | Après |
+| --- | --- | --- |
+| Modules Python | 178 | 194 |
+| Lignes (hors tests) | 74 700 | 76 054 |
+| Plus gros fichier hors `v29` | `contrats.py`, 2 697 lignes | `orchestre.py`, 1 504 lignes |
+| Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
+| Fonction la plus complexe | 140 branches | 63 branches |
+| Zones de code répété hors `v29` | 3 | 1 |
+| Noms jamais utilisés | 1 | 0 |
+| Noms utilisés par les seuls tests | 10 | 3, exprès |
+| Noms importés de seconde main | 3 | 0 |
+| Fonctions de test | 1 208 | 1 249 |
+
+| Avant | Maintenant |
+| --- | --- |
+| Rachelle : 2 395 lignes dans `assistant.py` | un fichier par métier (`rachelle_*.py`), 219 lignes dans `assistant.py` |
+| les contrats de tous les domaines dans un fichier | `contrats_base`, `_ordres`, `_ia`, `_analyse`, `_rapports` |
+| la règle de trading mêlée à son rapport et au Markdown | `trend_strategy.py` ne garde que la règle gelée ; `rapport_recherche.py`, `markdown.py` |
+| la collecte d'Internet mêlée au noyau de savoir | `collecte.py` |
+| une fonction de 248 lignes pour le risque, une de 203 pour les contrôles d'analyse | une fonction par contrôle |
+| nombres, jours de séance, JSON strict, moments statistiques recopiés d'un module à l'autre | `commun.py` |
+
+Hors `v29/`, trois fonctions de plus de 100 lignes restent, exprès : le
+backtest, la décision du jour et l'achat. Elles se lisent dans l'ordre où
+l'argent bouge.
+`tests/test_structure.py` refuse toute autre fonction de cette taille, un
+import en rond, un nom importé de seconde main, et un module sans sa ligne dans
+[`ARCHITECTURE.md`](ARCHITECTURE.md).
+
+### Comment on sait que rien d'autre n'a bougé
+
+L'ancien et le nouveau code ont reçu les mêmes entrées, tirées au hasard ou
+relevées sur le bot : collecte (300 cas), santé (400), acceptation (600),
+robustesse (40), examen (300), évolution (120), 1 808 réponses de Rachelle et
+6 000 fiches de cryptos. Aucune différence. Le rejeu sur les cours de Binance
+donne le même résultat qu'avant : Calmar 1,62 sur 2018-2022, puis 0,95 depuis
+2023.
 
 ## Laissé volontairement
 
 - **Le moteur `v29/`** : ses six zones répétées, une septième partagée avec
-  `alerts.py` (la fermeture des envois), ses fonctions longues et sa fonction
-  inutilisée (`tier_threshold_map`). Il est stable et porte les ordres réels :
-  on n'y touche pas sans nécessité.
-- **Les quatre fonctions qui écrivent un rapport d'étude** (de 122 à 145
-  lignes) : du texte assemblé ligne après ligne, sans imbrication. Les
-  découper ne les rendrait pas plus claires.
-- **`docs/TRENDGUARD_REPORT.md`** et son générateur gardent le point
-  décimal : c'est le rapport de recherche d'origine, régénérable seulement
-  avec les données Coin Metrics. Le laboratoire garde aussi son format, pour
-  que `docs/STRATEGIES.md` se régénère à l'identique.
+  `alerts.py` (la fermeture des envois) et ses fonctions longues. Il est stable
+  et porte les ordres réels. Le 23 décembre, y ont changé la lecture des
+  réglages, la trace des pannes, la santé de la base (de nouveau bonne après
+  une écriture réussie) et des noms que rien n'utilisait ; jamais la logique
+  des ordres.
+- **L'envoi de jetons de l'ancien bot** (`v29/intraday/blockchain.py`,
+  `send_token`) : rien ne l'appelle, et TrendGuard n'utilise pas ce fichier.
+- **Trois fonctions de plus de 100 lignes** hors `v29/` : le backtest, la
+  décision du jour et l'achat (voir plus haut).
+- **Les imports faits dans une fonction**, quand ils évitent de charger une
+  grosse bibliothèque ou un import en rond.
 - **Les fonctions courtes sans docstring** (les réponses de Rachelle, les
   routes du panneau) : leur nom dit ce qu'elles font.
 - **Les revues datées** (`docs/revues/`) gardent leurs mots d'origine.

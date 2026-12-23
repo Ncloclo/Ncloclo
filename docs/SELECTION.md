@@ -5,7 +5,7 @@
 0,1 % par côté, 1 % du capital risqué par achat).
 
 Protocole : chaque variante est jugée sur **2018-2022**, puis vérifiée sur
-**2023 → 2026-09-27**, période qui n'a servi à aucun choix. Critère principal :
+**2023 → 27/09/2026**, période qui n'a servi à aucun choix. Critère principal :
 Calmar (rendement annuel divisé par la pire baisse). La sélection d'un jour
 n'utilise que les données connues ce jour-là.
 

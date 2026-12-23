@@ -1,7 +1,7 @@
 # Sentiment et effet de levier
 
 Étude reproductible : `python -m research.sentiment --cache data_binance`
-(données jusqu'au 2026-11-22).
+(données jusqu'au 22/11/2026).
 
 Faut-il éviter d'acheter quand les spéculateurs sont trop acheteurs (taux de
 financement des contrats à terme élevé) ou euphoriques (indice de peur et

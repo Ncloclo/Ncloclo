@@ -5,7 +5,7 @@
 0,1 % par côté, 1 % du capital risqué par achat). C'est un diagnostic : **aucune
 règle n'est changée d'après ces tests.**
 
-Périodes : **2018-2022** et **2023 → 2026-09-27** (l'historique Binance ne
+Périodes : **2018-2022** et **2023 → 27/09/2026** (l'historique Binance ne
 permet les premiers achats qu'en 2019). CAGR : rendement annuel ; Calmar :
 rendement annuel divisé par la pire baisse.
 

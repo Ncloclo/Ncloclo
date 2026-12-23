@@ -27,7 +27,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`STRATEGIES.md`](STRATEGIES.md) | le bot peut-il « apprendre la meilleure stratégie » ? |
 | [`COUTS_REELS.md`](COUTS_REELS.md) | combien coûtent vraiment les ordres au carnet de Binance, et jusqu'à quel capital ? |
 | [`PETIT_CAPITAL.md`](PETIT_CAPITAL.md) | le bot fait-il avec 100 USDT ce qu'il fait avec 10 000 ? |
-| [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostics experts du 24 novembre, du 20 et du 21 décembre 2026 : intelligence, compétences, autonomie, performances |
+| [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostics experts du 24 novembre au 23 décembre 2026 : intelligence, compétences, autonomie, performances, affichage, Rachelle, code |
 | [`COMBINAISONS.md`](COMBINAISONS.md) | combiner TrendGuard avec les Tortues ou la cassure de Bollinger fait-il mieux ? |
 | [`MEILLEURS.md`](MEILLEURS.md) | les idées des meilleurs suiveurs de tendance (cible de volatilité, ensemble de vitesses, renforts…) améliorent-elles la règle ? Et faire rapporter le cash inemployé ? |
 | [`GREFFES.md`](GREFFES.md) | les 28 idées classiques des vidéos et des livres (moyennes, RSI, MACD, Bollinger, volume, objectifs…), greffées une à une sur la règle : laquelle l'améliore ? |
@@ -53,7 +53,7 @@ d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat, 24/11/2026).
 | Document | Ce qu'on y trouve |
 | --- | --- |
 | [`AUDIT.md`](AUDIT.md) | audit et diagnostic expert du 28 au 30 septembre 2026 : état, constats, plan d'action |
-| [`DIAGNOSTIC_CODE.md`](DIAGNOSTIC_CODE.md) | analyse du code du 30 septembre 2026 : mesures, harmonisation, structure |
+| [`DIAGNOSTIC_CODE.md`](DIAGNOSTIC_CODE.md) | analyses du code du 30 septembre au 23 décembre 2026 : défauts corrigés, mesures, harmonisation, structure |
 | [`revues/`](revues/) | revues hebdomadaires écrites par la routine du lundi |
 
 ## Apprendre avec le bot
