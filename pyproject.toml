@@ -33,7 +33,7 @@ known-first-party = ["trendguard", "v29", "panel", "research",
 # imprécisions (tout le code relu le 23/12/2026).
 [tool.mypy]
 python_version = "3.12"
-platform = "win32"          # le PC du bot : GitHub (Linux) voit ainsi la même chose
+platform = "win32"          # le PC du bot : même résultat si on le lance sous Linux
 files = ["trendguard", "panel", "v29", "research", "trendguard_bot.py"]
 ignore_missing_imports = true
 strict_optional = false

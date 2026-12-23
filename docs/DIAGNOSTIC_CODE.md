@@ -323,8 +323,8 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Mesure | Avant | Après |
 | --- | --- | --- |
 | Modules Python | 178 | 195 |
-| Lignes (hors tests) | 74 700 | 76 540 |
-| Plus gros fichier hors `v29` | `contrats.py`, 2 697 lignes | `orchestre.py`, 1 526 lignes |
+| Lignes (hors tests) | 74 522 | 76 351 |
+| Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 527 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
 | Zones de code répété hors `v29` | 3 | 1 |
@@ -335,7 +335,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 
 | Avant | Maintenant |
 | --- | --- |
-| Rachelle : 2 395 lignes dans `assistant.py` | un fichier par métier (`rachelle_*.py`), 225 lignes dans `assistant.py` |
+| Rachelle : 2 394 lignes dans `assistant.py` | un fichier par métier (`rachelle_*.py`), 225 lignes dans `assistant.py` |
 | les contrats de tous les domaines dans un fichier | `contrats_base`, `_ordres`, `_ia`, `_analyse`, `_rapports` |
 | la règle de trading mêlée à son rapport et au Markdown | `trend_strategy.py` ne garde que la règle gelée ; `rapport_recherche.py`, `markdown.py` |
 | la collecte d'Internet mêlée au noyau de savoir | `collecte.py` |
