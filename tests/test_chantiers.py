@@ -105,12 +105,15 @@ def test_foundation_and_intelligence_never_load_order_code():
 
 # ---------- Porte du réel (porte 8) ----------
 
-def _ready_world(tmp_path, days=61, trades=10):
+def _ready_world(tmp_path, days=61, trades=10, down_h=0.0):
     """Un bot dont toutes les conditions du réel sont réunies."""
     g = tg.GuardConfig(run_mode="live", enable_live_trading=True, live_confirmation="I_UNDERSTAND_RISK",
                        db_file=str(tmp_path / "trendguard_live.db"), log_file=str(tmp_path / "x.log"),
                        lock_file=str(tmp_path / "trendguard_live.lock"), release_gate=True)
-    paper = {"started_at": (NOW - timedelta(days=days)).isoformat(), "trades": [{"asset": "aave"}] * trades}
+    paper = {"started_at": (NOW - timedelta(days=days)).isoformat(), "trades": [{"asset": "aave"}] * trades,
+             "last_cycle_ts": NOW.timestamp(), "uptime": {"since": (NOW - timedelta(days=days)).timestamp(), "events": [
+                 {"start": (NOW - timedelta(hours=30 + down_h)).timestamp(),
+                  "end": (NOW - timedelta(hours=30)).timestamp(), "cause": "asleep"}] if down_h else []}}
     con = sqlite3.connect(str(tmp_path / "trendguard_paper.db"))
     con.execute("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)")
     con.execute("INSERT INTO kv VALUES ('trendguard', ?)", (json.dumps(paper),))
@@ -138,6 +141,10 @@ def test_the_live_gate_opens_only_when_every_condition_is_met(tmp_path):
     young, env2 = _ready_world(tmp_path / "jeune", days=20, trades=3)
     missing = " ".join(chantiers.live_gate(young, {}, now=NOW, env=env2)["missing"])
     assert "durée" in missing and "trades clos" in missing
+    (tmp_path / "endormi").mkdir()
+    asleep, env3 = _ready_world(tmp_path / "endormi", down_h=60)       # arrêté 60 h sur 7 jours
+    g8 = chantiers.live_gate(asleep, {}, now=NOW, env=env3)
+    assert not g8["open"] and len(g8["missing"]) == 1 and "disponibilité : 64 %" in g8["missing"][0]
     chantiers.note_verification(g, True, True)                                             # testnet : ne compte pas
     assert not chantiers.live_gate(g, {}, now=NOW, env=env)["open"]
 

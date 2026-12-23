@@ -205,7 +205,9 @@ déjà téléchargé).
 - Lecture seule pour ce qui garde l'argent réel et ce qui protège l'éditeur
   (`panel/editeur.py`, `PROTECTED`) : `v29/`, porte d'exécution, autorisations,
   déploiement, plan de contrôle, configuration, contrats, cybersécurité,
-  politiques, moteur de risque, serveur du panneau, `.github/`, `.env`.
+  politiques, moteur de risque, serveur du panneau, `.github/`, `.env` ; et,
+  depuis l'audit du 22/12/2026, la porte du réel (`chantiers.py`), la règle
+  gelée, le bot, la garde, l'évolution, les journaux et les mises à jour.
 - Avant d'être gardée, chaque modification est contrôlée : syntaxe, Ruff, et
   les tests du module (`tests/test_<module>.py`) s'ils existent. En cas
   d'échec, le fichier reprend son contenu d'avant.

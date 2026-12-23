@@ -279,7 +279,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         st.update(start_equity=float(self.g.paper_capital), peak_equity=None, last_equity=None,
                   trades=[], realized_pnl_total=0.0, started_at=v29._utcnow_iso(), halted=False,
                   halt_reason=None, halted_at=None, resume_note=None, risk_mult=1.0)
-        for k in ("pending_entries", "auto_resumed_at", "auto_resumes", "devise"):
+        for k in ("pending_entries", "pending_exits", "auto_resumed_at", "auto_resumes", "devise"):
             st.pop(k, None)       # devise : le nouveau départ a son propre taux de change
         held = ", ".join(a.upper() for a in sorted(book.get("holdings") or {})) or "aucune position"
         msg = (f"capital du paper changé : {fr(float(old_capital or 0), ',.0f')} → "
@@ -572,6 +572,8 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             self._maintain_live()
         else:
             self._maintain_paper()
+        if self.state.get("pending_exits"):
+            self._retry_exits()
         day = last_closed_day(now, self.g.decision_delay_sec)
         # Veille rapide : annonces officielles de Binance relues toutes les
         # heures, pas seulement avant la décision.
@@ -752,8 +754,8 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             present = {a: h for a, h in holdings.items() if a in snap}
             for a, reason in ts.update_positions(present, snap, bull, self.p):
                 holdings.pop(a, None)
-                self._execute_exit(a, f"{reason}_LATE", prices_now.get(a))
-                late.append((a, f"{reason}_LATE"))
+                if self._execute_exit(a, f"{reason}_LATE", prices_now.get(a)):
+                    late.append((a, f"{reason}_LATE"))
             self._write_back(holdings)
         return late
 
@@ -888,19 +890,25 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         late = (self._catch_up(close, feats, regime, missed, prices)
                 if missed else [])
         holdings = self._holdings()
+        # Vente déjà due (essai raté) : ni réévaluée, ni son stop remonté ; elle
+        # compte dans les plafonds jusqu'à sa vente (`unsold`).
+        unsold = {a: holdings.pop(a) for a in list(self.state.get("pending_exits") or {}) if a in holdings}
         exits = ts.update_positions(holdings, snap, bull, p)
         try:
             self._learn_close(day, snap, bull, exits)
         except Exception as e:           # apprendre ne bloque jamais la décision
             self.logger.warning(f"[APPRENTISSAGE] leçon du jour impossible : {e}")
-        for a, reason in exits:
-            holdings.pop(a, None)
-            self._execute_exit(a, reason, prices.get(a))
+        for a, reason in list(exits):
+            h = holdings.pop(a)
+            if not self._execute_exit(a, reason, prices.get(a)):
+                exits.remove((a, reason))             # pas vendue : ne pas l'annoncer
+                unsold[a] = h
         self._write_back(holdings)
         if self.live:
             self._raise_exchange_stops(holdings, snap, now)
         else:
             self._raise_paper_disaster(holdings, snap)
+        holdings.update(unsold)
         equity, cash = self._equity_and_cash(prices)
         prev_equity = self.state.get("last_equity")
         self.state.setdefault("start_equity", equity)
@@ -1038,8 +1046,12 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                 notes[a] = ("unselected", "Non cochée dans la sélection manuelle : "
                                           "le bot ne l'achète pas")
         notes.update(self._entry_notes)
+        due = sorted(self.state.get("pending_exits") or {})
         step, gentle = float(self.state.get("risk_step") or 1.0), self._gentle(day)
         extra = []
+        if due:
+            extra.append(f"Vente non confirmée, encore due : {', '.join(a.upper() for a in due)} ; nouvel essai "
+                         "à chaque cycle, stop de Binance en place.")
         reg = self.state.get("regime_detail") or {}
         if reg.get("day") == day and reg.get("texte"):
             extra.append(f"Régime de marché : {reg['texte']} (information ; la règle reste BTC au-dessus "
@@ -1212,6 +1224,8 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             lines.append(money)
         for a, r in exits:
             lines.append(f"  ↘ vente {a.upper()} ({EXIT_SHORT.get(r, r.lower())})")
+        for a, e in sorted((self.state.get("pending_exits") or {}).items()):
+            lines.append(f"  ⚠ vente {a.upper()} non confirmée ({e.get('why')}) : nouvel essai chaque minute")
         for pl in entries:
             lines.append(f"  ↗ achat {pl['asset'].upper()}, risque "
                          f"{fr(pl['risk_quote'], '.2f')} {self.g.quote}")

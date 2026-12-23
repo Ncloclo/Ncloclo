@@ -17,8 +17,12 @@ COPY v29 ./v29
 COPY panel ./panel
 COPY research ./research
 COPY tests ./tests
-# L'image ne se construit pas si un seul test échoue.
-RUN python -m pytest tests -q -p no:cacheprovider
+# L'image ne se construit pas si un test du noyau (règle, moteur d'exécution,
+# conditions réelles) échoue. La suite complète tourne sur GitHub à chaque
+# envoi : elle exige docs/, .github/, git et ruff, absents de l'image.
+RUN python -m pytest -q -p no:cacheprovider tests/test_trendguard.py tests/test_core.py \
+    tests/test_live_execution.py tests/test_live_planned.py tests/test_real_conditions.py \
+    tests/test_realisme.py tests/test_process_lock.py
 
 RUN useradd --uid 10001 --create-home bot \
     && mkdir /data && chown bot:bot /data

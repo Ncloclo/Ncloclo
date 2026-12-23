@@ -44,6 +44,11 @@ PROTECTED = (
     "trendguard/autorisation.py", "trendguard/deploiement.py", "trendguard/controle.py",
     "trendguard/config.py", "trendguard/acceptation.py", "trendguard/contrats.py",
     "trendguard/cyber.py", "trendguard/politique.py", "trendguard/moteur_risque.py",
+    # Porte du réel, règle gelée, arrêt d'urgence, garde du jour, évolution,
+    # journaux et mises à jour : un clic du Conseiller ne doit pas les changer.
+    "trendguard/chantiers.py", "trendguard/trend_strategy.py", "trendguard/bot.py",
+    "trendguard/garde.py", "trendguard/evolution.py", "trendguard/audit.py",
+    "trendguard/donnees.py", "trendguard/maintenance.py", "trendguard/realisme.py", "trendguard_bot.py",
     "panel/editeur.py", "panel/atelier.py", "panel/server.py", "panel/security.py",
     "panel/interface.py",
 )

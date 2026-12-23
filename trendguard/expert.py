@@ -64,7 +64,24 @@ def t_state(ctx: Dict[str, Any]) -> Dict[str, Any]:
 def t_decision(ctx: Dict[str, Any]) -> Dict[str, Any]:
     st = ctx["results"]["etat"]
     expected = last_closed_day(ctx["now"], ctx["gcfg"].decision_delay_sec)
-    return {"expected": expected, "last": st.get("last_decision_day")}
+    return {"expected": expected, "last": st.get("last_decision_day"),
+            "late_min": _late_minutes(st.get("reasoning"), expected)}
+
+
+LATE_MAX_MIN = 10                 # même tolérance que report_health.decision_check (00:10 UTC)
+
+
+def _late_minutes(reasoning: Any, day: Optional[str]) -> Optional[float]:
+    """Retard de la décision du jour sur la clôture (minutes) ; None si son
+    heure est inconnue ou si elle porte sur un autre jour."""
+    r = reasoning if isinstance(reasoning, dict) else {}
+    try:
+        if not day or r.get("day") != day:
+            return None
+        due = datetime.fromisoformat(day).replace(tzinfo=timezone.utc) + timedelta(days=1)
+        return (datetime.fromisoformat(str(r["at"])) - due).total_seconds() / 60
+    except (KeyError, ValueError, TypeError):
+        return None
 
 
 def t_audit(ctx: Dict[str, Any]) -> Dict[str, Any]:
@@ -171,9 +188,12 @@ def cross_checks(runs: Dict[str, TaskRun]) -> List[Check]:
     out = []
     st, dec = r.get("etat"), r.get("decision")
     if dec:
-        ok = dec["last"] == dec["expected"]
+        late = dec.get("late_min")
+        ok = dec["last"] == dec["expected"] and (late is None or late <= LATE_MAX_MIN)
         out.append(Check("Décision du jour à l'heure", "TEMPORAL_CHECK", "VERIFIED" if ok else "CONTRADICTED",
-                         f"dernière décision du {jour(dec['last'])}, attendue du {jour(dec['expected'])}"))
+                         f"dernière décision du {jour(dec['last'])}, attendue du {jour(dec['expected'])}"
+                         + (f", prise {fr(late / 60, '.1f')} h après la clôture"
+                            if late is not None and late > LATE_MAX_MIN else "")))
     if st:
         q = st.get("qualite") or {}
         if q:

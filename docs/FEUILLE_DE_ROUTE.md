@@ -43,7 +43,7 @@ Contrats de données → Base de données et journal financier → Noyau cogniti
 - **Porte 5 (Stratégie)** : franchie — Stratégie et évolution encadrée ✓ ; Rejeu et études (backtest, deux époques, crises) ✓
 - **Porte 6 (Risque)** : franchie — Moteur de risque, garde « pas de trade », arrêt d'urgence ✓ ; Portefeuille (taille, plafonds, sélection, moteur de portefeuille) ✓ ; Politique, autorisation et porte d'exécution ✓
 - **Porte 7 (Paper)** : franchie — Paper trading et ses critères d'acceptation ✓ ; Observabilité et audit ✓
-- **Porte 8 (réel)** : mesurée sur l'état du bot (`python trendguard_bot.py chantiers portes`) : portes 1 à 7 ; essai paper d'au moins 60 jours et 10 trades clos ; aucun réglage à l'essai ; ni arrêt d'urgence ni mode sûr ; journaux d'audit et financier intacts ; alertes configurées ; rapport quotidien de moins de 2 jours sans défaut de sécurité ; vérification sans ordre réussie sur Binance réel depuis moins de 7 jours. Fermée, elle bloque tout achat réel à la porte d'exécution ; aucune option ne la contourne.
+- **Porte 8 (réel)** : mesurée sur l'état du bot (`python trendguard_bot.py chantiers portes`) : portes 1 à 7 ; essai paper d'au moins 60 jours et 10 trades clos, en marche au moins 95 % du temps sur 7 jours ; aucun réglage à l'essai ; ni arrêt d'urgence ni mode sûr ; journaux d'audit et financier intacts ; alertes configurées ; rapport quotidien de moins de 2 jours sans défaut de sécurité ; vérification sans ordre réussie sur Binance réel depuis moins de 7 jours. Fermée, elle bloque tout achat réel à la porte d'exécution ; aucune option ne la contourne.
 
 ## Fiches
 

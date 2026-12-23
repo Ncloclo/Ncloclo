@@ -148,7 +148,10 @@ class ExecutionMixin:
     # ---------- Décision journalière ----------
 
 
-    def _execute_exit(self, a: str, reason: str, close_px: Optional[float]) -> None:
+    def _execute_exit(self, a: str, reason: str, close_px: Optional[float]) -> bool:
+        """Vente décidée à la clôture. True si la position est soldée ; sinon
+        la vente reste due (`pending_exits`) et `_retry_exits` la retente à
+        chaque cycle, sans attendre la décision du lendemain."""
         s = self.slots.get(a.upper())
         if not self.live:
             # Prix réellement disponible (≈ clôture à 00:02 UTC ; différent
@@ -160,11 +163,12 @@ class ExecutionMixin:
                 except Exception:
                     px = None
             px = px or close_px
-            if px:
-                self._paper_exit(a, px, reason)
-            return
+            if not px:
+                return self._exit_due(a, reason, "prix indisponible")
+            self._paper_exit(a, px, reason)
+            return self._exit_done(a)
         if s is None or not s.ctx.position.in_position:
-            return
+            return self._exit_done(a)
         before = self._closed_count(s)
         opened, bought = s.ctx.position.opened_at, s.ctx.position.buy_price
         info = self._live_info(s)
@@ -172,6 +176,50 @@ class ExecutionMixin:
         s.eng.close_position(s.ctx, f"TREND_{reason}", ref)
         self._harvest_live_trade(s, before, reason, opened, bought, info)
         self._save_slot(s)
+        if s.ctx.position.in_position:
+            return self._exit_due(a, reason, "vente non confirmée par Binance")
+        return self._exit_done(a)
+
+    def _exit_done(self, a: str) -> bool:
+        (self.state.get("pending_exits") or {}).pop(a, None)
+        return True
+
+    def _exit_due(self, a: str, reason: str, why: str) -> bool:
+        """Vente encore due : gardée dans l'état (elle survit à un
+        redémarrage), signalée une fois, retentée au prochain cycle."""
+        book = self.state.setdefault("pending_exits", {})
+        e = book.get(a)
+        if e is None:
+            book[a] = {"reason": reason, "since": self._now.isoformat(), "tries": 1, "why": why}
+            self.logger.error(f"[VENTE] {a.upper()} : {why} → position encore détenue, nouvel essai "
+                              "à chaque cycle")
+            self.notifier(f"⚠️ TrendGuard : vente de {a.upper()} non confirmée ({why}). Nouvel essai "
+                          "chaque minute ; le stop posé chez Binance reste en place.", critical=True,
+                          dedup_key=f"tg-exit-{a}-{self._now:%Y%m%d}")
+        else:
+            e.update(tries=int(e.get("tries", 1)) + 1, why=why)
+        return False
+
+    def _retry_exits(self) -> None:
+        """Nouvel essai des ventes dues. Une vente décidée à la clôture n'est
+        jamais abandonnée, même si le cours repasse au-dessus du stop : c'est
+        la règle rejouée au backtest."""
+        for a, e in list((self.state.get("pending_exits") or {}).items()):
+            s = self.slots.get(a.upper())
+            held = (a in self.state["paper"]["holdings"] if not self.live
+                    else s is not None and s.ctx.position.in_position)
+            if not held:                              # stop de Binance passé entre-temps
+                self._exit_done(a)
+                continue
+            if self.live and s.ctx.pending_order:     # vente ambiguë : résolue par resolve_pending
+                continue
+            try:
+                if self._execute_exit(a, str(e.get("reason") or "STOP"), None):
+                    self.logger.warning(f"[VENTE] {a.upper()} vendue après {e.get('tries', 1)} essai(s) raté(s)")
+                    self._note_asset(a, "sold", "Vendue après un nouvel essai : la première vente n'avait pas "
+                                                "été confirmée")
+            except Exception as err:                  # réseau : prochain cycle
+                e.update(tries=int(e.get("tries", 1)) + 1, why=type(err).__name__)
 
     def _raise_exchange_stops(self, holdings: Dict[str, ts.Holding],
                               snap: Dict[str, Dict[str, float]],

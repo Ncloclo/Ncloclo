@@ -221,3 +221,13 @@ def test_rachelle_summarizes_the_expert_diagnostic():
          "findings": [{"subject": "Espace disque", "severity": "moyenne"}], "proposals": []}
     r = asst.local_answer("diagnostic expert", {"expert": t})
     assert "Espace disque (moyenne)" in r["answer"] and "n'agit jamais" in r["answer"]
+
+
+def test_a_late_decision_is_not_said_on_time():
+    """La décision du bon jour, mais prise 4 h après la clôture, n'est pas « à
+    l'heure » (le rapport quotidien, lui, la disait déjà en retard)."""
+    r = {"day": "2026-12-21", "at": "2026-12-22T04:01:06+00:00"}
+    assert round(expert._late_minutes(r, "2026-12-21")) == 241
+    assert expert._late_minutes(r, "2026-12-20") is None and expert._late_minutes(None, "2026-12-21") is None
+    ok = expert._late_minutes(dict(r, at="2026-12-22T00:02:40+00:00"), "2026-12-21")
+    assert ok <= expert.LATE_MAX_MIN

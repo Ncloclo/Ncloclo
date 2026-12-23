@@ -54,6 +54,7 @@ STATUS_LABELS = {"BACKLOG": "à faire", "PLANNED": "prévu", "READY": "prêt à 
                  "DEPRECATED": "abandonné", "ROLLED_BACK": "retiré"}
 PAPER_DAYS_MIN = 60               # porte du réel : jours de l'essai paper en cours
 PAPER_TRADES_MIN = 10             # porte du réel : trades paper clos
+UPTIME_MIN_PCT = 95.0             # porte du réel : temps de marche sur 7 jours (uptime.GOOD_PCT)
 VERIFY_MAX_DAYS = 7               # porte du réel : vérification sans ordre récente
 REPORT_MAX_DAYS = 2               # porte du réel : rapport quotidien récent
 SECURITY_SECTIONS = ("Sécurité", "Centre de sécurité du panneau")
@@ -499,7 +500,7 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     d'urgence et mode sûr, journaux intacts, alertes, sécurité du dernier
     rapport, vérification sans ordre récente sur Binance réel. Ouverte
     seulement si tout est conforme ; une mesure impossible la ferme."""
-    from . import alerts, audit, donnees, evolution, porte
+    from . import alerts, audit, donnees, evolution, porte, uptime
     now = now or datetime.now(timezone.utc)
     env = os.environ if env is None else env
     live = getattr(gcfg, "run_mode", "paper") == "live"
@@ -514,6 +515,13 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
                   f"{fr(days or 0, '.0f')} jour(s) sur {PAPER_DAYS_MIN} au moins"))
     n = len(paper.get("trades") or [])
     items.append(("Essai paper : trades clos", n >= PAPER_TRADES_MIN, f"{n} sur {PAPER_TRADES_MIN} au moins"))
+    # Un bot arrêté la moitié du temps décide en retard et ne surveille rien :
+    # la durée de l'essai compte des jours de calendrier, pas de marche.
+    week = uptime.summary(paper.get("uptime"), paper.get("last_cycle_ts"), paper.get("stopped_at"),
+                          now.timestamp())["week_pct"]
+    items.append(("Essai paper : disponibilité", week is not None and week >= UPTIME_MIN_PCT,
+                  "non mesurée" if week is None else
+                  f"{fr(week, '.0f')} % du temps sur 7 jours ({fr(UPTIME_MIN_PCT, '.0f')} % au moins)"))
     ev = evolution.summary(gcfg)
     trial = bool(ev.get("enabled") and (ev.get("probation") or (ev.get("risk") or {}).get("probation")))
     items.append(("Stratégie validée", not trial, "un réglage est à l'essai" if trial else "aucun réglage à l'essai"))
@@ -602,7 +610,8 @@ def render() -> str:
         lines.append(f"- **Porte {s['gate']} ({s['name']})** : {'franchie' if s['ok'] else 'fermée'} — "
                      + " ; ".join(f"{n} {'✓' if ok else '—' if ok is None else '✗'}" for n, ok, _d in s["items"]))
     lines += [f"- **Porte 8 (réel)** : mesurée sur l'état du bot (`python trendguard_bot.py chantiers portes`) : "
-              f"portes 1 à 7 ; essai paper d'au moins {PAPER_DAYS_MIN} jours et {PAPER_TRADES_MIN} trades clos ; "
+              f"portes 1 à 7 ; essai paper d'au moins {PAPER_DAYS_MIN} jours et {PAPER_TRADES_MIN} trades clos, "
+              f"en marche au moins {fr(UPTIME_MIN_PCT, '.0f')} % du temps sur 7 jours ; "
               "aucun réglage à l'essai ; ni arrêt d'urgence ni mode sûr ; journaux d'audit et financier intacts ; "
               f"alertes configurées ; rapport quotidien de moins de {REPORT_MAX_DAYS} jours sans défaut de sécurité ; "
               f"vérification sans ordre réussie sur Binance réel depuis moins de {VERIFY_MAX_DAYS} jours. Fermée, "
