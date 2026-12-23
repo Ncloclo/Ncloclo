@@ -81,8 +81,8 @@ test("atelier : une étude montre ses agents, ses preuves, ses résultats et ses
   await expect(buy).toContainText("clôture au-dessus du plus haut des 20 jours précédents");
   await expect(buy).toContainText("confirmée par le contradicteur");
   await expect(buy).toContainText("Condition que la source ajoute, non testée :");
-  await expect(sell).toContainText("contestée par le contradicteur");
-  await expect(sell).toContainText("l'auteur raconte ce que font d'autres, sans la reprendre");
+  await expect(sell).toContainText("contestée par le contradicteur");       // lue par motifs : gardée, l'objection à côté
+  await expect(sell).toContainText("le passage ne dit pas cette règle");
   await expect(sell).toContainText("dite à 2 endroits");                    // le stop : dit, et montré à l'écran
   // La fiche, et ce que la liste fermée ne teste pas.
   await expect(one.locator(".vs-sheet li")).toHaveCount(8);
@@ -105,7 +105,12 @@ test("atelier : une étude montre ses agents, ses preuves, ses résultats et ses
   await expect(best.locator(".vs-rules li")).toHaveCount(8);
   await expect(best.locator(".vs-rules li").last()).toContainText("Hasard");
   await expect(one.locator(".vs-verdict").last()).toContainText("Ce n'est pas une garantie de gain");
-  for (const title of ["Règles écartées (1)", "Images lues (", "Idées dites aussi par d'autres sources ("]) await expect(one.getByText(title)).toBeVisible();
+  const dropped = one.locator("details", { hasText: "Règles écartées (2)" }).last();   // une inventée, une prêtée à d'autres
+  await dropped.locator("summary").click();
+  await expect(dropped.locator("li")).toHaveCount(2);
+  await expect(dropped.locator("li").last()).toContainText("l'auteur raconte ce que font d'autres, sans la reprendre");
+  await expect(dropped.locator("li").last().locator(".vs-proof")).toHaveAttribute("translate", "no");
+  for (const title of ["Images lues (", "Idées dites aussi par d'autres sources ("]) await expect(one.getByText(title)).toBeVisible();
   await expect(card.locator(".vs-one", { hasText: "Risotto" })).toContainText("hors sujet");
   await expect(card.locator(".vs-one", { hasText: "alertes.mp3" }).locator(".alert-list li").first()).toContainText("Promesse de gain");
   expect(errors).toEqual([]);

@@ -39,6 +39,7 @@ FOUND = {"entree": [{"type": "cassure", "params": {"jours": 20}, "citation": "ca
                     {"type": "rsi_sous", "params": {"jours": 14, "seuil": 30}, "citation": "RSI sous 30"}],
          "sortie": [], "remarques": ["« achat en tendance »"]}
 QUOTE = "Je vends quand le prix clôture sous le plus bas des 10 derniers jours"
+STOP = "Mon stop loss est à 2 fois l'ATR sous mon entrée"
 PERIODS = ("2018-2022", "depuis 2023")
 
 
@@ -52,13 +53,17 @@ def _simulate():
 
 
 def _ask(system, text):
-    """Le modèle local : il lit deux règles, dont une inventée ; il confirme
-    les règles, sauf la vente, qu'il attribue à d'autres traders."""
+    """Le modèle local : il lit deux règles, dont une inventée. Contradicteur,
+    il confirme les règles, sauf la vente, qu'il attribue à d'autres traders
+    (écartée), et le stop, qu'il dit absent du passage (lu par motifs : gardé,
+    l'objection à côté)."""
     if system != contradicteur.SYSTEM:
         return FOUND
-    sold = "plus bas des 10" in text.split("\n")[0]
-    return {"citation": QUOTE if sold else "", "auteur": "autrui" if sold else "suit", "sens": "inconnu",
-            "conditions": [] if sold else ["ma stratégie sur le graphique journalier"]}
+    rule = text.split("\n")[0]
+    quote, author = ((QUOTE, "autrui") if "plus bas des 10" in rule else (STOP, "absente") if "stop initial" in rule
+                     else ("", "suit"))
+    return {"citation": quote, "auteur": author, "sens": "inconnu",
+            "conditions": ["ma stratégie sur le graphique journalier"] if author == "suit" else []}
 
 
 def _studies(folder, market, told):
