@@ -50,6 +50,9 @@ sauvegardes/
 # Python
 __pycache__/
 .pytest_cache/
+# Caches de Ruff et de mypy (lancés aussi par l'éditeur, dans n'importe quel dossier)
+.ruff_cache/
+.mypy_cache/
 *.pyc
 # Données de recherche (téléchargées)
 data/

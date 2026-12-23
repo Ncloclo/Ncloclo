@@ -24,6 +24,7 @@ from trendguard import (
     greffes,
 )
 from trendguard import documents as doc
+from trendguard import etude_alertes as alertes
 from trendguard import etude_briques as briques
 from trendguard import etude_contradicteur as contradicteur
 from trendguard import etude_lecture as lecture
@@ -118,7 +119,7 @@ def _warned():
         found, sig = regles.extract(lecture.lines_of(text))
         spec, dropped = rejeu.build_spec(regles.merge(found, []))
         w = {"distance_mediane": 1.0, "distance_serree": 1.0, "poids_median": fees, "poids_serre": fees} if fees else None
-        out += [x for a in rejeu.alerts(sig, spec, {"frais": w} if w else None) for x in (a["titre"], a["detail"])]
+        out += [x for a in alertes.alerts(sig, spec, {"frais": w} if w else None) for x in (a["titre"], a["detail"])]
         out += [d["raison"] for d in dropped] + [e["note"] for e in spec["sortie"] if e["note"]]
     many = [brick(k, n, **{}) for n, k in enumerate(("cassure", "moyenne_au_dessus", "rsi_sous", "macd_haussier", "momentum_positif"))]
     return out + [d["raison"] for d in rejeu.build_spec(many)[1]]

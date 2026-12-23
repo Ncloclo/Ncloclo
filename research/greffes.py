@@ -11,9 +11,12 @@ valeur usuelle, pour savoir ce que la règle de TrendGuard a à y gagner.
 
 Protocole fixé avant les mesures (trendguard/greffes.py, écrit et enregistré
 le 23/12/2026 avant le premier rejeu) :
-  - les idées (greffes.classics) sont les 22 briques de la liste fermée, à leur valeur usuelle,
-    dans tous leurs modes de greffe (27 essais, sans le réglage que le bot a
-    déjà), aucun choisi après coup ;
+  - les idées (greffes.classics) sont les briques de la liste fermée, à leur
+    valeur usuelle, dans tous leurs modes de greffe (28 essais, sans le réglage
+    que le bot a déjà), aucun choisi après coup ;
+  - une seule est venue après la première mesure, le même jour : le volume
+    au-dessus de sa moyenne, déclaré avec sa valeur usuelle avant d'être rejoué
+    (il ne réussit pas) ;
   - huit épreuves, dans l'ordre ; la marge exigée sur le Calmar tient compte
     du nombre d'essais (7 %) ;
   - la période jamais vue n'est montrée que pour information ;

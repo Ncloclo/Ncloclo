@@ -9,8 +9,8 @@ bot, puis jugée.
   face à TrendGuard et à BTC conservé ;
 - le juge : règle fixée d'avance, celle des études du bot : « à étudier »
   seulement si elle bat TrendGuard (Calmar) sur 2018-2022 ET depuis 2023,
-  encore avec des frais doublés, avec assez de trades. Alertes : promesse de
-  gain, martingale, levier, stop absent ou serré, cadence courte.
+  encore avec des frais doublés, avec assez de trades. Ses alertes
+  (etude_alertes.py) sont à côté du verdict, sans le changer.
 """
 
 from __future__ import annotations
@@ -29,13 +29,10 @@ import v29
 from . import strategy_lab as lab
 from . import trend_strategy as ts
 from .etude_briques import BRICKS, DECIMAL_PARAMS, EXCLUSIVE, INITIAL_STOPS, checked, label
-from .etude_regles import unit_name, units_said
-from .texte import fr, fr_plain, jour
+from .texte import fr, jour
 
 MAX_ENTRIES = 4                      # conditions d'achat testées ensemble, au plus
 MIN_TRADES = 30                      # trades par période pour juger
-TIGHT = 10.0                         # frais aller-retour en % du risque : au-delà, stop serré
-ROUND_TRIP = 2 * (ts.TrendParams().fee + ts.TrendParams().slippage) * 100   # 0,4 % : frais et glissement du bot
 VERSIONS = (("telle_quelle", "telle quelle"), ("avec_regime", "avec le régime du bot"))
 
 
@@ -46,8 +43,8 @@ VERSIONS = (("telle_quelle", "telle quelle"), ("avec_regime", "avec le régime d
 def build_spec(elements: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[Dict[str, str]]]:
     """La stratégie testée : une brique par genre (la plus précise, puis la
     plus répétée, puis la première), une par groupe exclusif, quatre
-    conditions d'achat au plus. Sans stop dit, celui du bot (3 × la
-    volatilité) est ajouté : la taille d'une position se calcule jusqu'au
+    conditions d'achat au plus. À un achat sans stop dit, celui du bot (3 ×
+    la volatilité) est ajouté : la taille d'une position se calcule jusqu'au
     stop. `reglages` : les règles que la source dit avec plusieurs nombres."""
     def weight(e: Dict[str, Any]) -> Tuple[int, int]:
         return sum(e["dit"].values()), int(e.get("fois") or 1)
@@ -79,12 +76,11 @@ def build_spec(elements: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[Dic
                                                      f"{MAX_ENTRIES} premières dites sont testées ensemble"})
     # Le stop initial d'abord : il fixe la taille de la position.
     exits = sorted((e for e in keep if BRICKS[e["type"]].role == "sortie"), key=lambda e: e["type"] not in INITIAL_STOPS)
-    added = False
-    if not any(e["type"] in INITIAL_STOPS for e in exits):
+    added = bool(entries) and not any(e["type"] in INITIAL_STOPS for e in exits)
+    if added:
         vals, ok = checked("stop_volatilite", {}, {})
         exits.insert(0, {"type": "stop_volatilite", "params": vals, "dit": ok, "preuve": "", "ligne": -1, "pos": 0,
                          "par": "bot", "note": "ajouté : aucun stop de la source n'est testable (celui du bot)", "moment": None})
-        added = True
     spec = {"entree": [e for e in keep if BRICKS[e["type"]].role == "entree"], "sortie": exits, "stop_ajoute": added,
             "reglages": [x for x in several.values() if len(x) > 1]}
     for e in spec["entree"] + spec["sortie"]:
@@ -420,78 +416,6 @@ def judge(spec: Dict[str, Any], results: Optional[Dict[str, Any]], market: Optio
                 "La règle du bot ne change pas."}
     return {"code": "ne_bat_pas", "texte": f"La règle du bot tient : cette stratégie ne bat pas TrendGuard (Calmar) "
             f"sur {first} et {second} à la fois, ou pas avec des frais doublés. Rien ne change dans le bot."}
-
-
-LOSING = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "intraday")
-
-
-def alerts(sig: Dict[str, Any], spec: Dict[str, Any], results: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
-    """Ce que le juge signale : promesse, martingale, levier, stop absent ou
-    serré, plusieurs réglages d'une même règle, cadence courte, risque par
-    trade élevé."""
-    out: List[Dict[str, str]] = []
-    pv = sig["preuves"]
-
-    def add(code: str, title: str, detail: str, proof: str = "") -> None:
-        out.append({"code": code, "titre": title, "detail": detail, "preuve": proof})
-    if sig["promesse"]:
-        add("promesse", "Promesse de gain", "La source promet un gain ou un taux de réussite très élevé : aucune "
-            "stratégie ne garantit un gain, et un taux de réussite ne dit rien du gain moyen par trade.",
-            sig["promesse"][0])
-    if sig["martingale"]:
-        add("martingale", "Martingale", "Doubler la mise après une perte mène à la ruine sur une série de pertes "
-            "(8 à 13 de suite sont normales pour le bot) ; le bot risque 1 % par trade, toujours. Non testé.",
-            sig["martingale"][0])
-    lev = [x for x in sig["levier"] if x >= 2]
-    if lev or sig["levier_dit"]:
-        x = f" (×{fr_plain(max(lev))})" if lev else ""
-        add("levier", "Levier", f"La source parle de levier{x} : le bot trade au comptant, et aucun levier n'a passé "
-            "son étude (docs/LEVIER.md). Testée sans levier.", pv.get("levier", ""))
-    if sig["sans_stop"]:
-        add("sans_stop", "Pas de stop", "La source dit de trader sans stop : le bot en exige un. Celui du bot (3 × la "
-            "volatilité) est ajouté pour la tester.", sig["sans_stop"][0])
-    elif spec.get("stop_ajoute") and sig.get("stop_dit"):
-        add("stop_non_traduit", "Stop non traduit", "La source place son stop autrement qu'en pourcentage du prix ou en "
-            "multiple de la volatilité (sous un creux, au-dessus d'une bougie, écart en points…) : aucune brique ne le "
-            "dit. Celui du bot (3 × la volatilité) est ajouté pour la tester.", sig["stop_dit"][0])
-    elif spec.get("stop_ajoute"):
-        add("stop_absent", "Stop non dit", "La source ne donne pas de stop : celui du bot (3 × la volatilité) est "
-            "ajouté pour la tester.")
-    several = spec.get("reglages") or []
-    if several:
-        add("reglages", "Plusieurs réglages de la même règle", "La source dit la même règle avec plusieurs nombres ("
-            + " ; ".join(t for x in several[:2] for t in x[:3]) + ") : elle décrit peut-être plusieurs stratégies, ou un "
-            "réglage choisi après coup. La plus précise, puis la plus répétée, est testée ; chacune est greffée à part.")
-    units = units_said(sig)
-    if units:
-        unit = units[0]
-        if unit in LOSING:
-            add("cadence", f"Cadence courte ({unit_name(unit)})", "5 min, 15 min et 1 h : toujours perdantes une fois "
-                "les frais comptés (−1 % à −10 %, docs/BOT_TRADING_4H.md) ; plus court, les frais pèsent davantage. "
-                "Testée ici en journalier, la cadence du bot.", pv.get(f"unite:{unit}", ""))
-        elif unit.endswith("h"):
-            add("cadence_4h", f"Cadence de {unit_name(unit)}", "En 4 h, le meilleur résultat mesuré : +44 % sur 9 ans, "
-                "contre +1 165 % pour BTC conservé (docs/BOT_TRADING_4H.md). Testée ici en journalier, la cadence du "
-                "bot.", pv.get(f"unite:{unit}", ""))
-    risk = [x for x in sig["risque"] if x > 2]
-    if risk:
-        add("risque", "Risque par trade élevé", f"La source risque {fr_plain(max(risk))} % du capital par trade ; le "
-            "bot garde 1 % (il faut s'attendre à des séries de 8 à 13 pertes). Testée avec 1 %.")
-    w = (results or {}).get("frais")
-    shown = min(sig.get("stop_pct") or [(0.0, "")], key=lambda x: (x[0] <= 0, x[0]))
-    if w and w["poids_median"] > TIGHT:
-        add("stop_serre", "Stop serré", f"Les frais aller-retour (0,4 %) mangent {fr(w['poids_median'], '.1f')} % du "
-            f"risque d'un trade en médiane (stop à {fr(w['distance_mediane'], '.1f')} % du prix), contre 4,6 % pour "
-            f"TrendGuard : au-delà de {fr(TIGHT, '.0f')} %, l'avantage s'efface.")
-    elif shown[0] > 0 and ROUND_TRIP / shown[0] * 100 > TIGHT:      # le stop dit par la source, même non traduit
-        add("stop_serre", "Stop serré", f"La source place son stop à {fr_plain(shown[0], 3)} % du prix : les frais "
-            f"aller-retour (0,4 %) en mangent {fr(ROUND_TRIP / shown[0] * 100, '.0f')} % du risque d'un trade, contre "
-            f"4,6 % pour TrendGuard ; au-delà de {fr(TIGHT, '.0f')} %, l'avantage s'efface.", shown[1])
-    elif sig.get("stop_serre"):
-        add("stop_serre", "Stop serré", "La source dit de placer un stop serré : plus le stop est proche du prix, plus "
-            f"les frais aller-retour (0,4 %) pèsent sur le risque d'un trade (4,6 % pour TrendGuard) ; au-delà de "
-            f"{fr(TIGHT, '.0f')} %, l'avantage s'efface.", sig["stop_serre"][0])
-    return out
 
 
 NOTES = (

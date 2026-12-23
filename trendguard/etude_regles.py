@@ -16,17 +16,14 @@ from __future__ import annotations
 
 import math
 import re
-from collections import Counter
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
-from . import documents
+from . import documents, etude_alertes
 from .etude_briques import BRICKS, FAMILY, LOOSE, OWN_ROLE, STOP_PROOF, TARGET_PROOF, checked
 from .etude_lecture import END, LEAVES, Line, context, motif, norm_of, normalize, seconds
 from .etude_motifs import (
     DETECTORS,
     FORBIDDEN_BELOW,
-    STOP_PCT,
-    N,
     affirmed,
     forbidden,
     negated,
@@ -40,128 +37,6 @@ PASSAGE = 3500                       # caractères d'un passage donné au modèl
 MAX_PASSAGES = 40                    # passages lus par le modèle local, au plus (une demi-heure sur ce PC)
 OVERLAP = 2                          # lignes reprises d'un passage au suivant
 APART = 4                            # lignes d'écart : la même règle, dite une autre fois
-
-# ══════════════════════════════════════════════════════════════════════
-# Ce que le juge signale : cadence, levier, martingale, promesses, stop
-# ══════════════════════════════════════════════════════════════════════
-
-TF_CONTEXT = motif(r"bougies?|chandeliers?|candles?|candlesticks?|timeframes?|time\s+frames?|unit[ée]s?\s+de\s+temps"
-                 r"|\but\b|graphiques?|charts?|scalp\w*|swing")
-TF_RULES = (
-    (motif(r"\b(?:m|min)(1|5|15|30)\b"), "m", True),
-    (motif(r"\bh(1|2|4|6|8|12)\b"), "h", True),
-    (motif(r"\b(1|3|5|15|30)\s*(?:min(?:ute)?s?|mn)\b"), "m", True),
-    (motif(r"\b(1|2|4|6|8|12)\s*(?:h|heures?|hours?|hrs?|hourly)\b"), "h", True),
-    (motif(r"\b(?:daily|journali[eè]re?s?|quotidien\w*|d1|1d|bougies?\s+(?:de\s+)?jour|en\s+jour)\b"), "1d", True),
-    (motif(r"\b(?:weekly|hebdo\w*|w1|1w)\b"), "1w", True),
-    (motif(r"\bscalp\w*"), "1m", False),
-    (motif(r"\b(?:day[\s-]*trad\w*|intraday|intra[\s-]*journali\w*|intra[\s-]*day)\b"), "intraday", False),
-)
-UNIT = {"m": (1, "min"), "h": (60, "h"), "d": (1440, "jour"), "w": (10080, "semaine")}   # minutes, nom
-
-
-def _unit(code: str) -> Tuple[float, str]:
-    m = re.fullmatch(r"(\d+)([mhdw])", code)
-    if not m:
-        return 720.0, code                        # « intraday » : une demi-journée
-    minutes, name = UNIT[m.group(2)]
-    return int(m.group(1)) * minutes, f"{m.group(1)} {name}"
-
-
-def unit_name(code: str) -> str:
-    """Une unité de temps en mots : « 5m » → « 5 min », « 1d » → « 1 jour »."""
-    return _unit(code)[1]
-
-
-def units_said(sig: Dict[str, Any]) -> List[str]:
-    """Les unités de temps dites, la plus dite d'abord ; à égalité, la plus
-    courte : une source multi-unités prend sa direction en 4 h et ses entrées
-    en 5 min (vraie vidéo, 22/12/2026)."""
-    return sorted(sig["unites"], key=lambda u: (-sig["unites"][u], _unit(u)[0]))
-
-
-LEV_RX = motif(r"(?:effet\s+de\s+levier|levier|leverage[d]?)(?P<gap>[^\d]{0,15}?)(?:x\s*|×\s*)?(\d{1,3})\s*(?:x|×|fois)?\b")
-LEV_X = (motif(r"\b[x×]\s?(\d{1,3})\b"), motif(r"\b(\d{1,3})\s?[x×](?!\s*(?:l'|le\s+|la\s+|les?\s+|the\s+)?"
-                                            r"(?:atr|volatilit))"))
-LEV_CONTEXT = motif(r"levier|leverage|marge|margin|futures?|perp\w*|contrats?\s+(?:à\s+terme|perp[ée]tuels?)|liquidat\w*")
-MARTINGALE = motif(r"martingale|doubl\w+\s+(?:la\s+|sa\s+|ta\s+|votre\s+|ma\s+|notre\s+)?(?:mise|position|taille|lot)s?"
-                 r"|doubl\w*\s+(?:the\s+|your\s+|my\s+)?(?:position|stake|size|lot|bet)s?"
-                 r"|moyenn\w+\s+(?:à|a)\s+la\s+baisse|average\s+(?:down|your\s+losers)|averaging\s+down"
-                 r"|renforc\w*\s+(?:à|a|en)\s+(?:la\s+)?perte|add\w*\s+to\s+(?:a\s+|your\s+)?los\w+")
-PROMISE = motif(r"garanti\w*|sans\s+(?:aucun\s+)?risques?|z[ée]ro\s+risque|risk[\s-]*free|guarantee\w*|\bno\s+risk"
-              r"|jamais\s+perdre|ne\s+perd\w*\s+jamais|never\s+lose|argent\s+facile|easy\s+money|devenir\s+riche"
-              r"|get\s+rich|(?:100|9\d)\s*%\s*(?:de\s+)?(?:r[ée]ussite|gagnant\w*|win\w*|taux\s+de\s+r[ée]ussite"
-              r"|de\s+trades\s+gagnants|accuracy|pr[ée]cision)|(?:r[ée]ussite|win\s*rate|winrate|taux\s+de\s+r[ée]ussite"
-              r"|accuracy|pr[ée]cision)\D{0,15}(?:100|9\d)\s*%")
-NEGATION = motif(r"\b(?:pas|aucune?|rien|ni|not|no|nothing|nobody|isn't|aren't|n'est|n'existe|ne\s+\w+\s+pas)\b")
-NO_STOP = motif(r"pas\s+(?:de|besoin\s+de)\s+stop|sans\s+stop|aucun\s+stop|jamais\s+de\s+stop|no\s+stop(?:[\s-]*loss)?"
-              r"|without\s+(?:a\s+|any\s+)?stop|never\s+use\s+(?:a\s+)?stop|don'?t\s+(?:use|need)\s+(?:a\s+)?stop")
-# Le stop dont parle la source, même quand aucune brique ne le dit (« juste
-# au-dessus de ma bougie de réjection ») ; « la chasse aux stops » n'en est pas un.
-STOP_SAID = motif(r"stop[\s-]*loss|(?<![\w-])sl\b|(?:mon|ton|votre|notre|son|leur|le|un|my|your|our|their|the|a)\s+"
-                r"stop\b(?!\s*(?:hunt|des\s|de\s+chasse))|(?:plac\w*|mettre|mets|met|mettez|set|put)\s+"
-                r"(?:[\w'-]+\s+){0,2}?stop\b|\bstop\s*:\s*\d")
-TIGHT_STOP = motif(r"stop[\s-]*(?:loss\s+)?(?:[\w'-]+\s+){0,2}?(?:serr[ée]s?|tr[èe]s\s+courts?|courts?|petits?"
-                 r"|r[ée]duits?|tight|small)\b|(?:tight|small|petits?|courts?)\s+stops?\b")
-# « Pas de stop serré », « pas de stop loss à 2 % » : un stop précis est nié,
-# pas tout stop.
-QUALIFIED = motif(r"(?:[\s-]*loss)?\s+(?:(?:trop\s+|aussi\s+|tr[èe]s\s+|too\s+)?(?:serr|court|petit|r[ée]duit|large"
-                r"|tight|small|wide|close)|(?:à|a|at|de|of)\s+\d)")
-# L'outil de position d'un graphique : « Stop: 5,24 (0,122 %) » (écart de prix,
-# puis le même en % du prix).
-SHOWN_STOP = motif(r"\bstop\s*:?\s*\d{1,6}(?:[.,]\d+)?\s*[(（]\s*(?P<p>\d{1,2}(?:[.,]\d{1,3})?)\s*%?\s*[)）]")
-RISK_RX = motif(r"(?:risque\w*|risk\w*)(?P<gap>[^\d]{0,25}?)" + N + r"\s*%\s*(?:du|de\s+(?:son|ton|votre|mon|notre"
-              r"|leur)|of\s+(?:the\s+|your\s+|my\s+|our\s+)?|par\s+trade\s+|per\s+trade\s+)?\s*(?:capital|compte"
-              r"|account|portefeuille|portfolio|[ée]quit[ée]|equity|trade)")
-
-
-def _signals(t: str, around: str, line: Line, sig: Dict[str, Any]) -> None:
-    """Cadence, levier, martingale, promesses, risque par trade : ce que le
-    juge signale (rien de tout cela n'est testé tel quel)."""
-    for rx, unit, needs in TF_RULES:
-        for m in rx.finditer(t):
-            if needs and not TF_CONTEXT.search(around):
-                continue
-            code = unit if unit in ("1d", "1w", "1m", "intraday") else f"{m.group(1)}{unit}"
-            sig["unites"][code] += 1
-            sig["preuves"].setdefault(f"unite:{code}", line.proof)
-    spans = []
-    for m in LEV_RX.finditer(t):
-        sig["levier"].append(float(m.group(2)))
-        sig["preuves"].setdefault("levier", line.proof)
-        spans.append(m.span())
-    if LEV_CONTEXT.search(around):
-        for rx in LEV_X:
-            for m in rx.finditer(t):
-                if any(a <= m.start() < b for a, b in spans):
-                    continue                       # déjà compté avec le mot « levier »
-                sig["levier"].append(float(m.group(1)))
-                sig["preuves"].setdefault("levier", line.proof)
-                spans.append(m.span())
-    if re.search(r"effet\s+de\s+levier|levier|leverage", t):
-        sig["levier_dit"] = True
-        sig["preuves"].setdefault("levier", line.proof)
-    if MARTINGALE.search(t):
-        sig["martingale"].append(line.proof)
-    if any(not QUALIFIED.match(t, m.end()) for m in NO_STOP.finditer(t)):
-        sig["sans_stop"].append(line.proof)          # « jamais de stop serré » n'est pas « sans stop »
-    else:
-        if any(not negated(t, m.start()) for m in STOP_SAID.finditer(t)):
-            sig["stop_dit"].append(line.proof)
-        if any(not negated(t, m.start()) for m in TIGHT_STOP.finditer(t)):
-            sig["stop_serre"].append(line.proof)
-        for m in list(STOP_PCT.finditer(t)) + list(SHOWN_STOP.finditer(t)):
-            v = num(m.group("v") if m.re is STOP_PCT else m.group("p"))
-            if v > 0 and not negated(t, m.start()):
-                sig["stop_pct"].append((v, line.proof))
-    for m in PROMISE.finditer(t):
-        if m.group(0).startswith(("jamais", "ne ", "never")) or not (
-                NEGATION.search(t[max(0, m.start() - 25): m.start()]) or NEGATION.search(t[m.end(): m.end() + 12])):
-            sig["promesse"].append(line.proof)
-            break
-    for m in RISK_RX.finditer(t):
-        sig["risque"].append(num(m.group("v")))
-
 
 # ══════════════════════════════════════════════════════════════════════
 # L'analyste (motifs)
@@ -224,16 +99,14 @@ def extract(lines: List[Line]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """L'analyste par motifs : les briques dites (avec leur preuve) et les
     signaux pour le juge."""
     norm = [norm_of(x) for x in lines]
-    sig: Dict[str, Any] = {"unites": Counter(), "levier": [], "levier_dit": False, "martingale": [], "promesse": [],
-                           "sans_stop": [], "risque": [], "stop_dit": [], "stop_serre": [], "stop_pct": [],
-                           "preuves": {}}
+    sig = etude_alertes.signals()
     found: List[Dict[str, Any]] = []
     for i, (line, t) in enumerate(zip(lines, norm)):
         found += _read(line, t, context(lines, norm, i), i)
         if i:
             found += _across(lines, norm, i)
         found += _opposite(line, t, i, found)
-        _signals(t, " ".join(norm[max(0, i - 1): i + 2]), line, sig)
+        etude_alertes.notice(t, " ".join(norm[max(0, i - 1): i + 2]), line, sig)
     return found, sig
 
 
@@ -293,7 +166,8 @@ def _system() -> str:
             '"unite": "1m|5m|15m|30m|1h|4h|1d|1w|inconnue", "levier": nombre ou null, "remarques": ["..."]}. '
             f"Types d'achat permis : {kinds('entree')}. Types de vente permis : {kinds('sortie')}. "
             "Les conditions d'achat valent ensemble ; la première vente qui se produit ferme la position. "
-            "Une règle hors de ces types va dans « remarques ». Un nombre que le texte ne dit pas : laisse-le absent.")
+            "Une règle hors de ces types va dans « remarques ». Un nombre que le texte ne dit pas : laisse-le absent. "
+            "Un indicateur seulement affiché ou cité n'est pas une règle : une règle dit quand acheter ou vendre.")
 
 
 SYSTEM = _system()

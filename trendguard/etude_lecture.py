@@ -144,7 +144,7 @@ GLUE_WORDS: FrozenSet[str] = frozenset("""
 a la le les un une des du de au aux en et ou que qui quand si sous sur dans par pour avec sans est sont ne pas plus
 moins mais fois je on nous vous mon ma mes votre vos notre nos son sa ses ce cette ces des lors alors puis dessus dessous
 achat achats achete acheter achetez vente ventes vend vends vendre vendez entree entrees entrer sortie sorties sortir
-prix cours cloture clotures ouverture bougie bougies jour jours journalier semaine semaines mois heure heures minutes
+mm mms sma ema prix cours cloture clotures ouverture bougie bougies jour jours journalier semaine semaines mois heure heures minutes
 periode periodes seance seances moyenne moyennes mobile mobiles simple exponentielle rsi macd atr bollinger bande
 bandes haute basse superieure inferieure volatilite momentum tendance tendances haussier haussiere baissier baissiere
 signal ligne lignes croise croisent croisement cassure casse cassent haut hauts bas dernier derniers derniere dernieres
@@ -200,11 +200,22 @@ def unglue(t: str) -> str:
     return LETTERS.sub(lambda m: split_word(m.group(0)), t)
 
 
+# L'en-tête d'un graphique : « BTCUSDT 1D BINANCE ».
+VENUES = (r"(?:binance|bybit|bitstamp|coinbase|kraken|okx|kucoin|bitget|bitfinex|bitmex|gemini|oanda|fxcm|forexcom|tvc"
+          r"|capitalcom|pepperstone|nasdaq|nyse|cme)")
+CHART_UNIT = re.compile(rf"(?<![\d.,])(\d{{1,3}}(?:min|mn|[mhdw]))(?={VENUES}\b)")
+
+
 def ocr_fix(t: str) -> str:
     """Le texte d'une image (en minuscules) remis en mots : « rsl » lu pour
-    « rsi », lettres lues dans un nombre (« 5o », « l4 »), espaces perdus
-    autour des nombres et entre les mots."""
+    « rsi », « i'achat » pour « l'achat », lettres lues dans un nombre (« 5o »,
+    « l4 »), espaces perdus autour des nombres, des apostrophes et entre les
+    mots, unité d'un graphique (« 1dbinance »)."""
     t = re.sub(r"\brs1(?![a-z0-9])", "rsi", t.replace("rsl", "rsi"))
+    t = re.sub(r"(?<=[a-zà-ÿœ]{2})(?<!aujour)([dil])'(?=[aeiouyhà-ÿ])", r" \1'", t)
+    t = re.sub(r"(?<![a-zà-ÿœ])i'(?=[aeiouyhà-ÿ])", "l'", t)
+    t = CHART_UNIT.sub(r" \1 ", t)
+    t = re.sub(r"(?<=\d)[x×](?=[a-zà-ÿœ(])", " x ", t)
     t = re.sub(r"(?<=\d)o+(?=[\d%\s]|$)", lambda m: "0" * len(m.group(0)), t)
     t = re.sub(r"(?<![a-zà-ÿœ'\d])l(?=\d)", "1", t)
     t = re.sub(r"(rsi|macd|atr|the|les|des|sur|bas|[a-zà-ÿœ]{4,})(?=\d)", r"\1 ", t)
@@ -379,6 +390,23 @@ def _heading(text: str, head: str) -> str:
     return text if one_role(text) else ""
 
 
+# « STOP », puis « 2 x ATR sous l'achat » à la ligne : le titre dit de quoi
+# parle le nombre qui le suit.
+SUBJECT = motif(r"\W*(?:(?:le|mon|votre|notre|the|my|your)\s+)?(?:(?:trailing\s+)?stops?(?:[\s-]*loss)?(?:\s+(?:initial"
+                r"|suiveur))?|sl|tp|take[\s-]*profits?|objectifs?|(?:price\s+|profit\s+)?targets?"
+                r"|prises?\s+de\s+(?:profits?|b[ée]n[ée]fices?))\W*$")
+SAYS_IT = motif(r"\bstops?|\bsl\b|\btp\b|take[\s-]*profit|objectif|target|b[ée]n[ée]fice|\bpar\s+(?:jour|semaine|mois|an)\b"
+                r"|\bper\s+(?:day|week|month|year)\b")
+
+
+def _announced(text: str, subject: str) -> str:
+    """La ligne qui suit un titre « STOP » ou « Objectif », avec lui, si elle
+    donne un nombre sans dire elle-même de quoi elle parle."""
+    if not subject or len(text) > 120 or not re.search(r"\d", text) or SAYS_IT.search(text):
+        return text
+    return f"{subject.strip(' :-')} : {text}"
+
+
 def _document(rows: Sequence[str], source: str, place: str) -> List[Line]:
     """Un bloc de texte (une page, une diapositive, un document) en phrases."""
     # Dans le texte d'un PDF, une tabulation n'est qu'un espace ; ailleurs, elle
@@ -386,12 +414,13 @@ def _document(rows: Sequence[str], source: str, place: str) -> List[Line]:
     cells = source == "scan" or not place.startswith("page")
     rows = [re.sub(r"\*\*|__|`", "", x if cells else re.sub(r"\s*\t\s*", " ", x)) for x in rows]
     out: List[Line] = []
-    head = ""
+    head = subject = ""
     for text, item, single in _pieces(rows, cells):
         if single and (not item or text.endswith(":")) and _is_title(text):
-            head = text if one_role(text) else ""
+            head, subject = text if one_role(text) else "", text if SUBJECT.match(text) else ""
             out.append(Line("", text, source, place))
             continue
+        text, subject = _announced(text, subject), ""
         # Un titre n'annonce que les lignes de sa liste, pas les phrases d'un
         # paragraphe : « Entrée » n'en fait pas toutes des achats.
         listed = item or (single and not ENDED.search(text) and len(text) <= 120)
@@ -405,7 +434,7 @@ def lines_of(text: str) -> List[Line]:
     description d'une image."""
     out: List[Line] = []
     block: List[str] = []
-    source, place, stamp, head = "texte", "", "", ""
+    source, place, stamp, head, subject = "texte", "", "", "", ""
 
     def close() -> None:
         out.extend(_document(block, source, place))
@@ -424,7 +453,7 @@ def lines_of(text: str) -> List[Line]:
             place, source, stamp = spot.group(1), "scan" if spot.group(2) else "texte", ""
         elif x in SEEN:
             close()
-            place, source, stamp, head = "", SEEN[x], "", ""
+            place, source, stamp, head, subject = "", SEEN[x], "", "", ""
         elif timed:
             if block and block[-1].isdigit():
                 block.pop()                            # le numéro du sous-titre
@@ -439,8 +468,11 @@ def lines_of(text: str) -> List[Line]:
             if x:
                 shown = re.sub(r"\s*\t\s*", " | ", x)
                 title = MARKUP.sub("", shown)
-                out.append(Line("", shown, source, place, "" if _is_title(title) and one_role(title) else head))
-                head = _heading(title, head)
+                out.append(Line("", _announced(shown, subject), source, place,
+                                "" if _is_title(title) and one_role(title) else head))
+                head, subject = _heading(title, head), title if SUBJECT.match(title) else ""
+            elif source == "écran":
+                head = subject = ""                    # un autre bloc de l'image (documents.reading_order)
         else:
             block.append(raw.strip(" \r\u00a0") if x else "")   # une case vide en tête de ligne reste une case
     close()

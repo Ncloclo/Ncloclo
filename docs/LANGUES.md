@@ -26,7 +26,7 @@ Un autre choix reste possible : Réglages ▸ Affichage, ou la page Paiement.
 | Langue | Comment |
 | --- | --- |
 | français | langue d'origine de chaque texte |
-| anglais | dictionnaire complet (`i18n/en.js`, plus de 1 100 textes) |
+| anglais | dictionnaire complet (`i18n/en.js`, environ 1 700 textes) |
 | allemand, espagnol, portugais, russe, chinois, arabe | dictionnaire de l'essentiel (menu, titres, états, réglages, Paiement, Rachelle) ; le reste par la traduction de l'appareil, sinon en anglais |
 | toute autre langue officielle (italien, japonais, turc, hindi…) | traduction de l'appareil, à partir de l'anglais ; sinon l'anglais |
 
@@ -36,6 +36,13 @@ première fois (bouton « Télécharger la langue »). Les autres navigateurs et
 les téléphones ne l'ont pas encore : le panneau y montre le dictionnaire de
 la langue, puis l'anglais. L'arabe s'affiche de droite à gauche. Les nombres
 et les dates suivent la langue, en chiffres latins.
+
+Une phrase calculée par le bot (étude d'une source, étapes, verdicts) est
+traduite par motifs : « {0} trades » garde son nombre, écrit à l'anglaise si
+la langue le veut. Une phrase dans une phrase, ou une liste « a ; b », est
+traduite morceau par morceau ; entre deux motifs possibles, le plus précis
+passe d'abord. Ce qu'une source dit (citation, nom d'un fichier) n'est jamais
+traduit.
 
 ## Rachelle
 
@@ -56,10 +63,11 @@ et les dates suivent la langue, en chiffres latins.
 
 ## Limites connues
 
-Tous les textes du panneau lui-même sont traduits. Restent en français, sauf
-traduction de l'appareil : les textes que le bot calcule (raisonnement du
-jour, notes sur les pays, les bourses et les courtiers, rapport de sécurité,
-diagnostics), le rapport quotidien et les alertes par e-mail et WhatsApp. Les
+Tous les textes du panneau lui-même sont traduits, et ceux des études de
+l'Atelier. Restent en français, sauf traduction de l'appareil : les autres
+textes que le bot calcule (raisonnement du jour, notes sur les pays, les
+bourses et les courtiers, rapport de sécurité, diagnostics), le rapport
+quotidien et les alertes par e-mail et WhatsApp. Les
 actualités gardent la langue de leur source.
 
 Ajouter une langue écrite : un fichier `i18n/<code>.js`, de même forme que

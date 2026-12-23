@@ -35,22 +35,13 @@ from . import etude_contradicteur as contradicteur
 from . import etude_professeur as professeur
 from . import greffes, modeles, systeme
 from .etude_aiguilleur import READ, survey
+from .etude_alertes import alerts, unit_name, units_said
 from .etude_briques import checked, label
 from .etude_carnet import SUFFIX, Notebook
 from .etude_lecture import Line, language, lines_of, norm_of, places, speech
 from .etude_oeil import WITH_FIGURES, Eye, NoImages, Shot
-from .etude_regles import (
-    PASSAGE,
-    SYSTEM,
-    extract,
-    from_model,
-    merge,
-    passages_of,
-    unit_name,
-    units_said,
-    verify,
-)
-from .etude_rejeu import NOTES, alerts, build_spec, judge, replay
+from .etude_regles import PASSAGE, SYSTEM, extract, from_model, merge, passages_of, verify
+from .etude_rejeu import NOTES, build_spec, judge, replay
 from .modele_local import CUT, local_json
 from .texte import fr
 
@@ -261,8 +252,9 @@ class Study:
                 raise NoImages("pas d'images dans ce genre de fichier")
         except NoImages as why:
             return self.tell("oeil", "sauté", str(why))
-        if self.kind == "image":                       # son texte est déjà lu par l'Atelier
-            self.shots[0].text = "\n".join(x.text for x in self.lines if x.source == "écran")
+        if self.kind == "image":                       # lue, et souvent décrite, par l'Atelier à son arrivée
+            for source, name in (("écran", "text"), ("vision", "seen")):
+                setattr(self.shots[0], name, "\n".join(x.text for x in self.lines if x.source == source))
         else:
             self.lines += self.eye.read(self.shots, self.known())
         return None
@@ -376,6 +368,9 @@ class Study:
                                                       lambda js: bool(contradicteur.stance(js))),
             lambda detail: self.tell("contradicteur", "en cours", detail))
         self.rep["ecartees"] += dropped
+        if any((e.get("contre") or {}).get("auteur") == "autrui" for e in self.kept):
+            self.note("Aucun achat de cette source n'est celui de son auteur : il raconte la méthode d'un autre, et c'est "
+                      "elle qui est étudiée.")
         views = [(e.get("contre") or {}).get("avis") for e in self.kept]
         self.tell("contradicteur", "fait", f"{views.count('tient')} règle(s) confirmée(s), {views.count('contestée')} "
                                            f"contestée(s), {len(dropped)} écartée(s), {views.count('sans avis')} sans avis")
@@ -389,7 +384,8 @@ class Study:
         self.rep["ecartees"] += dropped
         self.rep["spec"] = spec
         self.rep["unites"] = {unit_name(u): self.sig["unites"][u] for u in units_said(self.sig)}
-        self.tell("traducteur", "fait", f"{len(spec['entree'])} condition(s) d'achat, {len(spec['sortie'])} de vente")
+        self.tell("traducteur", "fait", f"{len(spec['entree'])} condition(s) d'achat, {len(spec['sortie'])} de vente"
+                  if spec["entree"] or spec["sortie"] else "aucune règle testable")
         return spec
 
     def test_and_judge(self, spec: Dict[str, Any]) -> None:

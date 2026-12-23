@@ -164,6 +164,18 @@ def test_an_audio_has_no_images_and_a_picture_no_sound(lib, desk, eyes):
     assert "texte de l'image" in rep["spec"]["entree"][0]["preuve"]
 
 
+def test_a_picture_described_on_arrival_is_not_described_again(lib, desk, eyes, monkeypatch):
+    def again(*_a, **_k):
+        raise AssertionError("déjà décrite")
+    monkeypatch.setattr(doc, "vision_text", again)
+    seen = ("[texte lu dans l'image]\nBuy when RSI 14 is below 30\n\n"
+            "[description par le modèle de vision local]\nUn graphique journalier de BTC.")
+    rep = desk().analyze(add_media(lib, "capture.png", "image", seen)["id"])
+    assert detail(rep, "oeil") == "1 image(s) regardée(s), 1 avec du texte, 1 décrite(s) par le modèle de vision"
+    assert rep["frames"] == [{"t": "", "texte": "Buy when RSI 14 is below 30", "vision": "Un graphique journalier de BTC."}]
+    assert not [n for n in rep["notes"] if "décrite" in n]
+
+
 def test_a_foreign_language_and_an_incomplete_reading_are_said(lib, desk):
     e = add_media(lib, "video.mp4", "audio", FR.replace("reconnue : fr", "reconnue : de"))
     assert any(n.startswith("Langue reconnue : de.") for n in desk().analyze(e["id"])["notes"])
@@ -333,6 +345,21 @@ def test_the_pc_says_when_it_cannot_study(monkeypatch):
         assert etude.busy_pc() == why
     monkeypatch.setattr(etude.systeme, "pc_resources", lambda: {"ram_free": 0.4})
     assert etude_agents.free_memory() == " ; mémoire libre du PC : 0,4 Go"
+
+
+def test_no_study_starts_alone_while_the_local_model_rests(lib, desk, monkeypatch, tmp_path):
+    lib.add_text("Nouveau", DOC)
+    an = desk()
+    lib.add_text("Encore un", DOC)
+    monkeypatch.setattr(etude, "busy_pc", lambda: "")
+    monkeypatch.setattr(etude, "resting", lambda env, now: 1_800_000_000.0)
+    an._env = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions"}
+    assert an.auto() is None and an.thread is None
+    hour = time.strftime("%H:%M", time.localtime(1_800_000_000))
+    assert an.view()["auto"]["why"] == (f"le modèle local se repose jusqu'à {hour} : ses dernières lectures, trop "
+                                        "lentes, n'ont rien donné")
+    an._env = {}                                                               # sans modèle local, rien à attendre
+    assert an._tired() == ""
 
 
 def test_an_idea_that_passes_is_followed_once_a_day(lib, desk, market, monkeypatch):

@@ -581,8 +581,12 @@ def verdict(results: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
                 f"du bot à toutes les épreuves (« {good[0]['texte']} »). Ce n'est pas une garantie de gain : l'étude "
                 "reproductible, puis votre accord, restent nécessaires avant tout changement."}
     best = results[0]
-    return {"code": "regle_tient", "texte": f"La règle du bot tient : aucune des {len(results)} idée(s) essayée(s) ne "
-            f"l'améliore à toutes les épreuves. La plus proche : « {best['texte']} » ({best['raison']})."}
+    end = f"« {best['texte']} » ({best['raison']})."
+    if len(results) == 1:
+        return {"code": "regle_tient", "texte": "La règle du bot tient : l'idée essayée ne l'améliore pas à toutes les "
+                                                f"épreuves : {end}"}
+    return {"code": "regle_tient", "texte": f"La règle du bot tient : aucune des {len(results)} idées essayées ne "
+                                            f"l'améliore à toutes les épreuves. La plus proche : {end}"}
 
 
 # ══════════════════════════════════════════════════════════════════════

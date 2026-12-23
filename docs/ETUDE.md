@@ -48,12 +48,12 @@ Sans élément trouvé, la première commande liste ce qui peut être étudié.
 | --- | --- | --- |
 | 1. L'aiguilleur | de quoi parle la source ? Hors sujet, l'étude s'arrête et ne laisse aucune leçon | motifs (français, anglais) |
 | 2. L'oreille | la parole, horodatée, sans les phrases que Whisper répète en boucle ; signale une source presque muette | Whisper, au chargement |
-| 3. Le lecteur | les phrases, les tableaux et les pages scannées, remis en ordre | pypdf, archives Office, RapidOCR |
+| 3. Le lecteur | les phrases, les tableaux et les pages scannées, remis en ordre et en mots (« souslaMM50 » : « sous la MM 50 ») | pypdf, archives Office, RapidOCR |
 | 4. L'œil | une image par vue différente d'une vidéo, et aux moments où une règle est dite (36 au plus) ; 12 figures d'un document au plus ; leur texte ; les 3 plus parlantes décrites | FFmpeg, RapidOCR, modèle de vision (`TG_VISION_MODEL`) |
 | 5. L'analyste | les règles, par motifs, puis par le modèle local, passage par passage, sur toute la source (40 passages au plus) | expressions régulières ; Ollama, invite `video_strategie` |
 | 6. Le vérificateur | chaque règle doit avoir sa preuve dans la source | — |
 | 7. Le contradicteur | relit chaque passage et dit ce que l'auteur fait de la règle : il la suit, la rejette, raconte ce que font d'autres, ou ne la dit pas | Ollama, invite `contradicteur` |
-| 8. Le traducteur | les règles en briques testables (liste fermée de 22) | — |
+| 8. Le traducteur | les règles en briques testables (liste fermée de 23) | — |
 | 9. Le testeur | la stratégie entière, rejouée en journalier sur les cryptos du bot | `strategy_lab.simulate`, données figées `data_binance` |
 | 10. Le juge | la règle des études du bot, fixée d'avance ; les alertes | — |
 | 11. L'améliorateur | chaque idée, greffée seule sur la règle du bot | `ts.backtest`, `greffes.py` |
@@ -77,8 +77,16 @@ ce qui lui manque est redemandé plus tard.
   ouvre, une supposition (« peut-être ») n'affirme rien. « Jamais sans » et
   « pas avant que » restent des règles affirmées ;
 - la phrase est du bon sens (achat ou vente), et les motifs n'y lisent pas une
-  autre règle du même indicateur ;
-- pour ce que montre une image, le réglage est écrit ou dit.
+  autre règle du même indicateur, ni d'autres nombres ;
+- elle dit quoi en faire. Un indicateur seulement affiché (« MM 50 » dans la
+  légende d'un graphique, une liste d'outils) n'est pas une règle ; il en
+  devient une avec un sens (« au-dessus de la MM 50 », « croise », « casse »)
+  ou sous un titre « ACHAT » ou « VENTE » ;
+- la moyenne est bien celle du prix : celle du volume, du RSI ou de l'ATR ne
+  la remplace pas ;
+- le modèle de vision, qui décrit un graphique, donne le réglage **et** dit
+  quand acheter ou vendre : « le prix est au-dessus de la moyenne 200 »
+  raconte ce qu'on voit, pas une règle.
 
 Un nombre que la source ne dit pas dans la même phrase prend sa valeur
 usuelle, signalée. Un nombre hors des bornes d'une brique (un RSI sous 2) est
@@ -87,9 +95,17 @@ pris pour une erreur de lecture : la règle est écartée.
 **Le contradicteur** relit le passage entier (« certains achètent dès que le
 RSI passe sous 30… moi, jamais » n'est pas une règle de l'auteur). Il cite
 d'abord les mots qui comptent, puis choisit dans une liste fermée. Il n'est pas
-cru sur parole : une objection sans les mots exacts du passage est ignorée. Une
-règle que seul le modèle avait lue, puis contestée, est écartée ; une règle lue
-par les motifs reste, avec l'objection à côté : c'est vous qui jugez.
+cru sur parole : une objection sans les mots exacts du passage est ignorée.
+
+| Son avis, mots exacts à l'appui | Ce que devient la règle |
+| --- | --- |
+| l'auteur la suit | gardée, « confirmée » |
+| l'auteur la rejette, ou la prête à d'autres | écartée : ce n'est pas la sienne |
+| le passage ne la dit pas | écartée si le modèle seul l'avait lue ; lue par les motifs, elle reste, l'objection à côté : c'est vous qui jugez |
+
+Une exception : quand aucun achat de la source n'est de son auteur, il raconte
+la méthode d'un autre (un livre sur les Tortues). C'est alors elle qui est
+étudiée, et l'étude le dit.
 
 Ce que rend le modèle local est une donnée : un type pris dans la liste fermée
 et des nombres bornés. Rien n'est exécuté.
@@ -133,14 +149,14 @@ modes permis :
 
 | Greffe | Ce qui change | Briques |
 | --- | --- | --- |
-| Filtre d'achat | le bot n'achète que si la condition est vraie aussi | tendance, RSI haut, Bollinger haute, MACD, hausse sur N jours |
-| Achat de plus | il achète aussi quand elle est vraie, sans attendre sa cassure | les mêmes, et RSI bas, Bollinger basse |
+| Filtre d'achat | le bot n'achète que si la condition est vraie aussi | tendance, RSI haut, Bollinger haute, MACD, hausse sur N jours, volume fort |
+| Achat de plus | il achète aussi quand elle est vraie, sans attendre sa cassure | les mêmes sauf le volume (il ne dit pas dans quel sens va le prix), et RSI bas, Bollinger basse |
 | Réglage | le nombre de la source remplace celui du bot | cassure, stop initial, stop suiveur en volatilité |
 | Vente de plus | une vente à côté des stops du bot | les autres ventes |
 | Moitié vendue | la moitié vendue à l'objectif, le reste suit la règle | objectif en nombre de fois le risque |
 
 Huit épreuves, écrites le 23/12/2026 avant toute mesure et passées dans cet
-ordre (détail et étude de 27 idées classiques : `docs/GREFFES.md`) :
+ordre (détail et étude de 28 idées classiques : `docs/GREFFES.md`) :
 
 1. au moins 30 trades par période ;
 2. un Calmar meilleur que la règle sur 2018-2022 ET depuis 2023, avec une marge
@@ -167,7 +183,8 @@ chaque jour en argent fictif, sur des jours que l'étude n'a jamais vus.
 - Un fichier est étudié s'il parle assez de trading (5 notions, ou 2 règles
   lisibles d'emblée).
 - Une étude à la fois, sur secteur seulement, avec au moins 1 Go de mémoire
-  libre. Études et cycles d'apprentissage vont chacun leur tour.
+  libre, et pas pendant le repos du modèle local (`docs/MODELES.md`). Études et
+  cycles d'apprentissage vont chacun leur tour.
 - Une étude coupée ou incomplète est reprise, 3 essais au plus.
 - Rachelle passe d'abord : une lecture de fond rend le modèle local dès que
   vous posez une question, puis recommence (`docs/MODELES.md`).
@@ -175,6 +192,9 @@ chaque jour en argent fictif, sur des jours que l'étude n'a jamais vus.
   demandée.
 
 ## Alertes
+
+Une alerte veut une phrase qui le conseille : « ne tradez jamais sans stop »,
+« pas de martingale » ou « évitez le levier » n'en donnent aucune.
 
 | Alerte | Quand | Ce que fait le testeur |
 | --- | --- | --- |
@@ -204,25 +224,91 @@ Valeur usuelle entre parenthèses, quand la source ne dit pas le nombre.
 | clôture sous la bande de Bollinger basse (20 jours, 2 écarts-types) | vente sous la moyenne N jours (20) |
 | MACD au-dessus de sa ligne de signal (12, 26, 9) | vente au retour au-dessus de la moyenne N jours (20) |
 | hausse sur N jours (90) | vente sous le plus bas des N jours précédents (10) |
-| | vente quand la moyenne courte passe sous la longue (50, 200) |
+| volume au-dessus de N fois sa moyenne (20 jours, 1 fois) | vente quand la moyenne courte passe sous la longue (50, 200) |
 | | vente quand le RSI dépasse un seuil (14 jours, 70) |
 | | vente quand le MACD passe sous sa ligne de signal (12, 26, 9) |
 | | vente après N jours (10) |
 
 Les notions hors de la liste (zones d'offre et de demande, Fibonacci, Ichimoku,
-volume, VWAP…) sont nommées, jamais testées.
+profil de volume, VWAP…) sont nommées, jamais testées. Un volume n'est testé
+que comparé à sa moyenne.
 
 ## Limites
 
 - Journalier et achats seulement. Une stratégie intraday est testée en
   journalier ; la vente à découvert et les options ne le sont pas.
+- Une source qui décrit plusieurs stratégies est rejouée comme une seule : ses
+  conditions réunies donnent souvent trop peu de trades, et le verdict le dit.
+  Ses idées, elles, sont greffées une à une.
 - Les motifs comprennent le français et l'anglais. Pour une autre langue,
   signalée, le modèle local lit, mais le vérificateur cherche ses mots en
   français ou en anglais.
 - Le modèle local varie d'un essai à l'autre : motifs et vérificateur restent
-  la base. Le modèle de vision décrit ce qu'il croit voir : une règle n'en est
-  tirée que si son réglage est écrit ou dit.
+  la base.
+- La reconnaissance de caractères se trompe parfois (« I'achat » pour
+  « l'achat ») et colle les mots. Ce qu'on sait réparer l'est ; la preuve
+  affichée reste le texte lu, tel quel, pour que vous puissiez comparer.
 - Une étude passée ne promet rien : les données de 2018 à 2026 sont les mêmes
   pour toutes les idées, d'où la marge exigée et le suivi sur des jours jamais
   vus.
 
+## Essais (22 et 23/12/2026)
+
+Calmar de la stratégie entière sur 2018-2022, puis depuis 2023, « telle
+quelle ». Repères : TrendGuard 1,62 puis 0,95 ; BTC conservé 0,05 puis 0,75.
+
+| Source | Ce que les agents y ont lu | Calmar | Verdict |
+| --- | --- | --- | --- |
+| Votre vidéo (23 min) | par motifs, vente à 3 fois le risque ; avec le modèle local, achat à la cassure d'un sommet (20 jours : valeur usuelle, la vidéo n'en dit pas) | 0,41 puis 0,56 | la règle du bot tient |
+| Audio d'une minute (Whisper) | cassure de 55 jours, stop à 3 ATR, sortie sous le plus bas de 20 jours | 1,24 puis 0,91 | la règle du bot tient |
+| Image, règles écrites sur un graphique | cassure de 55 jours, au-dessus de la MM 200, stop à 2 ATR, sortie sous la MM 50 | 0,68 puis 1,09 | la règle du bot tient |
+| PowerPoint avec une figure | cassure de 55 jours, stop suiveur à 10 % | 1,12 puis 1,33 | la règle du bot tient |
+| Excel | RSI sous 30 | 0,38 puis 1,05 | la règle du bot tient |
+| PDF scanné, Word | deux stratégies dans la même source | aucun trade | trop peu de trades ; idées greffées une à une |
+| Graphique sans règle écrite | rien : des indicateurs affichés | — | rien de testable |
+
+Aucune idée n'a encore amélioré la règle du bot. Les plus proches : sortie
+sous le plus bas de 20 jours (1,63 puis 0,97), cassure de 55 jours (1,53 puis
+1,09). Votre vidéo repose sur des zones d'offre et de demande, hors de la liste
+fermée, lues en bougies de 5 minutes, avec un stop à 0,099 % du prix : les
+frais y mangeraient quatre fois le risque du trade.
+
+Durées sur ce PC : 70 s pour la vidéo sans modèle local, dont 67 s d'images ;
+16 s de Whisper par minute de parole ; environ 60 s par passage et 40 s par
+règle relue pour le modèle local, 126 s par image décrite. Quand la mémoire
+est pleine, dix fois plus : il se repose alors (`docs/MODELES.md`).
+
+Ces essais ont corrigé, chacun avec son test :
+
+- une règle que l'auteur dit ne jamais suivre restait dans la stratégie rejouée ;
+- 24 alertes sur 44 disaient le contraire de la source (« je n'utilise pas de
+  levier » donnait « Levier ») ;
+- une phrase coupée par Whisper, une énumération niée, une supposition
+  devenaient des règles ;
+- sur les images et les scans, les mots collés et deux encadrés côte à côte
+  étaient lus de travers ;
+- une image déjà décrite à son chargement l'était une seconde fois (407 s).
+
+## Fichiers
+
+| Où | Quoi |
+| --- | --- |
+| `trendguard/etude.py` | le bureau : lance les études, garde les rapports, reprend ce qui a été coupé ; la commande `atelier etudier` |
+| `trendguard/etude_agents.py` | les treize agents, dans l'ordre |
+| `trendguard/etude_aiguilleur.py` | de quoi parle une source ; la file de l'étude automatique |
+| `trendguard/etude_lecture.py`, `documents.py`, `figures.py` | le texte remis en phrases ; la lecture des fichiers ; leurs figures et pages scannées |
+| `trendguard/etude_oeil.py` | les images d'une vidéo ou d'un document |
+| `trendguard/etude_briques.py`, `etude_motifs.py`, `etude_regles.py` | la liste fermée ; les motifs français et anglais ; l'analyste et le vérificateur |
+| `trendguard/etude_contradicteur.py`, `etude_professeur.py` | l'objection ; la fiche, les liens et la leçon |
+| `trendguard/etude_alertes.py` | ce que la source dit et que le bot ne teste pas tel quel |
+| `trendguard/etude_rejeu.py`, `greffes.py` | la stratégie entière rejouée et jugée ; les greffes, les huit épreuves, la mémoire des idées, le suivi fictif |
+| `trendguard/etude_carnet.py`, `modele_local.py` | les réponses déjà obtenues ; le modèle local, écouté au fil de sa réponse |
+| `research/greffes.py` | l'étude de 28 idées classiques (`docs/GREFFES.md`) |
+| `data_atelier/strategies/` | les rapports, les carnets, les idées essayées ; un rapport part avec sa source |
+| `panel/atelier.py`, `panel/static/js/etudes.js` | la carte « Ce que le bot étudie » et ses boutons (`POST /api/atelier/etudier`) |
+| `panel/conseiller.py` | la proposition d'une greffe qui réussit tout, sans bouton « Appliquer » |
+
+Tests : `tests/test_etude*.py`, `test_greffes.py`, `test_modele_local.py`,
+`tests/web/atelier.spec.js`. Deux bancs de phrases vraies et fausses, en
+français et en anglais : 196 pour les règles (`test_etude_phrases.py`), 114
+pour les alertes (`test_etude_alertes.py`).

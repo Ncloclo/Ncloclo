@@ -138,12 +138,14 @@ class Eye:
         return out
 
     def describe(self, shots: Sequence[Shot], moments: Sequence[float], known: Set[str]) -> List[Line]:
-        """Les images les plus parlantes, décrites par le modèle de vision."""
+        """Les images les plus parlantes, décrites par le modèle de vision. Une
+        image déjà décrite à son arrivée ne l'est pas deux fois (essai réel du
+        23/12/2026 : sept minutes de trop)."""
         if not self.have["vision"]:
             return []
         agent = f"œil {self.have['vision_model']} {modeles.prompt_version(VISION_PROMPT)}"
         out: List[Line] = []
-        picked = telling(shots, moments)
+        picked = [s for s in telling(shots, moments) if not s.seen]
         for k, shot in enumerate(picked):
             self.tell(f"modèle de vision : image {k + 1} sur {len(picked)} (environ trois minutes chacune)")
             small = figures.png(shot.data, VISION_SIDE) if shot.place else None

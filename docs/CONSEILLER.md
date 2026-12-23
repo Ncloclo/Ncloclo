@@ -61,14 +61,17 @@ maintenant » :
 
 Une proposition écartée ne revient pas tant que le constat ne change pas.
 
-## Stratégies vues dans vos vidéos
+## Stratégies et idées de vos sources
 
-Une stratégie que le juge des agents vidéo (`docs/VIDEOS.md`) déclare « à
-étudier » devient une proposition « stratégie » : son verdict, ses règles,
-et ce qu'il reste à faire (une étude reproductible dans `research/`, jugée
-hors échantillon, puis votre accord). Elle n'a pas de bouton « Appliquer » :
-le bot refuse de l'appliquer d'un clic. Les 20 dernières sont gardées ; une
-proposition écartée le reste quand la même analyse est refaite.
+Une stratégie, ou une seule de ses idées greffée sur la règle du bot, qui
+réussit toutes les épreuves d'une étude (`docs/ETUDE.md`) devient une
+proposition « stratégie » : son verdict, ses règles, la commande qui refait la
+mesure (`python -m research.greffes --idee …`) et ce qu'il reste à faire (une
+étude reproductible, jugée hors échantillon, puis votre accord). Elle n'a pas
+de bouton « Appliquer » : le bot refuse de l'appliquer d'un clic. Une idée qui
+ne passe plus, parce que la marge exigée a monté, est retirée. Les 20 dernières
+sont gardées ; une proposition écartée le reste quand la même étude est
+refaite.
 
 ## Ce qui ne change pas
 

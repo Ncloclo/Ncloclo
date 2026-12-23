@@ -3,11 +3,45 @@ chacune avec l'endroit d'où elle vient."""
 
 import time
 
+from trendguard import documents
 from trendguard import etude_lecture as lecture
 
 
 def texts(source):
     return [x.text for x in lecture.lines_of(source)]
+
+
+def on_image(*pieces, high=22):
+    """Ce que rend RapidOCR : (gauche, haut, texte) → quatre points, texte, confiance."""
+    return [[[[x, y], [x + 11 * len(t), y], [x + 11 * len(t), y + high], [x, y + high]], t, 0.9] for x, y, t in pieces]
+
+
+def test_two_blocks_of_an_image_are_read_one_after_the_other():
+    """La légende d'un graphique et l'encadré voisin, sous un titre et au-dessus d'une source d'un bord à l'autre."""
+    legend = [(60, 60, "MM 20"), (60, 86, "MM 50"), (60, 112, "RSI (14)")]
+    rules = [(700, 111, "ACHAT"), (700, 152, "Cassure du plus haut 55 jours"), (700, 196, "VENTE"), (700, 240, "RSI 14 à 70")]
+    wide = "Ma stratégie de tendance sur les cryptos, expliquée simplement pour tous les débutants pressés"
+    read = ["MM 20", "MM 50", "RSI (14)", "", "ACHAT", "Cassure du plus haut 55 jours", "VENTE", "RSI 14 à 70"]
+    assert documents.reading_order(on_image(*rules, *legend)) == read
+    assert documents.reading_order(on_image((20, 10, wide), *rules, *legend, (20, 300, wide))) == [wide, *read, "", wide]
+    # Un tableau, dont les lignes se répondent, reste lu ligne par ligne ; un texte, d'un seul tenant.
+    cells = [("Indicateur", "Réglage", "Action"), ("RSI 14", "sous 30", "achat"), ("RSI 14", "à 70", "vente")]
+    grid = [(x, 40 + 40 * k, t) for k, row in enumerate(cells) for x, t in zip((40, 400, 800), row)]
+    assert documents.reading_order(on_image(*grid)) == ["\t".join(row) for row in cells]
+    assert documents.reading_order(on_image((20, 10, wide), (20, 50, wide), (20, 90, "fin."))) == [wide, wide, "fin."]
+
+
+def test_a_title_says_what_the_next_number_is():
+    """« STOP », puis « 2 x ATR » à la ligne ; le titre d'un bloc ne passe pas dans le bloc voisin."""
+    seen = lecture.lines_of("[texte lu dans l'image]\nVENTE\nClôture sous la MM 50\nSTOP\n2 x ATR sous l'achat\n\nMM 20")
+    assert [(x.text, x.head) for x in seen] == [
+        ("VENTE", ""), ("Clôture sous la MM 50", "VENTE"), ("STOP", "VENTE"), ("STOP : 2 x ATR sous l'achat", "VENTE"),
+        ("MM 20", "")]
+    assert texts("[diapositive 4]\nStop loss\n• 5 % sous l'entrée\n• jamais déplacé") == [
+        "Stop loss", "Stop loss : 5 % sous l'entrée", "jamais déplacé"]
+    # Une ligne qui dit déjà de quoi elle parle, ou un but dans le temps, n'est pas complétée.
+    assert texts("[diapositive 1]\nObjectif\nGagner 10 % par mois") == ["Objectif", "Gagner 10 % par mois"]
+    assert texts("[diapositive 1]\nStop\nMon stop est à 5 %") == ["Stop", "Mon stop est à 5 %"]
 
 
 def test_the_sentences_of_a_printed_page_are_put_back_together():
@@ -70,7 +104,12 @@ def test_subtitles_are_read_like_a_transcript():
 def test_a_scan_or_an_image_is_put_back_into_words():
     fixed = {"quandlersi14passesous30": "quand le rsi 14 passe sous 30", "rsl 14": "rsi 14", "2oo jours": "200 jours",
              "l4 jours": "14 jours", "stopa5% sousleprix": "stop a 5% sous le prix", "sma200": "sma200", "15min": "15min",
-             "breakoutof the20-dayhigh": "breakout of the 20-day high"}
+             "breakoutof the20-dayhigh": "breakout of the 20-day high",
+             # Relevés sur un vrai graphique lu par RapidOCR (23/12/2026) : « l' » y devient « I' ».
+             "cloture souslamm50": "cloture sous la mm 50", "2xatrsousi'achat": "2 x atr sous l'achat",
+             "sous le prixd'achat": "sous le prix d'achat",
+             "btc/usdt1dbinance": "btc/usdt 1d binance", "eurusd,15m,oanda": "eurusd,15m,oanda",
+             "i'm in when it's above": "i'm in when it's above", "aujourd'hui": "aujourd'hui"}
     assert {k: lecture.ocr_fix(k) for k in fixed} == fixed
     # Un vrai mot n'est jamais coupé, même s'il contient deux mots de la liste.
     for word in ("depuis", "maintenant", "surachat", "vendredi", "maison", "monde", "parcours", "opensource"):

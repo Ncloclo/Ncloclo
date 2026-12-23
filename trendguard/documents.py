@@ -371,6 +371,8 @@ def tools(env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
 
 
 _OCR = threading.Lock()              # une lecture d'image à la fois : le moteur est partagé
+Piece = Tuple[float, float, float, float, str]   # un texte de l'image : gauche, droite, milieu, hauteur, mots
+WIDE_ROWS = 6                        # rangées d'un bord à l'autre (titre, source) autour de deux blocs, au plus
 
 
 @functools.lru_cache(maxsize=1)
@@ -390,8 +392,9 @@ def ocr_release() -> None:
 def reading_order(found: Sequence[Any]) -> List[str]:
     """Les lignes d'une image dans l'ordre de lecture : les morceaux d'une
     même ligne réunis (une tabulation entre deux cellules éloignées), une page
-    à deux colonnes de texte lue colonne par colonne. Un élément : [quatre
-    points, texte, confiance]."""
+    à deux colonnes de texte lue colonne par colonne, deux blocs côte à côte
+    (la légende d'un graphique, l'encadré voisin) lus l'un après l'autre, une
+    ligne vide entre eux. Un élément : [quatre points, texte, confiance]."""
     items = []
     for r in found:
         text = str(r[1]).strip() if len(r) > 1 else ""
@@ -402,25 +405,69 @@ def reading_order(found: Sequence[Any]) -> List[str]:
         except (TypeError, IndexError, ValueError):
             return [str(x[1]).strip() for x in found if len(x) > 1 and str(x[1]).strip()]   # sans position : tel quel
         items.append((min(xs), max(xs), (min(ys) + max(ys)) / 2, max(1.0, max(ys) - min(ys)), text))
-    columns = _columns(items) if items else []
     out: List[str] = []
-    for column in columns:
-        rows: List[List[Tuple[float, float, float, float, str]]] = []
+    for column in _columns(items) if items else []:
+        rows: List[List[Piece]] = []
         for x in sorted(column, key=lambda x: x[2]):
-            if rows and abs(x[2] - rows[-1][0][2]) < 0.5 * min(x[3], rows[-1][0][3]):
+            if rows and _same_row(x, rows[-1][0]):
                 rows[-1].append(x)
             else:
                 rows.append([x])
-        for row in rows:
-            row.sort()
-            line = row[0][4]
-            for before, x in zip(row, row[1:]):
-                line += (" " if x[0] - before[1] < 1.5 * x[3] else "\t") + x[4]
-            out.append(line)
+        for k, block in enumerate(_blocks(rows)):
+            if k:
+                out.append("")
+            for row in block:
+                row.sort()
+                line = row[0][4]
+                for before, x in zip(row, row[1:]):
+                    line += (" " if x[0] - before[1] < 1.5 * x[3] else "\t") + x[4]
+                out.append(line)
     return out
 
 
-def _columns(items: List[Tuple[float, float, float, float, str]]) -> List[List[Tuple[float, float, float, float, str]]]:
+def _same_row(a: Piece, b: Piece) -> bool:
+    return abs(a[2] - b[2]) < 0.5 * min(a[3], b[3])
+
+
+def _blocks(rows: List[List[Piece]]) -> List[List[List[Piece]]]:
+    """Les rangées d'une image en blocs : deux blocs côte à côte sont séparés,
+    sous un titre et au-dessus d'une légende qui passent d'un bord à l'autre
+    (WIDE_ROWS rangées au plus)."""
+    for skip in range(min(WIDE_ROWS, max(0, len(rows) - 2)) + 1):
+        for top in range(skip + 1):
+            bottom = len(rows) - (skip - top)
+            band = rows[top:bottom]
+            cut = _gutter([x for row in band for x in row])
+            if cut is None:
+                continue
+            left = _blocks([r for r in ([x for x in row if x[0] < cut] for row in band) if r])
+            right = _blocks([r for r in ([x for x in row if x[0] >= cut] for row in band) if r])
+            left[0] = rows[:top] + left[0]
+            return left + right + ([rows[bottom:]] if rows[bottom:] else [])
+    return [rows]
+
+
+def _gutter(items: List[Piece]) -> Optional[float]:
+    """Où séparer deux blocs côte à côte : le plus large vide que rien ne
+    traverse, avec au moins deux lignes de chaque côté. Si les lignes d'un
+    côté répondent à celles de l'autre (à la même hauteur), c'est un tableau :
+    None."""
+    if len(items) < 4:
+        return None
+    high = sorted(x[3] for x in items)[len(items) // 2]
+    best: Tuple[float, Optional[float]] = (2 * high, None)
+    end = min(x[1] for x in items)
+    for x in sorted(items):
+        if x[0] - end > best[0]:
+            cut = (x[0] + end) / 2
+            small, big = sorted(([y for y in items if y[0] < cut], [y for y in items if y[0] >= cut]), key=len)
+            if len(small) >= 2 and sum(any(_same_row(a, b) for b in big) for a in small) < 0.6 * len(small):
+                best = (x[0] - end, cut)
+        end = max(end, x[1])
+    return best[1]
+
+
+def _columns(items: List[Piece]) -> List[List[Piece]]:
     """Une page à deux colonnes de texte, coupée à sa gouttière ; sinon tout
     d'un bloc. Un tableau (cellules courtes) reste lu ligne par ligne."""
     lengths = sorted(len(x[4]) for x in items)
@@ -428,7 +475,7 @@ def _columns(items: List[Tuple[float, float, float, float, str]]) -> List[List[T
         return [items]
     left, right = min(x[0] for x in items), max(x[1] for x in items)
 
-    def across(cut: float) -> List[Tuple[float, float, float, float, str]]:
+    def across(cut: float) -> List[Piece]:
         return [x for x in items if x[0] < cut < x[1]]
     cuts = [left + (right - left) * k / 100 for k in (50, 47, 53, 44, 56, 41, 59, 38, 62, 35, 65)]
     cut = min(cuts, key=lambda c: len(across(c)))          # la gouttière : là où le moins de lignes passent

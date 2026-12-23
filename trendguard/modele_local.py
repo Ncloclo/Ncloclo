@@ -11,7 +11,9 @@ avait déjà écrit était perdu. Ici :
 - sa longueur est vraiment bornée : le modèle ne peut pas tourner en rond ;
 - la conversation passe d'abord : il ne répond qu'à une demande à la fois, et
   une lecture de fond (étude, apprentissage) s'arrête quand Rachelle a besoin
-  de lui, puis reprend.
+  de lui, puis reprend ;
+- quand ses lectures de fond n'aboutissent plus, il se repose (`resting`) :
+  insister ralentirait le PC pour rien.
 
 Confidentialité LOCAL_ONLY : aucune IA en ligne ne reçoit jamais ces textes.
 """
@@ -20,6 +22,8 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
+import sqlite3
 import threading
 import time
 import urllib.error
@@ -32,6 +36,9 @@ from . import modeles
 ANSWER = 700                         # jetons d'une réponse, au plus (la plus longue réponse entière mesurée : 562)
 SHARE = 0.6                          # part du contexte du modèle local donnée au texte à lire
 CUT = "coupee"                       # marque d'une réponse JSON coupée (délai ou longueur)
+REST = 3600.0                        # repos après une lecture perdue ; doublé à chaque perte de suite
+REST_MAX = 6 * 3600.0
+LOST = modeles.LOCAL_TIMEOUT / 2     # un échec plus bref (Ollama fermé) ne coûte rien au PC : pas de repos
 Tokens = Tuple[Optional[int], Optional[int]]
 _TURN = threading.Condition()
 _TALKS = [0]                         # conversations qui attendent le modèle local, ou qui l'occupent
@@ -40,6 +47,24 @@ _READING = threading.Lock()          # une lecture de fond à la fois : attendre
 
 class Interrupted(Exception):
     """La conversation a besoin du modèle local : la lecture de fond s'arrête."""
+
+
+def resting(env: Optional[Dict[str, str]] = None, now: Optional[float] = None) -> float:
+    """L'heure à laquelle les lectures que personne n'a demandées peuvent
+    reprendre (0 : tout de suite). Une lecture perdue au bout du délai en
+    annonce d'autres : la mémoire du PC est pleine, et recommencer toutes les
+    vingt minutes le ralentit pour rien (nuit du 23/12/2026 : 5 lectures
+    perdues sur 7, 5 minutes chacune). Une heure de repos, doublée à chaque
+    perte de suite, six au plus ; une réponse, même à Rachelle, y met fin. Ce
+    que vous demandez (question, image chargée, « Étudier ») n'attend pas."""
+    env = os.environ if env is None else env
+    try:
+        with contextlib.closing(modeles.Ledger(env.get("TG_LLM_DB") or modeles.DEFAULT_DB, readonly=True)) as trace:
+            count, last = trace.lost("local", LOST)
+    except sqlite3.Error:                              # aucun appel noté encore
+        return 0.0
+    until = last + min(REST * 2 ** (count - 1), REST_MAX) if count else 0.0
+    return until if until > (time.time() if now is None else now) else 0.0
 
 
 @contextlib.contextmanager

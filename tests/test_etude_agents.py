@@ -83,16 +83,17 @@ def view(**answer):
 
 def test_an_objection_without_the_exact_words_is_ignored():
     says = "je ne le fais jamais"
-    assert view(auteur="suit", sens="achat") == {"avis": "tient", "raison": "l'auteur la suit ou la conseille",
-                                                 "citation": "", "conditions": []}
+    assert view(auteur="suit", sens="achat") == {
+        "avis": "tient", "auteur": "suit", "raison": "l'auteur la suit ou la conseille", "citation": "", "conditions": []}
     got = view(auteur="Il la rejette", sens="achat", citation=says)
-    assert got == {"avis": "contestée", "raison": "l'auteur la déconseille ou s'en moque", "citation": says, "conditions": []}
+    assert got == {"avis": "contestée", "auteur": "rejette", "raison": "l'auteur la déconseille ou s'en moque",
+                   "citation": says, "conditions": []}
     assert view(auteur="autrui", citation="certains traders achètent")["raison"].startswith("l'auteur raconte")
     assert view(auteur="absente", citation=says)["avis"] == "contestée"
     assert view(auteur="rejette", citation="le RSI est un mauvais indicateur de momentum")["avis"] == "sans avis"   # inventé
     assert view(auteur="rejette", citation="jamais")["avis"] == "sans avis"              # trop court pour prouver
     side = view(auteur="suit", sens="vente", citation="achètent dès que le RSI passe sous 30")
-    assert side["avis"] == "contestée" and side["raison"] == contradicteur.OTHER_SIDE
+    assert side["avis"] == "contestée" and side["raison"] == contradicteur.OTHER_SIDE and side["auteur"] == "absente"
     assert view(auteur="suit", sens="vente", citation="rien de tel ici dedans")["avis"] == "sans avis"
     for bad in (None, [], {}, {"auteur": "?"}, {"auteur": "suit, rejette, autrui ou absente"}, {"citation": says}):
         assert contradicteur.stance(bad) == "" and contradicteur.weigh(bad, RULE, PASSAGE)["avis"] == "sans avis"
@@ -104,6 +105,21 @@ def test_a_missing_condition_is_kept_only_if_the_passage_says_it():
         "seulement si la tendance de fond est haussière", "inconnu", "avec un volume deux fois supérieur", 3]}, RULE, passage)
     assert got["avis"] == "tient" and got["conditions"] == ["seulement si la tendance de fond est haussière"]
     assert contradicteur.weigh({"auteur": "suit", "conditions": "aucune"}, RULE, passage)["conditions"] == []
+
+
+def test_what_says_another_rule_again_is_not_one_more_condition():
+    """Essai réel du 23/12/2026 : à la vente « sous le plus bas des 20 jours »,
+    le modèle ajoutait la condition « ATR trois fois le prix d'entrée », qui
+    est le stop."""
+    passage = ("Je place mon stop à trois fois l'ATR sous mon prix d'entrée. Et je vends quand le prix casse le plus bas "
+               "des 20 derniers jours, seulement en clôture, si la volatilité est faible.")
+    rules = [brick("stop_volatilite", multiple=3), brick("canal_bas", jours=20)]
+    got = contradicteur.weigh({"auteur": "suit", "conditions": [
+        "ATR trois fois le prix d'entrée", "le prix casse le plus bas des 20 derniers jours", "si la volatilité est faible"]},
+        rules[1], passage, rules)
+    assert got["conditions"] == ["si la volatilité est faible"]
+    ma = brick("moyenne_au_dessus", jours=200)
+    assert contradicteur.states(ma, "au-dessus de la moyenne 200") and not contradicteur.states(ma, "la moyenne 50 monte")
 
 
 def test_a_quote_must_be_in_the_passage_in_order():
@@ -129,26 +145,50 @@ def test_the_question_says_the_side_and_the_usual_values():
     assert "à leur valeur usuelle (jours)" in rsi and rsi.endswith("EXTRAIT :\nPASSAGE")
 
 
-def test_only_a_rule_the_model_alone_had_read_can_be_dropped():
+def says(auteur, citation="je ne le fais jamais"):
+    """Un contradicteur d'essai : ce qu'il répond, règle par règle (le premier
+    mot de la question qui y figure)."""
+    def ask(text):
+        ask.demandes.append(text)
+        who = auteur if isinstance(auteur, str) else next(v for k, v in auteur.items() if k in text.split("EXTRAIT")[0])
+        return {"citation": citation, "auteur": who, "sens": "inconnu", "conditions": []}
+    ask.demandes = []
+    return ask
+
+
+def test_a_rule_the_passage_does_not_say_is_dropped_if_only_the_model_read_it():
     mine = dict(brick("cassure", jours=20), par="motifs")
     theirs = dict(brick("rsi_sous", 1, jours=14, seuil=30), par="modèle local")
-    lines = lines_of(PASSAGE)
-    asked = []
-
-    def ask(text):
-        asked.append(text)
-        return {"citation": "je ne le fais jamais", "auteur": "rejette", "sens": "achat", "conditions": []}
-    told = []
-    kept, dropped = contradicteur.contradict([mine, theirs], lines, ask, told.append)
-    assert "RSI" in asked[0] and len(asked) == 2 and told[0].startswith("règle 1 sur 2 : ")      # la moins sûre d'abord
+    ask, told = says("absente"), []
+    kept, dropped = contradicteur.contradict([mine, theirs], lines_of(PASSAGE), ask, told.append)
+    assert "RSI" in ask.demandes[0] and len(ask.demandes) == 2 and told[0].startswith("règle 1 sur 2 : ")    # la moins sûre
     assert [e["type"] for e in kept] == ["cassure"] and kept[0]["contre"]["avis"] == "contestée"
     assert len(dropped) == 1 and "RSI" in dropped[0]["regle"] and dropped[0]["preuve"] == "« je ne le fais jamais »"
-    assert dropped[0]["raison"] == "contestée par le contradicteur : l'auteur la déconseille ou s'en moque"
+    assert dropped[0]["raison"] == "contestée par le contradicteur : le passage ne dit pas cette règle"
+    asked = []
     many = [dict(brick("duree", jours=5 + k), par="motifs") for k in range(contradicteur.MOST + 3)]
-    asked.clear()
-    kept, dropped = contradicteur.contradict(many, lines, lambda t: asked.append(t))
+    kept, dropped = contradicteur.contradict(many, lines_of(PASSAGE), lambda t: asked.append(t))
     assert len(asked) == contradicteur.MOST and len(kept) == len(many) and not dropped
     assert sum("contre" not in e for e in kept) == 3                            # au-delà : gardées, sans avis
+
+
+def test_a_rule_that_is_not_the_author_s_leaves_the_strategy():
+    """Essai réel du 23/12/2026 (un audio) : « beaucoup de débutants achètent
+    dès que le RSI passe sous 30, moi jamais » restait dans la stratégie
+    rejouée, avec la cassure : zéro trade."""
+    rules = [dict(brick("cassure", jours=55), par="motifs"), dict(brick("rsi_sous", jours=14, seuil=30), par="motifs"),
+             dict(brick("canal_bas", jours=20), par="motifs")]
+    for who in contradicteur.NOT_HIS:
+        kept, dropped = contradicteur.contradict(rules, lines_of(PASSAGE), says({"RSI": who, "plus": "suit"}))
+        assert [e["type"] for e in kept] == ["cassure", "canal_bas"] and len(dropped) == 1 and "RSI" in dropped[0]["regle"]
+    # Une source qui raconte la méthode d'un autre : c'est elle qu'on étudie, l'objection à côté.
+    kept, dropped = contradicteur.contradict(rules, lines_of(PASSAGE), says("autrui"))
+    assert [e["type"] for e in kept] == ["cassure", "rsi_sous", "canal_bas"] and not dropped
+    assert {e["contre"]["avis"] for e in kept} == {"contestée"}
+    # Tout est rejeté, ou les seuls achats le sont : il ne reste rien à tester.
+    assert contradicteur.contradict(rules, lines_of(PASSAGE), says("rejette"))[0] == []
+    kept, dropped = contradicteur.contradict(rules, lines_of(PASSAGE), says({"RSI": "rejette", "haut": "rejette", "bas": "autrui"}))
+    assert kept == [] and len(dropped) == 3
 
 
 def test_the_prompt_asks_for_the_proof_before_the_verdict():

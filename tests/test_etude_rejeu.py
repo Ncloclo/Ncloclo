@@ -30,6 +30,7 @@ def test_the_translator_keeps_one_rule_per_group_and_adds_the_bot_stop():
     assert sum("plus de 4 conditions d'achat" in r for r in reasons) == 2
     stop = spec["sortie"][0]
     assert spec["stop_ajoute"] and stop["type"] == "stop_volatilite" and stop["params"] == {"multiple": 3.0}
+    assert rejeu.build_spec([])[0] == {"entree": [], "sortie": [], "stop_ajoute": False, "reglages": []}   # rien à protéger
     assert stop["par"] == "bot" and stop["texte"] == "stop initial à 3 × la volatilité sous l'achat"
     assert briques.label(brick("stop_pourcentage", pourcent=2.5)) == "stop initial à 2,5 % sous l'achat"
     spec, _ = rejeu.build_spec([brick("cassure", 0, jours=55), brick("canal_bas", 1, jours=10),
@@ -116,14 +117,3 @@ def test_the_judge_rule_is_fixed_in_advance():
     assert rejeu.judge(spec, results(1.8, 1.1, 1.3, 0.9), m)["code"] == "ne_bat_pas"     # pas avec frais doublés
     assert rejeu.judge(spec, results(1.8, 1.1, 1.5, 0.9, trades=12), m)["code"] == "trop_peu"
     assert rejeu.judge(spec, results(None, None, None, None), m)["code"] == "ne_bat_pas"
-
-
-def test_alerts_for_a_tight_stop_and_a_high_risk():
-    _by, found, sig = read("[00:00:05] Je risque 5 % de mon capital par trade.\n"
-                           "[00:00:09] Mon stop est à 0,5 % sous l'entrée, en UT 4h.")
-    spec, _ = rejeu.build_spec(regles.merge(found, []))
-    assert spec["sortie"][0]["params"] == {"pourcent": 0.5}
-    w = {"distance_mediane": 0.5, "distance_serree": 0.5, "poids_median": 80.0, "poids_serre": 80.0}
-    al = {a["code"]: a for a in rejeu.alerts(sig, spec, {"frais": w})}
-    assert set(al) == {"risque", "stop_serre", "cadence_4h"}
-    assert "mangent 80,0 %" in al["stop_serre"]["detail"] and "risque 5 % du capital" in al["risque"]["detail"]

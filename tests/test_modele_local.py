@@ -100,6 +100,33 @@ def test_the_conversation_is_over_even_after_an_error():
     assert ml._TALKS == [0]
 
 
+# ---------- Se reposer ----------
+
+def test_the_model_rests_after_readings_lost_at_the_deadline_until_it_answers(tmp_path):
+    """Une heure après une lecture perdue, deux après deux de suite, six au
+    plus ; un échec immédiat ne compte pas, une réponse y met fin."""
+    env, now = {"TG_LLM_DB": str(tmp_path / "llm.db")}, 1_000_000.0
+    assert ml.resting(env, now) == 0.0                                         # aucune trace encore
+    trace = modeles.Ledger(env["TG_LLM_DB"])
+
+    def call(at, ok, seconds, provider="local"):
+        trace.record("atelier", provider, "m", ("atelier.comprendre", "1.0.0"), "LOCAL_ONLY", ok, seconds * 1000,
+                     "" if ok else "délai dépassé", at=at)
+    call(now, False, 300)
+    assert ml.resting(env, now + 60) == now + 3600 and ml.resting(env, now + 3601) == 0.0
+    call(now + 4000, False, 2)                                                 # Ollama fermé : refus immédiat
+    call(now + 4000, False, 300, "claude")                                     # une autre IA
+    assert ml.resting(env, now + 4001) == 0.0
+    call(now + 5000, False, 300)
+    assert ml.resting(env, now + 5001) == now + 5000 + 2 * 3600
+    for k in range(4):
+        call(now + 9000 + k, False, 300)
+    assert ml.resting(env, now + 9010) == now + 9003 + ml.REST_MAX
+    call(now + 9020, True, 280)
+    assert ml.resting(env, now + 9021) == 0.0
+    trace.close()
+
+
 # ---------- Raccommoder ----------
 
 def test_a_cut_answer_is_closed_after_its_last_whole_element():

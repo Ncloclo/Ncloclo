@@ -2,10 +2,10 @@
 relevées par motifs et par le modèle local, puis vérifiées. Rien de ce que dit
 la source ou le modèle n'est exécuté : une liste fermée de briques."""
 
-from collections import Counter
 
 from commun_etude import EN, FR, brick, kinds, read, real_lines
 
+from trendguard import etude_alertes as alertes
 from trendguard import etude_lecture as lecture
 from trendguard import etude_motifs as motifs
 from trendguard import etude_regles as regles
@@ -31,9 +31,9 @@ def test_patterns_read_an_english_strategy_and_its_red_flags():
     assert by["moyenne_au_dessus"]["params"] == {"jours": 200.0}
     assert by["retour_moyenne"]["params"] == {"jours": 5.0}
     spec, _dropped = rejeu.build_spec(regles.merge(found, []))
-    codes = {a["code"] for a in rejeu.alerts(sig, spec, None)}
+    codes = {a["code"] for a in alertes.alerts(sig, spec, None)}
     assert codes == {"promesse", "martingale", "levier", "stop_absent", "cadence"}
-    lev = next(a for a in rejeu.alerts(sig, spec, None) if a["code"] == "levier")
+    lev = next(a for a in alertes.alerts(sig, spec, None) if a["code"] == "levier")
     assert "(×10)" in lev["detail"] and lev["preuve"].startswith("[00:02:00]")   # la citation à part
     assert sig["levier"] == [10.0]                                             # compté une fois
 
@@ -277,44 +277,6 @@ def test_an_objective_said_over_several_lines():
     assert split("Mon ratio", "est", "de 1 pour 4.") == [
         ("objectif_r", {"multiple": 4.0}, "[00:00:05] « Mon ratio … est … de 1 pour 4. »")]
     assert split("Mon ratio", "en général,", "très souvent", "de 1 pour 4.") == []        # trop loin
-
-
-def test_a_stop_said_shown_or_set_aside_by_the_video():
-    found, sig = regles.extract(real_lines()[0])
-    spec, _ = rejeu.build_spec(regles.merge(found, []))
-    al = {a["code"]: a for a in rejeu.alerts(sig, spec, None)}
-    assert set(al) == {"stop_non_traduit", "stop_serre", "cadence"}          # pas « la vidéo ne donne pas de stop »
-    assert al["stop_non_traduit"]["preuve"] == "[00:12:24] « avec un stop loss assez serré »"
-    assert "stop à 0,122 % du prix" in al["stop_serre"]["detail"] and "en mangent 328 %" in al["stop_serre"]["detail"]
-    assert al["stop_serre"]["preuve"].startswith("[image 00:12:23, texte à l'écran]")
-    assert spec["sortie"][0]["note"] == "ajouté : aucun stop de la source n'est testable (celui du bot)"
-    _f, sig = regles.extract(lecture.lines_of("[00:00:05] Je mets un petit stop, juste sous la mèche."))
-    al = {a["code"]: a for a in rejeu.alerts(sig, spec, None)}
-    assert al["stop_serre"]["detail"].startswith("La source dit de placer un stop serré")
-    by, _found, sig = read("[00:00:05] Je ne mets jamais de stop serré, mon stop est à 8 % sous l'achat.")
-    assert by["stop_pourcentage"]["params"] == {"pourcent": 8.0} and not sig["sans_stop"] and not sig["stop_serre"]
-    assert not [a for a in rejeu.alerts(sig, rejeu.build_spec(list(by.values()))[0], None) if a["code"].startswith("stop")]
-    _by, _found, sig = read("[00:00:05] Je ne mets pas de stop loss à 2 %, je mets un stop suiveur à 10 %.")
-    assert not sig["sans_stop"]                                                 # un stop précis nié, pas tout stop
-    for text in ("Pas de stop.", "Pas de stop loss, jamais.", "I never use a stop."):
-        assert read("[00:00:05] " + text)[2]["sans_stop"], text
-    assert not read("[00:00:05] La chasse aux stops des acheteurs.")[2]["stop_dit"]
-
-
-def test_a_tie_between_time_units_warns_about_the_shortest():
-    """Vraie vidéo, 7ᵉ passage : 4 h, 1 h et 5 min dits deux fois chacun (la
-    direction en 4 h, les entrées en 5 min) ; l'alerte suivait l'ordre de
-    lecture et disait « Cadence 4h »."""
-    _f, sig = regles.extract([])
-    spec, _ = rejeu.build_spec([brick("cassure", 0, jours=20)])
-    sig["unites"] = Counter({"1d": 1, "4h": 2, "1h": 2, "5m": 2})
-    al = {a["code"]: a for a in rejeu.alerts(sig, spec, None)}
-    assert al["cadence"]["titre"] == "Cadence courte (5 min)" and "cadence_4h" not in al
-    assert regles.units_said(sig) == ["5m", "1h", "4h", "1d"]                   # la fiche et la carte : même ordre
-    assert [regles.unit_name(u) for u in ("5m", "4h", "1d", "1w", "intraday")] == ["5 min", "4 h", "1 jour", "1 semaine",
-                                                                                   "intraday"]
-    sig["unites"] = Counter({"1d": 5, "1h": 1})
-    assert not {"cadence", "cadence_4h"} & {a["code"] for a in rejeu.alerts(sig, spec, None)}
 
 
 def test_the_checker_refuses_a_named_indicator_and_a_forbidden_condition():

@@ -29,12 +29,13 @@ import pandas as pd
 
 import v29
 
-from . import autonomy, greffes, systeme
+from . import autonomy, greffes, modeles, systeme
 from .etude_agents import VERSION, Removed, Study, lesson_name, on_battery
 from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
 from .etude_carnet import SUFFIX
 from .etude_professeur import lesson
 from .etude_rejeu import MIN_TRADES, Market, jsonable, load_market, prepare
+from .modele_local import resting
 from .texte import fr
 
 DIR = "strategies"                   # études, dans le dossier de l'Atelier
@@ -253,6 +254,14 @@ class Analyzer:
         """L'étude automatique est-elle permise (TG_ATELIER_ETUDE) ?"""
         return (self.env().get(AUTO) or "true").strip().lower() not in ("0", "false", "non", "no")
 
+    def _tired(self) -> str:
+        """Pourquoi le modèle local ne lirait rien en ce moment (vide : il
+        est prêt, ou il n'y en a pas)."""
+        env = self.env()
+        until = resting(env, self.clock()) if modeles.local_provider(env) is not None else 0.0
+        return (f"le modèle local se repose jusqu'à {time.strftime('%H:%M', time.localtime(until))} : ses dernières "
+                "lectures, trop lentes, n'ont rien donné") if until else ""
+
     def auto(self) -> Optional[Dict[str, Any]]:
         """La prochaine étude que personne n'a demandée, lancée si le PC s'y
         prête : une étude à reprendre, sinon un fichier ajouté qui parle de
@@ -260,7 +269,7 @@ class Analyzer:
         self.paused = "" if self.alone() else "étude automatique arrêtée (TG_ATELIER_ETUDE=false)"
         if self.busy or self.paused:
             return None
-        self.paused = busy_pc()
+        self.paused = busy_pc() or self._tired()
         if self.paused:
             return None
         self.follow()

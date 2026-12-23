@@ -9,15 +9,15 @@ sans IA en ligne.
 | Famille | Formats | Lu par |
 | --- | --- | --- |
 | Textes | .txt, .md, .csv, .json, .srt, code… | tel quel |
-| Documents | Word (.docx), Excel (.xlsx), PowerPoint (.pptx), OpenDocument | leur archive, sans bibliothèque |
-| PDF | .pdf avec du texte | pypdf (page par page) |
+| Documents | Word (.docx), Excel (.xlsx), PowerPoint (.pptx, notes comprises), OpenDocument, livres EPUB | leur archive, sans bibliothèque |
+| PDF | .pdf | pypdf (page par page) ; les pages scannées par RapidOCR (150 au plus, environ 20 s chacune) |
 | Pages web | .html | texte gardé, scripts retirés |
 | Images | .png, .jpg, .webp… | RapidOCR (le texte de l'image) ; modèle de vision d'Ollama (description), si configuré |
 | Audio | .mp3, .wav, .m4a, .ogg… | Whisper (`small`), horodaté |
 | Vidéo | .mp4, .mkv, .mov, .webm… | FFmpeg extrait le son, puis Whisper |
 
-Jusqu'à 2 Go par fichier. Un fichier identique n'est gardé qu'une fois. Un PDF
-scanné (sans texte) se lit en enregistrant ses pages en images.
+Jusqu'à 2 Go par fichier. Un fichier identique n'est gardé qu'une fois. Les
+anciens formats (.doc, .xls, .ppt) sont à enregistrer dans le nouveau.
 
 Aussi :
 
@@ -65,7 +65,10 @@ le bot fait un cycle :
    le modèle local (Ollama) est là, son résumé, ses notions clés et des
    questions d'exercice. Le modèle local lit le texte sur ce PC ; aucune IA en
    ligne ne le reçoit (confidentialité LOCAL_ONLY). La synthèse entre dans la
-   bibliothèque, liée au document.
+   bibliothèque, liée au document. Ce que le modèle local n'a pas pu lire
+   (absent, trop lent) lui est **redonné plus tard**, vos documents d'abord,
+   trois fois au plus. Mesure du 23/12/2026 : 49 de vos 75 documents, dont 11
+   PDF sur 12, n'avaient été résumés que par des extraits, sans retour.
 2. **Chercher des cas semblables**, avec les seuls mots-clés : Wikipédia
    (français, anglais), arXiv et, avec une clé `YOUTUBE_API_KEY` (gratuite,
    console Google Cloud, API YouTube Data v3), les vidéos YouTube : titre,
@@ -110,16 +113,18 @@ Dans le panneau : carte « Apprentissage continu » (bouton « Apprendre
 maintenant »). Dans le terminal : `atelier apprendre` (un cycle), `atelier
 continu` (jusqu'à Ctrl+C), `atelier progres`.
 
-## Agents vidéo : la stratégie d'une vidéo, étudiée (22/12/2026)
+## Études : ce que vos sources de trading peuvent apprendre au bot (23/12/2026)
 
-Sur un élément lu de la bibliothèque (vidéo, audio, document, texte),
-« Analyser la stratégie » lance sept agents, tous sur ce PC : ils écoutent
-et regardent la vidéo, relèvent les règles avec leur preuve, les rejouent
-sur les données du bot face à TrendGuard et à BTC conservé, et les jugent
-par une règle fixée d'avance. Le bot garde ce qu'il a compris dans sa
-bibliothèque ; une stratégie « à étudier » devient une proposition du
-Conseiller, jamais un changement du bot. Aucune vidéo n'est téléchargée :
-seulement les fichiers que vous chargez. Détails : `docs/VIDEOS.md`.
+Un fichier ajouté qui parle de trading (vidéo, audio, image, document) est
+étudié par treize agents, tous sur ce PC : ils écoutent, lisent et regardent,
+relèvent les règles avec leur preuve, cherchent à les contredire, rejouent la
+stratégie sur les données du bot, puis greffent chaque idée, seule, sur sa
+règle. Le bot garde ce qu'il a compris dans sa bibliothèque ; ce qui réussit
+toutes les épreuves devient une proposition du Conseiller, jamais un
+changement du bot. Bouton « Étudier » de la bibliothèque, ou tout seul quand
+le PC est sur secteur (`TG_ATELIER_ETUDE=false` : jamais sans vous). Aucune
+vidéo n'est téléchargée : seulement les fichiers que vous chargez. Détails :
+`docs/ETUDE.md`.
 
 ## Programme d'études : finance et trading (20/12/2026)
 
@@ -174,7 +179,8 @@ modifiés : le bot en garde une copie) :
 .venv\Scripts\python trendguard_bot.py atelier apprendre             # un cycle d'apprentissage
 .venv\Scripts\python trendguard_bot.py atelier continu               # un cycle toutes les 20 minutes
 .venv\Scripts\python trendguard_bot.py atelier progres               # ce que le bot a appris
-.venv\Scripts\python trendguard_bot.py atelier strategie "ma vidéo"   # agents vidéo (docs/VIDEOS.md)
+.venv\Scripts\python trendguard_bot.py atelier etudier "ma vidéo"     # treize agents (docs/ETUDE.md)
+.venv\Scripts\python trendguard_bot.py atelier idees                 # idées déjà essayées sur la règle du bot
 ```
 
 Le panneau et le terminal partagent la même bibliothèque.

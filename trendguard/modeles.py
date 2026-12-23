@@ -153,7 +153,9 @@ PROMPTS: Tuple[PromptVersion, ...] = (
     PromptVersion("banc", "2.0.0", "ba4b78a4e40b", "ACTIVE", "trendguard/modeles.py", "un mot ou un nombre"),
     PromptVersion("analyste", "1.2.0", "8674f9a6ba11", "ACTIVE", "trendguard/prompts/trendguard_v1_2.md",
                   "JSON (§9.1), demandes d'outils et bloc mémoire, contrôlés par trendguard/analyste_ia.py"),
-    PromptVersion("video_strategie", "1.0.0", "ee0b704bc8d0", "ACTIVE", "trendguard/etude_regles.py",
+    PromptVersion("video_strategie", "1.0.0", "ee0b704bc8d0", "DEPRECATED", "trendguard/etude_regles.py",
+                  "JSON (22 briques ; remplacée le 23/12/2026 : filtre de volume, indicateur affiché écarté)"),
+    PromptVersion("video_strategie", "1.1.0", "f07af694dee7", "ACTIVE", "trendguard/etude_regles.py",
                   "JSON (briques de la liste fermée), chaque règle vérifiée dans la source par etude_regles.verify"),
     PromptVersion("contradicteur", "1.0.0", "d35f4cb5fcf5", "ACTIVE", "trendguard/etude_contradicteur.py",
                   "JSON (un avis de la liste fermée et sa citation), contrôlé par etude_contradicteur.weigh ; "
@@ -444,6 +446,18 @@ class Ledger:
                 "p50_ms": int(statistics.median(lat)) if lat else None,
                 "p95_ms": lat[min(len(lat) - 1, int(0.95 * len(lat)))] if lat else None,
                 "health_score": round(1 - failures / len(rows), 2)}
+
+    def lost(self, provider: str, seconds: float) -> Tuple[int, float]:
+        """Les derniers essais de suite qui ont occupé un modèle au moins
+        `seconds` secondes pour rien : (combien, l'heure du dernier)."""
+        count, last = 0, 0.0
+        for at, ok, ms in self.conn.execute("SELECT at, ok, latency_ms FROM llm_executions WHERE provider=? "
+                                            "ORDER BY id DESC LIMIT 20", (provider,)):
+            if ok:
+                break
+            if ms >= seconds * 1000:
+                count, last = count + 1, last or float(at)
+        return count, last
 
     def bench_record(self, run_id: str, version: str, row: Dict[str, Any], at: Optional[float] = None) -> None:
         """Le résultat d'un banc pour un modèle (en ajout seulement)."""

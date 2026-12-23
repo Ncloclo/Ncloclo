@@ -18,9 +18,9 @@ import re
 from typing import Any, Collection, Dict, List, Sequence, Tuple
 
 from . import greffes
+from .etude_alertes import unit_name, units_said
 from .etude_briques import INITIAL_STOPS
 from .etude_lecture import Line, motif, norm_of
-from .etude_regles import unit_name, units_said
 from .etude_rejeu import NOTES, VERSIONS, cell
 from .texte import fr_plain, jour
 

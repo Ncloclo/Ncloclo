@@ -12,7 +12,6 @@ Aucune idée ne réussit toutes les épreuves : **la règle du bot tient**. Rien
 | cassure de 20 jours au lieu de 30 | 1,67 (+38 %/an, 143 trades) | 1,11 (+35 %/an, 189 trades) | +14,2 % | 1 | épreuve « Deux époques » ratée |
 | achat du bot seulement si : RSI 14 jours au-dessus de 50 | 1,62 (+41 %/an, 138 trades) | 0,95 (+32 %/an, 180 trades) | +9,5 % | 1 | elle ne change aucun trade du bot |
 | achat du bot seulement si : hausse sur 90 jours | 1,62 (+41 %/an, 138 trades) | 0,95 (+32 %/an, 180 trades) | +9,5 % | 1 | elle ne change aucun trade du bot |
-| stop initial à 3 × la volatilité au lieu de 3 | 1,62 (+41 %/an, 138 trades) | 0,95 (+32 %/an, 180 trades) | +9,5 % | 1 | elle ne change aucun trade du bot |
 | achat aussi quand : clôture au-dessus de la moyenne 200 jours | 1,75 (+51 %/an, 222 trades) | 0,93 (+31 %/an, 288 trades) | +2,7 % | 1 | épreuve « Deux époques » ratée |
 | stop suiveur à 10 % sous le plus haut, en plus des stops du bot | 1,53 (+33 %/an, 197 trades) | 0,97 (+28 %/an, 213 trades) | +6,4 % | 1 | épreuve « Deux époques » ratée |
 | achat aussi quand : clôture au-dessus de la bande de Bollinger haute (20 jours, 2 écarts-types) | 1,50 (+38 %/an, 146 trades) | 1,04 (+36 %/an, 186 trades) | +14,5 % | 1 | épreuve « Deux époques » ratée |
@@ -29,6 +28,7 @@ Aucune idée ne réussit toutes les épreuves : **la règle du bot tient**. Rien
 | vente sous la moyenne 20 jours, en plus des stops du bot | 1,31 (+34 %/an, 161 trades) | 1,03 (+31 %/an, 211 trades) | +8,0 % | 1 | épreuve « Deux époques » ratée |
 | vente à 2 fois le risque (objectif), en plus des stops du bot | 1,29 (+30 %/an, 240 trades) | 0,84 (+23 %/an, 281 trades) | +9,2 % | 1 | épreuve « Deux époques » ratée |
 | achat aussi quand : moyenne 50 jours au-dessus de la moyenne 200 jours | 1,77 (+51 %/an, 214 trades) | 0,73 (+27 %/an, 285 trades) | +1,1 % | 1 | épreuve « Deux époques » ratée |
+| achat du bot seulement si : volume au-dessus de sa moyenne 20 jours | 1,22 (+36 %/an, 134 trades) | 1,02 (+34 %/an, 166 trades) | +17,2 % | 1 | épreuve « Deux époques » ratée |
 | achat aussi quand : hausse sur 90 jours | 1,66 (+52 %/an, 223 trades) | 0,71 (+26 %/an, 300 trades) | +3,5 % | 1 | épreuve « Deux époques » ratée |
 | achat du bot seulement si : clôture au-dessus de la bande de Bollinger haute (20 jours, 2 écarts-types) | 1,17 (+34 %/an, 133 trades) | 1,13 (+34 %/an, 154 trades) | +13,0 % | 1 | épreuve « Deux époques » ratée |
 | stop suiveur à 3 × la volatilité au lieu de 5 | 1,42 (+32 %/an, 192 trades) | 0,68 (+16 %/an, 253 trades) | +3,3 % | 1 | épreuve « Deux époques » ratée |
