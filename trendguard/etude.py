@@ -36,7 +36,7 @@ from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
 from .etude_carnet import SUFFIX
 from .etude_professeur import lesson
 from .etude_rejeu import MIN_TRADES, Market, load_market, prepare
-from .modele_local import resting
+from .modele_local import resting, up
 from .texte import fr
 
 DIR = "strategies"                   # études, dans le dossier de l'Atelier
@@ -259,9 +259,13 @@ class Analyzer:
         """Pourquoi le modèle local ne lirait rien en ce moment (vide : il
         est prêt, ou il n'y en a pas)."""
         env = self.env()
-        until = resting(env, self.clock()) if modeles.local_provider(env) is not None else 0.0
-        return (f"le modèle local se repose jusqu'à {time.strftime('%H:%M', time.localtime(until))} : ses dernières "
-                "lectures, trop lentes, n'ont rien donné") if until else ""
+        if modeles.local_provider(env) is None:
+            return ""
+        until = resting(env, self.clock())
+        if until:
+            return (f"le modèle local se repose jusqu'à {time.strftime('%H:%M', time.localtime(until))} : ses dernières "
+                    "lectures, trop lentes, n'ont rien donné")
+        return "" if up(env) else modeles.LOCAL_DOWN
 
     def auto(self) -> Optional[Dict[str, Any]]:
         """La prochaine étude que personne n'a demandée, lancée si le PC s'y

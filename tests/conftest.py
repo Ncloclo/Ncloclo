@@ -27,7 +27,7 @@ import v29  # noqa: E402
 v29.FILES_DIR = tempfile.mkdtemp(prefix="trendguard_essais_")
 atexit.register(shutil.rmtree, v29.FILES_DIR, ignore_errors=True)
 from fake_binance import FakeBinance  # noqa: E402
-from trendguard import reglages  # noqa: E402
+from trendguard import modele_local, reglages  # noqa: E402
 
 for _name in [n for n in os.environ if reglages.setting(n) or n in v29.ENV_DOC]:
     del os.environ[_name]                               # placés par VS Code (python.terminal.useEnvFile)
@@ -92,6 +92,13 @@ def _never_the_files_of_the_bot():
     _opened.clear()
     yield
     assert not _opened, f"cet essai ouvre des fichiers du bot : {sorted(set(_opened))}"
+
+
+@pytest.fixture(autouse=True)
+def _ollama_open(monkeypatch):
+    """Ollama passe pour ouvert, qu'il le soit ou non sur ce PC : aucun essai
+    ne lui parle."""
+    monkeypatch.setattr(modele_local, "_listens", lambda url: True)
 
 
 @pytest.fixture(scope="session")

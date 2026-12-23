@@ -34,6 +34,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import gzip
+import http.client
 import io
 import json
 import os
@@ -158,7 +159,7 @@ def friendly_error(e: BaseException) -> str:
         return f"requête refusée : {str(e)[:160]}"
     if name in ("TimeoutError", "APITimeoutError", "socket.timeout") or "timed out" in str(e):
         return "délai dépassé"
-    if name in ("URLError", "APIConnectionError", "ConnectionError"):
+    if name in ("URLError", "APIConnectionError") or isinstance(e, (ConnectionError, http.client.IncompleteRead)):
         return "réseau injoignable"
     if name == "ModuleNotFoundError":
         return f"module manquant ({e}) : pip install -r requirements.txt"

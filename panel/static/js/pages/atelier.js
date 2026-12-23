@@ -261,7 +261,7 @@ function renderLearning() {
   const C = L.cursus || { total: 0, studied: 0, added: 0, next: null };
   $(".at-learn-cursus").textContent = `Programme de finance et de trading : ${C.studied} cours étudié(s) sur ${C.total} sujet(s), dont ${C.added} ajouté(s) par le bot · prochain : ${C.next || "—"}`;
   $(".at-learn-quiz").textContent = `${L.questions} question(s) d'exercice, ${L.due} à revoir · réussite sur 7 jours : ${L.accuracy === null ? "—" : L.accuracy + " %"}`;
-  const local = !L.local ? "non" : L.rest ? `au repos jusqu'au ${ftime(L.rest)}` : "oui";
+  const local = !L.local ? "non" : L.down ? "arrêté : ouvrez Ollama" : L.rest ? `au repos jusqu'au ${ftime(L.rest)}` : "oui";
   $(".at-learn-day").textContent = `Aujourd'hui : ${L.web_today} lecture(s) du web · ${L.usd_today} $ dépensé(s) sur ${L.budget} $ · modèle local : ${local} · YouTube : ${L.youtube ? "oui" : "clé absente"} · IA en ligne : ${L.clouds.length ? L.clouds.join(", ") : "aucune (clé et prix à déclarer)"}`;
   $(".at-learn-log").replaceChildren(...L.log.map((x) => el("li", "sub", `${ftime(x.at)} · ${x.text}`)));
 }

@@ -3,8 +3,10 @@ rien de ce qu'il a écrit n'est perdu, sa réponse est bornée, et la
 conversation passe avant les lectures de fond. Aucun modèle n'est appelé."""
 
 import contextlib
+import http.client
 import io
 import json
+import socket
 import threading
 import time
 import urllib.error
@@ -16,6 +18,7 @@ from trendguard import modele_local as ml
 from trendguard import modeles
 
 URL = "http://127.0.0.1:11434/v1/chat/completions"
+LISTENS = ml._listens                          # le vrai : les essais le remplacent (tests/conftest.py)
 
 
 def piece(text="", end=None, **more):
@@ -59,6 +62,33 @@ def test_past_the_deadline_what_is_written_is_kept():
     assert ml.listen(URL, {}, 10, lambda req, timeout: contextlib.nullcontext(silent()))[0] == "début"
     with pytest.raises(TimeoutError):                                          # rien du tout : un vrai délai dépassé
         ml.listen(URL, {}, 10, server(piece("")), clock=ticks(0, 11))
+
+
+@pytest.mark.parametrize("broken", [ConnectionResetError(10054, "coupée"), http.client.IncompleteRead(b"")])
+def test_a_server_closed_on_the_way_is_not_a_slow_one(broken):
+    """Ollama fermé pendant une réponse passait pour « délai dépassé »
+    (23/12/2026) : ce qui est écrit est gardé ; rien d'écrit, c'est dit."""
+    def dies(*rows):
+        def answer():
+            yield from rows
+            raise broken
+        return lambda req, timeout: contextlib.nullcontext(answer())
+    assert ml.listen(URL, {}, 10, dies(piece("Une phrase. ")))[0] == "Une phrase. "
+    for opener in (dies(), server(), server(piece(""))):                      # coupée, ou finie sans un mot
+        with pytest.raises(ConnectionError):
+            ml.listen(URL, {}, 10, opener)
+    assert mw.friendly_error(broken) == "réseau injoignable"                   # une IA en ligne
+
+
+def test_ollama_open_is_told_from_ollama_closed(monkeypatch):
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        url = f"http://127.0.0.1:{s.getsockname()[1]}/v1/chat/completions"
+        assert LISTENS(url)
+    assert not LISTENS(url)
+    asked = []
+    monkeypatch.setattr(ml, "_listens", asked.append)
+    assert not ml.up({}) and not ml.up({"TG_LLM_LOCAL_URL": "https://api.example.com/v1"}) and not asked     # pas de modèle local
+    assert not ml.up({"TG_LLM_LOCAL_URL": URL}) and asked == [URL]
 
 
 def test_a_cut_answer_to_rachelle_keeps_its_whole_sentences():
