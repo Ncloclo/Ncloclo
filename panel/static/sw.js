@@ -1,6 +1,6 @@
 // Application installable (PWA) : l'interface s'ouvre même si le réseau
 // est lent ; les données (/api/) ne sont jamais mises en cache.
-const CACHE = "trendguard-panneau-v27";
+const CACHE = "trendguard-panneau-v28";
 const SHELL = [
   "/",
   "/app.css",
@@ -16,6 +16,7 @@ const SHELL = [
   "/js/connexion.js",
   "/js/assistant.js",
   "/js/rapport.js",
+  "/js/etudes.js",
   "/js/pages/actualites.js",
   "/js/pages/cryptos.js",
   "/js/pages/marches.js",
@@ -31,6 +32,7 @@ const SHELL = [
   "/js/pages/veille.js",
   "/js/pages/paiements.js",
   "/js/pages/analyste.js",
+  "/js/pages/atelier.js",
   "/js/i18n.js",
   "/js/i18n/en.js",
   "/js/geo.js",

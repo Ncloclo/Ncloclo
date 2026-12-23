@@ -27,9 +27,12 @@ NOTES = [
     "IA en ligne (1 $ par jour au plus) ; ce qu'il en rapporte est marqué « à vérifier ».",
     "Code : les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est "
     "contrôlée, gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage.",
-    "Vidéos de trading : seulement les fichiers que vous chargez (aucune vidéo n'est téléchargée sur YouTube ou "
-    "ailleurs). Les agents les écoutent et les regardent sur ce PC, rejouent la stratégie sur les données du bot "
-    "et la jugent ; rien ne change dans le bot sans étude et sans votre accord.",
+    "Études : treize agents lisent, écoutent et regardent sur ce PC les vidéos, audios, images et documents que vous "
+    "chargez (aucune vidéo n'est téléchargée sur YouTube ou ailleurs), vérifient chaque règle, puis rejouent la "
+    "stratégie et ses idées sur les données du bot. Rien ne change dans le bot sans étude reproductible et sans votre "
+    "accord.",
+    "Un fichier ajouté qui parle de trading est étudié tout seul, un à la fois, quand le PC est sur secteur "
+    "(TG_ATELIER_ETUDE=false dans .env l'arrête).",
 ]
 
 
@@ -40,7 +43,7 @@ class AtelierRoutes:
     editor: Any
     runner: Any                                     # apprentissage continu (trendguard/assimilation.py)
     advisor: Any                                    # conseiller (panel/conseiller.py)
-    videos: Any                                     # agents d'étude (trendguard/etude.py)
+    studies: Any                                    # agents d'étude (trendguard/etude.py)
     loopback: bool
     demo: bool
 
@@ -81,8 +84,8 @@ class AtelierRoutes:
                               "kinds": documents.KIND_FR}
         runner = getattr(self, "runner", None)
         out["learning"] = runner.learner.status() if runner is not None else None
-        videos = getattr(self, "videos", None)
-        out["strategies"] = videos.view() if videos is not None and not self.demo else None
+        studies = getattr(self, "studies", None)
+        out["studies"] = studies.view() if studies is not None and not self.demo else None
         return out
 
     # ---------- Bibliothèque ----------
@@ -108,8 +111,12 @@ class AtelierRoutes:
         return {"ok": True, "message": "Leçon apprise : Rachelle répondra ainsi à cette question.", "item": e}
 
     def atelier_remove(self, body: Dict[str, Any]) -> Dict[str, Any]:
-        """Retire un élément de la bibliothèque."""
-        ok = self._lib().remove(str(body.get("id") or ""))
+        """Retire un élément de la bibliothèque, et son étude."""
+        eid = str(body.get("id") or "")
+        ok = self._lib().remove(eid)
+        studies = getattr(self, "studies", None)
+        if ok and studies is not None:
+            studies.forget(eid)
         return {"ok": ok, "message": "Retiré de la bibliothèque." if ok else "Élément introuvable."}
 
     def atelier_retry(self, body: Dict[str, Any]) -> Dict[str, Any]:
@@ -127,13 +134,14 @@ class AtelierRoutes:
         return {"ok": started, "message": "Cycle d'apprentissage lancé : le résultat s'affiche dans un moment."
                 if started else "Un cycle d'apprentissage est déjà en cours."}
 
-    def atelier_strategy(self, body: Dict[str, Any]) -> Dict[str, Any]:
-        """Les agents vidéo sur un élément lu de la bibliothèque : comprendre
-        la stratégie, la rejouer sur les données du bot, la juger (dans un fil)."""
-        videos = getattr(self, "videos", None)
-        if self.demo or videos is None:
+    def atelier_study(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Les agents d'étude sur un élément lu de la bibliothèque (dans un
+        fil), ou, avec `tout`, sur tout ce qui y parle de trading, un fichier à
+        la fois."""
+        studies = getattr(self, "studies", None)
+        if self.demo or studies is None:
             raise ValueError(DEMO)
-        return videos.start(str(body.get("id") or ""))
+        return studies.everything() if body.get("tout") is True else studies.start(str(body.get("id") or ""))
 
     # ---------- Conseiller ----------
 

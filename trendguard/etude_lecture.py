@@ -241,14 +241,17 @@ def one_role(text: str) -> Optional[str]:
 
 def context(lines: Sequence[Line], norm: Sequence[str], i: int) -> str:
     """Ce qui précède la ligne i, pour savoir si elle parle d'achat ou de
-    vente : la ligne d'avant dans une transcription ou sur une image ; dans un
-    document, où les phrases sont entières, le titre de la liste, ou la ligne
-    d'avant si celle-ci la continue (« et que la moyenne 50… »)."""
-    prev = norm[i - 1] if i else ""
-    line = lines[i]
-    if line.source not in ("texte", "scan"):
+    vente : la ligne d'avant dans une transcription ; dans un document ou sur
+    une image, le titre de la liste (« Conditions d'achat », « VENTE »), ou la
+    ligne d'avant si celle-ci la continue (« et que la moyenne 50… », une
+    minuscule sur une image)."""
+    prev, line = norm[i - 1] if i else "", lines[i]
+    if line.source == "parole":
         return prev
-    if prev and GOES_ON.match(norm[i]) and any(pattern.search(prev) for pattern, _r in ROLES):
+    before = lines[i - 1] if i else line
+    same = (before.source, before.stamp) == (line.source, line.stamp)
+    goes_on = GOES_ON.match(norm[i]) or (line.source in SEEN.values() and line.text[:1].islower())
+    if prev and same and goes_on and any(pattern.search(prev) for pattern, _r in ROLES):
         return prev
     return normalize(line.head)
 
@@ -268,6 +271,7 @@ KEEP_HYPHEN = motif(r"\b(?:au|en|par|là|ci|peut|stop|take|risk|trailing|back|me
 ABBREVIATION = motif(r"(?:\b(?:ex|vs|fig|p|pp|max|min|env|approx|cf|etc|no|nb|vol|chap|e\.g|i\.e|m|dr|st))\.$")
 NEXT = re.compile(r"(?<=[.!?;…])\s+(?=[\"'«“(\[]?\s?[A-ZÀ-ÖØ-Þ0-9])")
 MARKDOWN = re.compile(r"^#{1,6}\s+(?=\S)")
+MARKUP = re.compile(r"^(?:#{1,6}|[-•*])\s+|\*\*|__|`")        # ce qu'un modèle met autour d'un titre
 TITLE_WORDS, TITLE_CHARS = 9, 70
 LONG = 2000                          # caractères d'une phrase ou d'un paragraphe, au plus (texte sans ponctuation)
 
@@ -362,6 +366,19 @@ def _is_title(text: str) -> bool:
             and (text.endswith(":") or not ENDED.search(text)))
 
 
+# Une condition sans nombre (« prix au-dessus de la moyenne ») n'est pas un titre.
+TALKS = motif(r"au[\s-]dessus|en[\s-]dessous|\bsous\b|above|below|[<>]|\brsi\b|\bmacd\b|moyenne|average|bollinger"
+              r"|cassure|breakout|\bstops?\b|volume|tendance|trend|momentum")
+
+
+def _heading(text: str, head: str) -> str:
+    """Le titre qui annonce les lignes suivantes d'une image (« VENTE ») : un
+    autre titre le remplace, ou l'efface s'il ne dit ni achat ni vente."""
+    if not _is_title(text) or (TALKS.search(text) and not one_role(text)):
+        return head
+    return text if one_role(text) else ""
+
+
 def _document(rows: Sequence[str], source: str, place: str) -> List[Line]:
     """Un bloc de texte (une page, une diapositive, un document) en phrases."""
     # Dans le texte d'un PDF, une tabulation n'est qu'un espace ; ailleurs, elle
@@ -388,7 +405,7 @@ def lines_of(text: str) -> List[Line]:
     description d'une image."""
     out: List[Line] = []
     block: List[str] = []
-    source, place, stamp = "texte", "", ""
+    source, place, stamp, head = "texte", "", "", ""
 
     def close() -> None:
         out.extend(_document(block, source, place))
@@ -407,7 +424,7 @@ def lines_of(text: str) -> List[Line]:
             place, source, stamp = spot.group(1), "scan" if spot.group(2) else "texte", ""
         elif x in SEEN:
             close()
-            place, source, stamp = "", SEEN[x], ""
+            place, source, stamp, head = "", SEEN[x], "", ""
         elif timed:
             if block and block[-1].isdigit():
                 block.pop()                            # le numéro du sous-titre
@@ -420,11 +437,36 @@ def lines_of(text: str) -> List[Line]:
                 stamp = ""
         elif source in ("écran", "vision"):
             if x:
-                out.append(Line("", re.sub(r"\s*\t\s*", " | ", x), source, place))
+                shown = re.sub(r"\s*\t\s*", " | ", x)
+                title = MARKUP.sub("", shown)
+                out.append(Line("", shown, source, place, "" if _is_title(title) and one_role(title) else head))
+                head = _heading(title, head)
         else:
             block.append(raw.strip(" \r\u00a0") if x else "")   # une case vide en tête de ligne reste une case
     close()
     return out
+
+
+def speech(lines: Sequence[Line]) -> Tuple[List[Line], Dict[str, int]]:
+    """Ce que l'oreille a entendu : les lignes sans la phrase que Whisper
+    répète en boucle dans un silence (la ponctuation peut changer), et leur
+    mesure (lignes, minutes, mots par minute, répétitions retirées)."""
+    kept: List[Line] = []
+    again = 0
+    last: List[str] = []
+    for x in lines:
+        words = re.findall(r"\w+", normalize(x.text)) if x.source == "parole" else []
+        if words and words == last:
+            again += 1
+            continue
+        last = words
+        kept.append(x)
+    said = [x for x in kept if x.source == "parole"]
+    span = seconds(said[-1].stamp) - seconds(said[0].stamp) if said else 0.0
+    minutes = max(1, round(span / 60)) if said else 0
+    count = sum(len(x.text.split()) for x in said)
+    return kept, {"lignes": len(said), "minutes": minutes, "mots_minute": round(count / max(1.0, span / 60)),
+                  "repetees": again}
 
 
 def places(lines: Sequence[Line]) -> Dict[str, int]:

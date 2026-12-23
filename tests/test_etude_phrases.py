@@ -128,6 +128,31 @@ RULES = [
     ("[page 1]\nSortie\n• stop suiveur\n• RSI 14 au-dessus de 80", {"suiveur_volatilite": {}, "rsi_sortie": {S: 80}}),
     ("[feuille 1]\nIndicateur\tAchat\tVente\nMACD\thaussier\tbaissier", {"macd_haussier": {}, "macd_baissier": {}}),
     ("[texte lu dans l'image]\nACHAT\tRSI14 sous30\nSTOP 2xATR", {"rsi_sous": {J: 14, S: 30}, "stop_volatilite": {"multiple": 2}}),
+    ("[texte lu dans l'image]\nVENTE\nClôture sous la MM 20\nMM50 sous MM200\nRSI 14 > 60",
+     {"sous_moyenne": {J: 20}, "croisement_inverse": {"courte": 50, "longue": 200}, "rsi_sortie": {J: 14, S: 60}}),
+    ("[texte lu dans l'image]\nVENTE : clôture sous MM20\nFiltre : MM200", {"sous_moyenne": {J: 20}, "moyenne_au_dessus": {J: 200}}),
+    ("[description par le modèle de vision local]\n- **Conditions d'achat** :\n- Cassure du plus haut des 20 jours\n"
+     "- Prix au-dessus de la moyenne mobile 200\n**Graphique** :\nLe RSI 14 est sous 30.",
+     {"cassure": {J: 20}, "moyenne_au_dessus": {J: 200}}),
+    # Un indicateur et ce qu'on en fait, en trois mots.
+    ("Filtre : MM200", {"moyenne_au_dessus": {J: 200}}), ("Trend filter: SMA 200", {"moyenne_au_dessus": {J: 200}}),
+    ("RSI > 50", {"rsi_au_dessus": {S: 50}}), ("20-day high breakout", {"cassure": {J: 20}}),
+    ("Achat : Donchian 20", {"cassure": {J: 20}}), ("SL 2 ATR", {"stop_volatilite": {"multiple": 2}}),
+    ("Vente : MM 20", {"sous_moyenne": {J: 20}}), ("Prix > MM 200", {"moyenne_au_dessus": {J: 200}}),
+    ("On n'achète que si le prix est au-dessus de la MA 50.", {"moyenne_au_dessus": {J: 50}}),
+    ("La MM200 est sous la MM50 : on peut acheter.", {"croisement_moyennes": {"courte": 50, "longue": 200}}),
+    # Le volume, face à sa propre moyenne.
+    ("J'achète la cassure du plus haut des 20 jours si le volume est supérieur à sa moyenne mobile 50 jours.",
+     {"cassure": {J: 20}, "volume_fort": {J: 50}}),
+    ("Achat : prix > MM200 et volume > MM20", {"moyenne_au_dessus": {J: 200}, "volume_fort": {J: 20}}),
+    ("Je n'achète que si le volume dépasse deux fois la moyenne des 20 derniers jours.", {"volume_fort": {J: 20, "fois": 2}}),
+    ("Volume 1,5 fois supérieur à la moyenne 30 jours obligatoire.", {"volume_fort": {J: 30, "fois": 1.5}}),
+    ("J'entre sur la cassure avec un volume plus élevé que la moyenne.", {"volume_fort": {}}),
+    ("Buy when volume is above its 20-day moving average.", {"volume_fort": {J: 20}}),
+    ("Volume must be at least 1.5 times the 50-day average volume.", {"volume_fort": {J: 50, "fois": 1.5}}),
+    ("Enter the trade only on above average volume.", {"volume_fort": {}}),
+    ("Buy the 55-day breakout on volume greater than 2x its 20 day average.",
+     {"cassure": {J: 55}, "volume_fort": {J: 20, "fois": 2}}),
 ]
 NOTHING = [
     # Un indicateur nommé n'est pas une règle.
@@ -162,6 +187,22 @@ NOTHING = [
     "On se retrouve vendredi après 5 jours de pause.", "Sell in May and go away.", "Buy the dip.",
     "La réunion est fermée après 3 semaines de travaux.",
     "Si vous aviez acheté il y a 20 jours, vous auriez gagné 15 %.",
+    # Un indicateur montré, ses réglages affichés : la légende d'un graphique.
+    "SMA 200 close 0 SMA 5 97 234,12", "EMA (20, close)", "MM200", "RSI 14 close SMA 14 2 45,32", "BB 20 SMA close 2 0",
+    "MACD 12 26 close 9 EMA EMA -123,4", "MACD (12,26,9)", "Volume SMA 9 1,234K", "EMA 9 EMA 21 EMA 50", "Donchian 20",
+    "BTCUSDT 1D BINANCE SMA 200 close 0", "Moyennes mobiles 50 et 200", "Bollinger Bands 20 2 Upper 45,000",
+    "Voici la moyenne mobile 200.", "On regarde la moyenne mobile 50 et le RSI 14.",
+    "[texte lu dans l'image]\nSELL 97 234,1\nBUY 97 235,2\nSMA 200 close 0 SMA 5",
+    "[texte lu dans l'image]\nBUY\nEMA 20 close 0\nRSI 14 close",
+    # Ce que décrit le modèle de vision n'est pas une règle.
+    "[description par le modèle de vision local]\nGraphique journalier, moyenne mobile 200.",
+    "[description par le modèle de vision local]\nLe prix est au-dessus de la moyenne mobile 200.",
+    "[description par le modèle de vision local]\nMoyenne mobile 200 au-dessus du prix.\nLe RSI 14 est sous 30.",
+    # La moyenne d'autre chose que le prix ; une moyenne sous l'autre.
+    "Le RSI est au-dessus de sa moyenne mobile 14, j'achète.", "J'achète si l'ATR est au-dessus de sa moyenne mobile 50.",
+    "Je vends quand le volume passe sous sa moyenne mobile 20.", "J'achète quand la moyenne mobile 14 du RSI monte.",
+    "Le volume est sous sa moyenne 20 jours.", "MM20 sous MM50", "La moyenne 50 est en dessous de la moyenne 200.",
+    "Le volume moyen sur 30 jours dépasse 5 millions de dollars.", "Une moyenne de 20 trades par mois en volume.",
 ]
 
 

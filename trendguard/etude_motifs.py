@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
-from .etude_briques import BRICKS, CASHES, CHANDELIER, TOP, TRAILS
+from .etude_briques import AVERAGE, BRICKS, CASHES, CHANDELIER, OWN_ROLE, TOP, TRAILS, VOLUME
 from .etude_lecture import (
     END,
     ENTRY_RX,
@@ -171,6 +171,35 @@ def used(line: str, pos: int, prev: str) -> bool:
 
 
 TAKES_ONLY = motif(TAKES)
+# Ce qui donne son sens à un MACD (« croise », « haussier », « au-dessus »).
+MOVES = re.compile(r"crois\w*|coup\w*|\bcross\w*|hauss\w*|baiss\w*|bull\w*|bear\w*|positi\w*|n[ée]gati\w*|" + ABOVE + "|" + BELOW)
+# Ce qui fait d'un indicateur une condition : un côté, un croisement, une
+# cassure, un filtre, une obligation.
+SENSE = re.compile(MOVES.pattern + r"|\bcass\w*|\bbreak\w*|plus\s+(?:hauts?|bas)\b|\bhighest\b|\blowest\b|\bhighs?\b|\blows?\b"
+                   r"|\bsommets?\b|\bcreux\b|r[ée]sistances?|touch\w*|rebond\w*|bounc\w*|retour\w*|retest\w*|surven\w*"
+                   r"|surach\w*|oversold|overbought|filtr\w*|\bfilter\w*|\btendances?\b|\btrends?\b|\bsens\b|direction\w*"
+                   r"|condition\w*|obligatoire\w*|\brequi(?:s\w*|red)\b|\bdoi(?:t|vent)\b|\bmust\b")
+# La légende d'un graphique : un indicateur, ses réglages et le cours qu'il
+# suit (« SMA 200 close 0 », « RSI 14 clôture », « BB 20 SMA close 2 »).
+LEGEND = motif(r"\b(?:sma|ema|wma|rma|smma|hma|vwma|ma|mm|mme|mms|rsi|bb|macd|stoch\w*|cci|roc|mom|average|exponential|simple"
+               r"|moyenne|mobile|exponentielle|bollinger|bands?|bandes?)\b[\s\d(,;:.-]{1,16}(?:sma\s+|ema\s+)?"
+               r"(?:close|cl[ôo]ture|open|ouverture|hl2|hlc3|ohlc4)\b")
+
+
+def shown(line: str, pos: int, prev: str) -> bool:
+    """L'indicateur n'est-il que montré, avec ses réglages ? « SMA 200 close
+    0 » au coin d'un graphique, « Donchian 20 » dans une liste, « voici la
+    moyenne mobile 200 » : rien ne dit quoi en faire, ce n'est pas une règle
+    (essai du 23/12/2026 : 17 légendes sur 22 étaient lues comme des achats)."""
+    start = max((m.end() for m in END.finditer(line, 0, pos)), default=0)
+    stop = next((m.start() for m in END.finditer(line, pos)), len(line))
+    said = line[start:stop]
+    if SENSE.search(said):
+        return False
+    return bool(LEGEND.search(said)) or not (ACTION.search(said) or DOES.search(said)
+                                             or role_of(line, pos, prev) is not None)
+
+
 # Une nouvelle : ce que le prix a fait, pas ce qu'il faut faire.
 FACT = re.compile(r"\b(?:a|ont|avai(?:en)?t|vien(?:nen)?t\s+de|has|have|had|just)\s+(?:\w+\s+)?(?:atteint|touch\w+|cass\w+"
                   r"|franchi\w*|d[ée]pass\w*|battu|reached|hit|broken|broke|crossed|touched|made|set|closed)\b"
@@ -180,14 +209,15 @@ FACT = re.compile(r"\b(?:a|ont|avai(?:en)?t|vien(?:nen)?t\s+de|has|have|had|just
 
 def affirmed(kind: str, said: Dict[str, bool], line: str, pos: int, prev: str) -> bool:
     """Ce que les motifs reconnaissent est-il une règle que la source donne ?
-    Ni niée, ni interdite, ni seulement nommée, ni une nouvelle du marché."""
+    Ni niée, ni interdite, ni seulement nommée ou montrée, ni une nouvelle du
+    marché."""
     if negated(line, pos) or forbidden(line, pos):
         return False
     if not any(said.values()):
         return used(line, pos, prev)
     if BRICKS[kind].role == "entree" and FACT.search(line) and role_of(line, pos, prev) is None:
         return False
-    return True
+    return kind in OWN_ROLE or not shown(line, pos, prev)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -261,7 +291,9 @@ def _rsi(t: str, prev: str) -> List[Found]:
 MA_RX = (
     motif(r"(?:moyennes?\s+mobiles?|moving\s+averages?)(?:\s+(?:simples?|exponentielles?|exponential|arithm\w+|rapides?"
           r"|lentes?|courtes?|longues?))?\s*(?:de\s+|à\s+|sur\s+|des\s+|of\s+)?\(?(\d{1,3})\b(?!\s*%|[.,]\d)"),
-    motif(r"\b(?:(?:sma|ema|mme|mms|wma)\s?-?\(?|(?:mm|ma)-?\(?)(\d{1,3})\b(?!\s*%|[.,]\d)"),
+    motif(r"\b(?:(?:sma|ema|mme|mms|wma|mm)\s?-?\(?|ma-?\(?)(\d{1,3})\b(?!\s*%|[.,]\d)"),
+    # « ma 50 » : « ma » est aussi « mon » ; après un article ou un sens, c'est une moyenne.
+    motif(r"(?:\b(?:la|une|the|its|sa)|[<>]|\babove|\bbelow|\bover|\bunder)\s*ma\s(\d{1,3})\b(?!\s*%|[.,]\d)"),
     motif(r"\bmoyennes?\s+(?:rapides?|lentes?|courtes?|longues?)\s*(?:de\s+|à\s+|sur\s+)?\(?(\d{1,3})\b(?!\s*%|[.,]\d)"),
     motif(r"\b(\d{1,3})[\s-]*(?:jours?|days?|day|p[ée]riodes?|periods?|period|bougies?)?[\s-]*"
           r"(?:simple\s+|exponential\s+|weighted\s+)?(?:sma|ema|mme|mms|ma|moving\s+averages?|moyennes?\s+mobiles?)\b"),
@@ -285,6 +317,33 @@ def _clause(t: str, start: int, stop: int) -> str:
     return t[start:cut]
 
 
+# La moyenne d'autre chose que le prix : « le volume dépasse sa moyenne 20
+# jours », « la moyenne mobile 14 du RSI ».
+PRICE = r"\bprix\b|\bcours\b|cl[ôo]ture\w*|\bprices?\b|\bclose[sd]?\b|\bbougies?\b|\bcandles?\b"
+OTHER = VOLUME + (r"|\bobv\b|\batr\b|volatilit\w*|\brsi\b|\bmacd\b|\badx\b|\bcci\b|stochasti\w*|\bspread\b"
+                  r"|open\s+interest|\bfunding\b")
+WHAT = re.compile(f"(?P<prix>{PRICE})|{OTHER}")
+OF_OTHER = re.compile(r"\s*(?:jours?|days?|p[ée]riodes?|periods?|s[ée]ances?)?\s*(?:(?:du|des|de\s+la|de\s+l'|of\s+the|of|on\s+the"
+                      r"|on)\s*(?:" + OTHER + r")|(?<=average )volume|(?<=averages )volume)")
+OWNED = re.compile(r"\b(?:sa|its|leur|their)\s+(?:propre\s+|own\s+)?$")
+CLAUSE = re.compile(r",(?!\d)|\b(?:et|and|mais|but|puis|then|avec|with|ou|or)\b")
+
+
+def _of_price(t: str, start: int, stop: int) -> bool:
+    """La moyenne dite entre start et stop est-elle celle du prix ? Ce qui lui
+    est comparé est le dernier sujet de sa proposition ; de toute la phrase
+    pour « sa » moyenne (« le volume monte et dépasse sa moyenne »)."""
+    if OF_OTHER.match(t, stop):
+        return False
+    begin = max((m.end() for m in END.finditer(t, 0, start)), default=0)
+    if not OWNED.search(t[begin:start]):
+        begin = max((m.end() for m in CLAUSE.finditer(t, begin, start)), default=begin)
+    last = None
+    for last in WHAT.finditer(t, begin, start):
+        pass
+    return last is None or bool(last.group("prix"))
+
+
 def _ma_mentions(t: str) -> List[Tuple[int, int, float]]:
     seen: Dict[int, Tuple[int, int, float]] = {}
 
@@ -305,7 +364,7 @@ def _ma_mentions(t: str) -> List[Tuple[int, int, float]]:
         sided = re.search(ABOVE + "|" + BELOW, t[max(0, m.start() - 25): m.start()])
         if seen or len(bare) >= 2 or sided or AND_NUM.match(t, m.end()):
             add(m, float(m.group(1)))
-    return sorted(seen.values())
+    return sorted(x for x in seen.values() if _of_price(t, x[0], x[1]))
 
 
 def _ma(t: str, prev: str) -> List[Found]:
@@ -329,22 +388,25 @@ def _ma(t: str, prev: str) -> List[Found]:
         kind = "croisement_inverse" if (role == "sortie" or down) else "croisement_moyennes"
         out.append((kind, pair, _all(pair), cross.start(), ""))
         return out
-    for (a0, a1, na), (b0, _b1, nb) in zip(ms, ms[1:]):
+    for (a0, a1, na), (b0, b1, nb) in zip(ms, ms[1:]):
         gap = t[a1:b0]
-        if len(gap) > 50 or re.search(r"\d", gap) or na >= nb:
+        if len(gap) > 50 or re.search(r"\d", gap) or na == nb:
             continue
         role = role_of(t, a0, prev)
-        q = {"courte": na, "longue": nb}
-        if re.search(r"\bcoupe\w*\b", gap):            # « la EMA 9 coupe la EMA 21 vers le haut »
-            down = DOWN.search(_clause(t, _b1, _b1 + 30))
+        q = {"courte": min(na, nb), "longue": max(na, nb)}
+        over, under = re.search(ABOVE, gap), re.search(BELOW, gap)
+        if na > nb:                                    # « la MM200 sous la MM50 » : la même chose, à l'envers
+            over, under = under, over
+        if re.search(r"\bcoupe\w*\b", gap) and na < nb:  # « la EMA 9 coupe la EMA 21 vers le haut »
+            down = DOWN.search(_clause(t, b1, b1 + 30))
             out.append(("croisement_inverse" if down or role == "sortie" else "croisement_moyennes", q, _all(q), a0, ""))
-            used |= {na, nb}
-        elif re.search(ABOVE, gap) and role != "sortie":
+        elif over and role != "sortie":
             out.append(("croisement_moyennes", q, _all(q), a0, ""))
-            used |= {na, nb}
-        elif re.search(BELOW, gap) and role == "sortie":
+        elif under and role == "sortie":
             out.append(("croisement_inverse", q, _all(q), a0, ""))
-            used |= {na, nb}
+        elif not (over or under):
+            continue
+        used |= {na, nb}                               # l'une face à l'autre : aucune face au prix
     for a0, a1, n in ms:
         if n in used:
             continue
@@ -364,10 +426,6 @@ def _ma(t: str, prev: str) -> List[Found]:
             note = "" if dirn == "above" else "lue comme filtre de tendance (prix au-dessus de la moyenne)"
             out.append(("moyenne_au_dessus", {"jours": n}, {"jours": True}, a0, note))
     return out
-
-
-# Ce qui donne son sens à un MACD (« croise », « haussier », « au-dessus »).
-MOVES = re.compile(r"crois\w*|coup\w*|\bcross\w*|hauss\w*|baiss\w*|bull\w*|bear\w*|positi\w*|n[ée]gati\w*|" + ABOVE + "|" + BELOW)
 
 
 def _macd(t: str, prev: str) -> List[Found]:
@@ -585,7 +643,44 @@ def _momentum(t: str, prev: str) -> List[Found]:
     return out
 
 
-DETECTORS = (_rsi, _ma, _macd, _bollinger, _channels, _stops, _targets, _duration, _momentum)
+# « Volume supérieur à sa moyenne 20 jours », « volume > 1,5 × MM20 », « 2 times
+# the average volume ».
+TIMES = motif(r"(?<![\d.,])(\d{1,2}(?:[.,]\d{1,2})?)\s*(?:x\b|×|fois|times)|(?:x|×)\s*(\d{1,2}(?:[.,]\d{1,2})?)")
+MORE = motif(ABOVE + r"|plus\s+(?:[ée]lev|fort|grand|important|gros)\w*\s+que|exc[eèé]d\w*|exceed\w*|(?:larger|bigger|more)\s+than")
+VOL_DAYS = motif(rf"{AVERAGE}(?:\s+mobiles?)?\s*(?:\(|de\s+|des\s+|sur\s+|à\s+|of\s+|over\s+)?(?:les?\s+|the\s+|last\s+)*"
+                 r"(?P<a>\d{1,3})\b(?!\s*(?:x\b|×|fois|times|%)|[.,]\d)"
+                 r"|(?P<b>\d{1,3})[\s-]*" + DAYS + r"?[\s-]*(?:simple\s+|exponential\s+|moving\s+)*" + AVERAGE)
+
+
+def _volume(t: str, prev: str) -> List[Found]:
+    """Le volume au-dessus de sa moyenne ; « sous sa moyenne », « en hausse »
+    ou une vente sur le volume ne se testent pas."""
+    out: List[Found] = []
+    for m in re.finditer(VOLUME, t):
+        begin = max((x.end() for x in END.finditer(t, 0, m.start())), default=0)
+        stop = next((x.start() for x in END.finditer(t, m.end())), len(t))
+        after = t[m.end(): min(stop, m.end() + 90)]
+        cut = CLAUSE.search(after, 3)
+        after = after[: cut.start()] if cut and re.search(AVERAGE, after[: cut.start()]) else after
+        before = t[max(begin, m.start() - 45): m.start()]
+        where = after if re.search(AVERAGE, after) else before if re.search(AVERAGE + r"\s*(?:\w+\s+){0,2}$", before) else ""
+        mean = re.search(AVERAGE, where)
+        if not mean or role_of(t, m.start(), prev) == "sortie":
+            continue
+        times = TIMES.search(where)
+        if not (MORE.search(where) or times) or re.search(BELOW, where):
+            continue
+        q: Dict[str, float] = {}
+        days = VOL_DAYS.search(where)
+        if days:
+            q["jours"] = float(days.group("a") or days.group("b"))
+        if times:
+            q["fois"] = num(times.group(1) or times.group(2))
+        out.append(("volume_fort", q, _all(q), m.start(), ""))
+    return out
+
+
+DETECTORS = (_rsi, _ma, _macd, _bollinger, _channels, _stops, _targets, _duration, _momentum, _volume)
 
 # ══════════════════════════════════════════════════════════════════════
 # Les notions du trading (aiguilleur)

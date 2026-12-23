@@ -62,6 +62,8 @@ COLUMN_TEXT = 20                    # caractères d'une ligne : plus court, c'es
 VISION_PROMPT = ("1. Recopie tout le texte écrit dans l'image, ligne par ligne.\n"
                  "2. Puis décris l'image en français en deux ou trois phrases (graphiques, objets, "
                  "personnes). N'invente rien.")
+VISION_ANSWER = 700                 # jetons d'une description, au plus
+VISION_TIMEOUT = 900                # secondes : environ trois minutes par image sur ce PC
 WHISPER_MODEL = "small"             # multilingue, ~460 Mo, rapide sur processeur
 VISION_MODEL = "qwen2.5vl:3b"       # modèle de vision d'Ollama, ~3 Go, lit le français
 
@@ -444,11 +446,11 @@ def ocr_text(source: Union[str, bytes]) -> str:
     return "\n".join(reading_order(result or []))
 
 
-def vision_text(path: str, env: Optional[Dict[str, str]] = None,
+def vision_text(source: Union[str, bytes], env: Optional[Dict[str, str]] = None,
                 post: Optional[Callable[..., Any]] = None, prompt: str = VISION_PROMPT) -> str:
-    """Description d'une image par le modèle de vision local (Ollama, adresse
-    TG_LLM_LOCAL_URL de ce PC ; aucune IA en ligne). `prompt` : la consigne
-    (celle des agents vidéo regarde un graphique de trading)."""
+    """Description d'une image, fichier ou octets, par le modèle de vision
+    local (Ollama, adresse TG_LLM_LOCAL_URL de ce PC ; aucune IA en ligne).
+    `prompt` : la consigne (celle de l'étude regarde un graphique de trading)."""
     env = dict(os.environ if env is None else env)
     url, model = (env.get("TG_LLM_LOCAL_URL") or "").strip(), (env.get("TG_VISION_MODEL") or "").strip()
     if not url or not model:
@@ -456,19 +458,24 @@ def vision_text(path: str, env: Optional[Dict[str, str]] = None,
     host = re.sub(r"^https?://", "", url).split("/", 1)[0].rsplit(":", 1)[0].strip("[]").lower()
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("le modèle de vision doit tourner sur ce PC (adresse locale)")
-    with open(path, "rb") as fh:
-        data = base64.b64encode(fh.read()).decode("ascii")
-    ext = os.path.splitext(path)[1].lower().lstrip(".") or "png"
-    mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+    if isinstance(source, bytes):
+        raw, mime = source, "jpeg" if source[:2] == b"\xff\xd8" else "png"
+    else:
+        with open(source, "rb") as fh:
+            raw = fh.read()
+        ext = os.path.splitext(source)[1].lower().lstrip(".") or "png"
+        mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+    data = base64.b64encode(raw).decode("ascii")
     # Sans phase de réflexion : un modèle de vision qui réfléchit est trop lent
     # sur ce PC (même option que modeles.LOCAL_NO_THINKING).
-    body = {"model": model, "stream": False, "temperature": 0.1, "reasoning_effort": "none",
+    body = {"model": model, "temperature": 0.1, "reasoning_effort": "none", "max_tokens": VISION_ANSWER,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{data}"}}]}]}
     if post is None:
-        from .market_watch import http_post_json as post
-    reply = post(url, body, {}, timeout=900)
+        from .modele_local import background  # reçue mot à mot : Rachelle passe d'abord
+        return background(url, body, timeout=VISION_TIMEOUT)[0].strip()
+    reply = post(url, dict(body, stream=False), {}, timeout=VISION_TIMEOUT)
     return str(reply["choices"][0]["message"]["content"]).strip()
 
 
@@ -615,6 +622,7 @@ class Library:
         self.env = env
         self.lock = threading.RLock()
         self._index: Optional[List[Dict[str, Any]]] = None
+        self._seen: Optional[Tuple[int, int]] = None   # l'index lu : date et taille
         self._cache: Optional[Tuple[float, List[Tuple[Dict[str, Any], str, Dict[str, int]]], Dict[str, int]]] = None
         self._worker: Optional[threading.Thread] = None
 
@@ -627,17 +635,31 @@ class Library:
         return p
 
     def entries(self) -> List[Dict[str, Any]]:
-        """Les éléments de la bibliothèque, du plus récent au plus ancien."""
+        """Les éléments de la bibliothèque, du plus récent au plus ancien.
+        L'index est relu dès qu'un autre programme du bot l'a changé (le
+        panneau et une commande `atelier` lancée dans un terminal)."""
         with self.lock:
-            if self._index is None:
-                items = autonomy.read_json(os.path.join(self.root, "index.json")).get("items")
-                self._index = list(items) if isinstance(items, list) else []
+            now = self._stamp()
+            if self._index is None or now != self._seen:
+                self._index, self._seen, self._cache = self._read(), now, None
             return [dict(e) for e in self._index]
+
+    def _stamp(self) -> Optional[Tuple[int, int]]:
+        try:
+            st = os.stat(os.path.join(self.root, "index.json"))
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
+
+    def _read(self) -> List[Dict[str, Any]]:
+        """L'index sur le disque : occupé un instant par un autre programme,
+        il n'est jamais pris pour une bibliothèque vide."""
+        items = autonomy.read_to_rewrite(os.path.join(self.root, "index.json")).get("items")
+        return list(items) if isinstance(items, list) else []
 
     def _save(self, items: List[Dict[str, Any]]) -> None:
         autonomy.write_json(self.path("index.json"), {"items": items})
-        self._index = items
-        self._cache = None
+        self._index, self._seen, self._cache = items, self._stamp(), None
 
     def _update(self, eid: str, **fields: Any) -> Optional[Dict[str, Any]]:
         with self.lock:
@@ -1008,14 +1030,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     """`atelier` dans le terminal : [etat] | ajouter <fichiers ou dossiers> |
     lecon <question> <réponse> | texte <titre> <texte> | chercher <mots> |
     relire | apprendre (un cycle) | continu (jusqu'à Ctrl+C) | progres |
-    strategie <élément> (agents vidéo : comprendre, rejouer, juger)."""
+    etudier <élément> (treize agents : comprendre, vérifier, rejouer, juger ;
+    `strategie` : même commande) | idees (celles déjà essayées sur la règle du
+    bot)."""
     import argparse
 
     v29.ensure_utf8_stdio()
     ap = argparse.ArgumentParser(description="Atelier : bibliothèque du propriétaire, lue sur ce PC sans IA en ligne")
     ap.add_argument("action", nargs="?", default="etat",
                     choices=["etat", "ajouter", "lecon", "texte", "chercher", "relire", "apprendre", "continu",
-                             "progres", "strategie"])
+                             "progres", "etudier", "strategie", "idees"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--note", default="", help="note jointe aux fichiers ajoutés")
     a = ap.parse_args(argv)
@@ -1046,9 +1070,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif a.action in ("apprendre", "continu", "progres"):
         from . import assimilation
         assimilation.learn_main(lib, a.action)
-    elif a.action == "strategie":
+    elif a.action in ("etudier", "strategie"):
         from . import etude
         return etude.cli(lib, " ".join(a.args))
+    elif a.action == "idees":
+        from . import etude
+        return etude.show_ideas(lib)
     elif a.action == "relire":
         todo = [e["id"] for e in lib.entries() if e["status"] in ("à relire", "erreur", "vide", "en attente")]
         for eid in reversed(todo):

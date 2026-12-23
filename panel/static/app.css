@@ -836,13 +836,18 @@ td.muted { color: var(--muted); }
 .at-protected { color: var(--warn); font-size: 13.5px; margin: 8px 0 0; }
 .at-history { display: grid; gap: 6px; font-size: 13px; }
 .at-hist { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-/* Agents vidéo : stratégies vues dans vos vidéos (pages/atelier.js) */
-.vs-list { display: grid; gap: 12px; margin-top: 10px; }
-.vs-list > p { margin: 0; }
+/* Études de l'Atelier : treize agents, une source à la fois (etudes.js) */
+.vs-list { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 12px; }
+.vs-overview > * { margin: 8px 0 0; }
 .vs-tags { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .vs-steps, .vs-rules, .vs-flags { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; font-size: 13.5px; }
-.vs-step, .vs-rule, .vs-flags li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.vs-steps li, .vs-rule, .vs-flags li { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+.vs-rules strong + span { margin-left: 8px; }
+.vs-rule strong + span { margin-left: 0; }
 .vs-rules p { margin: 2px 0 0; }
+.vs-sheet { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+.vs-outside { justify-content: flex-start; align-items: baseline; }
+.vs-idea { display: grid; gap: 4px; justify-items: start; text-align: left; white-space: normal; min-width: 150px; }
 .vs-proof { color: var(--ink-2); font-style: italic; overflow-wrap: anywhere; }
 .vs-table td:first-child { white-space: normal; min-width: 110px; }
 .vs-table td { vertical-align: top; }

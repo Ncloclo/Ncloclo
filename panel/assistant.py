@@ -25,6 +25,7 @@ l'itinéraire de chaque agent. PANEL_ASSISTANT_IA=false : aucune IA.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import unicodedata
@@ -48,6 +49,7 @@ from trendguard import (
     report_render,
 )
 from trendguard import market_watch as mw
+from trendguard.modele_local import conversation
 from trendguard.texte import decimales_prix, fr, fr_plain, jour, jour_heure
 
 from . import rachelle_en as en
@@ -2194,9 +2196,10 @@ class AIHelper:
     def _chat(self, name: str, system: str, messages: List[Dict[str, str]], out_tokens: Optional[int] = None,
               web: bool = False) -> Any:
         p, key, model = self._routes[name]
-        return modeles.chat_call(p, key, model, system, messages, post=self.post,
-                                 claude_factory=self.claude_factory, refusal=REFUSED, web=web,
-                                 out_tokens=out_tokens)
+        with conversation() if name == "local" else contextlib.nullcontext():   # les lectures de fond attendent
+            return modeles.chat_call(p, key, model, system, messages, post=self.post,
+                                     claude_factory=self.claude_factory, refusal=REFUSED, web=web,
+                                     out_tokens=out_tokens)
 
 
 DOC_MIN = 0.5           # part (pondérée) des mots de la question retrouvée dans un passage…

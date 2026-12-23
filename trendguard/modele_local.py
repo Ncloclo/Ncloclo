@@ -1,0 +1,182 @@
+"""Le modèle local (Ollama), écouté au fil de sa réponse (docs/MODELES.md).
+
+Sur ce PC sans carte graphique, une réponse prend d'une à cinq minutes, et la
+mémoire manque souvent : au 23/12/2026, 62 des 112 lectures de l'apprentissage
+continu avaient échoué, presque toutes au bout du délai, et ce que le modèle
+avait déjà écrit était perdu. Ici :
+
+- la réponse arrive mot à mot ; passé le délai, ce qui est écrit est gardé ;
+- une réponse JSON coupée est refermée après son dernier élément entier :
+  trois règles lues sur quatre valent mieux qu'aucune ;
+- sa longueur est vraiment bornée : le modèle ne peut pas tourner en rond ;
+- la conversation passe d'abord : il ne répond qu'à une demande à la fois, et
+  une lecture de fond (étude, apprentissage) s'arrête quand Rachelle a besoin
+  de lui, puis reprend.
+
+Confidentialité LOCAL_ONLY : aucune IA en ligne ne reçoit jamais ces textes.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+
+from . import market_watch as mw
+from . import modeles
+
+ANSWER = 700                         # jetons d'une réponse, au plus (la plus longue réponse entière mesurée : 562)
+SHARE = 0.6                          # part du contexte du modèle local donnée au texte à lire
+CUT = "coupee"                       # marque d'une réponse JSON coupée (délai ou longueur)
+Tokens = Tuple[Optional[int], Optional[int]]
+_TURN = threading.Condition()
+_TALKS = [0]                         # conversations qui attendent le modèle local, ou qui l'occupent
+_READING = threading.Lock()          # une lecture de fond à la fois : attendre n'use pas son délai
+
+
+class Interrupted(Exception):
+    """La conversation a besoin du modèle local : la lecture de fond s'arrête."""
+
+
+@contextlib.contextmanager
+def conversation() -> Iterator[None]:
+    """Le temps d'une question à Rachelle : les lectures de fond rendent le
+    modèle local et attendent qu'elle ait fini."""
+    with _TURN:
+        _TALKS[0] += 1
+    try:
+        yield
+    finally:
+        with _TURN:
+            _TALKS[0] -= 1
+            _TURN.notify_all()
+
+
+def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOUT,
+           opener: Callable[..., Any] = urllib.request.urlopen, clock: Callable[[], float] = time.monotonic,
+           leave: Callable[[], bool] = lambda: False) -> Tuple[str, Tokens, bool]:
+    """La réponse d'un serveur compatible (« chat/completions »), reçue mot à
+    mot : (texte, (jetons lus, écrits) s'ils sont donnés, entière ?). Passé
+    `timeout` secondes, ce qui est arrivé est rendu ; rien d'arrivé :
+    TimeoutError. `leave()` vrai : Interrupted."""
+    data = json.dumps(dict(body, stream=True, stream_options={"include_usage": True})).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"User-Agent": mw.UA, "Content-Type": "application/json"})
+    out: List[str] = []
+    usage: Dict[str, Any] = {}
+    whole = False
+    end = clock() + timeout
+    try:
+        with opener(req, timeout=timeout) as answer:
+            for raw in answer:
+                if leave():
+                    raise Interrupted                  # la connexion fermée arrête aussi le modèle
+                row = raw.decode("utf-8", "replace").strip()
+                if row == "data: [DONE]":
+                    break
+                if row.startswith("data:"):
+                    piece = json.loads(row[5:])
+                    if piece.get("error"):
+                        raise RuntimeError(str(piece["error"])[:200])
+                    usage = piece.get("usage") or usage
+                    for choice in piece.get("choices") or []:
+                        out.append(str((choice.get("delta") or {}).get("content") or ""))
+                        whole = whole or choice.get("finish_reason") == "stop"
+                if clock() >= end:
+                    break
+    except urllib.error.HTTPError as e:
+        raise mw.HttpError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
+    except TimeoutError:                               # plus rien n'arrive : ce qui est écrit suffit peut-être
+        pass
+    text = "".join(out)
+    if not text and not whole:
+        raise TimeoutError("timed out")
+    return text, (usage.get("prompt_tokens"), usage.get("completion_tokens")), whole
+
+
+def background(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOUT,
+               opener: Callable[..., Any] = urllib.request.urlopen,
+               clock: Callable[[], float] = time.monotonic) -> Tuple[str, Tokens, bool]:
+    """`listen` pour une lecture de fond : elle attend son tour, et recommence
+    quand une conversation l'a interrompue."""
+    with _READING:
+        while True:
+            with _TURN:
+                _TURN.wait_for(lambda: _TALKS[0] == 0, timeout=timeout)
+            try:
+                return listen(url, body, timeout, opener, clock, leave=lambda: _TALKS[0] > 0)
+            except Interrupted:
+                continue
+
+
+def mended(text: str) -> Tuple[Optional[Dict[str, Any]], bool]:
+    """L'objet JSON d'une réponse : (objet, entier ?). Une réponse coupée en
+    route est refermée après son dernier élément entier ; (None, False) si
+    rien ne se lit."""
+    a = text.find("{")
+    b = text.rfind("}")
+    if a < 0:
+        return None, False
+    try:
+        whole = json.loads(text[a:b + 1])
+        return (whole, True) if isinstance(whole, dict) else (None, False)
+    except ValueError:
+        pass
+    closers: List[str] = []                            # ce qui reste ouvert, du dehors au dedans
+    cuts: List[Tuple[int, str]] = []                   # (fin d'un élément entier, de quoi refermer)
+    quoted = escaped = False
+    for k in range(a, len(text)):
+        c = text[k]
+        if quoted:
+            quoted, escaped = (c != '"' or escaped), (c == "\\" and not escaped)
+        elif c == '"':
+            quoted = True
+        elif c in "{[":
+            closers.append("}" if c == "{" else "]")
+        elif c in "}]":
+            if not closers or closers.pop() != c:
+                break
+            cuts.append((k + 1, "".join(reversed(closers))))
+        elif c == ",":
+            cuts.append((k, "".join(reversed(closers))))
+    for at, rest in reversed(cuts):
+        try:
+            part = json.loads(text[a:at] + rest)
+        except ValueError:
+            continue
+        return (part, False) if isinstance(part, dict) and part else (None, False)
+    return None, False
+
+
+def _problem(text: str) -> str:
+    return "" if mended(text)[0] is not None else "réponse hors du format JSON demandé"
+
+
+def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str,
+               limit: int = ANSWER) -> Optional[Dict[str, Any]]:
+    """Une réponse JSON du modèle local (`limit` jetons au plus), sur le début
+    de `text` qui tient dans son contexte ; None s'il n'est pas là ou répond
+    mal. Une réponse coupée garde ses éléments entiers et porte la marque
+    CUT. Aucune IA en ligne ne peut recevoir ce texte (LOCAL_ONLY)."""
+    provider = modeles.local_provider(env)
+    if provider is None:
+        return None
+    part = text[:int(modeles.local_context(env) * modeles.CHARS_PER_TOKEN * SHARE)]
+
+    def call(m: modeles.ModelManifest) -> Tuple[str, Tokens]:
+        body = {"model": m.model, "max_tokens": limit, "response_format": {"type": "json_object"},
+                "messages": [{"role": "system", "content": system}, {"role": "user", "content": part}],
+                **modeles.LOCAL_NO_THINKING}
+        answer, tokens, _whole = background(provider.url, body)
+        return answer, tokens
+    try:
+        done = modeles.execute("atelier", (prompt_id, system), part, call, env=env, base_privacy="LOCAL_ONLY",
+                               models=[m for m in modeles.registry(env) if m.kind == "LOCAL"], verify=_problem)
+    except Exception:                                  # trace illisible, invite modifiée : réponse sans lui
+        return None
+    got, whole = mended(done.text) if done.ok else (None, False)
+    return got if got is None or whole else dict(got, **{CUT: True})

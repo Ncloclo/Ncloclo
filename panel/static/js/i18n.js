@@ -46,12 +46,18 @@ export function locale() {
 }
 
 // ---------- Dictionnaires ----------
+// Un nombre écrit à la française par le serveur (« −1 234,5 ») prend le point
+// et la virgule de la langue. « 1,234 » est laissé : le panneau l'a déjà écrit.
+const DOT = new Set(["en", "zh", "ar"]);
+const NUMBER = /^[+−-]?(?:\d+(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|0,\d+|\d+,(?:\d{1,2}|\d{4,}))$/;
+const dotted = (v) => v.replace(",", ".").replace(/[ \u00a0\u202f](?=\d{3})/g, ",");
+
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-function compile(dict) {
+function compile(dict, code) {
   const exact = new Map(), buckets = new Map(), loose = [];
   for (const [fr, out] of Object.entries(dict)) {
     if (!/\{\d+\}/.test(fr)) { exact.set(fr, out); continue; }
-    const order = [];
+    const order = [], quoted = [...fr.matchAll(/(« )?\{\d+\}( »)?/g)].map((m) => !!(m[1] && m[2]));
     const src = fr.split(/(\{\d+\})/).map((part) => {
       const m = /^\{(\d+)\}$/.exec(part);
       if (!m) return esc(part);
@@ -59,7 +65,7 @@ function compile(dict) {
       return "(.*?)";
     }).join("");
     const literal = fr.replace(/\{\d+\}/g, "").length;
-    const p = { rx: new RegExp("^" + src + "$", "s"), order, out, literal };
+    const p = { rx: new RegExp("^" + src + "$", "s"), order, quoted, out, literal };
     const head = fr.split(/\{\d+\}/)[0];
     if (head.length >= 2) {
       const k = head.slice(0, 2);
@@ -67,27 +73,49 @@ function compile(dict) {
       buckets.get(k).push(p);
     } else loose.push(p);
   }
-  return { exact, buckets, loose };
+  // Le modèle le plus précis d'abord : « {0} % sur la période » avant « {0} sur {1} ».
+  for (const list of [loose, ...buckets.values()]) list.sort((a, b) => b.literal - a.literal);
+  return { exact, buckets, loose, dot: DOT.has(code) };
 }
-// Un modèle ({0}…) ne vaut que pour un texte où sa partie fixe pèse : jamais
-// pour une phrase venue des données où il ne remplacerait qu'un mot (« aucun
-// achat tant que… »), ni quand une partie variable est une phrase française
-// que le dictionnaire ne connaît pas.
-function lookup(c, text) {
+// Un texte : son entrée exacte, une suite d'entrées (« a ; b »), ou un modèle
+// ({0}…) dont les parties variables se traduisent de la même façon. Un modèle
+// ne vaut que pour un texte où sa partie fixe pèse : jamais pour une phrase
+// venue des données où il ne remplacerait qu'un mot (« aucun achat tant
+// que… »), ni quand une partie variable est une phrase française que le
+// dictionnaire ne connaît pas (sauf entre « » : un nom, une citation).
+const DEEP = 6;                            // phrases imbriquées, au plus
+function lookup(c, text, depth = 0) {
   const hit = c.exact.get(text);
   if (hit !== undefined) return hit;
+  if (depth >= DEEP) return null;
+  const list = series(c, text, " ; ", "; ", depth);
+  if (list != null) return list;
   for (const p of [...(c.buckets.get(text.slice(0, 2)) || []), ...c.loose]) {
-    const m = p.rx.exec(text);
-    if (!m) continue;
-    const parts = m.slice(1), share = p.literal / text.length;
-    const raw = parts.some((v) => !c.exact.has(v.trim()) && FRENCH.test(v));
-    if (share < 0.2 || (raw && share < 0.5)) continue;
+    const m = p.rx.exec(text), share = p.literal / text.length;
+    if (!m || share < 0.1) continue;
+    const parts = m.slice(1), said = parts.map((v) => part(c, v, depth));
+    const known = said.some((v, k) => v != null && v !== parts[k]);     // une partie que le dictionnaire connaît
+    const raw = said.some((v, k) => v == null && !p.quoted[k]);
+    if ((!known && share < 0.2) || (raw && share < 0.5)) continue;
     return p.out.replace(/\{(\d+)\}/g, (_, n) => {
-      const v = parts[p.order.indexOf(Number(n))] ?? "";
-      return c.exact.get(v.trim()) ?? v;
+      const k = p.order.indexOf(Number(n));
+      return said[k] ?? parts[k] ?? "";
     });
   }
   return null;
+}
+// Une partie variable : traduite si le dictionnaire la connaît, telle quelle
+// si ce n'est pas du français (nombre, nom), null sinon.
+function part(c, v, depth) {
+  const key = v.trim();
+  if (c.dot && NUMBER.test(key)) return dotted(key);
+  return lookup(c, key, depth + 1) ?? series(c, key, ", ", ", ", depth) ?? (FRENCH.test(key) ? null : v);
+}
+// Une suite de morceaux, tous connus (ou pas du français) ; null sinon.
+function series(c, text, sep, joint, depth) {
+  if (!text.includes(sep)) return null;
+  const bits = text.split(sep), said = bits.map((b) => part(c, b, depth + 1));
+  return said.includes(null) || said.every((s, k) => s === bits[k]) ? null : said.join(joint);
 }
 async function load(code) {
   if (!clean(code)) return null;
@@ -311,8 +339,8 @@ function announce() {
 
 async function activate() {
   const [own, en] = await Promise.all([WRITTEN[target] ? load(target) : null, target === "en" ? null : load("en")]);
-  DICT = own ? compile(own) : null;
-  PIVOT = target === "en" ? DICT : en ? compile(en) : null;
+  DICT = own ? compile(own, target) : null;
+  PIVOT = target === "en" ? DICT : en ? compile(en, "en") : null;
   loadCache();
   document.documentElement.lang = target;
   document.documentElement.dir = RTL.has(target) ? "rtl" : "ltr";

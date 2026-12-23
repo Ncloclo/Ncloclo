@@ -2,11 +2,13 @@
 sources inventées, un marché inventé, et les passages d'une vraie vidéo."""
 
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 
 from trendguard import etude_briques as briques
+from trendguard import etude_contradicteur as contradicteur
 from trendguard import etude_lecture as lecture
 from trendguard import etude_regles as regles
 
@@ -28,6 +30,7 @@ EN = """[langue reconnue : en]
 DOC = """J'achète quand le prix casse le plus haut des 20 derniers jours
 et que la moyenne mobile 50 est au-dessus de la moyenne mobile 200.
 Je vends sous le plus bas des 10 derniers jours."""
+RECIPE = "Faites revenir les oignons dix minutes.\nAjoutez le riz, puis le bouillon.\nServez chaud."
 
 
 def synthetic(seed=7, names=("btc", "eth", "xrp", "doge")):
@@ -41,6 +44,35 @@ def synthetic(seed=7, names=("btc", "eth", "xrp", "doge")):
         close[a] = 100 * np.exp(np.cumsum(drift + rng.normal(0, 0.035 + 0.005 * k, len(idx))))
     close = pd.DataFrame(close, index=idx)
     return close, pd.DataFrame(1e8, index=idx, columns=list(names))
+
+
+def local_model(entree=(), sortie=(), remarques=(), auteur="suit", citation=""):
+    """Un modèle local d'essai : à l'analyste, il répond ces règles ; au
+    contradicteur, ce que l'auteur en fait. `demandes` : ce qu'il a reçu."""
+    def ask(system, text):
+        ask.demandes.append((system, text))
+        if system == contradicteur.SYSTEM:
+            return {"citation": citation, "auteur": auteur, "sens": "inconnu", "conditions": []}
+        return {"entree": list(entree), "sortie": list(sortie), "remarques": list(remarques)}
+    ask.demandes = []
+    return ask
+
+
+def add_media(lib, name, kind, text):
+    """Un fichier de la bibliothèque déjà lu : `text`, sa transcription ou le
+    texte lu dans l'image."""
+    with open(lib.path("fichiers", "essai-" + name), "wb") as fh:
+        fh.write(b"octets de " + name.encode("utf-8"))
+    e = lib._new(name=name, kind=kind, file="essai-" + name, status="lu")
+    return lib._update(e["id"], **lib._write_text(e["id"], text))
+
+
+def ffmpeg(cmd, **kw):
+    """Un FFmpeg d'essai : trois vues différentes, une par minute."""
+    if "-skip_frame" in cmd:
+        small = np.random.default_rng(1).integers(0, 255, (3, 36, 64), np.uint8)
+        return SimpleNamespace(stdout=small.tobytes(), stderr=b"pts_time:0\npts_time:60\npts_time:120\n")
+    return SimpleNamespace(stdout=b"image a " + cmd[cmd.index("-ss") + 1].encode(), stderr=b"")
 
 
 def read(text):

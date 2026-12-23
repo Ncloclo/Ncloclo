@@ -18,7 +18,8 @@ Greffes permises (liste fermée, MODES) :
    avec une marge qui grandit avec le nombre d'idées déjà essayées (5 %
    jusqu'à 10 idées, 7 % jusqu'à 30, 10 % jusqu'à 100, 12 % au-delà : sur
    beaucoup d'essais, l'un finit par mieux faire par hasard), en gardant au
-   moins 80 % du rendement ;
+   moins 80 % du rendement. Les idées classiques de docs/GREFFES.md, essayées
+   sur les mêmes données, comptent toujours parmi elles ;
 3. frais doublés : encore meilleur sur les deux époques ;
 4. crises : ne pas perdre plus que la règle dans les crises passées, garder
    90 % des grandes hausses (celles de l'évolution encadrée) ;
@@ -37,7 +38,8 @@ puis votre accord. Rien ne change jamais seul dans le bot.
 
 La mémoire des idées (`data_atelier/strategies/idees.json`) garde chaque idée
 essayée, ses sources et son résultat : elle n'est pas refaite pour rien, elle
-fixe la marge exigée, et elle dit ce que plusieurs sources ont en commun.
+fixe la marge exigée, et elle dit ce que plusieurs sources ont en commun. Une
+idée « à étudier » est jugée de nouveau quand la marge exigée grandit.
 """
 
 from __future__ import annotations
@@ -64,6 +66,7 @@ NEAR = (0.8, 1.25)                   # voisins d'un nombre (plateau)
 SIMS, BLOCK = 1000, 30               # tirages appariés : histoires rejouées, jours par bloc
 PAIRED = 90.0                        # part des histoires où l'idée doit faire mieux, en %
 SHADOW_DAYS = 90                     # suivi en argent fictif : jours avant d'en dire quelque chose
+MOST = 24                            # idées essayées d'une même source, au plus (un livre en dit des dizaines)
 Trial = Tuple[str, bool, str]
 
 MODES: Dict[str, Tuple[str, ...]] = {
@@ -74,6 +77,8 @@ MODES: Dict[str, Tuple[str, ...]] = {
     "bollinger_haute": ("filtre", "porte"),
     "macd_haussier": ("filtre", "porte"),
     "momentum_positif": ("filtre", "porte"),
+    # Un volume fort ne dit pas dans quel sens va le prix : un filtre seulement.
+    "volume_fort": ("filtre",),
     # Un creux ne se produit pas le jour d'une cassure : pas de filtre.
     "rsi_sous": ("porte",),
     "bollinger_basse": ("porte",),
@@ -175,6 +180,17 @@ def same_as_rule(idea: Idea) -> bool:
     now = {"cassure": ("jours", p.breakout_n), "stop_volatilite": ("multiple", p.init_stop_atr),
            "suiveur_volatilite": ("multiple", p.trail_atr)}.get(idea.type)
     return idea.mode == "reglage" and now is not None and q.get(now[0]) == now[1]
+
+
+def classics() -> List[Idea]:
+    """Les idées classiques : toutes les greffes de la liste fermée, à la
+    valeur usuelle, sauf le réglage que le bot a déjà (stop initial à 3 × la
+    volatilité). Étude du 23/12/2026 : research/greffes.py."""
+    out = []
+    for kind, modes in MODES.items():
+        vals, _ok = briques.checked(kind, {}, {})
+        out += [Idea(kind, tuple(vals.items()), mode) for mode in modes]
+    return [idea for idea in out if not same_as_rule(idea)]
 
 
 def neighbours(idea: Idea) -> List[Idea]:
@@ -280,7 +296,8 @@ class Bench:
             return cols, reg
         for name in extra:
             if name not in self._pre:
-                self._pre[name] = {a: rejeu.column(self.close[a].astype(float), name).values for a in cols}
+                self._pre[name] = {a: rejeu.column(self.close[a].astype(float), name, self.volume.get(a)).values
+                                   for a in cols}
         return {a: dict(c, **{n: self._pre[n][a] for n in extra}) for a, c in cols.items()}, reg
 
     def run(self, idea: Optional[Idea], start: str, end: str, stress: bool = False,
@@ -362,7 +379,7 @@ def trial_plateau(b: Bench, idea: Idea, tried: int) -> Trial:
         if any(_calmar(b.period(nb, k)) < evolution.PLATEAU_KEEP * _calmar(b.period(None, k)) for k in (0, 1)):
             weak.append(nb.text)
     return ("Plateau", not weak, f"{len(near) - len(weak)} voisin(s) solide(s) sur {len(near)}"
-            + (" ; fragiles : " + " | ".join(weak) if weak else ""))
+            + (f" (fragiles : {' ; '.join(weak)})" if weak else ""))
 
 
 def helped_most(b: Bench, idea: Idea) -> str:
@@ -475,7 +492,7 @@ class Memory:
         self.path = os.path.join(folder, MEMORY)
 
     def load(self) -> Dict[str, Any]:
-        d = autonomy.read_json(self.path)
+        d = autonomy.read_to_rewrite(self.path)
         return d if isinstance(d.get("idees"), dict) else {"idees": {}}
 
     @staticmethod
@@ -492,9 +509,16 @@ class Memory:
         """Une source retirée de la bibliothèque : ses idées restent essayées
         (elles comptent pour la marge), sans son nom."""
         d = self.load()
-        for r in d["idees"].values():
-            r["sources"] = [s for s in r.get("sources", []) if s.get("id") != source]
-        self.save(d)
+        mine = [r for r in d["idees"].values() if any(s.get("id") == source for s in r.get("sources") or [])]
+        for r in mine:
+            r["sources"] = [s for s in r["sources"] if s.get("id") != source]
+        if mine:
+            self.save(d)
+
+    def tried(self, more: Sequence[Idea] = ()) -> int:
+        """Combien d'idées ont été essayées sur ces données : celles des
+        sources, les classiques, et `more`. La marge exigée en dépend."""
+        return len(set(self.load()["idees"]) | {idea.key for idea in classics()} | {idea.key for idea in more})
 
     def items(self) -> List[Dict[str, Any]]:
         """Les idées essayées, la plus proche de l'exigence d'abord."""
@@ -503,18 +527,23 @@ class Memory:
 
 def improve(elements: Sequence[Dict[str, Any]], b: Bench, memory: Memory, source: Dict[str, str], today: str,
             tell: Optional[Callable[[str], None]] = None) -> Dict[str, Any]:
-    """Les idées d'une source, greffées une à une sur la règle du bot :
-    résultats (repris de la mémoire quand rien n'a changé), marge exigée et
-    verdict. Écrit la mémoire après chaque idée : une coupure ne perd rien."""
-    mine = ideas_of(elements)
+    """Les idées d'une source (MOST au plus, les premières dites), greffées
+    une à une sur la règle du bot : résultats (repris de la mémoire quand rien
+    n'a changé), marge exigée et verdict. Écrit la mémoire après chaque idée :
+    une coupure ne perd rien."""
+    every = ideas_of(elements)
+    mine = every[:MOST]
     d = memory.load()
     stamp = Memory.stamp(b)
     if d.get("mesure") != stamp:                       # données, règle ou épreuves changées : à remesurer
         for r in d["idees"].values():
             r["a_refaire"] = True
         d["mesure"] = stamp
-    known = d["idees"]
-    tried = len(set(known) | {idea.key for idea, _el in mine})
+    known, tried = d["idees"], memory.tried([idea for idea, _el in mine])
+    # Une idée retenue sous une marge plus faible est jugée de nouveau.
+    for r in known.values():
+        if r.get("code") == "a_etudier" and margin(tried) > margin(int(r.get("essayees") or 0)):
+            r["a_refaire"] = True
     results, fresh = [], 0
     for k, (idea, el) in enumerate(mine):
         old = known.get(idea.key)
@@ -525,7 +554,8 @@ def improve(elements: Sequence[Dict[str, Any]], b: Bench, memory: Memory, source
             new["sources"] = (old or {}).get("sources", [])
             new["premiere"] = (old or {}).get("premiere") or today
             new["mesuree"] = today
-            old, fresh = new, fresh + 1
+            fresh += old is None
+            old = new
         if not any(s.get("id") == source["id"] for s in old["sources"]):
             old["sources"].append({"id": source["id"], "nom": source["nom"], "date": today})
         known[idea.key] = old
@@ -536,8 +566,8 @@ def improve(elements: Sequence[Dict[str, Any]], b: Bench, memory: Memory, source
     if b.unseen is not None:
         name, start, end = b.unseen
         reference[name] = rejeu.summary(b.run(None, start, end).metrics, start, end)
-    return {"essais": results, "nouvelles": fresh, "essayees": tried, "marge": margin(tried) * 100,
-            "reference": reference, "verdict": verdict(results)}
+    return {"essais": results, "nouvelles": fresh, "laissees": len(every) - len(mine), "essayees": tried,
+            "marge": margin(tried) * 100, "reference": reference, "verdict": verdict(results)}
 
 
 def verdict(results: Sequence[Dict[str, Any]]) -> Dict[str, Any]:

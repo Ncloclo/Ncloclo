@@ -112,6 +112,31 @@ def read_json(path: str) -> Dict[str, Any]:
         return {}
 
 
+def read_to_rewrite(path: str, attempts: int = 10) -> Dict[str, Any]:
+    """Comme read_json, pour un fichier que l'on va réécrire : pris à tort
+    pour vide, il serait effacé par l'écriture suivante. Refusé par Windows
+    pendant qu'un autre process l'écrit, il est redemandé (10 fois, toutes les
+    50 ms), puis l'erreur remonte ; abîmé, il est mis de côté (« .abime »)."""
+    for k in range(attempts):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except FileNotFoundError:
+            return {}
+        except ValueError:
+            data = None
+        except OSError:
+            if k == attempts - 1:
+                raise
+            time.sleep(0.05)
+            continue
+        if isinstance(data, dict):
+            return data
+        break
+    os.replace(path, path + ".abime")
+    return {}
+
+
 def write_json(path: str, data: Dict[str, Any], attempts: int = 10) -> None:
     """Écriture atomique (état du superviseur, de l'évolution, du rapport).
     Sous Windows, remplacer un fichier qu'un autre process lit à cet instant

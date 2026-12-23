@@ -32,12 +32,14 @@ from .etude_motifs import (
     negated,
     num,
     role_of,
+    shown,
     used,
 )
 
 PASSAGE = 3500                       # caractères d'un passage donné au modèle local (il lit mieux un texte court)
 MAX_PASSAGES = 40                    # passages lus par le modèle local, au plus (une demi-heure sur ce PC)
 OVERLAP = 2                          # lignes reprises d'un passage au suivant
+APART = 4                            # lignes d'écart : la même règle, dite une autre fois
 
 # ══════════════════════════════════════════════════════════════════════
 # Ce que le juge signale : cadence, levier, martingale, promesses, stop
@@ -55,6 +57,29 @@ TF_RULES = (
     (motif(r"\bscalp\w*"), "1m", False),
     (motif(r"\b(?:day[\s-]*trad\w*|intraday|intra[\s-]*journali\w*|intra[\s-]*day)\b"), "intraday", False),
 )
+UNIT = {"m": (1, "min"), "h": (60, "h"), "d": (1440, "jour"), "w": (10080, "semaine")}   # minutes, nom
+
+
+def _unit(code: str) -> Tuple[float, str]:
+    m = re.fullmatch(r"(\d+)([mhdw])", code)
+    if not m:
+        return 720.0, code                        # « intraday » : une demi-journée
+    minutes, name = UNIT[m.group(2)]
+    return int(m.group(1)) * minutes, f"{m.group(1)} {name}"
+
+
+def unit_name(code: str) -> str:
+    """Une unité de temps en mots : « 5m » → « 5 min », « 1d » → « 1 jour »."""
+    return _unit(code)[1]
+
+
+def units_said(sig: Dict[str, Any]) -> List[str]:
+    """Les unités de temps dites, la plus dite d'abord ; à égalité, la plus
+    courte : une source multi-unités prend sa direction en 4 h et ses entrées
+    en 5 min (vraie vidéo, 22/12/2026)."""
+    return sorted(sig["unites"], key=lambda u: (-sig["unites"][u], _unit(u)[0]))
+
+
 LEV_RX = motif(r"(?:effet\s+de\s+levier|levier|leverage[d]?)(?P<gap>[^\d]{0,15}?)(?:x\s*|×\s*)?(\d{1,3})\s*(?:x|×|fois)?\b")
 LEV_X = (motif(r"\b[x×]\s?(\d{1,3})\b"), motif(r"\b(\d{1,3})\s?[x×](?!\s*(?:l'|le\s+|la\s+|les?\s+|the\s+)?"
                                             r"(?:atr|volatilit))"))
@@ -71,7 +96,7 @@ PROMISE = motif(r"garanti\w*|sans\s+(?:aucun\s+)?risques?|z[ée]ro\s+risque|risk
 NEGATION = motif(r"\b(?:pas|aucune?|rien|ni|not|no|nothing|nobody|isn't|aren't|n'est|n'existe|ne\s+\w+\s+pas)\b")
 NO_STOP = motif(r"pas\s+(?:de|besoin\s+de)\s+stop|sans\s+stop|aucun\s+stop|jamais\s+de\s+stop|no\s+stop(?:[\s-]*loss)?"
               r"|without\s+(?:a\s+|any\s+)?stop|never\s+use\s+(?:a\s+)?stop|don'?t\s+(?:use|need)\s+(?:a\s+)?stop")
-# Le stop dont parle la vidéo, même quand aucune brique ne le dit (« juste
+# Le stop dont parle la source, même quand aucune brique ne le dit (« juste
 # au-dessus de ma bougie de réjection ») ; « la chasse aux stops » n'en est pas un.
 STOP_SAID = motif(r"stop[\s-]*loss|(?<![\w-])sl\b|(?:mon|ton|votre|notre|son|leur|le|un|my|your|our|their|the|a)\s+"
                 r"stop\b(?!\s*(?:hunt|des\s|de\s+chasse))|(?:plac\w*|mettre|mets|met|mettez|set|put)\s+"
@@ -142,6 +167,13 @@ def _signals(t: str, around: str, line: Line, sig: Dict[str, Any]) -> None:
 # L'analyste (motifs)
 # ══════════════════════════════════════════════════════════════════════
 
+def described(kind: str, numbered: bool, t: str, pos: int, prev: str) -> bool:
+    """Ce que décrit le modèle de vision est-il une règle ? « Le prix est
+    au-dessus de la moyenne mobile 200 » dit ce que montre le graphique : il
+    faut le réglage, et l'achat ou la vente (« ACHAT : au-dessus de… »)."""
+    return numbered and (kind in OWN_ROLE or role_of(t, pos, prev) is not None)
+
+
 def _read(line: Line, t: str, prev: str, i: int) -> List[Dict[str, Any]]:
     """Les règles que les motifs lisent dans un texte, avec leur preuve."""
     out: List[Dict[str, Any]] = []
@@ -149,8 +181,8 @@ def _read(line: Line, t: str, prev: str, i: int) -> List[Dict[str, Any]]:
         for kind, params, said, pos, note in detect(t, prev):
             if note != FORBIDDEN_BELOW and not affirmed(kind, said, t, pos, prev):
                 continue                               # « pas de MACD », « MACD ; » : pas une règle
-            if line.source == "vision" and not any(said.values()):
-                continue                               # un indicateur nommé sans réglage par le modèle de vision
+            if line.source == "vision" and not described(kind, any(said.values()), t, pos, prev):
+                continue                               # le modèle de vision décrit un graphique, pas une règle
             vals, ok = checked(kind, params, said)
             if any(said.get(k) and not ok[k] for k in ok):
                 continue                               # nombre dit hors des bornes : mal lu, écarté
@@ -335,6 +367,15 @@ def from_model(js: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[str]]:
 
 
 NUM_TOKEN = re.compile(r"(?<![\d.,])(\d{1,4}(?:[.,]\d{1,2})?)(?![\d])")
+# Pourquoi le vérificateur écarte une règle du modèle (et etude_briques.LOOSE).
+WHY = {
+    "sens": "dite seulement pour l'autre sens (achat ou vente) : écartée",
+    "niee": "dite seulement à la forme négative ou comme une supposition : écartée",
+    "vision": "vue par le modèle de vision, sans son réglage ou sans dire quand agir : écartée",
+    "citee": "indicateur cité sans dire quand agir : écartée",
+    "trace": "aucune trace dans la source : écartée (le modèle l'a peut-être inventée)",
+    "motifs": "la même phrase est lue autrement par les motifs : écartée",
+}
 
 
 def numbers(t: str) -> Set[float]:
@@ -345,15 +386,17 @@ def numbers(t: str) -> Set[float]:
 def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
            found: Sequence[Dict[str, Any]] = ()) -> Tuple[Optional[Dict[str, Any]], str]:
     """Le vérificateur : une brique du modèle n'est gardée que si ses motifs
-    paraissent dans la vidéo avec leur unité (l'ATR ou la volatilité pour un
+    paraissent dans la source avec leur unité (l'ATR ou la volatilité pour un
     multiple, « % » pour un pourcentage, un verbe de sortie pour une durée,
-    un franchissement pour une cassure ; avec un de ses nombres dans ce que
-    décrit le modèle de vision), à la forme affirmative, dans une phrase qui
-    dit un de ses nombres ou s'en sert (« MACD ; » dans une liste ne fait pas
-    une règle), du bon sens (achat ou vente), et si les motifs (found) ne
-    lisent pas cette phrase comme une autre brique de la même famille. Chacun de ses
-    nombres doit y être dit dans la même phrase que ces motifs (deux lignes
-    au plus avant ou après), sinon il prend la valeur usuelle. La preuve est
+    un franchissement pour une cassure ; avec un de ses nombres, et l'achat ou
+    la vente, dans ce que décrit le modèle de vision), à la forme affirmative,
+    dans une phrase qui dit quoi en faire (« MACD ; » dans une liste, « SMA
+    200 close » au coin d'un graphique ne font pas une règle), du bon sens
+    (achat ou vente), et si les motifs (found) ne lisent pas cette phrase
+    autrement : une autre brique de la même famille, ou d'autres nombres.
+    Chacun de ses nombres doit y être dit dans la même phrase que ces motifs
+    (deux lignes au plus avant ou après), sinon il prend la valeur usuelle. La
+    preuve est
     la phrase qui dit ses nombres, sinon celle qui reprend le plus la
     citation du modèle : en entier quand Whisper l'a coupée (« un MSS
     haussier » / « avant une cassure » / « d'un sommet »)."""
@@ -369,16 +412,17 @@ def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
         prev = context(lines, norm, i)
         ms = [m for m in said_here if i in sure or not (negated(t, m.start()) or forbidden(t, m.start()))]
         denied = denied or not ms
-        if ms and lines[i].source == "vision" and not wanted & numbers(t):
-            unset = True                           # le modèle de vision nomme l'indicateur, pas son réglage
-            continue
-        if ms and i not in sure:
+        if ms and i not in sure and lines[i].source == "vision":
+            ms = [m for m in ms if described(el["type"], bool(wanted & numbers(t)), t, m.start(), prev)]
+            unset = unset or not ms
+        elif ms and i not in sure:
             span = _sentence(lines, norm, i)
             whole, at0 = " ".join(norm[j] for j in span), sum(len(norm[j]) + 1 for j in span if j < i)
-            if not wanted & numbers(whole):
-                before = context(lines, norm, span.start)
-                ms = [m for m in ms if re.search(r"\d", m.group(0)) or used(whole, at0 + m.start(), before)]
-                named = named or not ms            # cité sans nombre ni emploi
+            before, own = context(lines, norm, span.start), el["type"] in OWN_ROLE
+            told = bool(wanted & numbers(whole))
+            ms = [m for m in ms if (own or not shown(whole, at0 + m.start(), before)
+                                    if told or re.search(r"\d", m.group(0)) else used(whole, at0 + m.start(), before))]
+            named = named or not ms                # cité sans nombre ni emploi, ou seulement montré
         roles = [None if el["type"] in OWN_ROLE else role_of(t, m.start(), prev) for m in ms]
         if roles and all(r is not None and r != b.role for r in roles):
             other_way = True                       # dite, mais pour l'autre sens
@@ -386,13 +430,9 @@ def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
             hits.append(i)
     if not hits:
         loose, why = LOOSE.get(el["type"], (None, ""))
-        return None, ("dite seulement pour l'autre sens (achat ou vente) : écartée" if other_way
-                      else "dite seulement à la forme négative ou comme une supposition : écartée" if denied
-                      else "vue seulement par le modèle de vision, sans son réglage : écartée" if unset
-                      else "indicateur cité sans dire quand agir : écartée" if named
-                      else why if loose is not None and any(
-                          not negated(t, m.start()) for t in norm for m in loose.finditer(t))
-                      else "aucune trace dans la vidéo : écartée (le modèle l'a peut-être inventée)")
+        near_miss = loose is not None and any(not negated(t, m.start()) for t in norm for m in loose.finditer(t))
+        return None, (WHY["sens"] if other_way else WHY["niee"] if denied else WHY["vision"] if unset
+                      else WHY["citee"] if named else why if near_miss else WHY["trace"])
     near = sorted({j for i in hits for j in _sentence(lines, norm, i)})
     nums = numbers(" ".join(norm[j] for j in near))
     said = {k: any(abs(v - x) < 1e-9 for x in nums) for k, v in el["params"].items()}
@@ -410,10 +450,12 @@ def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
         return (sum(v in at(i) for v in mine), sum(v in close for v in mine), len(cite & set(documents.words(norm[i]))))
     best = max(hits, key=lambda i: (score(i), -i))
     family = FAMILY.get(el["type"])
-    read = {f["type"] for f in found
-            if f["ligne"] == best and family is not None and FAMILY.get(f["type"]) == family}
-    if read and el["type"] not in read:
-        return None, "la même phrase est lue autrement par les motifs : écartée"
+    read = [f for f in found if f["ligne"] == best and family is not None and FAMILY.get(f["type"]) == family]
+    twin = [f for f in read if f["type"] == el["type"] and all(f["params"][k] == v for k, v in vals.items() if ok[k])]
+    if read and not twin:
+        return None, WHY["motifs"]                 # une autre brique, ou d'autres nombres
+    if twin and not any(f["params"] == vals for f in twin):
+        vals, ok = dict(twin[0]["params"]), dict(twin[0]["dit"])          # lue en entier par les motifs
     line = lines[best]
     span = _sentence(lines, norm, best)
     if len(span) > 1:                            # la phrase coupée par Whisper, en entier
@@ -424,14 +466,20 @@ def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
 
 def merge(found: List[Dict[str, Any]], checked_els: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Les deux analystes réunis : une brique par genre et par réglage ; à
-    réglages différents, la plus « dite » d'abord."""
+    réglages différents, la plus « dite » d'abord. `fois` : à combien
+    d'endroits la source la dit (APART lignes d'écart au moins)."""
     out: Dict[Tuple[str, Tuple[Tuple[str, float], ...]], Dict[str, Any]] = {}
+    spots: Dict[Any, List[int]] = {}
     for el in found + checked_els:
         key = (el["type"], tuple(sorted(el["params"].items())))
+        spots.setdefault(key, []).append(int(el["ligne"]))
         old = out.get(key)
         if old is None:
             out[key] = dict(el)
         elif old["par"] != el["par"]:
             old["par"] = "motifs et modèle local"
             old["dit"] = {k: old["dit"].get(k, False) or el["dit"].get(k, False) for k in old["params"]}
+    for key, el in out.items():
+        at = sorted(set(spots[key]))
+        el["fois"] = 1 + sum(1 for a, b in zip(at, at[1:]) if b - a >= APART)
     return sorted(out.values(), key=lambda e: (e["ligne"], e["pos"], -sum(e["dit"].values())))

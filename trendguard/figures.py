@@ -15,13 +15,14 @@ from __future__ import annotations
 
 import dataclasses
 import io
-import os
 import posixpath
 import re
 import subprocess
 import zipfile
 from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Tuple
 from xml.etree import ElementTree
+
+import numpy as np
 
 MIN_SIDE = 160                       # pixels : plus petit, c'est une icône ou un logo
 MIN_AREA = 60_000
@@ -31,8 +32,12 @@ MAX_PAGES = 1000                     # pages d'un PDF parcourues à la recherche
 PER_PAGE = 8                         # images lues d'une même page
 SCAN_TEXT = 40                       # caractères : une page qui en porte moins n'a pas de texte à elle
 SCAN_SIDE = 500                      # pixels : une page scannée est au moins de cette taille
-MAX_FRAMES = 12                      # images tirées d'une vidéo, au plus
-FRAME_GAP = 20.0                     # secondes entre deux images d'une vidéo, au moins
+MAX_FRAMES = 36                      # images tirées d'une vidéo, au plus (2 s de lecture chacune)
+FRAME_GAP = 20.0                     # secondes entre deux images d'une vidéo, à intervalles réguliers
+VIEW = (64, 36)                      # une vue réduite, en gris, pour comparer les images clés
+NEW_VIEW = 2.0                       # écart moyen (sur 255) : en dessous, c'est la même vue
+PLAIN = 4.0                          # écart-type d'une image unie (écran noir, fondu) : rien à lire
+FRAME_SIDE = 1280                    # pixels de large d'une image tirée d'une vidéo
 MEDIA = re.compile(r"^(?:word|ppt|xl)/media/|^Pictures/|\.(?:png|jpe?g|gif|webp|bmp|tiff?)$", re.I)
 
 
@@ -49,14 +54,14 @@ class Figure:
 Candidate = Tuple[str, str, int, int, Callable[[], bytes]]
 
 
-def png(data: bytes) -> Optional[Tuple[bytes, int, int]]:
-    """Une image en PNG, trois couleurs, MAX_SIDE pixels au plus ; None si
+def png(data: bytes, side: int = MAX_SIDE) -> Optional[Tuple[bytes, int, int]]:
+    """Une image en PNG, trois couleurs, `side` pixels au plus ; None si
     Pillow ne sait pas la lire."""
     from PIL import Image
     try:
         with Image.open(io.BytesIO(data)) as raw:
             im = raw.convert("RGBA").convert("RGB") if raw.mode in ("P", "LA", "PA") else raw.convert("RGB")
-        im.thumbnail((MAX_SIDE, MAX_SIDE))
+        im.thumbnail((side, side))
         out = io.BytesIO()
         im.save(out, "PNG")
     except Exception:                                  # format inconnu, image abîmée ou démesurée : laissée
@@ -210,31 +215,56 @@ def video_duration(path: str, run: Callable[..., Any] = subprocess.run) -> Optio
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else None
 
 
-def frame_times(duration: float, moments: List[float], n: int = MAX_FRAMES, gap: float = FRAME_GAP) -> List[float]:
-    """Instants des images : d'abord ceux où une règle est dite (deux
-    secondes après, le temps que le graphique s'affiche), puis à intervalles
-    réguliers ; `gap` secondes entre deux images au moins."""
-    chosen: List[float] = []
+def views(path: str, run: Callable[..., Any] = subprocess.run) -> Tuple[List[float], np.ndarray]:
+    """Les images clés d'une vidéo, réduites et en gris : (instants, images).
+    Une vidéo de 23 minutes se parcourt ainsi en deux secondes. Vides si
+    FFmpeg n'en rend aucune."""
+    w, h = VIEW
+    r = run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "info", "-skip_frame", "nokey", "-i", path, "-an",
+             "-sn", "-vf", f"scale={w}:{h}:flags=area,format=gray,showinfo", "-fps_mode", "passthrough", "-f",
+             "rawvideo", "-"], capture_output=True, timeout=900)
+    times = [float(x) for x in re.findall(r"pts_time:\s*(\d+(?:\.\d+)?)", (r.stderr or b"").decode("utf-8", "replace"))]
+    n = min(len(times), len(r.stdout or b"") // (w * h))
+    small = np.frombuffer((r.stdout or b"")[: n * w * h], np.uint8).reshape(n, h, w).astype(np.float32)
+    return times[:n], small
 
-    def free(t: float) -> bool:
-        return 0 <= t < duration and all(abs(t - c) >= gap for c in chosen)
+
+def choose(times: List[float], small: np.ndarray, moments: List[float], n: int = MAX_FRAMES) -> List[float]:
+    """Les instants à regarder : d'abord ceux où une règle est dite (la moitié
+    au plus), puis, une à une, la vue la plus différente de toutes celles déjà
+    prises : chaque graphique et chaque schéma une fois, le visage du
+    présentateur une seule fois. Les images unies sont laissées."""
+    kept = [k for k in range(len(times)) if float(small[k].std()) >= PLAIN]
+    if not kept:
+        return []
+    at = np.array([times[k] for k in kept])
+    pictures = small[kept]
+    chosen: List[int] = []
     for t in moments:
-        if len(chosen) >= n // 2:
-            break
-        t = min(t + 2.0, max(0.0, duration - 0.5))
-        if free(t):
-            chosen.append(t)
-    k = n - len(chosen)
-    for j in range(k):
-        t = (j + 0.5) * duration / k
-        if free(t):
-            chosen.append(t)
-    return sorted(chosen)[:n]
+        # Le graphique s'affiche souvent juste après les mots.
+        k = int(min(np.searchsorted(at, t), len(at) - 1))
+        if k not in chosen and len(chosen) < n // 2:
+            chosen.append(k)
+    if not chosen:
+        chosen.append(int(pictures.std(axis=(1, 2)).argmax()))
+    far = np.min([np.abs(pictures - pictures[k]).mean(axis=(1, 2)) for k in chosen], axis=0)
+    while len(chosen) < n and float(far.max()) >= NEW_VIEW:
+        k = int(far.argmax())
+        chosen.append(k)
+        far = np.minimum(far, np.abs(pictures - pictures[k]).mean(axis=(1, 2)))
+    return sorted(float(at[k]) for k in chosen)
 
 
-def grab(path: str, at: float, out: str, run: Callable[..., Any] = subprocess.run) -> bool:
-    """Une image de la vidéo à `at` secondes (FFmpeg, 1 280 pixels de large au plus)."""
-    run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-ss", f"{at:.1f}", "-i", path,
-         "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-y", out], check=True, timeout=180,
-        capture_output=True)
-    return os.path.exists(out) and os.path.getsize(out) > 0
+def frame_times(duration: float, n: int = MAX_FRAMES, gap: float = FRAME_GAP) -> List[float]:
+    """Des instants à intervalles réguliers, `gap` secondes au moins : le
+    repli quand les images clés d'une vidéo ne se lisent pas."""
+    k = max(1, min(n, int(duration // gap)))
+    return [(j + 0.5) * duration / k for j in range(k)] if duration > 0 else []
+
+
+def grab(path: str, at: float, run: Callable[..., Any] = subprocess.run) -> bytes:
+    """Une image de la vidéo à `at` secondes, en JPEG (vide si elle manque)."""
+    r = run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-ss", f"{at:.3f}", "-i", path, "-frames:v", "1",
+             "-vf", f"scale='min({FRAME_SIDE},iw)':-2", "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "-"],
+            capture_output=True, timeout=180)
+    return bytes(r.stdout or b"")

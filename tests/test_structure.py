@@ -44,6 +44,17 @@ def test_dependencies_go_one_way():
     assert not wrong, wrong
 
 
+def test_every_script_of_the_panel_opens_without_the_network():
+    """sw.js garde l'interface pour l'ouvrir hors ligne : un script oublié la
+    laisserait blanche. Les langues au dictionnaire partiel se chargent à la
+    demande."""
+    static = ROOT / "panel" / "static"
+    shell = (static / "sw.js").read_text(encoding="utf-8")
+    scripts = {"/" + p.relative_to(static).as_posix() for p in (static / "js").rglob("*.js")}
+    scripts -= {f"/js/i18n/{lang}.js" for lang in ("ar", "de", "es", "pt", "ru", "zh")}
+    assert not {s for s in scripts if f'"{s}"' not in shell}
+
+
 def test_every_module_says_what_it_is_for():
     missing = [path.relative_to(ROOT).as_posix() for _pkg, path, tree in _modules(*ALLOWED)
                if ast.get_docstring(tree) is None]

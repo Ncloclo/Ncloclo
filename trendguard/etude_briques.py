@@ -71,6 +71,11 @@ MEAN_PROOF = motif(r"retour\s+(?:à|a|sur|vers)\s+(?:la\s+)?moyenne|mean\s+rever
                  r"|middle)|middle\s+(?:band|line)|m[ée]diane\s+(?:de\s+|des\s+)(?:bollinger|bandes)"
                  r"|moyennes?\s+mobiles?|moving\s+averages?")
 LOW_PROOF = motif(r"plus\s+bas|lowest|\blows?\b|canal|channel|donchian|creux")
+# « Un volume supérieur à sa moyenne 20 jours », « twice the average volume » :
+# le volume et une moyenne dans la même phrase.
+VOLUME = r"(?:\bvolumes?\b|\bvol\b)"
+AVERAGE = r"(?:\bmoyennes?\b|\baverages?\b|\bavg\b|\b(?:sma|ema|mme|mms|mm|ma)(?=\b|\d))"
+VOLUME_PROOF = motif(rf"{VOLUME}[^.;!?]{{0,80}}?{AVERAGE}|{AVERAGE}[^.;!?]{{0,40}}?{VOLUME}")
 # Une cassure se dit avec un mot de franchissement : « observer les sommets et
 # les creux » décrit la structure du marché, pas un achat (essai du 22/12/2026).
 TOP = r"(?:plus\s+hauts?|sommets?|r[ée]sistances?|\bhighs?\b)"
@@ -139,6 +144,8 @@ BRICKS: Dict[str, Brick] = {
     "macd_haussier": Brick("entree", MACD_P, (motif(r"\bmacd\b"),),
                            "MACD ({rapide}, {lente}, {signal}) au-dessus de sa ligne de signal"),
     "momentum_positif": Brick("entree", (("jours", 10, 400, 90),), (MOM_PROOF,), "hausse sur {jours} jours"),
+    "volume_fort": Brick("entree", (("jours", 5, 200, 20), ("fois", 1, 10, 1)), (VOLUME_PROOF,),
+                         "volume au-dessus de {fois} fois sa moyenne {jours} jours"),
     # Vente : la première qui se produit ferme la position ; le stop initial
     # fixe aussi la taille (1 % du capital risqué jusqu'à lui, comme le bot).
     "stop_pourcentage": Brick("sortie", (("pourcent", 0.2, 50, 5),), (STOP_PCT_PROOF,),
@@ -173,13 +180,14 @@ INITIAL_STOPS = ("stop_pourcentage", "stop_volatilite")
 EXCLUSIVE = (("rsi_sous", "rsi_au_dessus"), ("bollinger_haute", "bollinger_basse"), INITIAL_STOPS,
              ("suiveur_pourcentage", "suiveur_volatilite"), ("objectif_pourcentage", "objectif_r"),
              ("macd_haussier",), ("macd_baissier",))
-DECIMAL_PARAMS = ("pourcent", "multiple", "ecarts")
+DECIMAL_PARAMS = ("pourcent", "multiple", "ecarts", "fois")
 # Familles d'indicateurs (vérificateur) : une phrase que les motifs lisent
 # comme une brique de la famille n'est pas relue par le modèle comme une
 # autre (« la moyenne 50 au-dessus de la 200 » n'est pas « le prix au-dessus
 # de la moyenne 200 »).
 FAMILIES = (("cassure", "canal_bas"),
-            ("moyenne_au_dessus", "croisement_moyennes", "sous_moyenne", "retour_moyenne", "croisement_inverse"),
+            ("moyenne_au_dessus", "croisement_moyennes", "sous_moyenne", "retour_moyenne", "croisement_inverse",
+             "volume_fort"),
             ("rsi_sous", "rsi_au_dessus", "rsi_sortie"), ("bollinger_haute", "bollinger_basse"),
             ("macd_haussier", "macd_baissier"),
             ("stop_pourcentage", "stop_volatilite", "suiveur_pourcentage", "suiveur_volatilite"),
@@ -194,7 +202,7 @@ OWN_ROLE = INITIAL_STOPS + ("suiveur_pourcentage", "suiveur_volatilite", "object
 def label(el: Dict[str, Any]) -> str:
     """La phrase d'une brique, ses nombres écrits à la française."""
     q = {k: fr_plain(v, 2) for k, v in el["params"].items()}
-    return BRICKS[el["type"]].label.format(**q)
+    return BRICKS[el["type"]].label.format(**q).replace(" de 1 fois sa ", " de sa ")
 
 
 def checked(kind: str, params: Dict[str, float], said: Dict[str, bool]) -> Tuple[Dict[str, float], Dict[str, bool]]:

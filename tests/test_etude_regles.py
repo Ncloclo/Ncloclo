@@ -109,11 +109,12 @@ def test_a_negation_covers_its_whole_list():
     assert ok is None and why == "dite seulement à la forme négative ou comme une supposition : écartée"
 
 
-def test_what_the_vision_model_names_without_a_setting_is_not_a_rule():
+def test_what_the_vision_model_describes_is_a_rule_only_with_its_setting_and_its_use():
     """Essais du 22/12/2026 sur une vraie vidéo : « chandeliers japonais »
     lus comme un stop suiveur « Chandelier Exit », « celle du milieu » (une
     bande de volume) comme un retour à la moyenne, et des indicateurs que le
-    modèle de vision nommait sans réglage comme des règles."""
+    modèle de vision nommait sans réglage comme des règles. Le 23/12/2026 :
+    un indicateur affiché avec son réglage n'en est pas une non plus."""
     seen = lecture.Line("00:01:02", "- Écran droit : graphique en chandeliers japonais avec zones bleues/jaunes, et un "
                    "sous-graphique avec histogramme rouge/bleu. Une moyenne mobile, période non lisible.", "vision")
     assert regles.extract([seen])[0] == []
@@ -122,11 +123,13 @@ def test_what_the_vision_model_names_without_a_setting_is_not_a_rule():
     lines = [lecture.Line("00:01:02", "Une moyenne mobile est visible sur le graphique.", "vision")]
     ok, why = regles.verify({"type": "moyenne_au_dessus", "params": {"jours": 200.0}, "citation": "moyenne mobile"},
                         lines, [lecture.norm_of(x) for x in lines])
-    assert ok is None and why == "vue seulement par le modèle de vision, sans son réglage : écartée"
-    lines = [lecture.Line("00:01:02", "Moyenne mobile 200 au-dessus du prix.", "vision")]
-    ok, _ = regles.verify({"type": "moyenne_au_dessus", "params": {"jours": 200.0}, "citation": "moyenne mobile"},
-                      lines, [lecture.norm_of(x) for x in lines])
-    assert ok["dit"] == {"jours": True}                                       # avec son réglage : gardée
+    assert ok is None and why == regles.WHY["vision"]
+    average = {"type": "moyenne_au_dessus", "params": {"jours": 200.0}, "citation": "moyenne mobile"}
+    for text, kept in (("Moyenne mobile 200 au-dessus du prix.", False), ("Prix au-dessus de la moyenne mobile 200.", False),
+                       ("- ACHAT : prix au-dessus de la moyenne mobile 200", True)):
+        lines = [lecture.Line("00:01:02", text, "vision")]
+        ok, why = regles.verify(average, lines, [lecture.norm_of(x) for x in lines])
+        assert (ok["dit"] == {"jours": True} and not why) if kept else (ok is None and why == regles.WHY["vision"])
     lines = lecture.lines_of("[00:09:55] Je prends les trois bandes de volume, avec celle du milieu "
                                 "représentée par le POC.")
     ok, why = regles.verify({"type": "retour_moyenne", "params": {}, "citation": "celle du milieu"}, lines,
@@ -171,7 +174,7 @@ def test_the_checker_drops_invented_rules_and_numbers_never_said():
                                 "[00:01:00] Je vends sous le plus bas des 15 derniers jours.")
     norm = [lecture.norm_of(x) for x in lines]
     ok, why = regles.verify({"type": "rsi_sous", "params": {"jours": 14.0, "seuil": 30.0}, "citation": "RSI"}, lines, norm)
-    assert ok is None and why.startswith("aucune trace dans la vidéo")
+    assert ok is None and why.startswith("aucune trace dans la source")
     ok, _ = regles.verify({"type": "canal_bas", "params": {"jours": 12.0}, "citation": "plus bas"}, lines, norm)
     assert ok["params"] == {"jours": 10.0} and ok["dit"] == {"jours": False}    # 12 jamais dit : valeur usuelle
     ok, _ = regles.verify({"type": "canal_bas", "params": {"jours": 15.0}, "citation": "plus bas"}, lines, norm)
@@ -284,10 +287,10 @@ def test_a_stop_said_shown_or_set_aside_by_the_video():
     assert al["stop_non_traduit"]["preuve"] == "[00:12:24] « avec un stop loss assez serré »"
     assert "stop à 0,122 % du prix" in al["stop_serre"]["detail"] and "en mangent 328 %" in al["stop_serre"]["detail"]
     assert al["stop_serre"]["preuve"].startswith("[image 00:12:23, texte à l'écran]")
-    assert spec["sortie"][0]["note"] == "ajouté : aucun stop de la vidéo n'est testable (celui du bot)"
+    assert spec["sortie"][0]["note"] == "ajouté : aucun stop de la source n'est testable (celui du bot)"
     _f, sig = regles.extract(lecture.lines_of("[00:00:05] Je mets un petit stop, juste sous la mèche."))
     al = {a["code"]: a for a in rejeu.alerts(sig, spec, None)}
-    assert al["stop_serre"]["detail"].startswith("La vidéo dit de placer un stop serré")
+    assert al["stop_serre"]["detail"].startswith("La source dit de placer un stop serré")
     by, _found, sig = read("[00:00:05] Je ne mets jamais de stop serré, mon stop est à 8 % sous l'achat.")
     assert by["stop_pourcentage"]["params"] == {"pourcent": 8.0} and not sig["sans_stop"] and not sig["stop_serre"]
     assert not [a for a in rejeu.alerts(sig, rejeu.build_spec(list(by.values()))[0], None) if a["code"].startswith("stop")]
@@ -306,7 +309,10 @@ def test_a_tie_between_time_units_warns_about_the_shortest():
     spec, _ = rejeu.build_spec([brick("cassure", 0, jours=20)])
     sig["unites"] = Counter({"1d": 1, "4h": 2, "1h": 2, "5m": 2})
     al = {a["code"]: a for a in rejeu.alerts(sig, spec, None)}
-    assert al["cadence"]["titre"] == "Cadence courte (5m)" and "cadence_4h" not in al
+    assert al["cadence"]["titre"] == "Cadence courte (5 min)" and "cadence_4h" not in al
+    assert regles.units_said(sig) == ["5m", "1h", "4h", "1d"]                   # la fiche et la carte : même ordre
+    assert [regles.unit_name(u) for u in ("5m", "4h", "1d", "1w", "intraday")] == ["5 min", "4 h", "1 jour", "1 semaine",
+                                                                                   "intraday"]
     sig["unites"] = Counter({"1d": 5, "1h": 1})
     assert not {"cadence", "cadence_4h"} & {a["code"] for a in rejeu.alerts(sig, spec, None)}
 

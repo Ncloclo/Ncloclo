@@ -2,9 +2,11 @@
 rejouées sur les données du bot, avec ses frais et ses plafonds, face à
 TrendGuard et à BTC conservé, puis jugées par une règle fixée d'avance."""
 
+import dataclasses
 import json
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 import pytest
 from commun_etude import FR, brick, read, results, row
@@ -30,11 +32,35 @@ def test_the_translator_keeps_one_rule_per_group_and_adds_the_bot_stop():
     assert spec["stop_ajoute"] and stop["type"] == "stop_volatilite" and stop["params"] == {"multiple": 3.0}
     assert stop["par"] == "bot" and stop["texte"] == "stop initial à 3 × la volatilité sous l'achat"
     assert briques.label(brick("stop_pourcentage", pourcent=2.5)) == "stop initial à 2,5 % sous l'achat"
-    spec, _ = rejeu.build_spec([brick("cassure", 0, jours=55), brick("stop_pourcentage", 1, pourcent=8)])
-    assert not spec["stop_ajoute"] and [e["type"] for e in spec["sortie"]] == ["stop_pourcentage"]
+    spec, _ = rejeu.build_spec([brick("cassure", 0, jours=55), brick("canal_bas", 1, jours=10),
+                                brick("stop_pourcentage", 2, pourcent=8)])
+    assert not spec["stop_ajoute"]
+    assert [e["type"] for e in spec["sortie"]] == ["stop_pourcentage", "canal_bas"]   # le stop, qui fixe la taille, d'abord
 
 
 # ---------- Le testeur ----------
+
+def test_a_strong_volume_is_measured_against_its_own_average_as_on_a_chart(market):
+    """Les volumes du bot sont en dollars : un cours qui double ne fait pas un
+    volume fort."""
+    days = pd.date_range("2024-01-01", periods=30, tz="UTC")
+    close = pd.Series([100.0] * 29 + [200.0], index=days)
+    dollars = pd.Series([1000.0] * 29 + [6000.0], index=days)                  # 10 unités par jour, puis 30
+    ratio = rejeu.column(close, "volx20", dollars)
+    assert ratio.iloc[-2] == pytest.approx(1.0) and ratio.iloc[-1] == pytest.approx(30 / 11)
+    assert np.isnan(ratio.iloc[10]) and rejeu.column(close, "volx20").isna().all()     # trop court, ou inconnu
+    strong = brick("volume_fort", jours=20, fois=2)
+    assert briques.label(strong) == "volume au-dessus de 2 fois sa moyenne 20 jours"
+    assert briques.label(brick("volume_fort", jours=20, fois=1)) == "volume au-dessus de sa moyenne 20 jours"
+    told = [rejeu.condition(strong, {"close": 1.0, "volx20": x}) for x in (30 / 11, 1.9, float("nan"))]
+    assert told == [True, False, False]
+    spec, _ = rejeu.build_spec([brick("cassure", 0, jours=20), brick("volume_fort", 1, jours=20, fois=1)])
+    assert rejeu.needs(spec) == ["hi20", "volx20"]
+    lively = dataclasses.replace(market, volume=market.volume * np.random.default_rng(3).uniform(0.4, 1.6, market.volume.shape))
+    alone, _ = rejeu.build_spec([brick("cassure", 0, jours=20)])
+    n = [rejeu.replay(s, lively)["telle_quelle"]["periodes"]["2018-2022"]["trades"] for s in (alone, spec)]
+    assert 0 < n[1] < n[0]                                                      # un filtre de plus
+
 
 def test_replay_with_the_bot_costs_against_trendguard_and_btc(market):
     _by, found, _sig = read(FR)

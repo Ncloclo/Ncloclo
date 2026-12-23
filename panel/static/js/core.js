@@ -12,6 +12,24 @@ export const el = (tag, cls, text) => {
   if (text != null) e.textContent = text;
   return e;
 };
+// Un texte qui reste tel quel dans toutes les langues : nom de fichier, mots cités.
+export const verbatim = (tag, cls, text) => {
+  const e = el(tag, cls, text);
+  e.setAttribute("translate", "no");
+  return e;
+};
+export const button = (text, cls, onClick) => {
+  const b = el("button", cls, text);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+};
+export const card = (title, ...children) => {              // une carte, son titre, son contenu
+  const c = el("div", "card"), h = el("div", "card-head");
+  h.append(el("h2", "", title));
+  c.append(h, ...children);
+  return c;
+};
 export const LWC = window.LightweightCharts;
 export const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 

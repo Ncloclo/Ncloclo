@@ -7,6 +7,7 @@ réseau : pages et IA sont simulées."""
 import json
 import urllib.parse
 from decimal import Decimal
+from types import SimpleNamespace
 
 import trendguard_bot as tg
 from panel import assistant as pa
@@ -228,6 +229,20 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
     assert asm.share_mode({"TG_ATELIER_PARTAGE": "tout"}) == "sujets"
     assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "abc"}) == Decimal("1")
     assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "0,5"}) == Decimal("0.5")
+
+
+def test_studies_and_learning_take_turns():
+    """Le modèle local ne répond qu'à une demande à la fois : une étude, puis
+    un cycle ; rien pendant une étude."""
+    done, todo = [], ["a", "b"]
+    learner = SimpleNamespace(lib=SimpleNamespace(start=lambda: done.append("lecture")),
+                              cycle=lambda: done.append("cycle"))
+    studies = SimpleNamespace(busy=None, auto=lambda: todo.pop(0) if todo else None)
+    r = asm.Runner(learner, studies=studies)
+    assert [r.step() for _ in range(5)] == ["étude lancée", "cycle", "étude lancée", "cycle", "cycle"]
+    studies.busy = "a"
+    assert r.step() == "étude en cours" and done.count("cycle") == 3 and done.count("lecture") == 6
+    assert asm.Runner(learner).step() == "cycle"                               # sans agents d'étude
 
 
 def test_the_panel_route_learns_now_but_never_in_demo(tmp_path):

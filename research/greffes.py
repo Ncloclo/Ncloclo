@@ -11,7 +11,7 @@ valeur usuelle, pour savoir ce que la règle de TrendGuard a à y gagner.
 
 Protocole fixé avant les mesures (trendguard/greffes.py, écrit et enregistré
 le 23/12/2026 avant le premier rejeu) :
-  - les idées sont les 22 briques de la liste fermée, à leur valeur usuelle,
+  - les idées (greffes.classics) sont les 22 briques de la liste fermée, à leur valeur usuelle,
     dans tous leurs modes de greffe (27 essais, sans le réglage que le bot a
     déjà), aucun choisi après coup ;
   - huit épreuves, dans l'ordre ; la marge exigée sur le Calmar tient compte
@@ -33,21 +33,10 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from research.commun import load_binance, study_args, write_report
-from trendguard import etude_briques as briques
 from trendguard import etude_rejeu as rejeu
 from trendguard import greffes as gr
 from trendguard import trend_strategy as ts
 from trendguard.texte import fr, jour
-
-
-def classics() -> List[gr.Idea]:
-    """Toutes les greffes de la liste fermée, à la valeur usuelle, sauf le
-    réglage que le bot a déjà (stop initial à 3 × la volatilité)."""
-    out = []
-    for kind, modes in gr.MODES.items():
-        vals, _ok = briques.checked(kind, {}, {})
-        out += [gr.Idea(kind, tuple(vals.items()), mode) for mode in modes]
-    return [idea for idea in out if not gr.same_as_rule(idea)]
 
 
 def _row(r: Dict[str, Any], first: str, second: str, unseen: Optional[str]) -> str:
@@ -103,7 +92,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         ap.add_argument("--essayees", type=int, default=0, help="idées déjà essayées (marge exigée)")
     args = study_args("Idées greffées sur la règle du bot", "docs/GREFFES.md", argv, extra)
     b = gr.Bench(rejeu.prepare(*load_binance(args.cache)))
-    ideas = [gr.parse(args.idee)] if args.idee else classics()
+    ideas = [gr.parse(args.idee)] if args.idee else gr.classics()
     tried = max(args.essayees, len(ideas))
     results = []
     for k, idea in enumerate(ideas):

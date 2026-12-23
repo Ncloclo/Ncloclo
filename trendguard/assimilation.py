@@ -50,6 +50,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import autonomy, cursus, documents
 from . import market_watch as mw
+from .modele_local import local_json
 
 STATE = "assimilation.json"
 CYCLE_MINUTES = 20                  # un cycle d'apprentissage toutes les 20 minutes
@@ -69,7 +70,6 @@ RELEVANT = 2                        # mots du sujet qu'une trouvaille du web doi
 FILTER_VERSION = 1                  # trouvailles déjà gardées repassées au filtre (une fois)
 PAUSE = 1.0                         # secondes entre deux lectures d'un même site
 TIMEOUT = 30
-LOCAL_SHARE = 0.6                   # part du contexte du modèle local donnée au document
 WIKI_FR = "https://fr.wikipedia.org/w/api.php?"
 WIKI_EN = "https://en.wikipedia.org/w/api.php?"
 ARXIV = "https://export.arxiv.org/api/query?"
@@ -731,41 +731,6 @@ def mw_key(question: str) -> str:
     return " ".join(documents.words(question))[:200] or question.strip().lower()[:200]
 
 
-def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str) -> Optional[Dict[str, Any]]:
-    """Une réponse JSON du modèle local (Ollama), sur le début de `text` qui
-    tient dans son contexte ; None s'il n'est pas là ou répond mal.
-    Confidentialité LOCAL_ONLY : aucune IA en ligne ne peut recevoir ce texte."""
-    from . import modeles
-    lp = modeles.local_provider(env)
-    if lp is None:
-        return None
-    part = text[:int(modeles.local_context(env) * modeles.CHARS_PER_TOKEN * LOCAL_SHARE)]
-    local = [m for m in modeles.registry(env) if m.kind == "LOCAL"]
-
-    def call(m: Any) -> Any:
-        return modeles.chat_call(lp, "", m.model, system, [{"role": "user", "content": part}], max_tokens=1500,
-                                 json_mode=True)
-    try:
-        ex = modeles.execute("atelier", (prompt_id, system), part, call, env=env,
-                             base_privacy="LOCAL_ONLY", models=local, verify=_json_problem)
-    except Exception:                                  # modèle local injoignable : réponse sans lui
-        return None
-    return _json_of(ex.text) if ex.ok else None
-
-
-def _json_of(text: str) -> Optional[Dict[str, Any]]:
-    m = re.search(r"\{.*\}", text or "", re.S)
-    try:
-        v = json.loads(m.group(0)) if m else None
-    except ValueError:
-        return None
-    return v if isinstance(v, dict) else None
-
-
-def _json_problem(text: str) -> str:
-    return "" if _json_of(text) is not None else "réponse hors du format JSON demandé"
-
-
 def _get(url: str) -> bytes:
     from .savoir import http_get
     return http_get(url, TIMEOUT)
@@ -777,11 +742,15 @@ def _get(url: str) -> bytes:
 
 class Runner:
     """Le fil qui fait apprendre le bot tant que le panneau est ouvert : un
-    cycle toutes les `every` secondes."""
+    pas toutes les `every` secondes. `studies` : le bureau des études
+    (etude.Analyzer) ; études et cycles d'apprentissage vont chacun leur tour,
+    car le modèle local ne répond qu'à une demande à la fois."""
 
-    def __init__(self, learner: Learner, every: float = CYCLE_MINUTES * 60, first: float = FIRST_DELAY):
-        self.learner = learner
+    def __init__(self, learner: Learner, every: float = CYCLE_MINUTES * 60, first: float = FIRST_DELAY,
+                 studies: Any = None):
+        self.learner, self.studies = learner, studies
         self.every, self.first = every, first
+        self.studied = False                           # le dernier pas a lancé une étude
         self.stop = threading.Event()
         self.thread: Optional[threading.Thread] = None
 
@@ -802,12 +771,23 @@ class Runner:
             return
         while True:
             try:
-                self.learner.lib.start()                   # fichiers en attente de lecture
-                self.learner.cycle()
+                self.step()
             except Exception:                               # le panneau ne s'arrête jamais pour ça
                 pass
             if self.stop.wait(self.every):
                 return
+
+    def step(self) -> str:
+        """Un pas : rien pendant une étude ; une étude s'il y en a une à faire
+        et que ce n'est pas le tour de l'apprentissage ; sinon un cycle."""
+        self.learner.lib.start()                       # fichiers en attente de lecture
+        if self.studies is not None and self.studies.busy:
+            return "étude en cours"
+        self.studied = not self.studied and self.studies is not None and self.studies.auto() is not None
+        if self.studied:
+            return "étude lancée"
+        self.learner.cycle()
+        return "cycle"
 
 
 def show(status: Dict[str, Any], say: Callable[[str], None] = print) -> None:
