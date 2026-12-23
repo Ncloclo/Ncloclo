@@ -12,9 +12,10 @@ valeur usuelle, pour savoir ce que la règle de TrendGuard a à y gagner.
 Protocole fixé avant les mesures (trendguard/greffes.py, écrit et enregistré
 le 23/12/2026 avant le premier rejeu) :
   - les idées sont les 22 briques de la liste fermée, à leur valeur usuelle,
-    dans tous leurs modes de greffe : 28 essais, aucun choisi après coup ;
+    dans tous leurs modes de greffe (27 essais, sans le réglage que le bot a
+    déjà), aucun choisi après coup ;
   - huit épreuves, dans l'ordre ; la marge exigée sur le Calmar tient compte
-    des 28 essais (7 %) ;
+    du nombre d'essais (7 %) ;
   - la période jamais vue n'est montrée que pour information ;
   - rien n'est appliqué au bot : une idée qui réussit tout est proposée, puis
     vous décidez.
@@ -38,12 +39,13 @@ from trendguard.texte import fr, jour
 
 
 def classics() -> List[gr.Idea]:
-    """Toutes les greffes de la liste fermée, à la valeur usuelle."""
+    """Toutes les greffes de la liste fermée, à la valeur usuelle, sauf le
+    réglage que le bot a déjà (stop initial à 3 × la volatilité)."""
     out = []
     for kind, modes in gr.MODES.items():
         vals, _ok = vs.checked(kind, {}, {})
         out += [gr.Idea(kind, tuple(vals.items()), mode) for mode in modes]
-    return out
+    return [idea for idea in out if not gr.same_as_rule(idea)]
 
 
 def _row(r: Dict[str, Any], first: str, second: str, unseen: Optional[str]) -> str:
