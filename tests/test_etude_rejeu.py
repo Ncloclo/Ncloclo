@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 from commun_etude import FR, brick, read, results, row
 
+from trendguard import etude_briques as briques
 from trendguard import etude_regles as regles
 from trendguard import etude_rejeu as rejeu
 from trendguard import strategy_lab as lab
@@ -28,7 +29,7 @@ def test_the_translator_keeps_one_rule_per_group_and_adds_the_bot_stop():
     stop = spec["sortie"][0]
     assert spec["stop_ajoute"] and stop["type"] == "stop_volatilite" and stop["params"] == {"multiple": 3.0}
     assert stop["par"] == "bot" and stop["texte"] == "stop initial à 3 × la volatilité sous l'achat"
-    assert regles.label(brick("stop_pourcentage", pourcent=2.5)) == "stop initial à 2,5 % sous l'achat"
+    assert briques.label(brick("stop_pourcentage", pourcent=2.5)) == "stop initial à 2,5 % sous l'achat"
     spec, _ = rejeu.build_spec([brick("cassure", 0, jours=55), brick("stop_pourcentage", 1, pourcent=8)])
     assert not spec["stop_ajoute"] and [e["type"] for e in spec["sortie"]] == ["stop_pourcentage"]
 

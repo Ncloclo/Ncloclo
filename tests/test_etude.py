@@ -17,6 +17,8 @@ from test_dictionnaires import load
 from panel import atelier as pat
 from trendguard import autonomy, etude, figures
 from trendguard import documents as doc
+from trendguard import etude_briques as briques
+from trendguard import etude_lecture as lecture
 from trendguard import etude_regles as regles
 from trendguard import etude_rejeu as rejeu
 
@@ -43,7 +45,7 @@ def test_frames_where_rules_are_said_and_the_ffmpeg_commands(tmp_path):
     cmd = calls[-1]
     assert cmd[0] == "ffmpeg" and cmd[cmd.index("-ss") + 1] == "61.3" and cmd[cmd.index("-frames:v") + 1] == "1"
     assert not any("://" in c for c in cmd)                                     # rien ne part sur le réseau
-    assert regles.stamp_of(3725.9) == "01:02:05" and regles.seconds("01:02:05") == 3725.0
+    assert lecture.stamp_of(3725.9) == "01:02:05" and lecture.seconds("01:02:05") == 3725.0
 
 
 # ---------- Confidentialité ----------
@@ -54,7 +56,7 @@ def test_no_model_is_called_without_a_local_one(tmp_path, monkeypatch):
     for env in ({}, {"TG_LLM_LOCAL_URL": "https://api.example.com/v1"}):
         an = etude.Analyzer(doc.Library(str(tmp_path / "lib"), env=env))
         rep = {"notes": [], "remarques": []}
-        assert an.read_with_model(rep, regles.transcript_lines(FR)) == []
+        assert an.read_with_model(rep, lecture.lines_of(FR)) == []
         assert rep["notes"] == ["Modèle local absent : règles relevées par motifs seulement."]
     assert called == []
 
@@ -222,7 +224,7 @@ def test_every_text_of_the_agents_has_its_english(market, tmp_path):
     def translated(text):
         return text in en or any(fits(rx, fixed, text) for rx, fixed in pats)
     texts = [lb for _k, lb in etude.STEPS] + [lb for _k, lb in rejeu.VERSIONS] + list(rejeu.NOTES) + list(pat.NOTES)
-    texts += [regles.label({"type": k, "params": regles.checked(k, {}, {})[0]}) for k in regles.BRICKS]
+    texts += [briques.label({"type": k, "params": briques.checked(k, {}, {})[0]}) for k in briques.BRICKS]
     m = SimpleNamespace(periods=[("2018-2022", "", ""), ("depuis 2023", "", "")],
                         reference={"trendguard": {"2018-2022": row(1.0), "depuis 2023": row(1.0)},
                                    "trendguard_frais_doubles": {"2018-2022": row(1.0), "depuis 2023": row(1.0)}})
@@ -240,10 +242,10 @@ def test_every_text_of_the_agents_has_its_english(market, tmp_path):
     texts += [d["raison"] for d in dropped] + [e["note"] for e in spec["sortie"] if e["note"]]
     found, sig = regles.extract(real_lines()[0])                                   # stop non traduit, stop serré affiché
     spec, _ = rejeu.build_spec(regles.merge(found, []))
-    _f, said = regles.extract(regles.transcript_lines("[00:00:05] Je mets un petit stop, juste sous la mèche."))
+    _f, said = regles.extract(lecture.lines_of("[00:00:05] Je mets un petit stop, juste sous la mèche."))
     for a in rejeu.alerts(sig, spec, None) + rejeu.alerts(said, spec, None):
         texts += [a["titre"], a["detail"]]
-    texts += [why for _rx, why in regles.LOOSE.values()] + [e["note"] for e in spec["sortie"] if e["note"]]
+    texts += [why for _rx, why in briques.LOOSE.values()] + [e["note"] for e in spec["sortie"] if e["note"]]
     lib = doc.Library(str(tmp_path / "lib"), env={})
     e = lib.add_text("Ma stratégie", DOC)
     an = etude.Analyzer(lib, ask=lambda system, text: {               # trois règles que le vérificateur écarte

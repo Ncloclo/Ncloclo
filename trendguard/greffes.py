@@ -51,7 +51,7 @@ import numpy as np
 import pandas as pd
 
 from . import autonomy, evolution
-from . import etude_regles as regles
+from . import etude_briques as briques
 from . import etude_rejeu as rejeu
 from . import trend_strategy as ts
 from .texte import fr, fr_plain, jour
@@ -132,7 +132,7 @@ class Idea:
                                           f"{fr_plain(p.trail_atr)}"}[self.type]
         if self.mode == "moitie":
             return f"moitié vendue à {q.get('multiple')} fois le risque, le reste suit la règle du bot"
-        said = regles.label(self.element)
+        said = briques.label(self.element)
         return {"filtre": f"achat du bot seulement si : {said}", "porte": f"achat aussi quand : {said}",
                 "vente": f"{said}, en plus des stops du bot"}[self.mode]
 
@@ -140,13 +140,13 @@ class Idea:
 def parse(key: str) -> Idea:
     """L'idée d'une clé (`--idee`), dans la liste fermée et ses bornes."""
     parts = str(key or "").strip().split(":")
-    if len(parts) != 3 or parts[0] not in regles.BRICKS or parts[2] not in MODES.get(parts[0], ()):
+    if len(parts) != 3 or parts[0] not in briques.BRICKS or parts[2] not in MODES.get(parts[0], ()):
         raise ValueError(f"idée inconnue : {key} (exemple : rsi_sous:jours=14,seuil=30:porte)")
     raw: Dict[str, float] = {}
     for item in filter(None, parts[1].split(",")):
         k, _, v = item.partition("=")
         raw[k] = float(v)
-    vals, ok = regles.checked(parts[0], raw, {k: True for k in raw})
+    vals, ok = briques.checked(parts[0], raw, {k: True for k in raw})
     if not all(ok.values()):
         raise ValueError(f"nombre absent ou hors bornes dans l'idée : {key}")
     return Idea(parts[0], tuple(vals.items()), parts[2])
@@ -182,10 +182,10 @@ def neighbours(idea: Idea) -> List[Idea]:
     les bornes de sa brique (arrondi au jour, d'au moins un jour)."""
     out: List[Idea] = []
     q = dict(idea.params)
-    for name, lo, hi, _usual in regles.BRICKS[idea.type].params:
+    for name, lo, hi, _usual in briques.BRICKS[idea.type].params:
         for k in NEAR:
             v = q[name] * k
-            if name not in regles.DECIMAL_PARAMS:
+            if name not in briques.DECIMAL_PARAMS:
                 v = float(round(v))
                 v = q[name] + (1 if k > 1 else -1) if v == q[name] else v
             r = dict(q, **{name: round(v, 4)})

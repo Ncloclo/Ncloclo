@@ -6,6 +6,8 @@ import json
 import numpy as np
 import pandas as pd
 
+from trendguard import etude_briques as briques
+from trendguard import etude_lecture as lecture
 from trendguard import etude_regles as regles
 
 FR = """[langue reconnue : fr]
@@ -42,19 +44,25 @@ def synthetic(seed=7, names=("btc", "eth", "xrp", "doge")):
 
 
 def read(text):
-    found, sig = regles.extract(regles.transcript_lines(text))
+    found, sig = regles.extract(lecture.lines_of(text))
     return {e["type"]: e for e in found}, found, sig
 
 
 def brick(kind, line=0, **params):
-    vals, ok = regles.checked(kind, params, {k: True for k in params})
+    vals, ok = briques.checked(kind, params, {k: True for k in params})
     return {"type": kind, "params": vals, "dit": ok, "preuve": "", "ligne": line, "pos": 0, "par": "motifs",
             "note": "", "moment": None}
 
 
 def kinds(text):
-    found, _sig = regles.extract(regles.transcript_lines("[00:00:05] " + text))
+    found, _sig = regles.extract(lecture.lines_of("[00:00:05] " + text))
     return {f["type"]: f["params"] for f in found}
+
+
+def found_in(text):
+    """Les règles lues dans un texte (parole, page, tableau ou image), par genre."""
+    found, _sig = regles.extract(lecture.lines_of(text))
+    return {f["type"]: f for f in found}
 
 
 def row(calmar, trades=40):
@@ -118,5 +126,5 @@ REAL = """[langue reconnue : fr]
 def real_lines():
     """Des passages de la vraie transcription (Whisper), tels quels, chacun
     jusqu'à une fin de phrase."""
-    lines = regles.transcript_lines(REAL) + [regles.Line("00:12:23", "Stop:5,24(0,122）524,", "écran")]   # l'œil (RapidOCR)
-    return lines, [regles.normalize(x.text) for x in lines]
+    lines = lecture.lines_of(REAL) + [lecture.Line("00:12:23", "Stop:5,24(0,122）524,", "écran")]   # l'œil (RapidOCR)
+    return lines, [lecture.norm_of(x) for x in lines]

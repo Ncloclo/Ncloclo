@@ -28,20 +28,13 @@ import v29
 
 from . import strategy_lab as lab
 from . import trend_strategy as ts
-from .etude_regles import (
-    BRICKS,
-    DECIMAL_PARAMS,
-    EXCLUSIVE,
-    INITIAL_STOPS,
-    ROUND_TRIP,
-    checked,
-    label,
-)
+from .etude_briques import BRICKS, DECIMAL_PARAMS, EXCLUSIVE, INITIAL_STOPS, checked, label
 from .texte import fr, fr_plain, jour
 
 MAX_ENTRIES = 4                      # conditions d'achat testées ensemble, au plus
 MIN_TRADES = 30                      # trades par période pour juger
 TIGHT = 10.0                         # frais aller-retour en % du risque : au-delà, stop serré
+ROUND_TRIP = 2 * (ts.TrendParams().fee + ts.TrendParams().slippage) * 100   # 0,4 % : frais et glissement du bot
 VERSIONS = (("telle_quelle", "vidéo telle quelle"), ("avec_regime", "vidéo + régime du bot"))
 
 

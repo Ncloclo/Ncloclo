@@ -31,20 +31,9 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import pandas as pd
 
 from . import autonomy, documents, modeles
-from .etude_regles import (
-    SYSTEM,
-    Line,
-    checked,
-    chunks,
-    extract,
-    from_model,
-    label,
-    merge,
-    normalize,
-    stamp_of,
-    transcript_lines,
-    verify,
-)
+from .etude_briques import checked, label
+from .etude_lecture import Line, lines_of, norm_of, stamp_of
+from .etude_regles import SYSTEM, extract, from_model, merge, passages_of, verify
 from .etude_rejeu import (
     MIN_TRADES,
     NOTES,
@@ -296,7 +285,7 @@ class Analyzer:
             rep["notes"].append("Modèle local absent : règles relevées par motifs seulement.")
             return []
         size = int(modeles.local_context(env) * modeles.CHARS_PER_TOKEN * CHUNK_SHARE)
-        parts = chunks(lines, size)
+        parts, _cover = passages_of(lines, size)
         out: List[Dict[str, Any]] = []
         for k, part in enumerate(parts):
             self._step(rep, "analyste", "en cours", f"modèle local : passage {k + 1} sur {len(parts)}")
@@ -327,7 +316,7 @@ class Analyzer:
             self._step(rep, sid, status, detail)
             if say is not None and status in ("fait", "sauté"):
                 say(f"{'✓' if status == 'fait' else '–'} {dict(STEPS)[sid]} : {detail}")
-        lines = transcript_lines(self.lib.text_of(eid))
+        lines = lines_of(self.lib.text_of(eid))
         timed = sum(1 for x in lines if x.stamp)
         tell("oreille", "fait", f"{timed} ligne(s) horodatée(s)" if timed else f"texte du document : {len(lines)} ligne(s)")
         found, _sig = extract(lines)
@@ -344,7 +333,7 @@ class Analyzer:
         proposed = self.read_with_model(rep, lines)
         tell("analyste", "fait", f"{len(found)} règle(s) par motifs, {len(proposed)} par le modèle local")
         self._step(rep, "verificateur", "en cours")
-        norm = [normalize(x.text) for x in lines]
+        norm = [norm_of(x) for x in lines]
         kept: List[Dict[str, Any]] = []
         for el in proposed:
             ok, why = verify(el, lines, norm, found)

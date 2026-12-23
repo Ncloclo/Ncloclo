@@ -33,7 +33,7 @@ import sys
 from typing import Any, Dict, List, Optional
 
 from research.commun import load_binance, study_args, write_report
-from trendguard import etude_regles as regles
+from trendguard import etude_briques as briques
 from trendguard import etude_rejeu as rejeu
 from trendguard import greffes as gr
 from trendguard import trend_strategy as ts
@@ -45,7 +45,7 @@ def classics() -> List[gr.Idea]:
     réglage que le bot a déjà (stop initial à 3 × la volatilité)."""
     out = []
     for kind, modes in gr.MODES.items():
-        vals, _ok = regles.checked(kind, {}, {})
+        vals, _ok = briques.checked(kind, {}, {})
         out += [gr.Idea(kind, tuple(vals.items()), mode) for mode in modes]
     return [idea for idea in out if not gr.same_as_rule(idea)]
 
