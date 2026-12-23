@@ -467,7 +467,7 @@ def test_report_warns_before_the_disk_or_the_memory_is_full(root):
     real = sy.pc_resources()                                         # la vraie mesure, sur cette machine
     assert real["disk_total"] > real["disk_free"] > 0
     if os.name == "nt":
-        assert real["memory_limit"] > real["memory_used"] > 0
+        assert real["memory_limit"] > real["memory_used"] > 0 and real["ram_free"] > 0
 
 
 def test_disk_and_memory_are_part_of_the_bot_s_health(root):

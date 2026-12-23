@@ -267,6 +267,20 @@ def test_anticipation_security_and_advice_answers():
         "answer"]
 
 
+def test_background_readings_give_way_while_rachelle_uses_the_local_model():
+    from trendguard import modele_local
+    seen = []
+
+    def post(url, payload, headers, timeout):
+        seen.append((url, modele_local._TALKS[0]))
+        return {"choices": [{"message": {"content": "ok"}}], "usage": {}}
+    env = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions", "MISTRAL_API_KEY": "k" * 20}
+    h = asst.AIHelper(env, post=post)
+    for name in ("local", "mistral"):
+        h._chat(name, "Tu réponds.", [{"role": "user", "content": "Bonjour"}])
+    assert [n for _url, n in seen] == [1, 0] and modele_local._TALKS[0] == 0    # l'IA en ligne ne gêne personne
+
+
 def test_rachelle_gives_the_local_model_only_a_dossier_its_size():
     """Le modèle local (4 096 jetons par défaut) ne lit qu'un dossier à sa
     taille : l'orchestre le raccourcit pour lui, et un dossier trop long

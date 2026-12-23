@@ -7,6 +7,7 @@ réseau : pages et IA sont simulées."""
 import json
 import urllib.parse
 from decimal import Decimal
+from types import SimpleNamespace
 
 import trendguard_bot as tg
 from panel import assistant as pa
@@ -228,6 +229,58 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
     assert asm.share_mode({"TG_ATELIER_PARTAGE": "tout"}) == "sujets"
     assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "abc"}) == Decimal("1")
     assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "0,5"}) == Decimal("0.5")
+
+
+def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monkeypatch):
+    """Compris par des extraits faute de modèle local, un document lui est
+    redonné quand il est prêt : les vôtres d'abord, READS fois au plus."""
+    monkeypatch.setattr(asm.cursus, "STUDY_DAY", 0)
+    answers, rest = [None], [0.0]
+    monkeypatch.setattr(asm, "local_json", lambda *a, **k: answers[0])
+    monkeypatch.setattr(asm, "resting", lambda env, now: rest[0])
+    lr, e, clock = _learner(tmp_path, {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions"})
+    other = lr.lib.add_text("Notes de stop", "Le stop suit la volatilité. La volatilité mesure les écarts du marché. " * 2)
+
+    def done():
+        clock[0] += 1500
+        return lr.cycle()["done"][0]
+    assert done().startswith("compris : Notes de stop (extraits") and done().startswith("compris : Cours de risque (extraits")
+    assert lr.status()["understood"] == 2 and lr.status()["read"] == 0
+    rest[0] = NOW + 9e6                                                        # il se repose : rien ne lui est demandé
+    assert not any("modèle local" in d for d in lr.cycle()["done"]) and lr.status()["rest"] == rest[0]
+    lines = []
+    asm.show(lr.status(), lines.append)
+    assert any("au repos jusqu'à" in x for x in lines)
+    rest[0], answers[0] = 0.0, {"resume": "Un stop à trois fois la volatilité.", "notions": ["Stop suiveur"],
+                                "questions": [{"q": "Où placer le stop ?", "r": "À trois fois la volatilité"}]}
+    assert done().startswith("relu : Notes de stop (modèle local") and done().startswith("relu : Cours de risque (modèle local")
+    st = lr.state()
+    assert st["docs"][e["id"]]["notions"] == ["Stop suiveur"] and lr.status()["read"] == 2
+    assert len([x for x in lr.lib.entries() if x["kind"] == "synthese"]) == 2  # la synthèse remplacée, pas doublée
+    assert lr.to_read(st, lr.sources()) is None
+    # Il ne répond toujours pas : les extraits restent, et il n'insiste pas sans fin.
+    st["docs"][other["id"]].update(how=asm.EXTRACTS, reads=1)
+    lr.save(st)
+    answers[0] = None
+    assert [done()[:12] for _ in range(asm.READS - 1)] == ["pas encore l"] * (asm.READS - 1)
+    st = lr.state()
+    assert st["docs"][other["id"]]["reads"] == asm.READS and lr.to_read(st, lr.sources()) is None
+    assert "trois fois la volatilité" in lr.lib.text_of(next(
+        x["id"] for x in lr.lib.entries() if x["kind"] == "synthese" and x["source"] == other["id"]))
+
+
+def test_studies_and_learning_take_turns():
+    """Le modèle local ne répond qu'à une demande à la fois : une étude, puis
+    un cycle ; rien pendant une étude."""
+    done, todo = [], ["a", "b"]
+    learner = SimpleNamespace(lib=SimpleNamespace(start=lambda: done.append("lecture")),
+                              cycle=lambda: done.append("cycle"))
+    studies = SimpleNamespace(busy=None, auto=lambda: todo.pop(0) if todo else None)
+    r = asm.Runner(learner, studies=studies)
+    assert [r.step() for _ in range(5)] == ["étude lancée", "cycle", "étude lancée", "cycle", "cycle"]
+    studies.busy = "a"
+    assert r.step() == "étude en cours" and done.count("cycle") == 3 and done.count("lecture") == 6
+    assert asm.Runner(learner).step() == "cycle"                               # sans agents d'étude
 
 
 def test_the_panel_route_learns_now_but_never_in_demo(tmp_path):

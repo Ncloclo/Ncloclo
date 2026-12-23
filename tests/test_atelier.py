@@ -123,6 +123,39 @@ def test_the_worker_reads_waiting_files_in_the_background(tmp_path):
     assert {e["status"] for e in lib.entries()} == {"lu"}
 
 
+def test_the_panel_and_the_terminal_share_one_library(tmp_path, monkeypatch):
+    """Deux programmes du bot sur la même bibliothèque (le panneau, et une
+    commande `atelier`) : aucun n'efface ce que l'autre vient d'ajouter."""
+    here, there = doc.Library(str(tmp_path / "lib")), doc.Library(str(tmp_path / "lib"))
+    here.add_text("Un", "Le stop suit la volatilité du marché.")
+    there.add_text("Deux", "La cassure se lit à la clôture.")
+    here.add_text("Trois", "Le régime suit BTC.")
+    assert {e["name"] for e in here.entries()} == {e["name"] for e in there.entries()} == {"Un", "Deux", "Trois"}
+    assert there.search("régime BTC")[0]["name"] == "Trois"                    # passages relus aussi
+    real, busy = open, [2]
+
+    def locked(path, *a, **k):                                                 # Windows : refus pendant une écriture
+        if str(path).endswith("index.json") and busy[0]:
+            busy[0] -= 1
+            raise PermissionError(13, "utilisé par un autre processus")
+        return real(path, *a, **k)
+    monkeypatch.setattr("builtins.open", locked)
+    assert len(doc.Library(str(tmp_path / "lib")).entries()) == 3 and busy == [0]
+    busy[0] = 10**6
+    with pytest.raises(PermissionError):                                       # jamais pris pour une bibliothèque vide
+        doc.Library(str(tmp_path / "lib")).entries()
+
+
+def test_a_damaged_index_is_set_aside_not_lost(tmp_path):
+    lib = doc.Library(str(tmp_path / "lib"))
+    lib.add_text("Un", "Le stop suit la volatilité du marché.")
+    index = tmp_path / "lib" / "index.json"
+    index.write_text('{"items": [{"id": "abc', encoding="utf-8")
+    assert lib.entries() == [] and (tmp_path / "lib" / "index.json.abime").exists()
+    lib.add_text("Deux", "La cassure se lit à la clôture.")
+    assert [e["name"] for e in lib.entries()] == ["Deux"]
+
+
 def test_a_received_file_is_only_found_by_its_token(tmp_path):
     root = str(tmp_path / "lib")
     token = doc.receive(io.BytesIO(b"bonjour"), 7, root)

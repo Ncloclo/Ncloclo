@@ -30,6 +30,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`INTELLIGENCE.md`](INTELLIGENCE.md) | diagnostics experts du 24 novembre, du 20 et du 21 décembre 2026 : intelligence, compétences, autonomie, performances |
 | [`COMBINAISONS.md`](COMBINAISONS.md) | combiner TrendGuard avec les Tortues ou la cassure de Bollinger fait-il mieux ? |
 | [`MEILLEURS.md`](MEILLEURS.md) | les idées des meilleurs suiveurs de tendance (cible de volatilité, ensemble de vitesses, renforts…) améliorent-elles la règle ? Et faire rapporter le cash inemployé ? |
+| [`GREFFES.md`](GREFFES.md) | les 28 idées classiques des vidéos et des livres (moyennes, RSI, MACD, Bollinger, volume, objectifs…), greffées une à une sur la règle : laquelle l'améliore ? |
 | [`MULTI_ACTIFS.md`](MULTI_ACTIFS.md) | la règle du bot sur l'or, le pétrole, les devises, les indices, les obligations et les actions |
 | [`BINANCE_HORS_CRYPTOS.md`](BINANCE_HORS_CRYPTOS.md) | l'or tokenisé, l'euro et les actions tokenisées de Binance, avec les frais du bot |
 | [`UNIVERS_CRYPTO.md`](UNIVERS_CRYPTO.md) | plus de cryptos que les 21 du bot (Solana, NEAR, Sui, Avalanche…) ? |
@@ -42,11 +43,10 @@ du bot (installation, commandes, panneau) est dans le
 | [`REGIMES.md`](REGIMES.md) | dans quels régimes de marché la stratégie gagne-t-elle, et où échoue-t-elle ? |
 | [`COMITE_ETUDE.md`](COMITE_ETUDE.md) | le comité d'agents aurait-il aidé la règle ? |
 
-Les vingt dernières indiquent en tête la commande qui les régénère ; le
-rapport de recherche se régénère avec `python trendguard_bot.py strategy
-research --data data`. Ce sont des diagnostics : une règle du bot ne change
-qu'après l'une d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat,
-24/11/2026).
+Presque toutes indiquent en tête la commande qui les régénère ; le rapport de
+recherche se régénère avec `python trendguard_bot.py strategy research --data
+data`. Ce sont des diagnostics : une règle du bot ne change qu'après l'une
+d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat, 24/11/2026).
 
 ## Contrôles et suivi
 
@@ -61,7 +61,7 @@ qu'après l'une d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat
 | Document | Ce qu'on y trouve |
 | --- | --- |
 | [`ATELIER.md`](ATELIER.md) | Atelier : charger fichiers, vidéos, images et textes, apprentissage continu, programme d'études en finance, modifier le code (protégé) ; ce qui change et ce qui ne change pas |
-| [`VIDEOS.md`](VIDEOS.md) | agents vidéo : comprendre la stratégie d'une vidéo de trading (ou d'un document), la vérifier, la rejouer sur les données du bot face à TrendGuard et à BTC conservé, la juger ; ce que le bot en apprend, ce qu'il n'en fait jamais seul |
+| [`ETUDE.md`](ETUDE.md) | études : treize agents lisent vos vidéos, audios, images et documents de trading, vérifient chaque règle, rejouent la stratégie et greffent chaque idée sur la règle du bot ; ce que le bot en apprend, ce qu'il n'en fait jamais seul |
 | [`RACHELLE.md`](RACHELLE.md) | Rachelle : réponse immédiate, puis ses agents (faits et cerveau du bot, vos documents, web, vidéos, pièces jointes, IA locale et en ligne) qui vérifient, corrigent, fusionnent et notent la réponse ; ce que le bot en apprend, ce qu'elle ne fait pas |
 | [`CONSEILLER.md`](CONSEILLER.md) | Conseiller : réponses approfondies (mémoire, web, autres IA, harmonisation), questions du bot, auto-diagnostic et propositions validées par vous |
 | [`FORMATEUR_SECURITE.md`](FORMATEUR_SECURITE.md) | cours de sécurité défensif (éducatif) : comprendre une attaque pour s'en défendre, relié aux protections du bot |

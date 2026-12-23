@@ -113,7 +113,7 @@ def simulate(close: pd.DataFrame, feats: Dict[str, Dict[str, np.ndarray]],
     frais + glissement, plafonds de positions et de risque, taille calculée
     par ts.size_position comme pour le bot. `levels(clôture, volatilité, p)`
     rend (achat, stop, risque par unité) : ts.entry_levels par défaut (stop
-    à k × volatilité) ; un stop en pourcentage (agents vidéo) le remplace."""
+    à k × volatilité) ; un stop en pourcentage (étude d'une source) le remplace."""
     idx = close.index
     lo = idx.searchsorted(pd.Timestamp(start, tz="UTC"))
     hi = idx.searchsorted(pd.Timestamp(end, tz="UTC"), side="right")

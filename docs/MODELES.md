@@ -50,10 +50,31 @@ réglage « Context length » d'Ollama). Conséquences :
 | Analyste, question à une autre IA | courte | oui |
 | Banc d'évaluation | courte | oui : justesse 88 %, 2,7 s |
 
+Modèle local, comment il est écouté (`trendguard/modele_local.py`, 23/12/2026).
+Mesuré ce jour-là sur ce PC : 62 des 112 lectures de l'apprentissage continu
+avaient échoué, presque toutes au bout du délai, et ce que le modèle avait déjà
+écrit était perdu.
+
+- La réponse arrive mot à mot. Passé le délai, ce qui est écrit est gardé ; une
+  réponse JSON coupée est refermée après son dernier élément entier.
+- Une question posée à Rachelle passe d'abord : une lecture de fond (cours,
+  étude d'une source) rend le modèle aussitôt, attend, puis recommence.
+- Une seule lecture de fond à la fois.
+- Quand une lecture de fond se perd au bout du délai (cinq minutes), il se
+  repose une heure, deux après deux pertes de suite, six au plus. La mémoire du
+  PC est alors pleine (0,25 jeton par seconde mesuré, contre 3 à 5 d'habitude),
+  et insister toutes les vingt minutes ralentissait le PC pour rien : 5 lectures
+  perdues sur 7 dans la nuit du 23/12/2026. Une réponse, même à Rachelle, met
+  fin au repos. Ce que vous demandez (question, image chargée, « Étudier »)
+  n'attend jamais.
+- Chaque appel passe par le socle : trace, disjoncteur, confidentialité
+  LOCAL_ONLY (aucune IA en ligne ne peut recevoir ce texte).
+
 ## Ce qui passe par le socle
 
 | Usage | Comment |
 | --- | --- |
+| Études de l'Atelier (`docs/ETUDE.md`) | modèle local seulement, deux invites enregistrées : l'analyste (`video_strategie` 1.1.0 : des briques d'une liste fermée, vérifiées dans la source) et le contradicteur (`contradicteur` 1.0.0 : un avis d'une liste fermée et sa citation, ignorée si elle n'est pas dans le passage) |
 | Rachelle (panneau, `docs/RACHELLE.md`) | réponse immédiate tirée des données du bot ; quand la question le mérite, ses agents consultent en même temps chaque IA approuvée (modèle local compris, sur un dossier à sa taille ; les IA en ligne jamais sur vos documents) ; chaque phrase est vérifiée (montant, pourcentage ou lien absents des sources, promesse, conseil, prévision : retirés), puis les réponses sont fusionnées et notées ; une IA non évaluée ou en échec est tracée dans l'itinéraire |
 | Veille quotidienne | toutes les IA approuvées en parallèle ; une IA non évaluée ou au disjoncteur ouvert n'est pas appelée ; une réponse hors schéma est redemandée une fois puis revalidée ; désaccords détectés, jamais moyennés |
 | Banc d'évaluation | lancé à la saisie d'une clé, ou par `python trendguard_bot.py modeles banc` : questions à réponse connue, justesse et durée mesurées, régression bloquée |

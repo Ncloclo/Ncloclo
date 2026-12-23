@@ -99,7 +99,21 @@ sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 | `documents.py` | bibliothèque du propriétaire (Atelier) : fichiers, textes et leçons lus sur ce PC sans IA en ligne (Office, PDF, images par RapidOCR et vision locale, audio et vidéo par Whisper et FFmpeg), passages et recherche ; jamais la règle de trading ; commande `atelier` |
 | `assimilation.py` | apprentissage continu de l'Atelier : comprendre un document (modèle local seul), chercher des cas semblables (Wikipédia, arXiv, YouTube ; notions ou mots-clés seulement ; seules les trouvailles qui parlent du sujet sont gardées), interroger les IA en ligne sur les seuls sujets (1 $ par jour), s'exercer (boîtes de Leitner) ; un cycle toutes les 20 minutes, lancé par le panneau ; commandes `atelier apprendre/continu/progres` |
 | `cursus.py` | programme d'études du bot en finance et trading (71 sujets, 9 thèmes) : un cours par cycle (Wikipédia fr et en, arXiv q-fin), compris et exercé comme un document ; les notions découvertes élargissent le programme ; relu tous les 90 jours ; jamais la règle de trading |
-| `video_strategie.py` | agents vidéo de l'Atelier (`docs/VIDEOS.md`) : l'oreille (transcription), l'œil (FFmpeg, RapidOCR, vision locale), l'analyste (motifs et modèle local), le vérificateur (preuve dans la vidéo, bon sens de la phrase), le traducteur (22 briques d'une liste fermée), le testeur (`strategy_lab.simulate`, frais du bot, face à TrendGuard et à BTC conservé) et le juge (règle fixée d'avance) ; leçon dans la bibliothèque, proposition « à étudier » au Conseiller ; jamais la règle de trading ; commande `atelier strategie` |
+| `etude.py` | études de l'Atelier (`docs/ETUDE.md`), le bureau : lance les treize agents sur une vidéo, un audio, une image ou un document, garde leurs rapports (data_atelier/strategies/), étudie seul ce qui est ajouté (secteur et mémoire libre), envoie au Conseiller ce qui réussit tout ; jamais la règle de trading ; commandes `atelier etudier` et `atelier idees` |
+| `etude_agents.py` | les treize agents d'une étude, l'un après l'autre : chacun écrit ce qu'il a fait, un agent en panne n'arrête pas les autres |
+| `etude_aiguilleur.py` | l'aiguilleur : de quoi parle une source, et la file de l'étude automatique |
+| `etude_lecture.py` | le lecteur : phrases, tableaux, pages scannées et textes d'images remis en ordre et en mots, chaque ligne avec son endroit (page, minute) ; fonctions pures |
+| `etude_oeil.py`, `figures.py` | l'œil : vues différentes d'une vidéo (FFmpeg), figures d'un document, leur texte (RapidOCR), les plus parlantes décrites par le modèle de vision local |
+| `etude_briques.py` | la liste fermée des 23 briques testables : nombres, bornes, valeur usuelle, preuve exigée |
+| `etude_motifs.py` | l'analyste par motifs : les règles dites dans une phrase, en français ou en anglais (banc : `tests/test_etude_phrases.py`) |
+| `etude_regles.py` | l'analyste (motifs, puis modèle local) et le vérificateur : preuve dans la source, unité, forme affirmative, bon sens |
+| `etude_contradicteur.py` | le contradicteur : le modèle local relit chaque passage et dit si l'auteur suit la règle, la rejette ou la prête à d'autres (elle est alors écartée) ; une objection sans citation exacte est ignorée |
+| `etude_alertes.py` | les alertes : promesse de gain, martingale, levier, stop absent ou serré, cadence courte ; ce que la source refuse n'en donne pas (banc : `tests/test_etude_alertes.py`) |
+| `etude_rejeu.py` | le traducteur, le testeur (`strategy_lab.simulate`, frais et plafonds du bot, face à TrendGuard et à BTC conservé) et le juge (règle fixée d'avance) |
+| `greffes.py` | l'améliorateur et le statisticien : chaque idée greffée seule sur la règle du bot (`ts.backtest`), huit épreuves écrites avant la mesure, marge selon le nombre d'essais, suivi en argent fictif |
+| `etude_professeur.py` | le professeur : ce que la source ne dit pas, les notions hors de la liste, les liens entre sources, la leçon |
+| `etude_carnet.py` | le carnet d'une étude : chaque réponse d'un outil lent gardée sous l'empreinte de ce qui l'a produite, pour reprendre sans tout relire |
+| `modele_local.py` | le modèle local écouté au fil de sa réponse : une réponse coupée est gardée et refermée, une question de Rachelle passe avant les lectures de fond |
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
@@ -260,9 +274,10 @@ recopier :
 | palier de risque rejoué pas à pas, arrêt d'urgence levé seul (`research/palier.py`) | `risk_scale` |
 | idées des meilleurs suiveurs de tendance : cible de volatilité, filtres, renforts, cash rémunéré (`research/meilleurs.py`) | `risk_scale`, `choose`, `add_on`, `cash_yield` |
 | variantes de tendance et de régime (`trendguard/strategy_lab.py`) | paramètres et régime |
+| idées de vos vidéos et documents, greffées une à une (`trendguard/greffes.py`, `research/greffes.py`) | `choose`, `sell`, `take_profit`, paramètres |
 
 Seules les stratégies aux règles différentes (rotation et retour à la
-moyenne du laboratoire, stratégies vues dans une vidéo) ont leur simulateur
+moyenne du laboratoire, stratégies lues dans une source) ont leur simulateur
 (`strategy_lab.simulate` ; crochet `levels` : niveaux d'achat et de stop,
 ceux du bot par défaut), qui calcule la taille des positions avec la même
 formule. Une correction faite

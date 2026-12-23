@@ -39,7 +39,8 @@ import time
 from typing import Any, Callable, Dict, List, Tuple
 
 from trendguard import assimilation as asm
-from trendguard import autonomy, cyber, documents, gouvernance, modeles, systeme, video_strategie
+from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
+from trendguard.texte import fr
 
 from . import assistant as pa
 
@@ -49,7 +50,7 @@ REVIEW_HOURS = 24                     # auto-diagnostic au plus une fois par jou
 MAX_QUESTION = 2000
 MIN_SUPPORT = 0.25                    # part des mots d'une phrase reprise par les autres IA, au moins
 KEEP_ANSWERS = 30
-STUDY = "stratégie"                   # proposition des agents vidéo : gardée par le diagnostic
+STUDY = "stratégie"                   # proposition des agents d'étude : gardée par le diagnostic
 KEEP_STUDIES = 20
 RUFF_DIRS = ("trendguard", "panel", "research", "tests")
 DEEP_PROMPT = (
@@ -77,6 +78,12 @@ def _id(*parts: str) -> str:
 def _clip(text: str, n: int) -> str:
     text = re.sub(r"\s+", " ", text or "").strip()
     return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…"
+
+
+def _calmar(row: Any) -> str:
+    """Le Calmar d'une période, écrit à la française (« — » : inconnu)."""
+    v = (row or {}).get("calmar")
+    return "—" if v is None else fr(v)
 
 
 def sentences(text: str) -> List[str]:
@@ -336,13 +343,17 @@ class Advisor:
         if changed:
             add("code", f"{len(changed)} fichier(s) modifié(s) hors commit", ", ".join(changed[:6]),
                 "Les garder par un commit (ou les annuler) : le code en service doit être connu.")
-        for rep in video_strategie.Analyzer(self.lib).reports(video_strategie.KEEP):   # analyses du terminal aussi
-            if rep.get("status") == "fini" and (rep.get("verdict") or {}).get("code") == "a_etudier":
-                self.propose_strategy(rep)
+        desk = etude.Analyzer(self.lib)
+        for rep in desk.reports(etude.KEEP):               # études du terminal aussi
+            if etude.passed(rep):
+                self.propose_study(rep)
+        good = {r["cle"] for r in desk.memory().items() if r.get("code") == "a_etudier"}
         with self.lock:
             st = self.state()
             old = st["proposals"]
-            studies = {k: p for k, p in old.items() if p.get("kind") == STUDY}   # pas un constat du diagnostic
+            # Pas un constat du diagnostic : gardées, sauf une idée qui, jugée de
+            # nouveau (marge plus haute, données nouvelles), ne passe plus.
+            studies = {k: p for k, p in old.items() if p.get("kind") == STUDY and (not p.get("idee") or p["idee"] in good)}
             st["proposals"] = dict(studies, **{p["id"]: dict(p, status=old.get(p["id"], {}).get("status", "nouvelle"),
                                                              at=old.get(p["id"], {}).get("at", self.clock()))
                                                for p in found})
@@ -359,30 +370,48 @@ class Advisor:
             self.save(st)
         return {"ok": True, "message": f"Diagnostic fait : {len(found)} proposition(s).", "count": len(found)}
 
-    def propose_strategy(self, rep: Dict[str, Any]) -> Dict[str, Any]:
-        """Une stratégie vue dans une vidéo qui a passé le juge des agents
-        vidéo (trendguard/video_strategie.py) : proposée à l'étude, jamais
-        appliquée. Elle reste jusqu'à ce que vous l'écartiez ; la même
-        stratégie revue garde votre décision."""
-        spec = rep.get("spec") or {}
-        rules = " ; ".join(str(e.get("texte", "")) for e in (spec.get("entree") or []) + (spec.get("sortie") or []))
-        p = {"id": _id(STUDY, str(rep.get("id", "")), rules), "kind": STUDY,
-             "title": f"Stratégie vue dans « {rep.get('name', '')} » : à étudier",
-             "why": _clip(f"{(rep.get('verdict') or {}).get('texte', '')} Règles : {rules}.", 900),
-             "advice": "Écrire une étude reproductible dans research/ (règle fixée d'avance, jugée hors échantillon, "
-                       "frais doublés, comparée à BTC conservé), la documenter dans docs/, puis décider ensemble. "
-                       "Rien ne change dans le bot sans cette étude et sans votre accord.",
-             "path": "", "fix": "", "source": str(rep.get("id", ""))}
+    def propose_study(self, rep: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Ce qui, dans une étude (trendguard/etude.py), a réussi toutes les
+        épreuves : la stratégie entière d'une source, ou une de ses idées
+        greffée sur la règle du bot. Proposé à l'étude, jamais appliqué. Une
+        proposition reste jusqu'à ce que vous l'écartiez ; la même, revue,
+        garde votre décision."""
+        out = []
+        if (rep.get("verdict") or {}).get("code") == "a_etudier":
+            spec = rep.get("spec") or {}
+            rules = " ; ".join(str(e.get("texte", "")) for e in (spec.get("entree") or []) + (spec.get("sortie") or []))
+            out.append({"id": _id(STUDY, str(rep.get("id", "")), rules), "kind": STUDY,
+                        "title": f"Stratégie vue dans « {rep.get('name', '')} » : à étudier",
+                        "why": _clip(f"{rep['verdict'].get('texte', '')} Règles : {rules}.", 900),
+                        "advice": "Écrire une étude reproductible dans research/ (règle fixée d'avance, jugée hors "
+                                  "échantillon, frais doublés, comparée à BTC conservé), la documenter dans docs/, puis "
+                                  "décider ensemble. Rien ne change dans le bot sans cette étude et sans votre accord."})
+        for r in (rep.get("greffes") or {}).get("essais") or []:
+            if r.get("code") != "a_etudier":
+                continue
+            rule = rep["greffes"].get("reference") or {}
+            figures = " ; ".join(f"{name} : Calmar {_calmar(x)} contre {_calmar(rule.get(name))} pour la règle"
+                                 for name, x in list((r.get("periodes") or {}).items())[:2])
+            out.append({"id": _id(STUDY, r["cle"]), "kind": STUDY, "idee": r["cle"],
+                        "title": f"Idée à étudier : {r['texte']}",
+                        "why": f"Dite dans « {rep.get('name', '')} », greffée seule sur la règle du bot, elle réussit les "
+                               f"huit épreuves ({figures}). Ce n'est pas une garantie de gain.",
+                        "advice": "La mesurer de nouveau : python -m research.greffes --cache data_binance --idee "
+                                  f'"{r["cle"]}" --essayees {r.get("essayees", 0)}. Puis la documenter dans docs/ et décider '
+                                  "ensemble : rien ne change dans le bot sans votre accord."})
         with self.lock:
             st = self.state()
-            old = st["proposals"].get(p["id"], {})
-            st["proposals"][p["id"]] = dict(p, status=old.get("status", "nouvelle"), at=old.get("at", self.clock()))
+            for p in out:
+                old = st["proposals"].get(p["id"], {})
+                p.update(path="", fix="", source=str(rep.get("id", "")), status=old.get("status", "nouvelle"),
+                         at=old.get("at", self.clock()))
+                st["proposals"][p["id"]] = p
             studies = sorted((x for x in st["proposals"].values() if x.get("kind") == STUDY),
                              key=lambda x: float(x.get("at") or 0), reverse=True)
             for x in studies[KEEP_STUDIES:]:
                 st["proposals"].pop(x["id"], None)
             self.save(st)
-        return p
+        return out
 
     def maybe_review(self) -> None:
         """Diagnostic du jour, dans un fil, si le panneau l'a permis."""

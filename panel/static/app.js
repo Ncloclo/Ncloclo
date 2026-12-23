@@ -11,6 +11,7 @@
 //   detail.js      fenêtre de détail d'un graphique
 //   connexion.js   mot de passe du panneau
 //   assistant.js   Rachelle ; rapport.js : rapport quotidien, sécurité
+//   etudes.js      ce que le bot étudie (carte de l'Atelier)
 //   i18n.js        langue du panneau (dictionnaires i18n/*.js, traduction de
 //                  l'appareil) ; geo.js : pays de l'appareil ; langue.js : choix
 //   pages/*.js     une page par onglet, qui s'enregistre elle-même ; marches.js :

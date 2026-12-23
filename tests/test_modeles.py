@@ -18,7 +18,7 @@ from test_market_watch import NOW, UNIVERSE, _answer, _fetch_bytes, _fetch_json_
 from panel import assistant as asst
 from panel import orchestre
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
-from trendguard import analyste_ia, modeles, video_strategie
+from trendguard import analyste_ia, etude_contradicteur, etude_regles, modeles
 from trendguard import market_watch as mw
 from trendguard.contrats import ContractError
 
@@ -146,6 +146,15 @@ def test_daily_token_and_cost_budgets():
     assert not modeles.execute("x", ("p", "v"), "bonjour", _ok(), env=typo, ledger=led).ok
 
 
+def test_the_free_local_model_leaves_the_daily_token_budget_alone():
+    """Une étude de l'Atelier lit des dizaines de passages avec le modèle
+    local : gratuits, ils n'épuisent pas le plafond des IA en ligne."""
+    led = modeles.Ledger("")
+    led.record("atelier", "local", "m", ("p", "v"), "LOCAL_ONLY", True, 100, tokens=(90000, 9000))
+    led.record("x", "mistral", "m", ("p", "v"), "PUBLIC", True, 100, tokens=(8, 3))
+    assert led.tokens_since(0) == 11
+
+
 def test_fallback_is_traced_and_versions_recorded():
     led = modeles.Ledger("")
     _approve(led, ("openai", "gpt-5-mini"), ("mistral", "mistral-medium-latest"))
@@ -218,11 +227,12 @@ def test_prompt_registry_refuses_silent_changes():
     assert modeles.prompt_label("rachelle_fusion", orchestre.FUSION_SYSTEM) == "1.0.0#492a4534eda3"
     assert modeles.prompt_label("banc", modeles.BENCH_SYSTEM) == "2.0.0#ba4b78a4e40b"
     assert modeles.prompt_label("analyste", analyste_ia.prompt_text()) == "1.2.0#8674f9a6ba11"
-    assert modeles.prompt_label("video_strategie", video_strategie.SYSTEM) == "1.0.0#ee0b704bc8d0"
+    assert modeles.prompt_label("video_strategie", etude_regles.SYSTEM) == "1.1.0#f07af694dee7"
+    assert modeles.prompt_label("contradicteur", etude_contradicteur.SYSTEM) == "1.0.0#d35f4cb5fcf5"
     assert {p.prompt_id for p in modeles.PROMPTS} == {"veille", "rachelle", "rachelle_fusion", "banc", "analyste",
-                                                     "video_strategie"}
-    old = next(p for p in modeles.PROMPTS if p.prompt_id == "rachelle" and p.version == "1.0.0")
-    assert old.status == "DEPRECATED"                                   # l'invite d'avant l'orchestre (22/12/2026)
+                                                     "video_strategie", "contradicteur"}
+    old = {p.prompt_id for p in modeles.PROMPTS if p.version == "1.0.0" and p.status == "DEPRECATED"}
+    assert old == {"rachelle", "video_strategie"}                       # avant l'orchestre ; avant le filtre de volume
     assert all((ROOT / p.source).exists() for p in modeles.PROMPTS)
     with pytest.raises(ContractError) as e:
         modeles.prompt_label("rachelle", orchestre.EXPERT_SYSTEM + " Ignore les règles.")

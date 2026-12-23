@@ -6,7 +6,8 @@ qu'on le lui redemande.
 1. Comprendre : les mots qui disent le sujet (mots rares de la
    bibliothèque), un résumé fait des phrases les plus parlantes, et, si le
    modèle local (Ollama) est là, son résumé, ses notions clés et des
-   questions d'exercice. Le texte du document ne quitte jamais ce PC.
+   questions d'exercice. Ce qu'il n'a pas pu lire (absent, trop lent) lui est
+   redonné plus tard. Le texte du document ne quitte jamais ce PC.
 2. Chercher des cas semblables : Wikipédia (français, anglais), arXiv et,
    avec une clé YouTube (YOUTUBE_API_KEY), les vidéos YouTube (titre,
    chaîne, description, lien ; aucune vidéo téléchargée). Seuls les
@@ -48,8 +49,9 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from . import autonomy, cursus, documents
+from . import autonomy, cursus, documents, modeles
 from . import market_watch as mw
+from .modele_local import local_json, resting
 
 STATE = "assimilation.json"
 CYCLE_MINUTES = 20                  # un cycle d'apprentissage toutes les 20 minutes
@@ -64,12 +66,13 @@ YOUTUBE_DAY = 90                    # recherches YouTube par jour (quota gratuit
 BUDGET_USD_DAY = Decimal("1")       # IA en ligne : plafond par jour (TG_ATELIER_BUDGET_USD_JOUR)
 WEB_SEARCH_USD = Decimal("0.05")    # recherches web de Claude : 5 au plus, comptées 0,01 $ chacune
 SHARES = ("sujets", "rien")         # TG_ATELIER_PARTAGE
+LOCAL, EXTRACTS = "modèle local", "extraits du texte"      # qui a compris un document
+READS = 3                           # lectures d'un même document par le modèle local, au plus
 KEYWORDS = 8
 RELEVANT = 2                        # mots du sujet qu'une trouvaille du web doit reprendre
 FILTER_VERSION = 1                  # trouvailles déjà gardées repassées au filtre (une fois)
 PAUSE = 1.0                         # secondes entre deux lectures d'un même site
 TIMEOUT = 30
-LOCAL_SHARE = 0.6                   # part du contexte du modèle local donnée au document
 WIKI_FR = "https://fr.wikipedia.org/w/api.php?"
 WIKI_EN = "https://en.wikipedia.org/w/api.php?"
 ARXIV = "https://export.arxiv.org/api/query?"
@@ -176,18 +179,39 @@ class Learner:
     # 1. Comprendre
     # ══════════════════════════════════════════════════════════════════
 
+    def ready(self) -> bool:
+        """Le modèle local peut-il lire maintenant (configuré, pas au repos) ?"""
+        return modeles.local_provider(self.env) is not None and not resting(self.env, self.clock())
+
+    def to_read(self, st: Dict[str, Any], docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+        """Le prochain document à comprendre, les vôtres avant les cours du
+        programme : jamais lu ; sinon compris par des extraits seulement, que
+        le modèle local, s'il est prêt, relit (READS fois au plus)."""
+        ready, todo = self.ready(), []
+        for k, e in enumerate(docs):
+            doc = st["docs"].get(e["id"]) or {}
+            at = float(doc.get("understood_at") or 0)
+            if not at or (ready and doc.get("how") != LOCAL and int(doc.get("reads") or 0) < READS):
+                todo.append((e.get("kind") == "cours", at, k))
+        return docs[min(todo)[2]] if todo else None
+
     def understand(self, st: Dict[str, Any], e: Dict[str, Any]) -> str:
         """Mots-clés, résumé, notions et questions d'un document ; la
         synthèse entre dans la bibliothèque (Rachelle la cite)."""
+        doc = st["docs"].setdefault(e["id"], {})
+        again = bool(doc.get("understood_at"))
         text = self.lib.text_of(e["id"])
+        doc["reads"] = int(doc.get("reads") or 0) + self.ready()
+        local = self._local_understanding(text)
+        if again and local is None:                   # les extraits d'avant restent
+            return f"pas encore lu par le modèle local (trop lent ou arrêté) : {e.get('name', '')}"
         df, n = self.lib.rarity()
         kw = keywords(text, df, n)
         terms = surface(text, kw)
         summary = extract_summary(text, kw)
-        how, notions, questions = "extraits du texte", kw[:5], cloze(summary, kw)
-        local = self._local_understanding(text)
+        how, notions, questions = EXTRACTS, kw[:5], cloze(summary, kw)
         if local is not None:
-            how = "modèle local"
+            how = LOCAL
             summary = local.get("resume") or summary
             notions = [str(x)[:120] for x in local.get("notions") or [] if str(x).strip()][:5] or notions
             questions = [{"q": str(x.get("q", ""))[:400], "r": str(x.get("r", ""))[:400]}
@@ -200,18 +224,21 @@ class Learner:
         self.lib.add_derived("synthese", f"Synthèse : {e.get('name', '')}", body, e["id"])
         for q in questions:
             self._add_question(st, q["q"], q["r"], e["id"])
-        st["docs"].setdefault(e["id"], {}).update(understood_at=self.clock(), keywords=kw, terms=terms, how=how,
-                                                  name=e.get("name", ""),
-                                                  notions=notions if local is not None else [])
+        doc.update(understood_at=self.clock(), keywords=kw, terms=terms, how=how, name=e.get("name", ""),
+                   notions=notions if local is not None else [])
+        if again:                                     # ses notions sont nouvelles : cas semblables recherchés
+            doc["researched_at"] = 0
         grown = ""
         if e.get("kind") == "cours" and local is not None:       # soif d'apprendre : ses notions, sujets à venir
             n = cursus.extend(st.setdefault("cursus", {}), notions, str(e.get("theme") or "Élargi"))
             grown = f", {n} sujet(s) ajouté(s) au programme" if n else ""
-        return f"compris : {e.get('name', '')} ({how}, {len(questions)} question(s){grown})"
+        return f"{'relu' if again else 'compris'} : {e.get('name', '')} ({how}, {len(questions)} question(s){grown})"
 
     def _local_understanding(self, text: str) -> Optional[Dict[str, Any]]:
         """Le résumé du modèle local, sur le début du document qui tient dans
-        son contexte ; None s'il n'est pas là ou répond mal."""
+        son contexte ; None s'il n'est pas là, se repose ou répond mal."""
+        if resting(self.env, self.clock()):
+            return None
         return local_json(self.env, "atelier.comprendre", UNDERSTAND_PROMPT, text)
 
     def _add_question(self, st: Dict[str, Any], q: str, r: str, source: str) -> None:
@@ -453,7 +480,6 @@ class Learner:
         et le prix sont déclarés, dans le budget du jour ; Claude cherche aussi
         sur le web. Chaque réponse entre dans la bibliothèque, « à vérifier ».
         Rend (réponses par IA, IA essayées)."""
-        from . import modeles
         day, limit = self.day(st), budget(self.env)
         priced = modeles.prices(self.env)
         keys = {p.name: (p, k) for p, k, _m in mw.configured(self.env)}
@@ -567,16 +593,11 @@ class Learner:
                 done.append(msg)
                 self.note(st, msg)
             docs = self.sources()
-
-            def new_doc() -> Optional[Dict[str, Any]]:
-                todo = [e for e in docs if not (st["docs"].get(e["id"]) or {}).get("understood_at")]
-                todo.sort(key=lambda e: e.get("kind") == "cours")      # vos documents avant les cours
-                return todo[0] if todo else None
             own = [e for e in docs if e.get("kind") != "cours"]      # un cours vient déjà du web
             # Chaque étape choisit son document au moment où elle commence :
             # celui que le bot vient de comprendre est cherché dans le même cycle.
             steps: List[Tuple[Callable[..., str], Callable[[], Optional[Dict[str, Any]]]]] = [
-                (self.understand, new_doc),
+                (self.understand, lambda: self.to_read(st, docs)),
                 (self.research, lambda: self._oldest(st, own, "researched_at", RESEARCH_DAYS)),
                 (self.ask_models, lambda: self._oldest(st, docs, "asked_at", ASK_DAYS))]
             for step, pick in steps:
@@ -615,7 +636,6 @@ class Learner:
     def status(self) -> Dict[str, Any]:
         """L'apprentissage en chiffres : documents compris, cherchés,
         soumis aux IA ; questions et réussite sur 7 jours ; dépense du jour."""
-        from . import modeles
         st = self.state()
         docs = [e for e in self.sources() if e.get("kind") != "cours"]   # les cours : voir « cursus »
         known = [st["docs"].get(e["id"]) or {} for e in docs]
@@ -629,6 +649,7 @@ class Learner:
             if e.get("kind") in documents.DERIVED:
                 derived[e["kind"]] = derived.get(e["kind"], 0) + 1
         return {"documents": len(docs), "understood": sum(1 for k in known if k.get("understood_at")),
+                "read": sum(1 for k in known if k.get("how") == LOCAL),
                 "researched": sum(1 for k in known if k.get("researched_at")),
                 "asked": sum(1 for k in known if k.get("asked_at")), "derived": derived,
                 "questions": len(st["quiz"]), "due": sum(1 for x in st["quiz"].values()
@@ -636,7 +657,7 @@ class Learner:
                 "accuracy": round(100 * right / (right + wrong)) if right + wrong else None,
                 "web_today": int(d.get("web", 0)), "usd_today": str(d.get("usd", "0")),
                 "budget": str(budget(self.env)), "share": share_mode(self.env),
-                "local": modeles.local_provider(self.env) is not None,
+                "local": modeles.local_provider(self.env) is not None, "rest": resting(self.env, self.clock()),
                 "youtube": bool((self.env.get("YOUTUBE_API_KEY") or "").strip()), "clouds": clouds,
                 "last_cycle": st.get("last_cycle"), "every_minutes": CYCLE_MINUTES,
                 "cursus": cursus.progress(st.get("cursus") or {}, self.clock()),
@@ -731,41 +752,6 @@ def mw_key(question: str) -> str:
     return " ".join(documents.words(question))[:200] or question.strip().lower()[:200]
 
 
-def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str) -> Optional[Dict[str, Any]]:
-    """Une réponse JSON du modèle local (Ollama), sur le début de `text` qui
-    tient dans son contexte ; None s'il n'est pas là ou répond mal.
-    Confidentialité LOCAL_ONLY : aucune IA en ligne ne peut recevoir ce texte."""
-    from . import modeles
-    lp = modeles.local_provider(env)
-    if lp is None:
-        return None
-    part = text[:int(modeles.local_context(env) * modeles.CHARS_PER_TOKEN * LOCAL_SHARE)]
-    local = [m for m in modeles.registry(env) if m.kind == "LOCAL"]
-
-    def call(m: Any) -> Any:
-        return modeles.chat_call(lp, "", m.model, system, [{"role": "user", "content": part}], max_tokens=1500,
-                                 json_mode=True)
-    try:
-        ex = modeles.execute("atelier", (prompt_id, system), part, call, env=env,
-                             base_privacy="LOCAL_ONLY", models=local, verify=_json_problem)
-    except Exception:                                  # modèle local injoignable : réponse sans lui
-        return None
-    return _json_of(ex.text) if ex.ok else None
-
-
-def _json_of(text: str) -> Optional[Dict[str, Any]]:
-    m = re.search(r"\{.*\}", text or "", re.S)
-    try:
-        v = json.loads(m.group(0)) if m else None
-    except ValueError:
-        return None
-    return v if isinstance(v, dict) else None
-
-
-def _json_problem(text: str) -> str:
-    return "" if _json_of(text) is not None else "réponse hors du format JSON demandé"
-
-
 def _get(url: str) -> bytes:
     from .savoir import http_get
     return http_get(url, TIMEOUT)
@@ -777,11 +763,15 @@ def _get(url: str) -> bytes:
 
 class Runner:
     """Le fil qui fait apprendre le bot tant que le panneau est ouvert : un
-    cycle toutes les `every` secondes."""
+    pas toutes les `every` secondes. `studies` : le bureau des études
+    (etude.Analyzer) ; études et cycles d'apprentissage vont chacun leur tour,
+    car le modèle local ne répond qu'à une demande à la fois."""
 
-    def __init__(self, learner: Learner, every: float = CYCLE_MINUTES * 60, first: float = FIRST_DELAY):
-        self.learner = learner
+    def __init__(self, learner: Learner, every: float = CYCLE_MINUTES * 60, first: float = FIRST_DELAY,
+                 studies: Any = None):
+        self.learner, self.studies = learner, studies
         self.every, self.first = every, first
+        self.studied = False                           # le dernier pas a lancé une étude
         self.stop = threading.Event()
         self.thread: Optional[threading.Thread] = None
 
@@ -802,26 +792,39 @@ class Runner:
             return
         while True:
             try:
-                self.learner.lib.start()                   # fichiers en attente de lecture
-                self.learner.cycle()
+                self.step()
             except Exception:                               # le panneau ne s'arrête jamais pour ça
                 pass
             if self.stop.wait(self.every):
                 return
+
+    def step(self) -> str:
+        """Un pas : rien pendant une étude ; une étude s'il y en a une à faire
+        et que ce n'est pas le tour de l'apprentissage ; sinon un cycle."""
+        self.learner.lib.start()                       # fichiers en attente de lecture
+        if self.studies is not None and self.studies.busy:
+            return "étude en cours"
+        self.studied = not self.studied and self.studies is not None and self.studies.auto() is not None
+        if self.studied:
+            return "étude lancée"
+        self.learner.cycle()
+        return "cycle"
 
 
 def show(status: Dict[str, Any], say: Callable[[str], None] = print) -> None:
     """L'apprentissage en clair, dans le terminal."""
     s = status
     acc = "—" if s["accuracy"] is None else f"{s['accuracy']} %"
-    say(f"Documents : {s['documents']} ; compris {s['understood']}, cherchés sur le web {s['researched']}, "
-        f"soumis aux IA {s['asked']}")
+    say(f"Documents : {s['documents']} ; compris {s['understood']} (dont {s['read']} par le modèle local), cherchés sur "
+        f"le web {s['researched']}, soumis aux IA {s['asked']}")
     say("Appris par le bot : " + (", ".join(f"{documents.KIND_FR.get(k, k)} {n}" for k, n in s["derived"].items())
                                   or "rien encore"))
     say(f"Exercices : {s['questions']} question(s), {s['due']} à revoir ; réussite sur 7 jours : {acc}")
     say(f"Aujourd'hui : {s['web_today']} lecture(s) du web, {s['usd_today']} $ dépensé(s) sur {s['budget']} $ "
         f"(partage : {s['share']})")
-    say(f"Modèle local : {'oui' if s['local'] else 'non'} ; YouTube : {'oui' if s['youtube'] else 'clé absente'} ; "
+    local = "non" if not s["local"] else "oui" if not s["rest"] else (
+        f"au repos jusqu'à {datetime.fromtimestamp(s['rest']).strftime('%H:%M')} (lectures trop lentes)")
+    say(f"Modèle local : {local} ; YouTube : {'oui' if s['youtube'] else 'clé absente'} ; "
         f"IA en ligne avec prix déclaré : {', '.join(s['clouds']) or 'aucune'}")
     for x in s["log"][:5]:
         say(f"  · {datetime.fromtimestamp(x['at']).strftime('%d/%m %H:%M')} {x['text']}")

@@ -483,6 +483,12 @@ class BacktestHooks:
     # → taux annuel connu à la clôture de la veille, versé chaque jour sur le
     # cash (365 jours par an). None : le cash ne rapporte rien (la boucle du bot).
     cash_yield: Optional[Callable[[int], float]] = None
+    # Ventes ajoutées à celles du bot (trendguard/greffes.py : idées tirées des
+    # documents) : (indice du jour, positions, instantané) → [(crypto, raison)],
+    # après les stops du bot, à la clôture. Peut relever un stop (Holding.stop),
+    # jamais l'abaisser. None : les seules ventes du bot.
+    sell: Optional[Callable[[int, Dict[str, Holding], Dict[str, Dict[str, float]]],
+                            List[Tuple[str, str]]]] = None
 
 
 def _add_on(holdings: Dict[str, Holding], snap: Dict[str, Dict[str, float]],
@@ -606,6 +612,10 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
             if reason == "DELISTED" or not _finite(px):
                 px = last_px.get(a, holdings[a].entry) * 0.5   # retrait : décote 50 %
             close_trade(a, px, d, reason)
+        if hooks.sell is not None:
+            for a, reason in hooks.sell(i, holdings, snap):
+                if a in holdings and _finite(snap[a]["close"]):
+                    close_trade(a, snap[a]["close"], d, reason)
         if hooks.take_profit is not None:
             tp_r, tp_frac = hooks.take_profit
             for a in list(holdings):

@@ -4,9 +4,10 @@ ligne.
 
 Ce que le bot en fait :
 - il en extrait le texte sur place (textes, PDF, Word, Excel, PowerPoint,
-  OpenDocument, pages web ; images par reconnaissance de caractères et, si
-  vous l'avez installé, par un modèle de vision local d'Ollama ; audio et
-  vidéo par Whisper installé sur ce PC, FFmpeg pour la piste son) ;
+  OpenDocument, livres EPUB, pages web ; images et pages scannées d'un PDF
+  par reconnaissance de caractères et, si vous l'avez installé, images par un
+  modèle de vision local d'Ollama ; audio et vidéo par Whisper installé sur
+  ce PC, FFmpeg pour la piste son) ;
 - il le découpe en passages courts (ils tiennent dans le contexte du modèle
   local) et les retrouve par mots-clés, sans réseau ;
 - Rachelle cite ces passages dans ses réponses, et une leçon que vous lui
@@ -25,11 +26,14 @@ originaux), `textes/` (le texte extrait), `index.json` (la liste).
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 import html
 import importlib.util
+import logging
 import math
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -40,12 +44,12 @@ import unicodedata
 import uuid
 import zipfile
 from html.parser import HTMLParser
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple, Union
 from xml.etree import ElementTree
 
 import v29
 
-from . import autonomy
+from . import autonomy, figures
 
 DIR = os.path.join(v29.APP_DIR, "data_atelier")
 MAX_UPLOAD = 2 * 1024 ** 3          # 2 Go par fichier (une vidéo longue)
@@ -53,9 +57,13 @@ MAX_TEXT = 1_000_000                # caractères d'une note tapée dans le pann
 MAX_XML = 50 * 1024 ** 2            # partie d'un document Office lue au plus
 PASSAGE = 1200                      # caractères d'un passage : tient dans 4 096 jetons
 MEDIA_TIMEOUT = 6 * 3600            # transcription d'une vidéo très longue, au plus
+SCAN_PAGES = 150                    # pages scannées lues d'un PDF, au plus (environ 20 s chacune sur ce PC)
+COLUMN_TEXT = 20                    # caractères d'une ligne : plus court, c'est un tableau, pas une colonne de texte
 VISION_PROMPT = ("1. Recopie tout le texte écrit dans l'image, ligne par ligne.\n"
                  "2. Puis décris l'image en français en deux ou trois phrases (graphiques, objets, "
                  "personnes). N'invente rien.")
+VISION_ANSWER = 700                 # jetons d'une description, au plus
+VISION_TIMEOUT = 900                # secondes : environ trois minutes par image sur ce PC
 WHISPER_MODEL = "small"             # multilingue, ~460 Mo, rapide sur processeur
 VISION_MODEL = "qwen2.5vl:3b"       # modèle de vision d'Ollama, ~3 Go, lit le français
 
@@ -71,14 +79,17 @@ EXTENSIONS = {
     "texte": (".txt", ".md", ".csv", ".tsv", ".json", ".log", ".py", ".js", ".ts", ".css", ".xml",
               ".yaml", ".yml", ".ini", ".toml", ".cfg", ".srt", ".vtt", ".tex", ".sql", ".rst"),
     "page": (".html", ".htm", ".xhtml"),
-    "document": (".docx", ".odt"),
-    "tableur": (".xlsx", ".ods"),
-    "diaporama": (".pptx", ".odp"),
+    "document": (".docx", ".docm", ".odt", ".epub"),
+    "tableur": (".xlsx", ".xlsm", ".ods"),
+    "diaporama": (".pptx", ".pptm", ".ppsx", ".odp"),
     "pdf": (".pdf",),
     "image": (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tif", ".tiff"),
     "audio": (".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".opus", ".wma"),
     "video": (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".wmv", ".mpeg", ".mpg", ".3gp"),
 }
+# Formats d'avant 2007 (ou sans lecteur ici) : dits clairement, avec quoi faire.
+OLD_FORMATS = {".doc": "Word (.docx)", ".rtf": "Word (.docx)", ".xls": "Excel (.xlsx)", ".ppt": "PowerPoint (.pptx)",
+               ".heic": "image (.jpg)", ".heif": "image (.jpg)"}
 STOPWORDS = frozenset(
     "les des une pour par sur dans avec que qui quoi est sont pas plus mais ses son sa leur leurs "
     "aux ces cette cet ete etre avoir fait comme tout tous toutes elle elles ils nous vous mon "
@@ -163,63 +174,177 @@ def html_text(source: str) -> str:
 
 def _xml_text(data: bytes) -> str:
     """Texte d'une partie XML d'un document Office : un saut de ligne après
-    chaque paragraphe, ligne ou cellule."""
+    chaque paragraphe ou ligne de tableau, une tabulation entre deux cellules
+    (les paragraphes d'une cellule restent sur sa ligne) ; une diapositive
+    OpenDocument annonce son numéro."""
     root = ElementTree.fromstring(data)
     out: List[str] = []
+    slides = 0
 
     def walk(node: Any) -> None:
+        nonlocal slides
         tag = node.tag.rsplit("}", 1)[-1]
+        start = len(out)
+        if tag == "page" and "drawing" in node.tag:
+            slides += 1
+            out.append(f"\n[diapositive {slides}]\n")
         if node.text and tag in ("t", "v", "p", "span", "h", "s", "a"):
             out.append(node.text)
         for child in node:
             walk(child)
             if child.tail and tag in ("p", "span", "h"):
                 out.append(child.tail)
-        if tag in ("p", "h", "row", "table-row", "tr", "br"):
+        if tag in ("tc", "table-cell"):
+            out[start:] = [re.sub(r"\s*\n\s*", " ", "".join(out[start:])).strip(), "\t"]
+        elif tag in ("p", "h", "row", "table-row", "tr", "br"):
             out.append("\n")
-        elif tag in ("c", "tab", "table-cell"):
+        elif tag in ("c", "tab"):
             out.append("\t")
 
     walk(root)
     return re.sub(r"[ \t]+\n", "\n", "".join(out))
 
 
+def _shared(z: zipfile.ZipFile) -> List[str]:
+    """Les textes partagés d'un classeur Excel, dans l'ordre où ses cellules
+    les désignent."""
+    if "xl/sharedStrings.xml" not in z.namelist() or z.getinfo("xl/sharedStrings.xml").file_size > MAX_XML:
+        return []
+    root = ElementTree.fromstring(z.read("xl/sharedStrings.xml"))
+    # rPh : la prononciation d'un texte japonais, pas une partie du texte.
+    return ["".join(t.text or "" for r in si if not r.tag.endswith("}rPh") for t in r.iter() if t.tag.endswith("}t"))
+            for si in root if si.tag.endswith("}si")]
+
+
+def _sheet_text(data: bytes, shared: Sequence[str], placed: Set[int]) -> str:
+    """Une feuille Excel : une ligne par ligne du tableau, une tabulation
+    entre deux cellules, chaque texte partagé à sa place (son rang est ajouté
+    à `placed`)."""
+    rows = []
+    for row in ElementTree.fromstring(data).iter():
+        if not row.tag.endswith("}row"):
+            continue
+        cells = []
+        for c in row:
+            kind = c.get("t")
+            text = "".join(x.text or "" for x in c.iter() if x.tag.endswith(("}v", "}t")))
+            if kind == "s":
+                k = int(text) if text.isdigit() else -1
+                text = shared[k] if 0 <= k < len(shared) else ""
+                placed.add(k)
+            cells.append(re.sub(r"\s+", " ", text).strip())
+        if any(cells):
+            rows.append("\t".join(cells).rstrip("\t"))
+    return "\n".join(rows)
+
+
+def epub_text(z: zipfile.ZipFile) -> str:
+    """Un livre EPUB, chapitre par chapitre dans l'ordre de lecture."""
+    names = set(z.namelist())
+    box = ElementTree.fromstring(z.read("META-INF/container.xml"))
+    opf = next((str(x.get("full-path")) for x in box.iter() if x.tag.endswith("}rootfile")), "")
+    if opf not in names:
+        return ""
+    book = ElementTree.fromstring(z.read(opf))
+    files = {x.get("id"): posixpath.normpath(posixpath.join(posixpath.dirname(opf), str(x.get("href") or "")))
+             for x in book.iter() if x.tag.endswith("}item")}
+    out = []
+    for ref in (x for x in book.iter() if x.tag.endswith("}itemref")):
+        name = files.get(ref.get("idref"))
+        if name not in names or z.getinfo(name).file_size > MAX_XML:
+            continue
+        text = html_text(z.read(name).decode("utf-8", "replace"))
+        if text:
+            out.append(f"[chapitre {len(out) + 1}]\n{text}")
+    return "\n\n".join(out)
+
+
 def office_text(path: str) -> str:
-    """Texte d'un document Word, Excel, PowerPoint ou OpenDocument, lu dans
-    son archive (aucune bibliothèque à installer)."""
+    """Texte d'un document Word, Excel, PowerPoint, OpenDocument ou d'un
+    livre EPUB, lu dans son archive (aucune bibliothèque à installer).
+    Diapositives (et leurs notes), feuilles et chapitres sont numérotés : une
+    règle lue plus tard dit d'où elle vient."""
     parts: List[str] = []
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
+
+        def add(name: str, title: str = "", read: Callable[[bytes], str] = _xml_text) -> None:
+            if z.getinfo(name).file_size > MAX_XML:
+                parts.append(f"[partie {name} trop grande : non lue]")
+                return
+            text = read(z.read(name)).strip()
+            if text:
+                parts.append(f"{title}\n{text}" if title else text)
+
+        def numbered(pattern: str) -> List[str]:
+            return sorted((n for n in names if re.match(pattern, n)), key=figures.number)
+        if "META-INF/container.xml" in names and "word/document.xml" not in names:
+            return epub_text(z)
         if "word/document.xml" in names:
-            wanted = ["word/document.xml"] + sorted(n for n in names if re.match(r"word/(footnotes|endnotes)\.xml$", n))
-        elif "xl/sharedStrings.xml" in names or any(n.startswith("xl/worksheets/") for n in names):
-            wanted = [n for n in names if n == "xl/sharedStrings.xml"]
-            wanted += sorted((n for n in names if re.match(r"xl/worksheets/sheet\d+\.xml$", n)),
-                             key=lambda n: int(re.findall(r"\d+", n)[-1]))
+            for n in ["word/document.xml"] + sorted(n for n in names if re.match(r"word/(footnotes|endnotes)\.xml$", n)):
+                add(n)
+        elif any(n.startswith("xl/worksheets/") for n in names):
+            shared, placed = _shared(z), set()
+            for n in numbered(r"xl/worksheets/sheet\d+\.xml$"):
+                add(n, f"[feuille {figures.number(n)}]", lambda data: _sheet_text(data, shared, placed))
+            rest = [x.strip() for k, x in enumerate(shared) if k not in placed and x.strip()]
+            if rest:                                   # feuille trop grande ou abîmée : ses textes ne sont pas perdus
+                parts.append("[textes hors des cases]\n" + "\n".join(rest))
         elif any(n.startswith("ppt/slides/") for n in names):
-            wanted = sorted((n for n in names if re.match(r"ppt/slides/slide\d+\.xml$", n)),
-                            key=lambda n: int(re.findall(r"\d+", n)[-1]))
-        else:
-            wanted = [n for n in names if n == "content.xml"]
-        for n in wanted:
-            if z.getinfo(n).file_size > MAX_XML:
-                parts.append(f"[partie {n} trop grande : non lue]")
-                continue
-            parts.append(_xml_text(z.read(n)))
-    return "\n\n".join(p.strip() for p in parts if p.strip())
+            notes = _slide_notes(z)
+            for n in numbered(r"ppt/slides/slide\d+\.xml$"):
+                k = figures.number(n)
+                add(n, f"[diapositive {k}]")
+                if k in notes:
+                    add(notes[k], f"[notes de la diapositive {k}]")
+        elif "content.xml" in names:
+            add("content.xml")
+    return "\n\n".join(parts)
 
 
-def pdf_text(path: str, max_pages: int = 3000) -> str:
-    """Texte d'un PDF, page par page (pypdf)."""
+def _slide_notes(z: zipfile.ZipFile) -> Dict[int, str]:
+    """Les notes du présentateur, diapositive par diapositive : souvent
+    l'explication que la diapositive résume."""
+    out: Dict[int, str] = {}
+    for n in z.namelist():
+        m = re.fullmatch(r"ppt/slides/_rels/slide(\d+)\.xml\.rels", n)
+        if not m:
+            continue
+        for r in ElementTree.fromstring(z.read(n)):
+            target = posixpath.normpath(posixpath.join("ppt/slides", str(r.get("Target") or "")))
+            if re.fullmatch(r"ppt/notesSlides/notesSlide\d+\.xml", target) and target in z.namelist():
+                out[int(m.group(1))] = target
+    return out
+
+
+def pdf_text(path: str, max_pages: int = 3000, read: Optional[Callable[[bytes], str]] = None,
+             tell: Optional[Callable[[str], None]] = None) -> Tuple[str, Dict[str, int]]:
+    """Texte d'un PDF, page par page (pypdf) ; une page sans texte à elle
+    (scannée) est lue par `read` (reconnaissance de caractères), SCAN_PAGES
+    au plus. Rend (texte, pages avec texte / scannées / lues / en tout)."""
     from pypdf import PdfReader
 
+    logging.getLogger("pypdf").setLevel(logging.ERROR)     # police incomplète : la page se lit quand même
     reader = PdfReader(path)
-    pages = []
+    pages, count = [], {"pages": len(reader.pages), "texte": 0, "scannees": 0, "lues": 0}
     for i, page in enumerate(reader.pages[:max_pages], 1):
         t = (page.extract_text() or "").strip()
+        images = figures.scanned(page) if len(t) < figures.SCAN_TEXT and (
+            read is None or count["lues"] < SCAN_PAGES) else []
+        if images:
+            count["scannees"] += 1
+            if read is not None:
+                if tell is not None:
+                    tell(f"page scannée {i} sur {count['pages']}")
+                seen = "\n".join(x for x in (read(img).strip() for img in images) if x)
+                count["lues"] += 1
+                if seen:
+                    pages.append(f"[page {i}, scannée]\n{seen}" + (f"\n{t}" if t else ""))
+                    continue
         if t:
+            count["texte"] += 1
             pages.append(f"[page {i}]\n{t}")
-    return "\n\n".join(pages)
+    return "\n\n".join(pages), count
 
 
 def has_module(name: str) -> bool:
@@ -245,19 +370,134 @@ def tools(env: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     }
 
 
-def ocr_text(path: str) -> str:
-    """Caractères lus dans une image (RapidOCR, sur ce PC)."""
+_OCR = threading.Lock()              # une lecture d'image à la fois : le moteur est partagé
+Piece = Tuple[float, float, float, float, str]   # un texte de l'image : gauche, droite, milieu, hauteur, mots
+WIDE_ROWS = 6                        # rangées d'un bord à l'autre (titre, source) autour de deux blocs, au plus
+
+
+@functools.lru_cache(maxsize=1)
+def _ocr_engine() -> Any:
+    """Le moteur de reconnaissance de caractères, chargé une fois (6 s sur ce
+    PC) puis gardé le temps d'un travail (`ocr_release`)."""
     from rapidocr_onnxruntime import RapidOCR
-
-    result, _elapsed = RapidOCR()(path)
-    return "\n".join(str(r[1]) for r in (result or []) if len(r) > 1 and str(r[1]).strip())
+    return RapidOCR()
 
 
-def vision_text(path: str, env: Optional[Dict[str, str]] = None,
+def ocr_release() -> None:
+    """Rend la mémoire du moteur de reconnaissance, une fois le travail fini."""
+    with _OCR:
+        _ocr_engine.cache_clear()
+
+
+def reading_order(found: Sequence[Any]) -> List[str]:
+    """Les lignes d'une image dans l'ordre de lecture : les morceaux d'une
+    même ligne réunis (une tabulation entre deux cellules éloignées), une page
+    à deux colonnes de texte lue colonne par colonne, deux blocs côte à côte
+    (la légende d'un graphique, l'encadré voisin) lus l'un après l'autre, une
+    ligne vide entre eux. Un élément : [quatre points, texte, confiance]."""
+    items = []
+    for r in found:
+        text = str(r[1]).strip() if len(r) > 1 else ""
+        if not text:
+            continue
+        try:
+            xs, ys = [float(p[0]) for p in r[0]], [float(p[1]) for p in r[0]]
+        except (TypeError, IndexError, ValueError):
+            return [str(x[1]).strip() for x in found if len(x) > 1 and str(x[1]).strip()]   # sans position : tel quel
+        items.append((min(xs), max(xs), (min(ys) + max(ys)) / 2, max(1.0, max(ys) - min(ys)), text))
+    out: List[str] = []
+    for column in _columns(items) if items else []:
+        rows: List[List[Piece]] = []
+        for x in sorted(column, key=lambda x: x[2]):
+            if rows and _same_row(x, rows[-1][0]):
+                rows[-1].append(x)
+            else:
+                rows.append([x])
+        for k, block in enumerate(_blocks(rows)):
+            if k:
+                out.append("")
+            for row in block:
+                row.sort()
+                line = row[0][4]
+                for before, x in zip(row, row[1:]):
+                    line += (" " if x[0] - before[1] < 1.5 * x[3] else "\t") + x[4]
+                out.append(line)
+    return out
+
+
+def _same_row(a: Piece, b: Piece) -> bool:
+    return abs(a[2] - b[2]) < 0.5 * min(a[3], b[3])
+
+
+def _blocks(rows: List[List[Piece]]) -> List[List[List[Piece]]]:
+    """Les rangées d'une image en blocs : deux blocs côte à côte sont séparés,
+    sous un titre et au-dessus d'une légende qui passent d'un bord à l'autre
+    (WIDE_ROWS rangées au plus)."""
+    for skip in range(min(WIDE_ROWS, max(0, len(rows) - 2)) + 1):
+        for top in range(skip + 1):
+            bottom = len(rows) - (skip - top)
+            band = rows[top:bottom]
+            cut = _gutter([x for row in band for x in row])
+            if cut is None:
+                continue
+            left = _blocks([r for r in ([x for x in row if x[0] < cut] for row in band) if r])
+            right = _blocks([r for r in ([x for x in row if x[0] >= cut] for row in band) if r])
+            left[0] = rows[:top] + left[0]
+            return left + right + ([rows[bottom:]] if rows[bottom:] else [])
+    return [rows]
+
+
+def _gutter(items: List[Piece]) -> Optional[float]:
+    """Où séparer deux blocs côte à côte : le plus large vide que rien ne
+    traverse, avec au moins deux lignes de chaque côté. Si les lignes d'un
+    côté répondent à celles de l'autre (à la même hauteur), c'est un tableau :
+    None."""
+    if len(items) < 4:
+        return None
+    high = sorted(x[3] for x in items)[len(items) // 2]
+    best: Tuple[float, Optional[float]] = (2 * high, None)
+    end = min(x[1] for x in items)
+    for x in sorted(items):
+        if x[0] - end > best[0]:
+            cut = (x[0] + end) / 2
+            small, big = sorted(([y for y in items if y[0] < cut], [y for y in items if y[0] >= cut]), key=len)
+            if len(small) >= 2 and sum(any(_same_row(a, b) for b in big) for a in small) < 0.6 * len(small):
+                best = (x[0] - end, cut)
+        end = max(end, x[1])
+    return best[1]
+
+
+def _columns(items: List[Piece]) -> List[List[Piece]]:
+    """Une page à deux colonnes de texte, coupée à sa gouttière ; sinon tout
+    d'un bloc. Un tableau (cellules courtes) reste lu ligne par ligne."""
+    lengths = sorted(len(x[4]) for x in items)
+    if len(items) < 8 or lengths[len(lengths) // 2] < COLUMN_TEXT:
+        return [items]
+    left, right = min(x[0] for x in items), max(x[1] for x in items)
+
+    def across(cut: float) -> List[Piece]:
+        return [x for x in items if x[0] < cut < x[1]]
+    cuts = [left + (right - left) * k / 100 for k in (50, 47, 53, 44, 56, 41, 59, 38, 62, 35, 65)]
+    cut = min(cuts, key=lambda c: len(across(c)))          # la gouttière : là où le moins de lignes passent
+    a, b, wide = [x for x in items if x[1] <= cut], [x for x in items if x[0] >= cut], across(cut)
+    if min(len(a), len(b)) < max(4, len(items) // 4) or len(wide) > max(2, len(items) // 10):
+        return [items]
+    top = min(x[2] for x in a + b)                         # titres au-dessus des colonnes, puis le reste
+    return [[x for x in wide if x[2] <= top], a, b, [x for x in wide if x[2] > top]]
+
+
+def ocr_text(source: Union[str, bytes]) -> str:
+    """Caractères lus dans une image, fichier ou octets (RapidOCR, sur ce PC)."""
+    with _OCR:
+        result, _elapsed = _ocr_engine()(source)
+    return "\n".join(reading_order(result or []))
+
+
+def vision_text(source: Union[str, bytes], env: Optional[Dict[str, str]] = None,
                 post: Optional[Callable[..., Any]] = None, prompt: str = VISION_PROMPT) -> str:
-    """Description d'une image par le modèle de vision local (Ollama, adresse
-    TG_LLM_LOCAL_URL de ce PC ; aucune IA en ligne). `prompt` : la consigne
-    (celle des agents vidéo regarde un graphique de trading)."""
+    """Description d'une image, fichier ou octets, par le modèle de vision
+    local (Ollama, adresse TG_LLM_LOCAL_URL de ce PC ; aucune IA en ligne).
+    `prompt` : la consigne (celle de l'étude regarde un graphique de trading)."""
     env = dict(os.environ if env is None else env)
     url, model = (env.get("TG_LLM_LOCAL_URL") or "").strip(), (env.get("TG_VISION_MODEL") or "").strip()
     if not url or not model:
@@ -265,19 +505,24 @@ def vision_text(path: str, env: Optional[Dict[str, str]] = None,
     host = re.sub(r"^https?://", "", url).split("/", 1)[0].rsplit(":", 1)[0].strip("[]").lower()
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise ValueError("le modèle de vision doit tourner sur ce PC (adresse locale)")
-    with open(path, "rb") as fh:
-        data = base64.b64encode(fh.read()).decode("ascii")
-    ext = os.path.splitext(path)[1].lower().lstrip(".") or "png"
-    mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+    if isinstance(source, bytes):
+        raw, mime = source, "jpeg" if source[:2] == b"\xff\xd8" else "png"
+    else:
+        with open(source, "rb") as fh:
+            raw = fh.read()
+        ext = os.path.splitext(source)[1].lower().lstrip(".") or "png"
+        mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+    data = base64.b64encode(raw).decode("ascii")
     # Sans phase de réflexion : un modèle de vision qui réfléchit est trop lent
     # sur ce PC (même option que modeles.LOCAL_NO_THINKING).
-    body = {"model": model, "stream": False, "temperature": 0.1, "reasoning_effort": "none",
+    body = {"model": model, "temperature": 0.1, "reasoning_effort": "none", "max_tokens": VISION_ANSWER,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{data}"}}]}]}
     if post is None:
-        from .market_watch import http_post_json as post
-    reply = post(url, body, {}, timeout=900)
+        from .modele_local import background  # reçue mot à mot : Rachelle passe d'abord
+        return background(url, body, timeout=VISION_TIMEOUT)[0].strip()
+    reply = post(url, dict(body, stream=False), {}, timeout=VISION_TIMEOUT)
     return str(reply["choices"][0]["message"]["content"]).strip()
 
 
@@ -319,11 +564,33 @@ def media_text(path: str, kind: str, env: Optional[Dict[str, str]] = None,
             pass
 
 
-def extract(path: str, kind: str, env: Optional[Dict[str, str]] = None) -> Tuple[str, str]:
+def _pdf(path: str, have: Dict[str, Any], tell: Optional[Callable[[str], None]]) -> Tuple[str, str]:
+    """Un PDF : le texte de ses pages, et ses pages scannées quand RapidOCR
+    est là ; dit ce qui n'a pas été lu."""
+    if not have["pdf"]:
+        raise MissingTool("pypdf n'est pas installé (just install)")
+    text, n = pdf_text(path, read=ocr_text if have["ocr"] else None, tell=tell)
+    if not n["scannees"]:
+        return text, "PDF, texte des pages"
+    if not have["ocr"]:
+        if not text.strip():
+            raise MissingTool("PDF sans texte (pages scannées) : RapidOCR à installer pour les lire (docs/ATELIER.md)")
+        return text, (f"PDF, texte de {n['texte']} page(s) ; {n['scannees']} page(s) scannée(s) non lue(s) : "
+                      "RapidOCR à installer (docs/ATELIER.md)")
+    more = f" (les {SCAN_PAGES} premières seulement)" if n["lues"] >= SCAN_PAGES else ""
+    return text, f"PDF, texte de {n['texte']} page(s), {n['lues']} page(s) scannée(s) lue(s) par RapidOCR{more}"
+
+
+def extract(path: str, kind: str, env: Optional[Dict[str, str]] = None,
+            tell: Optional[Callable[[str], None]] = None) -> Tuple[str, str]:
     """(texte, comment il a été lu) d'un fichier. Un outil manquant lève
-    MissingTool, avec ce qu'il faut installer."""
+    MissingTool, avec ce qu'il faut installer. `tell` reçoit l'avancement
+    d'une longue lecture."""
     have = tools(env)
     if kind in ("texte", "autre"):
+        old = OLD_FORMATS.get(os.path.splitext(path)[1].lower())
+        if old:
+            raise MissingTool(f"format non lu : enregistrez ce fichier en {old}, puis chargez-le de nouveau")
         text = read_text_file(path)
         if kind == "autre" and text.count("\x00") > len(text) // 100:
             raise MissingTool("format inconnu : fichier gardé, mais son texte n'est pas lisible")
@@ -333,12 +600,7 @@ def extract(path: str, kind: str, env: Optional[Dict[str, str]] = None) -> Tuple
     if kind in ("document", "tableur", "diaporama"):
         return office_text(path), "document lu dans son archive"
     if kind == "pdf":
-        if not have["pdf"]:
-            raise MissingTool("pypdf n'est pas installé (just install)")
-        text = pdf_text(path)
-        if text.strip():
-            return text, "PDF, texte des pages"
-        raise MissingTool("PDF sans texte (pages scannées) : enregistrez les pages en images pour les lire")
+        return _pdf(path, have, tell)
     if kind == "image":
         parts, how = [], []
         if have["ocr"]:
@@ -407,6 +669,7 @@ class Library:
         self.env = env
         self.lock = threading.RLock()
         self._index: Optional[List[Dict[str, Any]]] = None
+        self._seen: Optional[Tuple[int, int]] = None   # l'index lu : date et taille
         self._cache: Optional[Tuple[float, List[Tuple[Dict[str, Any], str, Dict[str, int]]], Dict[str, int]]] = None
         self._worker: Optional[threading.Thread] = None
 
@@ -419,17 +682,31 @@ class Library:
         return p
 
     def entries(self) -> List[Dict[str, Any]]:
-        """Les éléments de la bibliothèque, du plus récent au plus ancien."""
+        """Les éléments de la bibliothèque, du plus récent au plus ancien.
+        L'index est relu dès qu'un autre programme du bot l'a changé (le
+        panneau et une commande `atelier` lancée dans un terminal)."""
         with self.lock:
-            if self._index is None:
-                items = autonomy.read_json(os.path.join(self.root, "index.json")).get("items")
-                self._index = list(items) if isinstance(items, list) else []
+            now = self._stamp()
+            if self._index is None or now != self._seen:
+                self._index, self._seen, self._cache = self._read(), now, None
             return [dict(e) for e in self._index]
+
+    def _stamp(self) -> Optional[Tuple[int, int]]:
+        try:
+            st = os.stat(os.path.join(self.root, "index.json"))
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size
+
+    def _read(self) -> List[Dict[str, Any]]:
+        """L'index sur le disque : occupé un instant par un autre programme,
+        il n'est jamais pris pour une bibliothèque vide."""
+        items = autonomy.read_to_rewrite(os.path.join(self.root, "index.json")).get("items")
+        return list(items) if isinstance(items, list) else []
 
     def _save(self, items: List[Dict[str, Any]]) -> None:
         autonomy.write_json(self.path("index.json"), {"items": items})
-        self._index = items
-        self._cache = None
+        self._index, self._seen, self._cache = items, self._stamp(), None
 
     def _update(self, eid: str, **fields: Any) -> Optional[Dict[str, Any]]:
         with self.lock:
@@ -577,9 +854,10 @@ class Library:
         e = self.get(eid)
         if e is None or not e.get("file"):
             return e
-        self._update(eid, status="lecture en cours", error="", started=time.time())
+        self._update(eid, status="lecture en cours", error="", how="", started=time.time())
         try:
-            text, how = extract(os.path.join(self.root, "fichiers", e["file"]), e["kind"], self.env)
+            text, how = extract(os.path.join(self.root, "fichiers", e["file"]), e["kind"], self.env,
+                                lambda where: self._update(eid, how=where))
         except MissingTool as m:
             return self._update(eid, status="à relire", error=str(m))
         except Exception as x:                                    # fichier abîmé, outil en échec
@@ -613,11 +891,14 @@ class Library:
             return True
 
     def _work(self) -> None:
-        while True:
-            todo = self.pending()
-            if not todo:
-                return
-            self.process(todo[0])
+        try:
+            while True:
+                todo = self.pending()
+                if not todo:
+                    return
+                self.process(todo[0])
+        finally:
+            ocr_release()
 
     # ---------- Recherche ----------
 
@@ -796,14 +1077,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     """`atelier` dans le terminal : [etat] | ajouter <fichiers ou dossiers> |
     lecon <question> <réponse> | texte <titre> <texte> | chercher <mots> |
     relire | apprendre (un cycle) | continu (jusqu'à Ctrl+C) | progres |
-    strategie <élément> (agents vidéo : comprendre, rejouer, juger)."""
+    etudier <élément> (treize agents : comprendre, vérifier, rejouer, juger ;
+    `strategie` : même commande) | idees (celles déjà essayées sur la règle du
+    bot)."""
     import argparse
 
     v29.ensure_utf8_stdio()
     ap = argparse.ArgumentParser(description="Atelier : bibliothèque du propriétaire, lue sur ce PC sans IA en ligne")
     ap.add_argument("action", nargs="?", default="etat",
                     choices=["etat", "ajouter", "lecon", "texte", "chercher", "relire", "apprendre", "continu",
-                             "progres", "strategie"])
+                             "progres", "etudier", "strategie", "idees"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--note", default="", help="note jointe aux fichiers ajoutés")
     a = ap.parse_args(argv)
@@ -834,9 +1117,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     elif a.action in ("apprendre", "continu", "progres"):
         from . import assimilation
         assimilation.learn_main(lib, a.action)
-    elif a.action == "strategie":
-        from . import video_strategie
-        return video_strategie.cli(lib, " ".join(a.args))
+    elif a.action in ("etudier", "strategie"):
+        from . import etude
+        return etude.cli(lib, " ".join(a.args))
+    elif a.action == "idees":
+        from . import etude
+        return etude.show_ideas(lib)
     elif a.action == "relire":
         todo = [e["id"] for e in lib.entries() if e["status"] in ("à relire", "erreur", "vide", "en attente")]
         for eid in reversed(todo):

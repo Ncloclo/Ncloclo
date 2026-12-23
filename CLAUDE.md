@@ -286,37 +286,43 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
 - Refusé : que le bot réorganise seul son code (pas d'auto-modification) ;
   il propose dans le Conseiller, l'utilisateur valide.
 
-### Agents vidéo (22/12/2026)
+### Études : treize agents (22 et 23/12/2026)
 
-Demande de l'utilisateur : des agents qui regardent et écoutent une vidéo de
-trading (ou d'autres documents), comprennent la stratégie, l'apprennent,
-l'étudient et l'appliquent pour améliorer celle du bot (`docs/VIDEOS.md`).
+Demandes de l'utilisateur : que le bot lise vidéos, audios, images et
+documents, les comprenne, les étudie étape par étape, les vérifie, puis
+améliore sa stratégie, avec plusieurs agents spécialisés (`docs/ETUDE.md`).
 
-- `trendguard/video_strategie.py` : sept agents sur ce PC (oreille Whisper,
-  œil FFmpeg + RapidOCR + vision locale, analyste par motifs et modèle local,
-  vérificateur, traducteur en 22 briques d'une liste fermée, testeur
-  `strategy_lab.simulate` aux frais et plafonds du bot, juge). Bouton
-  « Analyser la stratégie » de l'Atelier, commande `atelier strategie`.
-- Seules les vidéos chargées dans l'Atelier : aucun téléchargement (conditions
-  de YouTube). Vidéo, transcription et images au modèle local seulement.
-- Juge fixé d'avance, celui des études : Calmar meilleur que TrendGuard sur
-  2018-2022 ET depuis 2023, encore avec des frais doublés, au moins 30 trades
-  par période ; période jamais vue pour information, en rendement total.
-- « À étudier » : proposition « stratégie » du Conseiller, sans bouton
-  Appliquer (refusée par `apply`) ; étude `research/` puis accord de
-  l'utilisateur. La leçon entre dans la bibliothèque ; jamais la règle.
-- Essais : repères retrouvés (Calmar 1,62 puis 0,95 ; +9,5 % sur la période
-  jamais vue, contre −20,5 % pour BTC). Vérificateur durci après de fausses
-  règles du vrai modèle local et du modèle de vision : bon sens de la phrase,
-  lecture des motifs, forme négative. Vision : 172 s par image sur ce PC.
-- Vraie vidéo du propriétaire (22/12/2026 ; offre et demande, entrées en 5
-  min, stop serré, 3 à 5 R) : huit passages ; les sept premiers ont révélé des
-  contresens, corrigés avec leur test : unité exigée par brique, phrase coupée
-  par Whisper (lue sur 3 lignes, preuve en entier), négation d'une
-  énumération, supposition (« peut-être »), « chandeliers japonais » (pas le
-  Chandelier Exit), réglage exigé du modèle de vision, gabarit de l'invite
-  recopié, égalité d'unités de temps. Rejeu : Calmar 0,41 puis 0,56 (0,70 puis
-  0,87 avec le régime du bot) contre 1,62 puis 0,95 : la règle tient.
+- Un module par métier : `etude.py` (bureau), `etude_agents.py` (les treize,
+  dans l'ordre), puis `etude_lecture`, `_motifs`, `_briques`, `_regles`,
+  `_oeil`, `_contradicteur`, `_alertes`, `_rejeu`, `_professeur`, `_carnet`,
+  et `greffes.py`. Atelier, bouton « Étudier » ; commandes `atelier etudier`
+  et `atelier idees`.
+- Tout reste sur ce PC (Whisper, RapidOCR, modèle local) ; aucune vidéo
+  téléchargée. Seul un choix dans la liste fermée de 23 briques est testé.
+- Une règle retenue a sa preuve dans la source. Affichée n'est pas dite : la
+  légende d'un graphique n'est pas une règle. Une règle que l'auteur rejette
+  ou prête à d'autres est écartée, mots exacts à l'appui.
+- Deux mesures : la stratégie entière rejouée, puis chaque idée greffée seule
+  sur la règle du bot (`greffes.py`), avec huit épreuves écrites le 23/12/2026
+  avant toute mesure et une marge qui grandit avec le nombre d'idées essayées.
+  Ne pas assouplir ce protocole après coup.
+- Étude de 28 idées classiques (`python -m research.greffes`,
+  `docs/GREFFES.md`) : aucune ne passe. Les plus proches : cassure de 20 jours
+  (Calmar 1,67 puis 1,11), filtre de volume (1,22 puis 1,02), contre 1,62 puis
+  0,95 pour la règle. Ne pas les reproposer sans nouvelles données.
+- « À étudier » : proposition du Conseiller, sans bouton Appliquer ; étude
+  `research/`, puis accord de l'utilisateur. Jamais la règle.
+- Étude automatique (`TG_ATELIER_ETUDE`) : fichiers ajoutés depuis le
+  23/12/2026 seulement, sur secteur, un à la fois ; Rachelle passe d'abord.
+- Modèle local trop lent (mémoire du PC pleine) : il se repose une heure,
+  doublée à chaque lecture perdue de suite, six au plus
+  (`modele_local.resting`) ; un document lu par ses seuls extraits lui est
+  redonné ensuite, trois fois au plus. Une question n'attend jamais.
+- Vraie vidéo du propriétaire (offre et demande, entrées en 5 min, 3 à 5 R) :
+  Calmar 0,41 puis 0,56 : la règle tient.
+- Toucher aux motifs, aux alertes ou aux invites : faire passer les bancs de
+  phrases (`tests/test_etude_phrases.py`, `test_etude_alertes.py`), et une
+  nouvelle version de l'invite (`modeles.PROMPTS`).
 
 ### Cohérence de l'affichage (21/12/2026)
 

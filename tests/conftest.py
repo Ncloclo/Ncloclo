@@ -38,6 +38,16 @@ def _exchange_clock_reset():
     v29.set_clock_offset_ms(0)
 
 
+@pytest.fixture(scope="session")
+def market():
+    """Le marché inventé des tests de l'étude (tests/commun_etude.py), avec ses
+    repères : préparé une seule fois."""
+    from commun_etude import synthetic
+
+    from trendguard import etude_rejeu
+    return etude_rejeu.prepare(*synthetic())
+
+
 @pytest.fixture
 def logger():
     lg = logging.getLogger("test.v29")
