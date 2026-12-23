@@ -294,7 +294,7 @@ l'Atelier…).
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 249 |
+| Fonctions de test | 1 208 | 1 250 |
 
 | Avant | Maintenant |
 | --- | --- |
