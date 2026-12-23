@@ -51,11 +51,11 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
     }),
     ("Portefeuille et risque", {
         "TG_UNIVERSE": Setting("", "Actifs tradés (CSV de bases, cotées en USDT) ; vide = les 21 du bot"),
-        "TG_RISK_PCT": Setting(0.01, "Risque par trade en fraction d'equity (0.01 = 1 %)"),
+        "TG_RISK_PCT": Setting(0.01, "Risque par trade en fraction d'equity (0.01 = 1 % ; 0.02 au plus)"),
         "TG_RISK_MAX_PCT": Setting(0.02, "Palier de risque : risque par achat que le bot peut choisir lui-même si son "
                                    "analyse le justifie (0.02 = 2 % au plus ; 0.01 = jamais plus de 1 %)"),
         "TG_MAX_POSITIONS": Setting(8, "Nombre maximum de positions simultanées"),
-        "TG_MAX_TOTAL_RISK": Setting(0.06, "Risque initial cumulé maximum (0.06 = 6 %)"),
+        "TG_MAX_TOTAL_RISK": Setting(0.06, "Risque initial cumulé maximum (0.06 = 6 % ; 0.5 au plus)"),
         "TG_KILL_DRAWDOWN": Setting(0.40, "Drawdown depuis le pic qui bloque les entrées (0.40 = 40 %)"),
         "TG_KILL_RESUME_DAYS": Setting(60, "Arrêt d'urgence : reprise automatique prudente après N jours si le marché est "
                                        "redevenu haussier (0 = seulement par la commande resume)"),

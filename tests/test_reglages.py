@@ -108,6 +108,17 @@ def test_a_money_limit_is_never_guessed(monkeypatch):
         with pytest.raises(config.BadSettings, match=name) as e:
             config.load_guard_config_from_env()
         assert "500 USDT" not in str(e.value)                      # une valeur peut être un secret : jamais répétée
+    # Hors de ses bornes (« 6 » pour 6 % : 600 %, plus aucun plafond) : refusé aussi, par le nom écrit dans le .env.
+    for name, value in (("TG_MAX_TOTAL_RISK", "6"), ("TG_MAX_TOTAL_RISK", "0.005"), ("TG_RISK_PCT", "1"),
+                        ("TG_RISK_PCT", "0"), ("TG_RISK_MAX_PCT", "0.03"), ("TG_MAX_POSITIONS", "0"),
+                        ("TG_KILL_DRAWDOWN", "25"), ("TG_KILL_RESUME_DAYS", "-1"), ("TG_MAX_CAPITAL", "-1"),
+                        ("TG_PAPER_CAPITAL", "0"), ("TG_DD_THROTTLE", "10:0.5"), ("TG_DD_THROTTLE", "0,10:0,5")):
+        _clean(monkeypatch, **{name: value})
+        with pytest.raises(config.BadSettings, match=name):
+            config.load_guard_config_from_env()
+    _clean(monkeypatch, TG_MAX_TOTAL_RISK="0.5", TG_RISK_PCT="0.02", TG_DD_THROTTLE="0.10:0.5")
+    p = config.load_guard_config_from_env().params
+    assert (p.max_total_risk, p.risk_pct, p.dd_throttle) == (0.5, 0.02, ((0.10, 0.5),))
 
 
 def test_the_real_money_locks_keep_their_words(monkeypatch):

@@ -58,6 +58,7 @@ from trendguard import (
 from trendguard import market_watch as mw
 from trendguard import trend_strategy as ts
 from trendguard.commun import strict_json
+from trendguard.config import BadSettings
 from trendguard.texte import fr
 
 from . import interface
@@ -1026,15 +1027,16 @@ def keep_warm(app: PanelApp, stop: threading.Event) -> None:
 
 def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = False,
          open_browser: bool = True) -> int:
-    """Lance le panneau : accès réseau refusé sans mot de passe, adresses
-    affichées, navigateur ouvert ; Ctrl+C ferme le panneau sans arrêter
-    le bot."""
+    """Lance le panneau : accès réseau refusé sans mot de passe (BadSettings,
+    comme un port impossible), adresses affichées, navigateur ouvert ; Ctrl+C
+    ferme le panneau sans arrêter le bot."""
     password = os.environ.get("PANEL_PASSWORD", "")
     loopback = host in LOOPBACK
     if not loopback and not password:
-        print("❌ Accès depuis le réseau (--host 0.0.0.0) : définissez d'abord un mot de passe "
-              "dans .env (PANEL_PASSWORD=...).", file=sys.stderr)
-        return 2
+        raise BadSettings("PANEL_PASSWORD : mot de passe obligatoire pour ouvrir le panneau au réseau (--host ou "
+                          "PANEL_HOST=0.0.0.0) ; commande set-panel-password.")
+    if not 0 <= port < 65536:
+        raise BadSettings("PANEL_PORT : un numéro de port va de 1 à 65535 (8765 par défaut).")
     lan = [f"http://{ip}:{port}" for ip in lan_ips()] if not loopback else []
     app = build_app(gcfg, demo, password, loopback, lan)
     try:

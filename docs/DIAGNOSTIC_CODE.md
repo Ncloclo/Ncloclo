@@ -220,6 +220,7 @@ partait dans une console que le bot, lancé sans fenêtre, n'a pas.
 | `TG_KILL_DRAWDOWN=0,25` | arrêt d'urgence à −40 % | à −25 % |
 | `TG_MAX_CAPITAL=1 000` | tout le compte | 1 000 USDT |
 | `TG_MAX_CAPITAL=500 USDT` | tout le compte | refus de démarrer, réglage nommé |
+| `TG_MAX_TOTAL_RISK=6`, pour dire 6 % | 600 % : plus aucun plafond | refus de démarrer, réglage nommé |
 | `BINANCE_TESTNET=oui`, en mode réel | la vraie plateforme | le testnet |
 | `TG_SAVOIR=oui` | noyau de savoir éteint | allumé |
 | `PANEL_ASSISTANT_IA=off` | IA de Rachelle allumées | éteintes |
@@ -236,8 +237,8 @@ La règle, désormais (`trendguard/reglages.py`) :
 - **Une seule lecture** : oui et non en français comme en anglais, « 0,005 »,
   « 10 000 ». Sont signalés « 1,000 » (mille, ou un ?) et « 15,5 » là où il
   faut un nombre entier.
-- **Une limite d'argent illisible** : le bot ne démarre pas et nomme le
-  réglage, jamais sa valeur (ce peut être un secret).
+- **Une limite d'argent illisible ou hors de ses bornes** : le bot ne démarre
+  pas et nomme le réglage, jamais sa valeur (ce peut être un secret).
 - **Un plafond de dépense des IA illisible** vaut zéro ; un accord illisible
   vaut non.
 - **Le reste** (nom inconnu, valeur mal écrite) est dit dans le journal au
@@ -283,7 +284,7 @@ l'Atelier…).
 | Mesure | Avant | Après |
 | --- | --- | --- |
 | Modules Python | 178 | 194 |
-| Lignes (hors tests) | 74 700 | 76 054 |
+| Lignes (hors tests) | 74 700 | 76 070 |
 | Plus gros fichier hors `v29` | `contrats.py`, 2 697 lignes | `orchestre.py`, 1 504 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |

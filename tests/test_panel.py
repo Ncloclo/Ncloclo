@@ -23,7 +23,8 @@ from panel.control import BotControl
 from panel.data import BotData
 from panel.market import Market
 from test_trendguard import SIM_FROM, make_bot, run_days, synthetic_market
-from trendguard import anticipation, autonomy, report_health
+from trendguard import anticipation, autonomy, cli, report_health
+from trendguard.config import BadSettings
 
 
 def _cfg(tmp_path, **kw):
@@ -322,8 +323,12 @@ def test_expired_sessions_are_forgotten(tmp_path):
 
 def test_network_access_refused_without_password(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("PANEL_PASSWORD", raising=False)
-    assert ps.main(_cfg(tmp_path), host="0.0.0.0", port=0, demo=True, open_browser=False) == 2
-    assert "PANEL_PASSWORD" in capsys.readouterr().err
+    with pytest.raises(BadSettings, match="PANEL_PASSWORD"):
+        ps.main(_cfg(tmp_path), host="0.0.0.0", port=0, demo=True, open_browser=False)
+    # Un port impossible aussi est un réglage à corriger, dit comme les autres.
+    monkeypatch.setenv("PANEL_PORT", "99999")
+    assert cli.main(["panel", "--demo", "--no-open"]) == 2
+    assert "PANEL_PORT" in capsys.readouterr().err
 
 
 # ---------- Démarrer / arrêter le vrai bot ----------

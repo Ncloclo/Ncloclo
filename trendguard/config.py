@@ -141,6 +141,8 @@ class GuardConfig:
             raise ValueError("BTC doit faire partie de l'univers (régime).")
         if self.max_capital < 0:
             raise ValueError("TG_MAX_CAPITAL doit être >= 0.")
+        if self.paper_capital <= 0:
+            raise ValueError("TG_PAPER_CAPITAL doit être > 0 (USDT fictifs).")
         if self.live_stage not in ("controle", "limite", "production"):
             raise ValueError("TG_PALIER_REEL doit être controle, limite ou production.")
         if not (0 < self.kill_drawdown < 1):
@@ -198,10 +200,13 @@ def parse_dd_throttle(raw: str) -> Tuple[Tuple[float, float], ...]:
         if not part:
             continue
         try:
-            thr, mult = part.split(":")
-            out.append((float(thr), float(mult)))
+            thr, mult = map(float, part.split(":"))
         except ValueError:
             raise ValueError("TG_DD_THROTTLE : format illisible (baisse:multiplicateur, ex. 0.10:0.5).") from None
+        if not (0 < thr < 1 and 0 < mult <= 1):
+            raise ValueError("TG_DD_THROTTLE : la baisse doit être dans ]0, 1[ et le multiplicateur dans ]0, 1] "
+                             "(ex. 0.10:0.5).")
+        out.append((thr, mult))
     return tuple(sorted(out))
 
 
@@ -211,26 +216,33 @@ def _default_currency() -> str:
     return profil.display_currency(v29._env_s("TG_PAYS", "CI").upper())
 
 
-def _limit(name: str, default: float) -> float:
+def _limit(name: str, default: float, top: Optional[float] = None) -> float:
     """Une limite de votre argent. Illisible, elle n'est jamais remplacée par
     la valeur par défaut, qui peut être bien plus large (TG_MAX_CAPITAL : 0,
-    tout le compte) : le bot refuse de démarrer."""
+    tout le compte) : le bot refuse de démarrer. `top` : le plus haut permis
+    pour une part du capital ; « 6 » écrit pour 6 % ne limiterait plus rien."""
     raw = os.environ.get(name, "")
     if not raw.strip():
         return default
     try:
-        return v29.read_number(raw)
+        v = v29.read_number(raw)
     except ValueError:
         raise ValueError(f"{name} : nombre illisible (un nombre seul, ex. {default}).") from None
+    if top is not None and not 0 < v <= top:
+        raise ValueError(f"{name} doit être dans ]0, {top}] ({default} = {default * 100:g} % du capital).")
+    return v
 
 
-def _whole_limit(name: str, default: int) -> int:
-    """Une limite en nombre entier (positions, jours)."""
+def _whole_limit(name: str, default: int, least: int = 0) -> int:
+    """Une limite en nombre entier (positions, jours), `least` au moins."""
     raw = os.environ.get(name, "")
     try:
-        return v29.read_whole(raw) if raw.strip() else default
+        v = v29.read_whole(raw) if raw.strip() else default
     except ValueError:
         raise ValueError(f"{name} : un nombre entier est attendu (ex. {default}).") from None
+    if v < least:
+        raise ValueError(f"{name} doit être >= {least}.")
+    return v
 
 
 def _testnet(run_mode: str) -> bool:
@@ -260,10 +272,12 @@ def _read_config() -> GuardConfig:
                 if a.strip())
     params = dataclasses.replace(
         ts.TrendParams(),
-        risk_pct=_limit("TG_RISK_PCT", 0.01),
-        max_positions=_whole_limit("TG_MAX_POSITIONS", 8),
-        max_total_risk=_limit("TG_MAX_TOTAL_RISK", 0.06),
+        risk_pct=_limit("TG_RISK_PCT", 0.01, 0.02),
+        max_positions=_whole_limit("TG_MAX_POSITIONS", 8, 1),
+        max_total_risk=_limit("TG_MAX_TOTAL_RISK", 0.06, 0.5),
         dd_throttle=parse_dd_throttle(v29._env_s("TG_DD_THROTTLE", "")))
+    if params.max_total_risk < params.risk_pct:
+        raise ValueError("TG_MAX_TOTAL_RISK doit valoir au moins TG_RISK_PCT : sinon, aucun achat n'est possible.")
     run_mode = v29._env_s("RUN_MODE", "paper").lower()
     return GuardConfig(
         run_mode=run_mode,

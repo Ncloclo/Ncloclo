@@ -370,10 +370,11 @@ le risque ou les verrous du réel.
 
 - **Réglages** : tout réglage a sa ligne dans `trendguard/reglages.py`, dans
   `.env.example`, et se lit par `v29._env_b`, `_env_f`, `_env_i` ou, pour une
-  limite d'argent, `config._limit` (illisible : le bot refuse de démarrer,
-  `BadSettings`). Un message nomme le réglage, jamais sa valeur. Avant,
-  `TG_MAX_CAPITAL=1 000` valait « tout le compte ». `ENABLE_LIVE_TRADING` garde
-  ses mots d'origine : « oui » n'ouvre pas le réel.
+  limite d'argent, `config._limit` (illisible ou hors de ses bornes : le bot
+  refuse de démarrer, `BadSettings`). Un message nomme le réglage, jamais sa
+  valeur. Avant, `TG_MAX_CAPITAL=1 000` valait « tout le compte », et
+  `TG_MAX_TOTAL_RISK=6` 600 % de risque cumulé. `ENABLE_LIVE_TRADING` garde ses
+  mots d'origine : « oui » n'ouvre pas le réel.
 - **Fichiers d'état** : `autonomy.read_json` pour afficher seulement ;
   `read_to_rewrite` dès qu'on réécrit ensuite (un fichier abîmé est mis de côté
   en `.abime`) ; `read_strict` pour décider ; `write_json` ou `write_text` pour
