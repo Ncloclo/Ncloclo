@@ -281,6 +281,16 @@ l'Atelier…).
   ont leurs réglages et leur dossier (`v29.FILES_DIR`, posé par
   `tests/conftest.py`), et un essai qui ouvre un fichier du bot échoue.
 
+### Journal : une alerte n'est pas une panne
+
+Chaque message destiné au propriétaire était écrit deux fois dans le journal,
+et en « ERROR », même « ✅ chargeur rebranché ». Du 20 au 23 décembre : 74 lignes
+rouges sur la page Journal, pour aucune panne, alors que le rapport de la nuit
+comptait, à raison, zéro erreur. Désormais, une ligne par message :
+avertissement pour une alerte, information pour une bonne nouvelle. Un
+événement grave (arrêt d'urgence, vente non confirmée…) garde sa propre ligne,
+en « ERROR » ou « CRITICAL ».
+
 ### Rachelle et l'apprentissage : ce que la version en service a montré
 
 L'audit fini, le bot remis en service a été interrogé comme vous le feriez.
@@ -323,7 +333,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Mesure | Avant | Après |
 | --- | --- | --- |
 | Modules Python | 178 | 195 |
-| Lignes (hors tests) | 74 522 | 76 351 |
+| Lignes (hors tests) | 74 522 | 76 354 |
 | Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 527 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
