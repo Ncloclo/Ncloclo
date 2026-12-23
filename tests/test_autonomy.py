@@ -374,3 +374,14 @@ def test_bot_writes_alive_signal(tmp_path, logger):
     alive = bot.g.alive_file
     assert alive.endswith("tg.alive") and not os.path.exists(alive)
     assert bot.waiting() is False and os.path.exists(alive)
+
+
+def test_a_child_process_reads_the_env_file_again(tmp_path, monkeypatch):
+    """Réglage changé dans le .env, puis bot relancé par le panneau : l'enfant
+    héritait de l'ancienne valeur (python-dotenv n'écrase jamais une variable
+    présente) et gardait l'ancien risque, les anciennes cryptos ou clés."""
+    monkeypatch.setattr(v29, "DOTENV_KEYS", frozenset({"TG_PAPER_CAPITAL"}))
+    monkeypatch.setenv("TG_PAPER_CAPITAL", "100")            # lue dans l'ancien .env
+    monkeypatch.setenv("TG_RISK_PCT", "0.005")               # posée par le terminal ou Docker : gardée
+    env = autonomy.child_env(RUN_MODE="paper")
+    assert "TG_PAPER_CAPITAL" not in env and env["TG_RISK_PCT"] == "0.005" and env["RUN_MODE"] == "paper"

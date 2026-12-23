@@ -56,7 +56,7 @@ def start_outside_job(cmd: List[str], cwd: str, env: Dict[str, str]) -> int:
     panneau, avec l'environnement du panneau et `env` en plus. Lancé tel
     quel, sans cmd.exe : avec pythonw.exe, aucune console. Rend le numéro du
     process ; OSError si Windows refuse."""
-    variables = [f"{k}={v}" for k, v in dict(os.environ, **env).items() if k and "=" not in k]
+    variables = [f"{k}={v}" for k, v in autonomy.child_env(**env).items() if k and "=" not in k]
     out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WMI_CREATE],
                          env=dict(os.environ, TG_LIGNE=subprocess.list2cmdline(cmd), TG_DOSSIER=cwd,
                                   TG_VARIABLES=json.dumps(variables)),
@@ -114,7 +114,7 @@ class BotControl:
         if st == "stopping":
             return False, "Arrêt en cours : réessayez dans quelques secondes."
         autonomy.allow_start(self.g)                # lève l'arrêt voulu et un .stop périmé
-        env = dict(os.environ, RUN_MODE=self.g.run_mode, PYTHONIOENCODING="utf-8")
+        env = autonomy.child_env(RUN_MODE=self.g.run_mode, PYTHONIOENCODING="utf-8")
         kwargs: Dict[str, Any] = {"cwd": v29.APP_DIR, "env": env,
                                   "stdin": subprocess.DEVNULL,
                                   "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}

@@ -228,6 +228,23 @@ def test_your_documents_stay_on_this_pc(tmp_path):
     assert "rédigée sur ce PC, sans IA en ligne" in snap["answer"] and lib.learned == []
 
 
+def test_a_private_answer_does_not_leak_through_the_next_question(tmp_path):
+    """La réponse tirée d'un document privé reste dans la conversation : à la
+    question suivante, sans document, elle partait vers l'IA en ligne."""
+    path = _ledger(tmp_path, ("mistral", "mistral-medium-latest"), ("local", "qwen-essai"))
+    seen = []
+    env = dict(ENV, TG_RACHELLE_WEB="false")
+    ai = asst.AIHelper(env, post=_post({"local": CLEAN, "cloud": CLEAN, "fusion": CLEAN}, seen), ledger_path=path)
+    talk = [{"role": "user", "text": "Que dit mon contrat ?"},
+            {"role": "assistant", "text": "D'après votre document, le loyer secret est de 412 euros."}]
+    _run(orc.Orchestra(ai, Lib(), env=env, sync=True), "Qu'est-ce que le RSI ?", history=talk)
+    online = [s["content"] for s in seen if s["kind"] != "local"]
+    local = [s["content"] for s in seen if s["kind"] == "local"]
+    assert online and local
+    assert not any("412" in c for c in online) and all("412" in c for c in local)
+    assert all("Que dit mon contrat ?" in c for c in online)       # vos questions gardent le fil
+
+
 def test_the_bot_brain_passes_its_analyses_and_learns_solid_answers(tmp_path):
     path = _ledger(tmp_path, ("mistral", "mistral-medium-latest"))
     env = {"MISTRAL_API_KEY": KEY}

@@ -1051,7 +1051,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         extra = []
         if due:
             extra.append(f"Vente non confirmée, encore due : {', '.join(a.upper() for a in due)} ; nouvel essai "
-                         "à chaque cycle, stop de Binance en place.")
+                         "automatique, stop de Binance en place.")
         reg = self.state.get("regime_detail") or {}
         if reg.get("day") == day and reg.get("texte"):
             extra.append(f"Régime de marché : {reg['texte']} (information ; la règle reste BTC au-dessus "
@@ -1225,7 +1225,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         for a, r in exits:
             lines.append(f"  ↘ vente {a.upper()} ({EXIT_SHORT.get(r, r.lower())})")
         for a, e in sorted((self.state.get("pending_exits") or {}).items()):
-            lines.append(f"  ⚠ vente {a.upper()} non confirmée ({e.get('why')}) : nouvel essai chaque minute")
+            lines.append(f"  ⚠ vente {a.upper()} non confirmée ({e.get('why')}) : nouvel essai automatique")
         for pl in entries:
             lines.append(f"  ↗ achat {pl['asset'].upper()}, risque "
                          f"{fr(pl['risk_quote'], '.2f')} {self.g.quote}")

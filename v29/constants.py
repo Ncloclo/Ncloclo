@@ -16,11 +16,16 @@ SCHEMA_VERSION = 11
 
 # Fichier .env (python-dotenv), à côté du programme.
 
+_BEFORE_DOTENV = frozenset(os.environ)
 try:
     from dotenv import load_dotenv
     load_dotenv(os.path.join(APP_DIR, ".env"))
 except ImportError:
     pass
+# Variables venues du .env, et non du terminal, de Docker ou du système : un
+# programme lancé par celui-ci ne doit pas en hériter (autonomy.child_env),
+# sinon il garderait les anciens réglages malgré un .env modifié.
+DOTENV_KEYS = frozenset(os.environ) - _BEFORE_DOTENV
 
 
 _ENV_BOOL = ("1", "true", "yes", "on")

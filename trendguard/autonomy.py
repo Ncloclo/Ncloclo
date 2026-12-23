@@ -129,12 +129,21 @@ def write_json(path: str, data: Dict[str, Any], attempts: int = 10) -> None:
             time.sleep(0.05)
 
 
+def child_env(**extra: str) -> Dict[str, str]:
+    """Environnement d'un programme lancé par le panneau, le superviseur ou le
+    bot : le leur, sans ce qui venait du .env. L'enfant relit donc le .env ;
+    sinon python-dotenv, qui n'écrase jamais une variable présente, lui
+    laisserait les anciens réglages (risque, cryptos, clés, testnet) jusqu'au
+    redémarrage du PC."""
+    return {**{k: v for k, v in os.environ.items() if k not in v29.DOTENV_KEYS}, **extra}
+
+
 def launch_tool(gcfg: Any, args: List[str], log_ext: str) -> bool:
     """Outil du bot dans un processus séparé et sans fenêtre (évolution,
     rapport quotidien) : le bot continue de surveiller ses stops pendant
     qu'il calcule. Sortie dans <journal>.<outil>.log."""
     kw: Dict[str, Any] = {"cwd": ROOT, "stdin": subprocess.DEVNULL, "stderr": subprocess.STDOUT,
-                          "env": dict(os.environ, RUN_MODE=gcfg.run_mode, PYTHONIOENCODING="utf-8")}
+                          "env": child_env(RUN_MODE=gcfg.run_mode, PYTHONIOENCODING="utf-8")}
     if os.name == "nt":
         kw["creationflags"] = CREATE_NO_WINDOW
     log = sidecar(gcfg.lock_file, log_ext) or os.devnull
@@ -184,7 +193,7 @@ def restart_panel(run: Callable[..., Any] = subprocess.run,
     try:
         run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
             capture_output=True, timeout=60, creationflags=CREATE_NO_WINDOW, env=powershell_env())
-        popen([gui_python(sys.executable), BOT_SCRIPT, "panel", "--login"], cwd=ROOT,
+        popen([gui_python(sys.executable), BOT_SCRIPT, "panel", "--login"], cwd=ROOT, env=child_env(),
               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
               creationflags=CREATE_NO_WINDOW)
     except (OSError, subprocess.SubprocessError):
@@ -303,7 +312,7 @@ class Supervisor:
 
     def _start_bot(self) -> None:
         _rm(self.f_stop)                     # demande d'arrêt antérieure : périmée
-        env = dict(os.environ, RUN_MODE=self.g.run_mode, PYTHONIOENCODING="utf-8")
+        env = child_env(RUN_MODE=self.g.run_mode, PYTHONIOENCODING="utf-8")
         kw: Dict[str, Any] = {"cwd": ROOT, "env": env, "stdin": subprocess.DEVNULL,
                               "stderr": subprocess.STDOUT}
         if os.name == "nt":
