@@ -186,7 +186,7 @@ def integrity(deps: Optional[systeme.Deps] = None) -> Dict[str, Any]:
     status = systeme.git(deps, str(ROOT), "status", "--porcelain", "--untracked-files=no")
     if head is None or status is None:
         return {"ok": None, "commit": None, "modified": [], "detail": "git indisponible : intégrité non mesurée"}
-    modified = [line[3:].strip() for line in status.splitlines() if line.strip()]
+    modified = systeme.changed_files(status)
     return {"ok": not modified, "commit": head.strip(), "modified": modified,
             "detail": f"version {head.strip()}, " + (f"{len(modified)} fichier(s) modifié(s) hors Pull Request"
                                                     if modified else "aucun fichier modifié")}

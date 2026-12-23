@@ -17,7 +17,7 @@ import v29
 from trendguard import autonomy
 from trendguard import maintenance as mt
 from trendguard import report as rp
-from trendguard.systeme import Deps, chk
+from trendguard.systeme import CHECKS_WORKFLOW, Deps, chk, ci_status
 
 
 def proc(stdout="", code=0, stderr=""):
@@ -109,7 +109,7 @@ class Git:
 
 def gh_factory(ci="success", merger="Ncloclo", merged=True):
     def gh(url):
-        if "actions/runs" in url:
+        if "/actions/workflows/checks.yml/runs?" in url:
             if ci is None:
                 return {"workflow_runs": []}
             return {"workflow_runs": [{"name": "Contrôles", "status": "completed", "conclusion": ci}]}
@@ -119,6 +119,28 @@ def gh_factory(ci="success", merger="Ncloclo", merged=True):
             return {"merged_by": {"login": merger}, "title": "Amélioration quotidienne : contrastes"}
         return []
     return gh
+
+
+def test_only_the_finished_checks_judge_a_version():
+    """La publication de l'animation, en échec depuis le 20/12/2026, mettait
+    chaque version au rouge ; et une version dont les tests tournaient encore
+    pouvait passer pour « au vert »."""
+    asked = []
+
+    def gh(*runs):
+        def read(url):
+            asked.append(url)
+            return {"workflow_runs": [{"name": "Contrôles", "status": s, "conclusion": c} for s, c in runs]}
+        return read
+
+    green, red, running = ("completed", "success"), ("completed", "failure"), ("in_progress", None)
+    assert ci_status(gh(green), "moi/bot", "abc") == (True, [])
+    assert ci_status(gh(green, running), "moi/bot", "abc") == (None, [])
+    assert ci_status(gh(red, running), "moi/bot", "abc") == (False, ["Contrôles"])
+    assert ci_status(gh(), "moi/bot", "abc") == (None, [])
+    assert all(f"/actions/workflows/{CHECKS_WORKFLOW}/runs?head_sha=abc" in u for u in asked)
+    with open(os.path.join(v29.APP_DIR, ".github", "workflows", CHECKS_WORKFLOW), encoding="utf-8") as fh:
+        assert "name: Contrôles" in fh.read().splitlines()       # le flux demandé est bien celui des tests
 
 
 def _update(tmp_path, git, gh, mode="paper", check=(True, ""), health=(True, ""), supervised=True):

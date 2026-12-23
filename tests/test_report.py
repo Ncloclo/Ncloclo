@@ -277,7 +277,7 @@ def test_unsent_telegram_alerts_are_not_bot_errors_and_precision_is_information(
 
 
 def fake_gh(url):
-    if "actions/runs" in url:
+    if "/actions/workflows/checks.yml/runs?" in url:
         return {"workflow_runs": [{"name": "Contrôles", "status": "completed", "conclusion": "success"}]}
     return [{"title": "Amélioration quotidienne 2026-09-30 : contrastes", "html_url": "https://x/pr/7"}]
 
@@ -688,6 +688,19 @@ def test_last_report_is_sent_again_by_email_and_whatsapp(tmp_path):
     hub = alerts.AlertHub(FakeTelegram(enabled=False), [rec], async_mode=False)
     sent = rp.send_again(g, report, {}, hub)
     assert sent["rec"]["ok"] and rec.got and rp.load_latest(g)["delivery"]["rec"]["ok"]
+
+
+def test_editor_settings_are_not_bot_code():
+    """VS Code réécrit seul ses réglages : le rapport annonçait chaque jour
+    « Code du bot : modifié localement : .vscode/settings.json »."""
+    def row(status):
+        def run(cmd, **kw):
+            return SimpleNamespace(returncode=0, stderr="", stdout=status if "status" in cmd else "")
+        checks, _ = rph.code_checks(".", rp.Deps(run=run), None)
+        return next(c for c in checks if c["label"] == "Code du bot")
+    assert row(" M .vscode/settings.json\n")["ok"] is True
+    both = row(" M .vscode/settings.json\n M trendguard/porte.py\n")
+    assert both["ok"] is False and both["detail"] == "modifié localement : trendguard/porte.py"
 
 
 def test_github_checks_are_reported_once_when_proposals_are_unreachable():

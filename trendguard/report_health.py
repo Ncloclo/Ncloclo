@@ -53,6 +53,7 @@ from . import (
 from .systeme import (
     Check,
     Deps,
+    changed_files,
     chk,
     ci_status,
     disk_breakdown,
@@ -474,7 +475,7 @@ def code_checks(root: str, deps: Deps, gh: Optional[Callable[[str], Any]]) -> Tu
     if changed is None:
         out.append(chk("Code du bot", None, "vérification impossible (git absent)"))
     else:
-        files = [line[3:] for line in changed.splitlines() if line.strip()]
+        files = changed_files(changed)
         out.append(chk("Code du bot", not files, "identique à la version publiée" if not files else
                        "modifié localement : " + ", ".join(files[:5]),
                        "" if not files else "Si ce n'est pas une mise à jour en cours, demandez "

@@ -57,6 +57,10 @@ class Deps:
     extra: Dict[str, Any] = field(default_factory=dict)
 
 
+CHECKS_WORKFLOW = "checks.yml"       # flux « Contrôles » : tests, qualité, sécurité, pages web
+EDITOR_DIR = ".vscode/"              # réglages de l'éditeur, pas du code du bot
+
+
 def git(deps: Deps, root: str, *args: str) -> Optional[str]:
     """Sortie d'une commande git, ou None si elle échoue (git absent…)."""
     try:
@@ -302,13 +306,24 @@ def repo_slug(deps: Deps, root: str) -> str:
 
 def ci_status(gh: Callable[[str], Any], slug: str, sha: str) -> Tuple[Optional[bool], List[str]]:
     """Contrôles GitHub d'une version : True (tous au vert), False (au moins
-    un en échec, noms), None (en cours ou absents)."""
-    runs = gh(f"https://api.github.com/repos/{slug}/actions/runs?head_sha={sha}&per_page=20") or {}
-    done = [r for r in runs.get("workflow_runs", []) if r.get("status") == "completed"]
-    if not done:
-        return None, []
+    un en échec, noms), None (en cours ou absents). Seul le flux des contrôles
+    juge le code : une publication ratée (animation du rejeu) ne met pas une
+    version au rouge, et rien n'est au vert avant la fin des tests."""
+    runs = (gh(f"https://api.github.com/repos/{slug}/actions/workflows/{CHECKS_WORKFLOW}/runs"
+               f"?head_sha={sha}&per_page=20") or {}).get("workflow_runs", [])
+    done = [r for r in runs if r.get("status") == "completed"]
     bad = [r.get("name", "?") for r in done if r.get("conclusion") not in ("success", "skipped")]
-    return (not bad), bad
+    if bad:
+        return False, bad
+    return (True if runs and len(done) == len(runs) else None), []
+
+
+def changed_files(status: str) -> List[str]:
+    """Fichiers suivis modifiés sur ce PC (« git status --porcelain »), sans
+    les réglages de l'éditeur : VS Code les réécrit seul, le bot ne les lit
+    pas."""
+    names = [line[3:].strip() for line in status.splitlines() if line.strip()]
+    return [n for n in names if not n.startswith(EDITOR_DIR)]
 
 
 def current(evaluate: Callable[..., Dict[str, Any]], cache: Optional[str] = None) -> Tuple[Any, Dict[str, Any]]:

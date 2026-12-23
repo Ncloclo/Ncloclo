@@ -106,7 +106,7 @@ mettre à jour) reste en tête des recommandations, classées par importance.
 | Stratégie (le fond) | le diagnostic expert complet (données, marché, signaux, portefeuille, santé de la stratégie, réel contre attendu, stratégies concurrentes, veille) |
 | Risque et analyse du portefeuille | d'après la dernière décision, en information : qualité des données (note sur 100), risque d'un jour (VaR), pire test de résistance et ce qu'il ferait de l'arrêt d'urgence, attribution des résultats (pourquoi le bot a gagné ou perdu), calendrier des grandes annonces américaines des 48 heures et réaction mesurée du bitcoin, registre des expériences (nombre, dernière) |
 | Compétences acquises | apprentissage libre (carnets, prévisions, ruse), précision des prévisions avant et après correction, niveau et essais de l'évolution encadrée, palier de risque (1 à 2 % par achat) et sa dernière analyse |
-| Code, journal et panneau (la forme) | erreurs et avertissements du journal sur 24 h, code identique à la version publiée, origine du code, contrôles GitHub de la version installée (tests, qualité, sécurité), qualité du code, propositions d'amélioration en attente de votre validation |
+| Code, journal et panneau (la forme) | erreurs et avertissements du journal sur 24 h, code identique à la version publiée (sans les réglages de l'éditeur, `.vscode/`), origine du code, contrôles GitHub de la version installée (tests, qualité, sécurité ; une publication ratée, comme l'animation du rejeu, n'en fait pas partie), qualité du code, propositions d'amélioration en attente de votre validation |
 
 Le panneau envoie aussi des en-têtes qui empêchent tout autre site de le piloter
 ou de le lire.
