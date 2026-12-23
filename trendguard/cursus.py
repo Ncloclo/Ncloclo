@@ -10,7 +10,8 @@ bibliothèque, puis le comprend, s'exerce et le revoit comme un document.
 
 Le programme s'élargit seul : les notions qu'il découvre dans un cours
 deviennent de nouveaux sujets (au plus EXTRA_MAX), et chaque cours est relu
-tous les REFRESH_DAYS jours.
+tous les REFRESH_DAYS jours. Un sujet resté sans source revient bien plus tôt :
+Internet coupé pendant une heure en faisait perdre trois pour 90 jours.
 
 Ce que le bot n'apprend pas ainsi : la règle de trading. Un cours ne change
 jamais une règle du bot ; seule une étude hors échantillon (research/) le
@@ -107,10 +108,38 @@ PROGRAMME: Tuple[Tuple[str, str, str], ...] = (
 )
 
 
+# Mots de tous les jours que Wikipédia range sous un autre nom : ses titres
+# français et anglais (vérifiés le 23/12/2026).
+_TREND = ("Tendance (économie)", "Market trend")
+USUAL: Dict[str, Tuple[str, str]] = {
+    "staking": ("Preuve d'enjeu", "Proof of stake"), "take profit": ("Ordre de bourse", "Order (exchange)"),
+    "analyse fondamentale": ("Analyse financière", "Fundamental analysis"),
+    "brvm": ("Bourse régionale des valeurs mobilières", "BRVM"),
+    **dict.fromkeys(("bear market", "bull market", "bull run", "bearish", "bullish", "baissier", "haussier"), _TREND),
+}
+
+
 def key(text: str) -> str:
     """Clé d'un sujet : minuscules, sans accents ni ponctuation."""
     t = unicodedata.normalize("NFKD", str(text)).encode("ascii", "ignore").decode().lower()
     return re.sub(r"[^a-z0-9]+", " ", t).strip()
+
+
+def _bare(text: str) -> str:
+    """Clé d'un nom sans sa précision entre parenthèses ni ses pluriels
+    (« Contrats à terme » : « contrat a terme »)."""
+    return " ".join(w.rstrip("s") or w for w in key(re.sub(r"\(.*?\)|–", " ", text)).split())
+
+
+def named(question: str) -> Optional[Tuple[str, str]]:
+    """La notion que nomme une question (programme, ou mot courant de
+    `USUAL`) : ses titres français et anglais chez Wikipédia. La plus précise
+    l'emporte (« arbitrage statistique » avant « arbitrage »)."""
+    text = f" {_bare(question)} "
+    names = [(name, fr, en) for _theme, fr, en in PROGRAMME for name in {_bare(fr), _bare(en)}]
+    names += [(name, *titles) for name, titles in USUAL.items()]
+    found = [(len(name), fr, en) for name, fr, en in names if f" {name} " in text]
+    return max(found)[1:] if found else None
 
 
 def topics(state: Dict[str, Any]) -> List[Dict[str, str]]:
@@ -121,19 +150,41 @@ def topics(state: Dict[str, Any]) -> List[Dict[str, str]]:
     return base + extra
 
 
+def _vain(course: Dict[str, Any]) -> int:
+    """Essais de suite restés sans aucune source (un sujet noté sans source
+    ni compte, comme avant le 23/12/2026, en vaut un)."""
+    return int(course.get("tries") or (0 if course.get("found") else 1))
+
+
+def note(state: Dict[str, Any], topic: str, now: float, found: int) -> None:
+    """Retient l'étude d'un sujet (sa clé) : quand, et avec combien de
+    sources. Sans aucune, le cours d'avant reste et l'essai est compté."""
+    done = state.setdefault("done", {})
+    before = done.get(topic)
+    done[topic] = {"at": now, "found": found} if found else {
+        "at": now, "found": (before or {}).get("found", 0), "tries": (_vain(before) if before else 0) + 1}
+
+
+def _back(course: Dict[str, Any]) -> float:
+    """Quand un sujet revient : REFRESH_DAYS jours après son cours ; resté
+    sans source (web coupé, page introuvable), dès le lendemain, puis deux
+    fois plus tard à chaque essai vain."""
+    vain = _vain(course)
+    days = min(2 ** (vain - 1), REFRESH_DAYS) if vain else REFRESH_DAYS
+    return float(course.get("at") or 0) + days * 86400
+
+
 def next_topic(state: Dict[str, Any], now: float) -> Optional[Dict[str, str]]:
-    """Le prochain sujet : d'abord ceux jamais étudiés (programme, puis
-    sujets ajoutés), sinon le cours le plus ancien s'il a plus de
-    REFRESH_DAYS jours."""
+    """Le prochain sujet : d'abord ceux restés sans source dont l'attente est
+    finie, puis ceux jamais étudiés (programme, puis sujets ajoutés), enfin le
+    cours à relire depuis le plus longtemps."""
     done = state.get("done") or {}
     every = topics(state)
-    for t in every:
-        if t["key"] not in done:
-            return t
-    limit = now - REFRESH_DAYS * 86400
-    old = [(float((done.get(t["key"]) or {}).get("at") or 0), t) for t in every]
-    old = [x for x in old if x[0] <= limit]
-    return min(old, key=lambda x: x[0])[1] if old else None
+    seen = [(not _vain(done[t["key"]]), _back(done[t["key"]]), k) for k, t in enumerate(every) if done.get(t["key"])]
+    due = min((x for x in seen if x[1] <= now), default=None)
+    if due and not due[0]:
+        return every[due[2]]
+    return next((t for t in every if not done.get(t["key"])), every[due[2]] if due else None)
 
 
 def extend(state: Dict[str, Any], notions: List[str], theme: str) -> int:
@@ -154,9 +205,10 @@ def extend(state: Dict[str, Any], notions: List[str], theme: str) -> int:
 
 
 def progress(state: Dict[str, Any], now: float) -> Dict[str, Any]:
-    """Le programme en chiffres, pour le panneau."""
+    """Le programme en chiffres, pour le panneau : un sujet resté sans source
+    n'est pas étudié."""
     done = state.get("done") or {}
     every = topics(state)
     nxt = next_topic(state, now)
-    return {"total": len(every), "studied": sum(1 for t in every if t["key"] in done),
+    return {"total": len(every), "studied": sum(1 for t in every if (done.get(t["key"]) or {}).get("found")),
             "added": len(state.get("extra") or []), "next": nxt["fr"] if nxt else None}

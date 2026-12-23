@@ -112,6 +112,48 @@ def test_a_topic_with_nothing_found_is_noted_and_skipped(tmp_path):
     assert cursus.next_topic(st["cursus"], NOW)["fr"] == cursus.PROGRAMME[1][1]
 
 
+def test_a_topic_left_without_source_comes_back_first_and_soon(tmp_path):
+    """Internet coupé : le sujet n'est ni étudié ni compté, et revient dès le
+    lendemain, avant les nouveaux. Il attendait 90 jours (cinq sujets perdus
+    dans la nuit du 22/12/2026)."""
+    lr, clock = _learner(tmp_path)
+    web = lr.fetch
+
+    def cut(url):
+        raise OSError("réseau coupé")
+    first, second = (cursus.PROGRAMME[k][1] for k in (0, 1))
+    lr.fetch, st = cut, lr.state()
+    said = lr.study(st)
+    assert f"« {first} » sera repris" in said and "Wikipédia (fr) sans réponse" in said
+    assert lr.day(st)["studied"] == 0 and lr.status()["cursus"]["studied"] == 0
+    assert cursus.next_topic(st["cursus"], clock[0])["fr"] == second             # aujourd'hui : le suivant
+    clock[0] += 86400
+    lr.fetch = web
+    assert f"étudié « {first} »" in lr.study(st)                                 # le lendemain : lui d'abord
+    assert cursus.progress(st["cursus"], clock[0])["studied"] == 1
+    # Jamais trouvé : deux fois plus tard à chaque essai, 90 jours au plus ; un cours déjà fait est gardé.
+    state = {"done": {"x": {"at": 0.0, "found": 0}}}                             # noté ainsi avant le 23/12/2026
+    waits = [cursus._back(state["done"]["x"]) / 86400]
+    for _ in range(8):
+        cursus.note(state, "x", 0.0, 0)
+        waits.append(cursus._back(state["done"]["x"]) / 86400)
+    assert waits == [1, 2, 4, 8, 16, 32, 64, 90, 90]
+    cursus.note(state, "x", 0.0, 2)
+    cursus.note(state, "x", 0.0, 0)
+    assert state["done"]["x"] == {"at": 0.0, "found": 2, "tries": 1}
+
+
+def test_a_question_names_a_notion_of_the_programme():
+    assert cursus.named("C'est quoi l'arbitrage statistique ?") == ("Arbitrage statistique", "Statistical arbitrage")
+    assert cursus.named("Comment marchent les contrats à terme ?") == ("Contrat à terme", "Futures contract")
+    assert cursus.named("What is mean reversion?")[1] == "Mean reversion (finance)"
+    assert cursus.named("Comment fonctionne un market maker ?")[0] == "Teneur de marché"
+    assert cursus.named("Qu'est-ce que le staking ?")[0] == "Preuve d'enjeu"        # rangé sous un autre nom
+    assert cursus.named("Comment investir à la BRVM ?")[0] == "Bourse régionale des valeurs mobilières"
+    assert set(cursus.USUAL) == {cursus._bare(name) for name in cursus.USUAL}       # écrits comme on les cherche
+    assert cursus.named("Pourquoi le bot attend ?") is None and cursus.named("") is None
+
+
 def test_the_programme_grows_with_the_notions_it_discovers():
     state = {}
     added = cursus.extend(state, ["Prime de risque", "prime de risque", "Momentum (finance)", "x",
