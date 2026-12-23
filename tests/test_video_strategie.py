@@ -8,6 +8,7 @@ bot ne change jamais : une stratégie qui passe devient une proposition."""
 import json
 import os
 import re
+from collections import Counter
 from types import SimpleNamespace
 
 import numpy as np
@@ -152,6 +153,56 @@ def test_a_rule_said_in_the_negative_is_not_a_rule():
     assert ok is None and why.startswith("dite seulement à la forme négative")
 
 
+def test_a_negation_covers_its_whole_list():
+    """Essai du 22/12/2026 sur une vraie vidéo : les motifs lisaient une bande
+    de Bollinger dans ce que le modèle de vision disait ne pas voir."""
+    seen = ["- Pas de moyennes mobiles, RSI, MACD, bandes de Bollinger discernables.",
+            "Aucun indicateur technique (MM, RSI, MACD, Bollinger…), aucune unité de temps, ni aucun point "
+            "d’achat/stop/objectif n’est affiché."]
+    found, _sig = vs.extract([vs.Line("00:01:02", x, "vision") for x in seen])
+    assert found == []
+    assert kinds("Pas de moyennes mobiles, de RSI ou de bandes de Bollinger : j'achète la cassure des 20 jours.") == {
+        "cassure": {"jours": 20.0}}
+    assert kinds("Pas besoin d'indicateur compliqué, juste le RSI 2 sous 10.") == {
+        "rsi_sous": {"jours": 2.0, "seuil": 10.0}}                           # « juste » : ce qui sert
+    assert kinds("No indicators, no oscillators, just the 55-day breakout.") == {"cassure": {"jours": 55.0}}
+    assert kinds("Je ne mets pas de stop et j'achète la cassure des 20 jours.") == {"cassure": {"jours": 20.0}}
+    assert kinds("Je ne vends pas quand le RSI 14 dépasse 70.") == {}             # la vente elle-même niée
+    guess = vs.Line("00:01:02", "- Un histogramme bleu sous les bougies (peut-être RSI ou MACD, mais pas de label "
+                    "ni réglages)", "vision")                                   # essai suivant : une supposition
+    assert vs.extract([guess])[0] == []
+    assert kinds("Maybe use the RSI 2 below 10, it probably helps.") == {}
+    lines = vs.transcript_lines("[00:00:05] On dirait un MACD, sans réglage lisible.")
+    ok, why = vs.verify({"type": "macd_haussier", "params": {}, "citation": "MACD"}, lines,
+                        [vs.normalize(x.text) for x in lines])
+    assert ok is None and why == "dite seulement à la forme négative ou comme une supposition : écartée"
+
+
+def test_what_the_vision_model_names_without_a_setting_is_not_a_rule():
+    """Essais du 22/12/2026 sur une vraie vidéo : « chandeliers japonais »
+    lus comme un stop suiveur « Chandelier Exit », « celle du milieu » (une
+    bande de volume) comme un retour à la moyenne, et des indicateurs que le
+    modèle de vision nommait sans réglage comme des règles."""
+    seen = vs.Line("00:01:02", "- Écran droit : graphique en chandeliers japonais avec zones bleues/jaunes, et un "
+                   "sous-graphique avec histogramme rouge/bleu. Une moyenne mobile, période non lisible.", "vision")
+    assert vs.extract([seen])[0] == []
+    assert kinds("Je regarde les chandeliers japonais en 4 heures, avec un stop sous le creux.") == {}
+    assert kinds("Je sors avec un chandelier exit à 3 ATR.") == {"suiveur_volatilite": {"multiple": 3.0}}
+    lines = [vs.Line("00:01:02", "Une moyenne mobile est visible sur le graphique.", "vision")]
+    ok, why = vs.verify({"type": "moyenne_au_dessus", "params": {"jours": 200.0}, "citation": "moyenne mobile"},
+                        lines, [vs.normalize(x.text) for x in lines])
+    assert ok is None and why == "vue seulement par le modèle de vision, sans son réglage : écartée"
+    lines = [vs.Line("00:01:02", "Moyenne mobile 200 au-dessus du prix.", "vision")]
+    ok, _ = vs.verify({"type": "moyenne_au_dessus", "params": {"jours": 200.0}, "citation": "moyenne mobile"},
+                      lines, [vs.normalize(x.text) for x in lines])
+    assert ok["dit"] == {"jours": True}                                       # avec son réglage : gardée
+    lines = vs.transcript_lines("[00:09:55] Je prends les trois bandes de volume, avec celle du milieu "
+                                "représentée par le POC.")
+    ok, why = vs.verify({"type": "retour_moyenne", "params": {}, "citation": "celle du milieu"}, lines,
+                        [vs.normalize(x.text) for x in lines])
+    assert ok is None and why.startswith("aucune trace")
+
+
 def test_a_moving_average_said_without_the_word_mobile():
     assert kinds("J'achète quand la moyenne 50 est au-dessus de la moyenne 200.") == {
         "croisement_moyennes": {"courte": 50.0, "longue": 200.0}}
@@ -178,6 +229,10 @@ def test_the_model_answer_is_data_from_a_closed_list_never_code():
     assert els[0]["params"] == {"jours": 20.0} and els[1]["params"] == {}
     assert notes[0].startswith("règle hors de la liste testable : __import__") and len(notes) == 6
     assert vs.from_model({"entree": None}) == ([], [])
+    els, notes = vs.from_model({"entree": [{"type": "cassure {jours}", "params": {"jours": 20}},
+                                           {"type": "rsi_sous(x)", "params": {}}, {"type": "{cassure}"}]})
+    assert [(e["type"], e["params"]) for e in els] == [("cassure", {"jours": 20.0}), ("rsi_sous", {})]
+    assert notes == ["règle hors de la liste testable : {cassure}"]          # le gabarit recopié, pas plus
 
 
 def test_the_checker_drops_invented_rules_and_numbers_never_said():
@@ -190,6 +245,8 @@ def test_the_checker_drops_invented_rules_and_numbers_never_said():
     assert ok["params"] == {"jours": 10.0} and ok["dit"] == {"jours": False}    # 12 jamais dit : valeur usuelle
     ok, _ = vs.verify({"type": "canal_bas", "params": {"jours": 15.0}, "citation": "plus bas"}, lines, norm)
     assert ok["params"] == {"jours": 15.0} and ok["dit"] == {"jours": True}
+    no, _ = vs.verify({"type": "canal_bas", "params": {"jours": 20.0}, "citation": "plus bas"}, lines, norm)
+    assert no["dit"] == {"jours": False}                     # 20, dit dans la phrase d'avant (l'achat)
     assert ok["preuve"].startswith("[00:01:00]") and ok["par"] == "modèle local" and ok["moment"] == 60.0
     merged = vs.merge([brick("canal_bas", 1, jours=15)], [ok])
     assert len(merged) == 1 and merged[0]["par"] == "motifs et modèle local"
@@ -218,6 +275,156 @@ def test_the_checker_wants_the_right_side_and_the_patterns_reading():
     ok, _ = vs.verify({"type": "sous_moyenne", "params": {"jours": 20.0}, "citation": "sous la moyenne 20"}, two,
                       [vs.normalize(x.text) for x in two])
     assert ok["params"] == {"jours": 20.0}             # la seconde moyenne de la phrase est bien une vente
+
+
+# Extraits d'une vraie vidéo (offre et demande, en 5 minutes), essai du
+# 22/12/2026 ; Whisper y entend « Skyrimward » pour « risk reward ».
+REAL = """[langue reconnue : fr]
+[00:00:34] Ça avec une précision chirurgicale,
+[00:00:36] permettant d'obtenir de très bons ratios Skyrimward.
+[00:03:11] Et pour identifier la structure de marché,
+[00:03:13] je vais simplement observer les sommets et les creux.
+[00:03:15] Dans une tendance haussière,
+[00:03:16] on va généralement retrouver des sommets et des creux de plus en plus haut.
+[00:03:30] Le premier, c'est le BOS.
+[00:03:31] Breakout structure, c'est une cassure de structure
+[00:03:34] qui vient confirmer une continuation de tendance.
+[00:11:47] Si vous voulez être plutôt conservateur,
+[00:11:48] vous pouvez simplement attendre
+[00:11:50] que le marché vienne rejeter une fois, deux fois
+[00:11:52] avec 2 à 3 bougies d'indécision
+[00:11:54] à l'intérieur de votre zone,
+[00:11:56] ici en 5 minutes timeframe
+[00:11:57] et de préférence
+[00:11:58] sur une session avec énormément de volatilité.
+[00:12:18] Après, ma stratégie va être simple.
+[00:12:19] Toujours chercher entre 3 à 5 euros sur Esquerryward
+[00:12:22] full close sur ma position
+[00:12:24] avec un stop loss assez serré
+[00:12:26] juste au-dessus de ma bougie de réjection
+[00:12:28] ou alors juste au-dessus de mon niveau de supply.
+[00:13:38] Et avec ces différentes clôtures partielles,
+[00:13:40] selon le setup et selon l'impulsion que j'obtiens,
+[00:13:42] je cherche toujours généralement
+[00:13:44] à obtenir un ratio risk & reward full close
+[00:13:47] entre 3 à 5.
+[00:17:27] Par exemple
+[00:17:28] dans le cas d'un achat
+[00:17:29] je veux rechercher
+[00:17:30] un MSS haussier
+[00:17:31] avant une cassure
+[00:17:32] d'un sommet
+[00:17:33] court terme significatif.
+[00:19:10] Par exemple
+[00:19:10] si je risque 1
+[00:19:11] pour un objectif
+[00:19:12] de 3.
+[00:19:13] Alors je suis sur un ratio
+[00:19:14] théorique
+[00:19:14] de 1 pour 3.
+"""
+
+
+def real_lines():
+    """Des passages de la vraie transcription (Whisper), tels quels, chacun
+    jusqu'à une fin de phrase."""
+    lines = vs.transcript_lines(REAL) + [vs.Line("00:12:23", "Stop:5,24(0,122）524,", "écran")]   # l'œil (RapidOCR)
+    return lines, [vs.normalize(x.text) for x in lines]
+
+
+def test_what_a_real_video_taught_the_checker():
+    """Le vérificateur avait gardé « vente après 3 jours » (« 2 à 3 bougies
+    d'indécision ») et « stop à 5,24 × la volatilité » (l'outil de position
+    du graphique : « Stop: 5,24 (0,122 %) », un écart de prix)."""
+    lines, norm = real_lines()
+
+    def check(kind, citation="", **params):
+        return vs.verify({"type": kind, "params": params, "citation": citation}, lines, norm)
+    for kind, params, why in (("duree", {"jours": 3.0}, "jours ou bougies comptés sans sortie"),
+                              ("stop_volatilite", {"multiple": 5.24}, "stop dit sans l'ATR ni la volatilité"),
+                              ("stop_pourcentage", {"pourcent": 5.24}, "stop dit sans pourcentage"),
+                              ("objectif_pourcentage", {"pourcent": 3.0}, "objectif dit sans pourcentage")):
+        ok, reason = check(kind, **params)
+        assert ok is None and reason.startswith(why), (kind, reason)
+    ok, _ = check("objectif_r", "très bons ratios", multiple=3.0)
+    assert ok["params"] == {"multiple": 3.0} and ok["dit"] == {"multiple": True}
+    assert ok["preuve"] == ("[00:13:40] « selon le setup et selon l'impulsion que j'obtiens, … je cherche toujours "
+                            "généralement … à obtenir un ratio risk & reward full close … entre 3 à 5. »")
+    alone = vs.transcript_lines("[00:19:12] de 3.\n[00:19:13] Alors je suis sur un ratio")
+    ok, _ = vs.verify({"type": "objectif_r", "params": {"multiple": 3.0}, "citation": "ratio"}, alone,
+                      [vs.normalize(x.text) for x in alone])
+    assert ok["dit"] == {"multiple": False} and ok["preuve"] == "[00:19:13] « Alors je suis sur un ratio »"
+    ok, _ = check("cassure", "observer les sommets et les creux", jours=20.0)
+    assert ok["preuve"].startswith("[00:03:31]") and ok["dit"] == {"jours": False}
+    ok, _ = check("cassure", "avant une cassure", jours=20.0)                 # la phrase coupée, en entier
+    assert ok["preuve"] == ("[00:17:29] « je veux rechercher … un MSS haussier … avant une cassure … d'un sommet … "
+                            "court terme significatif. »")
+    alone = vs.transcript_lines("[00:03:13] je vais simplement observer les sommets et les creux.")
+    ok, why = vs.verify({"type": "cassure", "params": {}, "citation": ""}, alone, [vs.normalize(x.text) for x in alone])
+    assert ok is None and why.startswith("sommets ou résistances dits sans cassure")
+    for text, kind in (("Je vends au bout de 10 jours.", "duree"), ("Je garde la position 15 jours puis je sors.", "duree"),
+                       ("Mon stop loss est à 2 ATR sous l'entrée.", "stop_volatilite"),
+                       ("Mon stop est à 8 % sous l'achat.", "stop_pourcentage"),
+                       ("Je prends mes profits à +25 %.", "objectif_pourcentage")):
+        one = vs.transcript_lines("[00:00:05] " + text)
+        ok, why = vs.verify({"type": kind, "params": {}, "citation": ""}, one, [vs.normalize(x.text) for x in one])
+        assert ok is not None, (text, why)
+
+
+def test_an_objective_said_over_several_lines():
+    """Whisper coupe les phrases : « Alors je suis sur un ratio » /
+    « théorique » / « de 1 pour 3. ». Le modèle local ne l'a relevé qu'à un
+    essai sur deux, et la lecture sur deux lignes ne suffisait pas."""
+    found, _sig = vs.extract(real_lines()[0])
+    assert [(f["type"], f["params"], f["preuve"]) for f in found] == [
+        ("objectif_r", {"multiple": 3.0}, "[00:19:13] « Alors je suis sur un ratio … théorique … de 1 pour 3. »")]
+
+    def split(*parts):
+        text = "\n".join(f"[00:00:{5 + 2 * k:02d}] {x}" for k, x in enumerate(parts))
+        f, _s = vs.extract(vs.transcript_lines(text))
+        return [(x["type"], x["params"], x["preuve"]) for x in f]
+    assert split("Je ne vise pas un ratio", "de 1 pour 5.") == []                         # nié
+    assert split("Mon ratio de 1 pour 2", "puis je sors.") == [
+        ("objectif_r", {"multiple": 2.0}, "[00:00:05] « Mon ratio de 1 pour 2 »")]           # une fois, sa ligne
+    assert split("Mon ratio est bon.", "De 1 pour 3 sur ce trade.") == []                 # deux phrases
+    assert split("Mon ratio", "est", "de 1 pour 4.") == [
+        ("objectif_r", {"multiple": 4.0}, "[00:00:05] « Mon ratio … est … de 1 pour 4. »")]
+    assert split("Mon ratio", "en général,", "très souvent", "de 1 pour 4.") == []        # trop loin
+
+
+def test_a_stop_said_shown_or_set_aside_by_the_video():
+    found, sig = vs.extract(real_lines()[0])
+    spec, _ = vs.build_spec(vs.merge(found, []))
+    al = {a["code"]: a for a in vs.alerts(sig, spec, None)}
+    assert set(al) == {"stop_non_traduit", "stop_serre", "cadence"}          # pas « la vidéo ne donne pas de stop »
+    assert al["stop_non_traduit"]["preuve"] == "[00:12:24] « avec un stop loss assez serré »"
+    assert "stop à 0,122 % du prix" in al["stop_serre"]["detail"] and "en mangent 328 %" in al["stop_serre"]["detail"]
+    assert al["stop_serre"]["preuve"].startswith("[image 00:12:23, texte à l'écran]")
+    assert spec["sortie"][0]["note"] == "ajouté : aucun stop de la vidéo n'est testable (celui du bot)"
+    _f, sig = vs.extract(vs.transcript_lines("[00:00:05] Je mets un petit stop, juste sous la mèche."))
+    al = {a["code"]: a for a in vs.alerts(sig, spec, None)}
+    assert al["stop_serre"]["detail"].startswith("La vidéo dit de placer un stop serré")
+    by, _found, sig = read("[00:00:05] Je ne mets jamais de stop serré, mon stop est à 8 % sous l'achat.")
+    assert by["stop_pourcentage"]["params"] == {"pourcent": 8.0} and not sig["sans_stop"] and not sig["stop_serre"]
+    assert not [a for a in vs.alerts(sig, vs.build_spec(list(by.values()))[0], None) if a["code"].startswith("stop")]
+    _by, _found, sig = read("[00:00:05] Je ne mets pas de stop loss à 2 %, je mets un stop suiveur à 10 %.")
+    assert not sig["sans_stop"]                                                 # un stop précis nié, pas tout stop
+    for text in ("Pas de stop.", "Pas de stop loss, jamais.", "I never use a stop."):
+        assert read("[00:00:05] " + text)[2]["sans_stop"], text
+    assert not read("[00:00:05] La chasse aux stops des acheteurs.")[2]["stop_dit"]
+
+
+def test_a_tie_between_time_units_warns_about_the_shortest():
+    """Vraie vidéo, 7ᵉ passage : 4 h, 1 h et 5 min dits deux fois chacun (la
+    direction en 4 h, les entrées en 5 min) ; l'alerte suivait l'ordre de
+    lecture et disait « Cadence 4h »."""
+    _f, sig = vs.extract([])
+    spec, _ = vs.build_spec([brick("cassure", 0, jours=20)])
+    sig["unites"] = Counter({"1d": 1, "4h": 2, "1h": 2, "5m": 2})
+    al = {a["code"]: a for a in vs.alerts(sig, spec, None)}
+    assert al["cadence"]["titre"] == "Cadence courte (5m)" and "cadence_4h" not in al
+    sig["unites"] = Counter({"1d": 5, "1h": 1})
+    assert not {"cadence", "cadence_4h"} & {a["code"] for a in vs.alerts(sig, spec, None)}
 
 
 # ---------- Le traducteur ----------
@@ -535,6 +742,12 @@ def test_every_text_of_the_agents_has_its_english(market, tmp_path):
     for a in vs.alerts(sig, spec, {"frais": w}):
         texts += [a["titre"], a["detail"]]
     texts += [d["raison"] for d in dropped] + [e["note"] for e in spec["sortie"] if e["note"]]
+    found, sig = vs.extract(real_lines()[0])                                   # stop non traduit, stop serré affiché
+    spec, _ = vs.build_spec(vs.merge(found, []))
+    _f, said = vs.extract(vs.transcript_lines("[00:00:05] Je mets un petit stop, juste sous la mèche."))
+    for a in vs.alerts(sig, spec, None) + vs.alerts(said, spec, None):
+        texts += [a["titre"], a["detail"]]
+    texts += [why for _rx, why in vs.LOOSE.values()] + [e["note"] for e in spec["sortie"] if e["note"]]
     lib = doc.Library(str(tmp_path / "lib"), env={})
     e = lib.add_text("Ma stratégie", DOC)
     an = vs.Analyzer(lib, ask=lambda system, text: {               # trois règles que le vérificateur écarte

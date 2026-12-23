@@ -109,16 +109,69 @@ PAIR_PROOF = _rx(r"(?:moyennes?|averages?|\b(?:mm|ma|sma|ema|mme|mms)\s?-?\d)[^.
                  r"(?:moyennes?|averages?|\b(?:mm|ma|sma|ema|mme|mms)\b|\b\d{2,3}\b)")
 RSI_PROOF = _rx(r"\brsi\b|surven\w*|surach\w*|oversold|overbought")
 STOP_PROOF = _rx(r"\bstop|\bsl\b")
-TRAIL_PROOF = _rx(r"trailing|suiveur|glissant|chandelier")
+# Le « Chandelier Exit » ; « les chandeliers japonais » sont les bougies (essai
+# du 22/12/2026 sur une vraie vidéo).
+CHANDELIER = r"chandelier[\s-]+(?:exit|stop)"
+TRAIL_PROOF = _rx(r"trailing|suiveur|glissant|" + CHANDELIER)
+# Un stop « × la volatilité » se dit avec l'ATR ou la volatilité : « Stop: 5,24
+# (0,122 %) » sur un graphique est un écart de prix, pas un multiple (essai du
+# 22/12/2026 sur une vraie vidéo).
+VOLATILITY = r"(?:(?<![a-z])atr\b|volatilit\w*|average\s+true\s+range)"
+STOP_VOL_PROOF = _rx(r"(?:\bstop|\bsl\b)[^.;!?]{0,60}?" + VOLATILITY + "|" + VOLATILITY
+                     + r"[^.;!?]{0,60}?(?:\bstop|\bsl\b)")
+TRAIL_VOL_PROOF = _rx(CHANDELIER + r"|(?:trailing|suiveur|glissant)[^.;!?]{0,60}?" + VOLATILITY + "|" + VOLATILITY
+                      + r"[^.;!?]{0,60}?(?:trailing|suiveur|glissant)")
 TARGET_PROOF = _rx(r"take[\s-]*profit|objectif|target|\btp\d?\b|prises?\s+de\s+(?:profit|b[ée]n[ée]fice)|cible"
                    r"|risk[\s/-]*(?:to[\s-]*)?reward|risques?[\s/-]*(?:rendement|r[ée]compense)|ratio|\d\s*r\b")
+
+
+def _with_pct(words: str) -> re.Pattern:
+    """Les mots d'une règle et un pourcentage dans la même phrase : un stop
+    « à 5,24 » ou un objectif « de 1 pour 3 » ne sont pas des pourcentages."""
+    pct = r"\d[\d.,]*\s*(?:%|pour\s*cent|pourcents?|percent)"
+    return _rx(f"(?:{words})[^.;!?]{{0,60}}?{pct}|{pct}[^.;!?]{{0,60}}?(?:{words})")
+
+
+STOP_PCT_PROOF = _with_pct(r"\bstop|\bsl\b")
+TRAIL_PCT_PROOF = _with_pct(r"trailing|suiveur|glissant|" + CHANDELIER)
+TARGET_PCT_PROOF = _with_pct(r"take[\s-]*profit|objectif|target|\btp\d?\b|prises?\s+de\s+(?:profit|b[ée]n[ée]fice)"
+                             r"|cible|profits?|gains?")
+# Le milieu d'une bande, pas n'importe quel milieu : « les trois bandes de
+# volume, avec celle du milieu » n'est pas une moyenne (essai du 22/12/2026).
 MEAN_PROOF = _rx(r"retour\s+(?:à|a|sur|vers)\s+(?:la\s+)?moyenne|mean\s+reversion|revert\w*|back\s+(?:above|to)"
-                 r"|milieu|middle|m[ée]diane|bande\s+centrale|moyennes?\s+mobiles?|moving\s+averages?")
+                 r"|(?:bandes?|bands?|lignes?|lines?)\s+(?:du\s+|de\s+|of\s+the\s+)?(?:milieu|centrale|m[ée]diane"
+                 r"|middle)|middle\s+(?:band|line)|m[ée]diane\s+(?:de\s+|des\s+)(?:bollinger|bandes)"
+                 r"|moyennes?\s+mobiles?|moving\s+averages?")
 LOW_PROOF = _rx(r"plus\s+bas|lowest|\blows?\b|canal|channel|donchian|creux")
-BREAK_PROOF = _rx(r"cassure|cass[ée]|casse|break\w*|plus\s+hauts?|highest|\bhighs?\b|donchian|r[ée]sistance"
-                  r"|sommet")
+# Une cassure se dit avec un mot de franchissement : « observer les sommets et
+# les creux » décrit la structure du marché, pas un achat (essai du 22/12/2026).
+_TOP = r"(?:plus\s+hauts?|sommets?|r[ée]sistances?|\bhighs?\b)"
+BREAK_PROOF = _rx(r"cassure|cass[ée]|casse|break\w*|highest|donchian|new\s+(?:\d+[\s-]*(?:day|week)s?\s+)?highs?"
+                  r"|nouveaux?\s+(?:plus\s+hauts?|sommets?)|(?:au[\s-]dessus|above|over|franchi\w*|d[ée]pass\w*)\s+"
+                  r"(?:[\w'-]+\s+){0,3}?" + _TOP + r"|plus\s+hauts?\s+(?:des|de\s+la|du|sur\s+les?)\s+(?:[\w'-]+\s+){0,2}?\d")
 MOM_PROOF = _rx(r"momentum|rate\s+of\s+change|\broc\b|performance|rendement|\breturns?\b|hausse")
-DUR_PROOF = _rx(r"\d+\s*(?:jours?|days?|bougies?|candles?|semaines?|weeks?|s[ée]ances?)")
+# Une sortie au bout d'un temps se dit avec un verbe de sortie ou de garde :
+# « 2 à 3 bougies d'indécision » décrit une figure, pas une durée (essai du
+# 22/12/2026 sur une vraie vidéo).
+_SPAN = r"\d+\s*(?:jours?|days?|bougies?|candles?|semaines?|weeks?|s[ée]ances?|bars?|barres?)"
+_LEAVE = r"(?:sors?|sortie|sortir|sortez|vend\w*|exit\w*|sell\w*|ferm\w*)"
+_AFTER = r"(?:apr[èe]s|after|au\s+bout\s+(?:de|d')|pendant|during|for|within|maximum|max|au\s+plus)"
+DUR_PROOF = _rx(_LEAVE + r"[^.;!?\d]{0,40}?" + _AFTER + r"\s*" + _SPAN
+                + r"|(?:garde\w*|conserve\w*|hold\w*|tiens|tenir|tient)[^.;!?\d]{0,40}?(?:" + _AFTER + r"\s*)?" + _SPAN
+                + r"|(?:apr[èe]s|after|au\s+bout\s+(?:de|d'))\s*" + _SPAN + r"[^.;!?\d]{0,30}?" + _LEAVE
+                + r"|time[\s-]*stop[^.;!?\d]{0,20}?" + _SPAN + r"|stop\s+(?:temporel|en\s+temps)[^.;!?\d]{0,20}?" + _SPAN)
+# Ce qui ressemble à une règle sans en être une : la raison de l'écart est
+# dite plus précisément qu'« aucune trace ».
+LOOSE = {
+    "stop_volatilite": (STOP_PROOF, "stop dit sans l'ATR ni la volatilité : pas un multiple de la volatilité, écartée"),
+    "suiveur_volatilite": (TRAIL_PROOF, "stop suiveur dit sans l'ATR ni la volatilité : pas un multiple de la "
+                           "volatilité, écartée"),
+    "stop_pourcentage": (STOP_PROOF, "stop dit sans pourcentage du prix : écartée"),
+    "suiveur_pourcentage": (TRAIL_PROOF, "stop suiveur dit sans pourcentage du prix : écartée"),
+    "objectif_pourcentage": (TARGET_PROOF, "objectif dit sans pourcentage du prix : écartée"),
+    "duree": (_rx(_SPAN), "jours ou bougies comptés sans sortie au bout de ce temps : écartée"),
+    "cassure": (_rx(_TOP), "sommets ou résistances dits sans cassure : écartée"),
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -155,15 +208,15 @@ BRICKS: Dict[str, Brick] = {
     "momentum_positif": Brick("entree", (("jours", 10, 400, 90),), (MOM_PROOF,), "hausse sur {jours} jours"),
     # Vente : la première qui se produit ferme la position ; le stop initial
     # fixe aussi la taille (1 % du capital risqué jusqu'à lui, comme le bot).
-    "stop_pourcentage": Brick("sortie", (("pourcent", 0.2, 50, 5),), (STOP_PROOF,),
+    "stop_pourcentage": Brick("sortie", (("pourcent", 0.2, 50, 5),), (STOP_PCT_PROOF,),
                               "stop initial à {pourcent} % sous l'achat"),
-    "stop_volatilite": Brick("sortie", (("multiple", 0.5, 10, 3),), (STOP_PROOF,),
+    "stop_volatilite": Brick("sortie", (("multiple", 0.5, 10, 3),), (STOP_VOL_PROOF,),
                              "stop initial à {multiple} × la volatilité sous l'achat"),
-    "suiveur_pourcentage": Brick("sortie", (("pourcent", 0.5, 50, 10),), (TRAIL_PROOF,),
+    "suiveur_pourcentage": Brick("sortie", (("pourcent", 0.5, 50, 10),), (TRAIL_PCT_PROOF,),
                                  "stop suiveur à {pourcent} % sous le plus haut"),
-    "suiveur_volatilite": Brick("sortie", (("multiple", 0.5, 10, 3),), (TRAIL_PROOF,),
+    "suiveur_volatilite": Brick("sortie", (("multiple", 0.5, 10, 3),), (TRAIL_VOL_PROOF,),
                                 "stop suiveur à {multiple} × la volatilité sous le plus haut"),
-    "objectif_pourcentage": Brick("sortie", (("pourcent", 0.5, 500, 10),), (TARGET_PROOF,),
+    "objectif_pourcentage": Brick("sortie", (("pourcent", 0.5, 500, 10),), (TARGET_PCT_PROOF,),
                                   "vente à +{pourcent} % (objectif)"),
     "objectif_r": Brick("sortie", (("multiple", 0.5, 20, 2),), (TARGET_PROOF,),
                         "vente à {multiple} fois le risque (objectif)"),
@@ -388,19 +441,40 @@ NOT_SAID = re.compile(r"\b(?:pas|aucune?|ni|sans|jamais|sauf|not|no|nor|never|wi
 # « jamais sans », « pas avant que », « not until » : une obligation, pas un refus.
 STILL_SAID = re.compile(r"\b(?:jamais|pas|never|not)\s+(?:sans|without)\b|\b(?:until|avant\s+qu\w*|before"
                         r"|jusqu'à\s+ce\s+qu\w*)\b")
-# Ce qui ouvre une autre idée : la négation d'avant ne porte plus.
+# Ce qui ouvre une autre idée : la négation d'avant ne porte plus (« pas de
+# stop et j'achète… », « pas besoin d'indicateur, juste le RSI… »).
 NEW_CLAUSE = re.compile(r"[:→]|\b(?:mais|but|plutôt|instead|however|par\s+contre)\b"
-                        r"|,\s*(?:je|j'|on|il|elle|nous|vous|i|we|you|they)\b")
+                        r"|,\s*(?:je|j'|on|il|elle|nous|vous|mon|ma|mes|ton|ta|tes|son|sa|ses|notre|nos|votre|vos"
+                        r"|leurs?|i|we|you|they|my|your|our|their|juste|seulement|uniquement|simplement|only|just"
+                        r"|simply)\b|\b(?:et|and|puis|then|ou|or)\s+(?:je|j'|on|il|elle|nous|vous|i|we|you|they)\b")
+# Ce qui n'affirme rien : « peut-être RSI ou MACD » (le modèle de vision, essai
+# du 22/12/2026 sur une vraie vidéo), « probablement », « maybe ».
+HEDGE = re.compile(r"\b(?:peut[\s-]*[êe]tre|probablement|possiblement|vraisemblablement|[ée]ventuellement"
+                   r"|semblen?t?|on\s+dirait|pourrai(?:en)?t|maybe|perhaps|possibly|probably|might|could"
+                   r"|seems?|looks?\s+like)\b")
+# Ce qui sépare les termes d'une énumération.
+LIST_SEP = re.compile(r",|\(|\b(?:ou|et|or|and|ni|nor)\b")
 
 
 def negated(line: str, pos: int) -> bool:
     """La règle dite à `pos` est-elle niée juste avant, dans sa phrase (« pas
-    de MM, RSI, MACD », « ni le RSI ni le MACD », « sauf si le RSI… ») ?"""
+    de MM, RSI, MACD », « ni le RSI ni le MACD », « sauf si le RSI… ») ? La
+    négation porte sur toute l'énumération qu'elle ouvre : « Pas de moyennes
+    mobiles, RSI, MACD, bandes de Bollinger discernables » (modèle de vision,
+    essai du 22/12/2026 sur une vraie vidéo). Une supposition (« peut-être
+    RSI ou MACD ») n'affirme pas davantage."""
     start = max((m.end() for m in END.finditer(line, 0, pos)), default=0)
-    seg = line[max(start, pos - 40): pos]
+    at = pos
+    for _ in range(8):                             # les termes d'avant, tant qu'ils sont courts
+        seps = list(LIST_SEP.finditer(line, start, at))
+        if not seps or at - seps[-1].end() > 30 or len(line[seps[-1].end(): at].split()) > 4 \
+                or NEW_CLAUSE.match(line, seps[-1].start()):
+            break
+        at = seps[-1].start()
+    seg = line[max(start, at - 40): pos]
     cut = [m.end() for m in NEW_CLAUSE.finditer(seg)]
     seg = seg[cut[-1]:] if cut else seg
-    return bool(NOT_SAID.search(seg)) and not STILL_SAID.search(seg)
+    return bool(NOT_SAID.search(seg) or HEDGE.search(seg)) and not STILL_SAID.search(seg)
 
 
 Found = Tuple[str, Dict[str, float], Dict[str, bool], int, str]   # brique, paramètres, dits, position, note
@@ -614,10 +688,12 @@ def _channels(t: str, prev: str) -> List[Found]:
 
 STOP_WORD = r"(?:stop[\s-]*loss|stop[\s-]*suiveur|stop[\s-]*glissant|trailing[\s-]*stop|stop|\bsl\b)"
 VOLA = r"\s*(?:x|×|fois)?\s*(?:l'|le\s+|la\s+|les?\s+|the\s+)?(?:atr|volatilit\w*)"
-STOP_PCT = _rx(STOP_WORD + r"(?P<gap>[^\d]{0,35}?)" + N + PCT)
-STOP_VOL = _rx(STOP_WORD + r"(?P<gap>[^\d]{0,40}?)" + N + VOLA)
+# L'écart ne passe pas un autre « stop » : dans « jamais de stop serré, mon
+# stop est à 8 % », le 8 % est celui du second.
+STOP_PCT = _rx(STOP_WORD + r"(?P<gap>(?:(?!stop)[^\d]){0,35}?)" + N + PCT)
+STOP_VOL = _rx(STOP_WORD + r"(?P<gap>(?:(?!stop)[^\d]){0,40}?)" + N + VOLA)
 VOL_ONLY = _rx(N + r"\s*(?:x|×|fois)\s*(?:l'|le\s+|la\s+|les?\s+|the\s+)?(?:atr|volatilit\w*)")
-TRAIL_WORD = _rx(r"trailing|suiveur|glissant|chandelier")
+TRAIL_WORD = _rx(r"trailing|suiveur|glissant|" + CHANDELIER)
 
 
 def _stops(t: str, prev: str) -> List[Found]:
@@ -629,7 +705,7 @@ def _stops(t: str, prev: str) -> List[Found]:
             kind = ("suiveur_" if trailing else "stop_") + ("pourcentage" if unit == "pourcent" else "volatilite")
             out.append((kind, {unit: _num(m.group("v"))}, {unit: True}, m.start(), ""))
             taken.append(m.start("v"))
-    if re.search(r"\bstop|\bsl\b", t):
+    if re.search(r"\bstop|\bsl\b|" + CHANDELIER, t):
         for m in VOL_ONLY.finditer(t):
             if not any(abs(m.start("v") - s) < 3 for s in taken):
                 trailing = TRAIL_WORD.search(t)
@@ -637,7 +713,7 @@ def _stops(t: str, prev: str) -> List[Found]:
                 out.append((kind, {"multiple": _num(m.group("v"))}, {"multiple": True}, m.start(), ""))
     if not any(k.startswith("suiveur") for k, *_r in out):
         m = TRAIL_WORD.search(t)
-        if m and re.search(r"stop|trailing|chandelier", t):
+        if m and re.search(r"stop|trailing|" + CHANDELIER, t):
             out.append(("suiveur_volatilite", {}, {}, m.start(), "pas de réglage dit : valeur usuelle"))
     return out
 
@@ -729,6 +805,21 @@ PROMISE = _rx(r"garanti\w*|sans\s+(?:aucun\s+)?risques?|z[ée]ro\s+risque|risk[\
 NEGATION = _rx(r"\b(?:pas|aucune?|rien|ni|not|no|nothing|nobody|isn't|aren't|n'est|n'existe|ne\s+\w+\s+pas)\b")
 NO_STOP = _rx(r"pas\s+(?:de|besoin\s+de)\s+stop|sans\s+stop|aucun\s+stop|jamais\s+de\s+stop|no\s+stop(?:[\s-]*loss)?"
               r"|without\s+(?:a\s+|any\s+)?stop|never\s+use\s+(?:a\s+)?stop|don'?t\s+(?:use|need)\s+(?:a\s+)?stop")
+# Le stop dont parle la vidéo, même quand aucune brique ne le dit (« juste
+# au-dessus de ma bougie de réjection ») ; « la chasse aux stops » n'en est pas un.
+STOP_SAID = _rx(r"stop[\s-]*loss|(?<![\w-])sl\b|(?:mon|ton|votre|notre|son|leur|le|un|my|your|our|their|the|a)\s+"
+                r"stop\b(?!\s*(?:hunt|des\s|de\s+chasse))|(?:plac\w*|mettre|mets|met|mettez|set|put)\s+"
+                r"(?:[\w'-]+\s+){0,2}?stop\b|\bstop\s*:\s*\d")
+TIGHT_STOP = _rx(r"stop[\s-]*(?:loss\s+)?(?:[\w'-]+\s+){0,2}?(?:serr[ée]s?|tr[èe]s\s+courts?|courts?|petits?"
+                 r"|r[ée]duits?|tight|small)\b|(?:tight|small|petits?|courts?)\s+stops?\b")
+# « Pas de stop serré », « pas de stop loss à 2 % » : un stop précis est nié,
+# pas tout stop.
+QUALIFIED = _rx(r"(?:[\s-]*loss)?\s+(?:(?:trop\s+|aussi\s+|tr[èe]s\s+|too\s+)?(?:serr|court|petit|r[ée]duit|large"
+                r"|tight|small|wide|close)|(?:à|a|at|de|of)\s+\d)")
+# L'outil de position d'un graphique : « Stop: 5,24 (0,122 %) » (écart de prix,
+# puis le même en % du prix).
+SHOWN_STOP = _rx(r"\bstop\s*:?\s*\d{1,6}(?:[.,]\d+)?\s*[(（]\s*(?P<p>\d{1,2}(?:[.,]\d{1,3})?)\s*%?\s*[)）]")
+ROUND_TRIP = 2 * (ts.TrendParams().fee + ts.TrendParams().slippage) * 100   # 0,4 % : frais et glissement du bot
 RISK_RX = _rx(r"(?:risque\w*|risk\w*)(?P<gap>[^\d]{0,25}?)" + N + r"\s*%\s*(?:du|de\s+(?:son|ton|votre|mon|notre"
               r"|leur)|of\s+(?:the\s+|your\s+|my\s+|our\s+)?|par\s+trade\s+|per\s+trade\s+)?\s*(?:capital|compte"
               r"|account|portefeuille|portfolio|[ée]quit[ée]|equity|trade)")
@@ -760,9 +851,19 @@ def _signals(t: str, around: str, line: Line, sig: Dict[str, Any]) -> None:
     if re.search(r"effet\s+de\s+levier|levier|leverage", t):
         sig["levier_dit"] = True
         sig["preuves"].setdefault("levier", line.proof)
-    for key, rx in (("martingale", MARTINGALE), ("sans_stop", NO_STOP)):
-        if rx.search(t):
-            sig[key].append(line.proof)
+    if MARTINGALE.search(t):
+        sig["martingale"].append(line.proof)
+    if any(not QUALIFIED.match(t, m.end()) for m in NO_STOP.finditer(t)):
+        sig["sans_stop"].append(line.proof)          # « jamais de stop serré » n'est pas « sans stop »
+    else:
+        if any(not negated(t, m.start()) for m in STOP_SAID.finditer(t)):
+            sig["stop_dit"].append(line.proof)
+        if any(not negated(t, m.start()) for m in TIGHT_STOP.finditer(t)):
+            sig["stop_serre"].append(line.proof)
+        for m in list(STOP_PCT.finditer(t)) + list(SHOWN_STOP.finditer(t)):
+            v = _num(m.group("v") if m.re is STOP_PCT else m.group("p"))
+            if v > 0 and not negated(t, m.start()):
+                sig["stop_pct"].append((v, line.proof))
     for m in PROMISE.finditer(t):
         if m.group(0).startswith(("jamais", "ne ", "never")) or not (
                 NEGATION.search(t[max(0, m.start() - 25): m.start()]) or NEGATION.search(t[m.end(): m.end() + 12])):
@@ -777,7 +878,8 @@ def extract(lines: List[Line]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     signaux pour le juge."""
     norm = [normalize(x.text) for x in lines]
     sig: Dict[str, Any] = {"unites": Counter(), "levier": [], "levier_dit": False, "martingale": [], "promesse": [],
-                           "sans_stop": [], "risque": [], "preuves": {}}
+                           "sans_stop": [], "risque": [], "stop_dit": [], "stop_serre": [], "stop_pct": [],
+                           "preuves": {}}
     found: List[Dict[str, Any]] = []
     for i, (line, t) in enumerate(zip(lines, norm)):
         prev = norm[i - 1] if i else ""
@@ -786,13 +888,60 @@ def extract(lines: List[Line]) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
             for kind, params, said, pos, note in detect(t, prev):
                 if negated(t, pos):
                     continue                       # « pas de MACD » : pas une règle
+                if line.source == "vision" and not any(said.values()):
+                    continue                       # un indicateur nommé sans réglage par le modèle de vision
                 vals, ok = checked(kind, params, said)
                 if any(said.get(k) and not ok[k] for k in ok):
                     continue                       # nombre dit hors des bornes : mal lu, écarté
                 found.append({"type": kind, "params": vals, "dit": ok, "preuve": line.proof, "ligne": i, "pos": pos,
                               "par": "motifs", "note": note, "moment": seconds(line.stamp) if line.stamp else None})
+        if i:
+            found += _across(lines, norm, i)
         _signals(t, around, line, sig)
     return found, sig
+
+
+def _sentence(lines: List[Line], norm: List[str], i: int, reach: int = 2) -> range:
+    """Les lignes de la même phrase que la ligne i : Whisper et le texte d'un
+    document coupent les phrases ; au plus `reach` lignes avant et après, de
+    la même source, sans traverser un point. Ce qui est lu sur une image
+    (texte à l'écran, graphique décrit) reste ligne à ligne."""
+    def ends(j: int) -> bool:
+        return bool(END.search(norm[j].rstrip()[-1:] or "."))
+    a = b = i
+    if lines[i].source not in ("parole", "texte"):
+        return range(i, i + 1)
+    while a > 0 and i - a < reach and lines[a - 1].source == lines[i].source and not ends(a - 1):
+        a -= 1
+    while b + 1 < len(lines) and b - i < reach and lines[b + 1].source == lines[i].source and not ends(b):
+        b += 1
+    return range(a, b + 1)
+
+
+def _across(lines: List[Line], norm: List[str], i: int) -> List[Dict[str, Any]]:
+    """Un objectif dit sur deux ou trois lignes d'une même phrase (« Alors je
+    suis sur un ratio » / « théorique » / « de 1 pour 3. » : Whisper coupe
+    souvent ainsi) : seulement ce qui ne se lit sur aucune ligne seule, preuve
+    sur toutes les lignes de la phrase."""
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    first = _sentence(lines, norm, i).start
+    for j in range(i - 1, first - 1, -1):              # la ligne d'avant, puis les deux d'avant
+        head, before = " ".join(norm[j:i]), norm[j - 1] if j else ""
+        alone = {(k, tuple(sorted(p.items()))) for k, p, *_r in _targets(head, before)}
+        text = f"{head} {norm[i]}"
+        for kind, params, said, pos, note in _targets(text, before):
+            key = (kind, tuple(sorted(params.items())))
+            if pos >= len(head) or key in alone or key in seen or negated(text, pos):
+                continue                               # lu sur une ligne seule, déjà relevé, ou nié
+            vals, ok = checked(kind, params, said)
+            if any(said.get(k) and not ok[k] for k in ok):
+                continue
+            seen.add(key)
+            both = Line(lines[j].stamp, " … ".join(x.text for x in lines[j:i + 1]), lines[i].source)
+            out.append({"type": kind, "params": vals, "dit": ok, "preuve": both.proof, "ligne": j, "pos": pos,
+                        "par": "motifs", "note": note, "moment": seconds(both.stamp) if both.stamp else None})
+    return out
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -845,9 +994,12 @@ def from_model(js: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[str]]:
         for it in (items if isinstance(items, list) else [])[:12]:
             if not isinstance(it, dict):
                 continue
-            kind = str(it.get("type") or "").strip().lower()
+            said = str(it.get("type") or "").strip().lower()
+            # « cassure {jours} » : le gabarit de l'invite recopié (essai du
+            # 22/12/2026 sur une vraie vidéo) ; seul un type connu est gardé.
+            kind = said if said in BRICKS else re.sub(r"\s*[{(].*$", "", said)
             if kind not in BRICKS:
-                notes.append(f"règle hors de la liste testable : {kind[:60]}")
+                notes.append(f"règle hors de la liste testable : {said[:60]}")
                 continue
             raw = it.get("params") if isinstance(it.get("params"), dict) else {}
             vals: Dict[str, float] = {}
@@ -869,19 +1021,28 @@ NUM_TOKEN = re.compile(r"(?<![\d.,])(\d{1,4}(?:[.,]\d{1,2})?)(?![\d])")
 def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
            found: Sequence[Dict[str, Any]] = ()) -> Tuple[Optional[Dict[str, Any]], str]:
     """Le vérificateur : une brique du modèle n'est gardée que si ses motifs
-    paraissent dans la vidéo, à la forme affirmative, dans une phrase du bon
-    sens (achat ou vente), et si les motifs (found) ne lisent pas cette
-    phrase comme une autre brique de la même famille. Chacun de ses nombres
-    doit y être dit près de ces motifs, sinon il prend la valeur usuelle. La
-    preuve est la ligne qui reprend le plus la citation du modèle, ou ses
-    nombres."""
+    paraissent dans la vidéo avec leur unité (l'ATR ou la volatilité pour un
+    multiple, « % » pour un pourcentage, un verbe de sortie pour une durée,
+    un franchissement pour une cassure ; avec un de ses nombres dans ce que
+    décrit le modèle de vision), à la forme affirmative, dans une
+    phrase du bon sens (achat ou vente), et si les motifs (found) ne lisent
+    pas cette phrase comme une autre brique de la même famille. Chacun de ses
+    nombres doit y être dit dans la même phrase que ces motifs (deux lignes
+    au plus avant ou après), sinon il prend la valeur usuelle. La preuve est
+    la phrase qui dit ses nombres, sinon celle qui reprend le plus la
+    citation du modèle : en entier quand Whisper l'a coupée (« un MSS
+    haussier » / « avant une cassure » / « d'un sommet »)."""
     b = BRICKS[el["type"]]
     hits: List[int] = []
-    other_way = denied = False
+    other_way = denied = unset = False
+    wanted = set(el["params"].values())
     for i, t in enumerate(norm):
         said_here = [m for rx in b.proof for m in rx.finditer(t)]
         ms = [m for m in said_here if not negated(t, m.start())]
         denied = denied or (bool(said_here) and not ms)
+        if ms and lines[i].source == "vision" and not wanted & {_num(x) for x in NUM_TOKEN.findall(t)}:
+            unset = True                           # le modèle de vision nomme l'indicateur, pas son réglage
+            continue
         roles = [None if el["type"] in OWN_ROLE else role_of(t, m.start(), norm[i - 1] if i else "")
                  for m in ms]
         if roles and all(r is not None and r != b.role for r in roles):
@@ -889,18 +1050,28 @@ def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
         elif roles:
             hits.append(i)
     if not hits:
+        loose, why = LOOSE.get(el["type"], (None, ""))
         return None, ("dite seulement pour l'autre sens (achat ou vente) : écartée" if other_way
-                      else "dite seulement à la forme négative : écartée" if denied
+                      else "dite seulement à la forme négative ou comme une supposition : écartée" if denied
+                      else "vue seulement par le modèle de vision, sans son réglage : écartée" if unset
+                      else why if loose is not None and any(
+                          not negated(t, m.start()) for t in norm for m in loose.finditer(t))
                       else "aucune trace dans la vidéo : écartée (le modèle l'a peut-être inventée)")
-    near = sorted({j for i in hits for j in (i - 1, i, i + 1) if 0 <= j < len(norm)})
+    near = sorted({j for i in hits for j in _sentence(lines, norm, i)})
     nums = {_num(x) for x in NUM_TOKEN.findall(" ".join(norm[j] for j in near))}
     said = {k: any(abs(v - x) < 1e-9 for x in nums) for k, v in el["params"].items()}
     vals, ok = checked(el["type"], {k: v for k, v in el["params"].items() if said[k]}, said)   # non dit : usuel
     cite = set(documents.words(el.get("citation", "")))
 
-    def score(i: int) -> Tuple[int, int]:
-        here = {_num(x) for x in NUM_TOKEN.findall(norm[i])}
-        return (len(cite & set(documents.words(norm[i]))), sum(1 for k, v in vals.items() if ok[k] and v in here))
+    def at(j: int) -> set:
+        return {_num(x) for x in NUM_TOKEN.findall(norm[j])} if 0 <= j < len(norm) else set()
+
+    def score(i: int) -> Tuple[int, int, int]:
+        # D'abord la ligne qui dit les nombres, puis une de la même phrase
+        # (« ratio », puis « de 1 pour 3 »), puis celle qui reprend la citation.
+        mine = [v for k, v in vals.items() if ok[k]]
+        close = set().union(*(at(j) for j in _sentence(lines, norm, i)))
+        return (sum(v in at(i) for v in mine), sum(v in close for v in mine), len(cite & set(documents.words(norm[i]))))
     best = max(hits, key=lambda i: (score(i), -i))
     family = FAMILY.get(el["type"])
     read = {f["type"] for f in found
@@ -908,6 +1079,9 @@ def verify(el: Dict[str, Any], lines: List[Line], norm: List[str],
     if read and el["type"] not in read:
         return None, "la même phrase est lue autrement par les motifs : écartée"
     line = lines[best]
+    span = _sentence(lines, norm, best)
+    if len(span) > 1:                            # la phrase coupée par Whisper, en entier
+        line = Line(lines[span.start].stamp, " … ".join(x.text for x in lines[span.start:span.stop]), line.source)
     return {"type": el["type"], "params": vals, "dit": ok, "preuve": line.proof, "ligne": best, "pos": 0,
             "par": "modèle local", "note": "", "moment": seconds(line.stamp) if line.stamp else None}, ""
 
@@ -964,7 +1138,7 @@ def build_spec(elements: List[Dict[str, Any]]) -> Tuple[Dict[str, Any], List[Dic
     if not any(e["type"] in INITIAL_STOPS for e in exits):
         vals, ok = checked("stop_volatilite", {}, {})
         exits.insert(0, {"type": "stop_volatilite", "params": vals, "dit": ok, "preuve": "", "ligne": -1, "pos": 0,
-                         "par": "bot", "note": "ajouté : la vidéo ne donne pas de stop (celui du bot)", "moment": None})
+                         "par": "bot", "note": "ajouté : aucun stop de la vidéo n'est testable (celui du bot)", "moment": None})
         added = True
     spec = {"entree": [e for e in keep if BRICKS[e["type"]].role == "entree"], "sortie": exits, "stop_ajoute": added}
     for e in spec["entree"] + spec["sortie"]:
@@ -1289,6 +1463,12 @@ def judge(spec: Dict[str, Any], results: Optional[Dict[str, Any]], market: Optio
 LOSING = ("1m", "3m", "5m", "15m", "30m", "1h", "2h", "intraday")
 
 
+def _minutes(unit: str) -> float:
+    """La durée d'une unité de temps, en minutes (« intraday » : une demi-journée)."""
+    m = re.fullmatch(r"(\d+)([mhdw])", unit)
+    return int(m.group(1)) * {"m": 1, "h": 60, "d": 1440, "w": 10080}[m.group(2)] if m else 720.0
+
+
 def alerts(sig: Dict[str, Any], spec: Dict[str, Any], results: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
     """Ce que le juge signale : promesse, martingale, levier, stop absent ou
     serré, cadence courte, risque par trade élevé."""
@@ -1313,12 +1493,18 @@ def alerts(sig: Dict[str, Any], spec: Dict[str, Any], results: Optional[Dict[str
     if sig["sans_stop"]:
         add("sans_stop", "Pas de stop", "La vidéo dit de trader sans stop : le bot en exige un. Celui du bot (3 × la "
             "volatilité) est ajouté pour la tester.", sig["sans_stop"][0])
+    elif spec.get("stop_ajoute") and sig.get("stop_dit"):
+        add("stop_non_traduit", "Stop non traduit", "La vidéo place son stop autrement qu'en pourcentage du prix ou en "
+            "multiple de la volatilité (sous un creux, au-dessus d'une bougie, écart en points…) : aucune brique ne le "
+            "dit. Celui du bot (3 × la volatilité) est ajouté pour la tester.", sig["stop_dit"][0])
     elif spec.get("stop_ajoute"):
         add("stop_absent", "Stop non dit", "La vidéo ne donne pas de stop : celui du bot (3 × la volatilité) est "
             "ajouté pour la tester.")
     units = sig["unites"]
     if units:
-        unit = units.most_common(1)[0][0]
+        # La plus dite ; à égalité, la plus courte : une vidéo multi-unités prend
+        # sa direction en 4 h et ses entrées en 5 min (vraie vidéo, 22/12/2026).
+        unit = min(units, key=lambda u: (-units[u], _minutes(u)))
         if unit in LOSING:
             add("cadence", f"Cadence courte ({unit})", "5 min, 15 min et 1 h : toujours perdantes une fois les frais "
                 "comptés (−1 % à −10 %, docs/BOT_TRADING_4H.md) ; plus court, les frais pèsent davantage. Testée ici "
@@ -1332,10 +1518,19 @@ def alerts(sig: Dict[str, Any], spec: Dict[str, Any], results: Optional[Dict[str
         add("risque", "Risque par trade élevé", f"La vidéo risque {fr_plain(max(risk))} % du capital par trade ; le "
             "bot garde 1 % (il faut s'attendre à des séries de 8 à 13 pertes). Testée avec 1 %.")
     w = (results or {}).get("frais")
+    shown = min(sig.get("stop_pct") or [(0.0, "")], key=lambda x: (x[0] <= 0, x[0]))
     if w and w["poids_median"] > TIGHT:
         add("stop_serre", "Stop serré", f"Les frais aller-retour (0,4 %) mangent {fr(w['poids_median'], '.1f')} % du "
             f"risque d'un trade en médiane (stop à {fr(w['distance_mediane'], '.1f')} % du prix), contre 4,6 % pour "
             f"TrendGuard : au-delà de {fr(TIGHT, '.0f')} %, l'avantage s'efface.")
+    elif shown[0] > 0 and ROUND_TRIP / shown[0] * 100 > TIGHT:      # le stop dit par la vidéo, même non traduit
+        add("stop_serre", "Stop serré", f"La vidéo place son stop à {fr_plain(shown[0], 3)} % du prix : les frais "
+            f"aller-retour (0,4 %) en mangent {fr(ROUND_TRIP / shown[0] * 100, '.0f')} % du risque d'un trade, contre "
+            f"4,6 % pour TrendGuard ; au-delà de {fr(TIGHT, '.0f')} %, l'avantage s'efface.", shown[1])
+    elif sig.get("stop_serre"):
+        add("stop_serre", "Stop serré", "La vidéo dit de placer un stop serré : plus le stop est proche du prix, plus "
+            f"les frais aller-retour (0,4 %) pèsent sur le risque d'un trade (4,6 % pour TrendGuard) ; au-delà de "
+            f"{fr(TIGHT, '.0f')} %, l'avantage s'efface.", sig["stop_serre"][0])
     return out
 
 
