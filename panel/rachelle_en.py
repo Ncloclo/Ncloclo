@@ -18,13 +18,15 @@ from trendguard.texte import decimales_prix, jour
 from .rachelle_commun import (
     AMOUNT_ASKED,
     NAME,
-    RULES_DEFAULT,
     AssetFacts,
     asset_facts,
     asset_label,
     assets_named,
+    held_back,
     hm,
     news_kind,
+    norm,
+    rule_settings,
     universe_size,
 )
 
@@ -71,7 +73,7 @@ def px(v: Any) -> str:
 
 
 def rules(ctx: Dict[str, Any]) -> Dict[str, Any]:
-    r = dict(RULES_DEFAULT, **((ctx.get("status") or {}).get("rules") or {}))
+    r = rule_settings(ctx)
     bear = (f"{float(r['bear_trail_atr']):g} × in a bear market" if float(r["bear_trail_atr"]) > 0
             else "the same in a bear market")
     return {"breakout_n": int(r["breakout_n"]), "regime_sma": int(r["regime_sma"]),
@@ -873,6 +875,41 @@ def a_conversion(ctx: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+HELD_BACK = {"stopped": "The bot is stopped: it buys nothing until it is started again.",
+             "bear": "The market is bearish (bitcoin below its {sma}-day average): the rule buys nothing while it "
+                     "lasts.",
+             "full": "Its {most} slots are taken: it needs a sale before any new purchase."}
+REASONS = {"NO_BREAKOUT": "no breakout", "LOW_LIQUIDITY": "volume too low", "REGIME_BLOCK": "BTC below its average",
+           "NO_MOMENTUM": "negative momentum", "SHORT_HISTORY": "history too short",
+           "NO_VOLATILITY": "volatility not measured", "DATA_INVALID": "unusable data"}
+DECISIONS = {"TRADE_CANDIDATE": "all the buying conditions are met", "NO_TRADE": "no trade, a buying condition is missing",
+             "HOLD": "held, kept as long as the close stays above the stop", "EXIT": "sold, close below the stop"}
+
+
+def a_regle(ctx: Dict[str, Any]) -> str:
+    """The rule of the bot: what holds it back now, the candidates of the
+    day, and why it does not buy."""
+    sg = ctx.get("strategie") or {}
+    assets, why, r = sg.get("assets") or {}, held_back(ctx), rules(ctx)
+    lines = [HELD_BACK[why].format(sma=r["regime_sma"],
+                                   most=int((ctx.get("status") or {}).get("max_positions") or 8))] if why else []
+    lines.append(f"**The rule of the bot**: it buys a crypto when its daily close breaks its {r['breakout_n']}-day "
+                 f"high, with a positive 90-day momentum, enough history and volume, and only if bitcoin is above its "
+                 f"{r['regime_sma']}-day average.")
+    if assets:
+        words = set(norm(ctx.get("message", "")).split())
+        named = [a for a in assets if a in words]
+        ready = ", ".join(a.upper() for a in sg.get("candidates") or [])
+        lines.append(f"At the {jour(sg.get('day'))} close: "
+                     + (f"candidates: {ready}." if ready else "no crypto meets all the buying conditions."))
+        lines += [f"- {a.upper()}: {DECISIONS.get(assets[a]['d'], assets[a]['d'])}." for a in named]
+        top = sorted((sg.get("reasons") or {}).items(), key=lambda kv: -kv[1])[:2]
+        if top and not named:
+            lines.append("Most frequent reasons not to buy: "
+                         + ", ".join(f"{REASONS.get(k, k)} ({v})" for k, v in top) + ".")
+    return "\n".join(lines)
+
+
 def a_meteo(ctx: Dict[str, Any]) -> str:
     return "I don't check the weather: it is not my field. " + SCOPE
 
@@ -886,7 +923,7 @@ EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
     "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,
-    "conversion": a_conversion, "meteo": a_meteo,
+    "conversion": a_conversion, "meteo": a_meteo, "regle": a_regle,
     **{k: gloss(k) for k in GLOSSARY},
 }
 # English keywords of each topic (normalised: lower case, no accents nor
@@ -901,12 +938,17 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "anticipation": ("tonight", "tomorrow", "next close", "what will the bot do", "will the bot", "will sell",
                      "will buy", "next sale", "next purchase", "probability", "probable", "next decision",
                      "worst case"),
+    "regle": ("bot waiting", "waiting for", "waiting to buy", "isn t the bot buying", "isn t buying", "not buying",
+              "doesn t the bot buy", "didn t the bot buy", "won t the bot buy", "doesn t buy", "not buy",
+              "hasn t the bot bought", "hasn t bought", "not bought", "bot doing nothing", "isn t the bot trading",
+              "doesn t the bot trade", "doesn t trade", "not trading", "no purchase", "no purchases",
+              "buying conditions", "conditions to buy", "entry conditions", "rule of the bot", "bot s rule"),
     "status": ("status", "state", "bot state", "state of the bot", "balance", "capital", "how much", "profit",
                "loss", "result", "running", "is the bot running", "portfolio value", "how is the bot"),
     "positions": ("positions", "open positions", "my positions", "what does the bot hold", "holdings",
                   "what is held", "stops"),
     "trades": ("trades", "closed trades", "trade history", "last trades", "why did the bot sell", "why sold",
-               "sales history", "sold"),
+               "sales history", "sold", "win rate", "winrate", "success rate", "the bot bought", "did the bot buy"),
     "performance": ("performance", "how much has the bot made", "how much did the bot make", "compared to bitcoin",
                     "versus bitcoin", "vs bitcoin", "beat bitcoin",
                     "compare to bitcoin", "compare with bitcoin", "compared with bitcoin", "against bitcoin",

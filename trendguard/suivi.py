@@ -76,8 +76,8 @@ def follow(path: str, lines: int = LINES, write: Callable[[str], None] = print,
                 chunk = b""
             pos += len(chunk)
             *done, rest = (rest + chunk).split(b"\n")
-            for line in done:
-                write(line.decode("utf-8", errors="replace").rstrip("\r"))
+            for raw in done:
+                write(raw.decode("utf-8", errors="replace").rstrip("\r"))
         sleep(poll)
 
 

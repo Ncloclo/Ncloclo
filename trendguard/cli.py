@@ -848,19 +848,19 @@ def _status(gcfg: GuardConfig, resume: bool) -> int:
     trades = state.get("trades", [])
     wins = [t for t in trades if t["pnl"] > 0]
     money = lambda v: f"{fr(float(v), ',.2f')} {gcfg.quote}" if v is not None else "–"  # noqa: E731
-    print(f"Dernière décision : bougie du {jour(state.get('last_decision_day')) or '–'}")
-    print(f"Capital           : {money(state.get('last_equity'))}")
+    print(f"Dernière décision  : bougie du {jour(state.get('last_decision_day')) or '–'}")
+    print(f"Capital            : {money(state.get('last_equity'))}")
     local = devise.line(state.get("devise"))
     if local:
-        print(f"Dans votre monnaie: {local.strip().lstrip('💰').strip()}")
-    print(f"Plus haut         : {money(state.get('peak_equity'))}")
-    print("Arrêt d'urgence   : " + (f"DÉCLENCHÉ — {state.get('halt_reason')}"
-                                    if state.get("halted") else "prêt, non déclenché"))
-    print(f"Trades clos       : {len(trades)} (gagnants : {len(wins)})")
+        print(f"Dans votre monnaie : {local.strip().lstrip('💰').strip()}")
+    print(f"Plus haut          : {money(state.get('peak_equity'))}")
+    print("Arrêt d'urgence    : " + (f"DÉCLENCHÉ — {state.get('halt_reason')}"
+                                     if state.get("halted") else "prêt, non déclenché"))
+    print(f"Trades clos        : {len(trades)} (gagnants : {len(wins)})")
     if trades:
-        print(f"R moyen           : {fr(sum(t['r'] for t in trades) / len(trades), '+.2f')} R")
+        print(f"R moyen            : {fr(sum(t['r'] for t in trades) / len(trades), '+.2f')} R")
     if "paper" in state:
-        print(f"Liquidités paper  : {money(state['paper']['cash'])} | positions : "
+        print(f"Liquidités paper   : {money(state['paper']['cash'])} | positions : "
               f"{', '.join(a.upper() for a in state['paper']['holdings']) or 'aucune'}")
     store.close()
     v29.release_locks(locks)

@@ -7,9 +7,8 @@ from __future__ import annotations
 import re
 from typing import Any, Dict, List
 
-from trendguard import documents
-
 from .rachelle_garde import redact
+from .rachelle_pertinence import closeness
 
 DOC_ALONE = 0.34        # part (pondérée) des mots de la question qu'un passage doit reprendre, au moins
 
@@ -20,45 +19,11 @@ def _excerpt(text: str, n: int = 400) -> str:
     return t if len(t) <= n else t[:n].rsplit(" ", 1)[0] + "…"
 
 
-# Mots trop généraux pour dire le sujet d'une question (« bot », « faire »…).
-GENERIC = frozenset(documents.words(
-    "bot rachelle peux peut pouvez faire fais dire dis donne donner moi toi quoi aujourd hui moment explique "
-    "expliquer parle parler sais savoir veux voudrais aimerais merci bonjour question reponse chose choses "
-    "tell explain please know"))
-
-# Vocabulaire de la finance et des marchés : un passage qui n'en parle pas ne
-# répond pas à une question d'un seul mot (« RSI » ramenait un livre
-# d'assembleur, où RSI est un registre du processeur).
-FINANCE = frozenset(documents.words(
-    "prix cours marche marches trading trader bourse bourses action actions crypto cryptos cryptomonnaie "
-    "cryptomonnaies bitcoin btc ethereum eth binance usdt dollar dollars euro euros devise devises taux inflation "
-    "banque banques finance financier financiere economie investir investissement investisseur portefeuille "
-    "risque risques rendement rendements volatilite moyenne moyennes mobile indicateur indicateurs oscillateur "
-    "signal signaux tendance tendances achat achats vente ventes acheter vendre ordre ordres stop position "
-    "positions capital gain gains perte pertes profit benefice dividende obligation obligations indice indices "
-    "volume liquidite spread levier marge futures options petrole matieres premieres forex stablecoin halving "
-    "blockchain token defi exchange courtier broker surachat survente momentum support resistance chandelier "
-    "bougie bougies cloture haussier baissier hausse baisse krach capitalisation dominance strategie backtest "
-    "drawdown sharpe allocation diversification arbitrage spot market price stock stocks trade trend index fund "
-    "asset return returns risk volatility portfolio investment investor bond equity rate currency bull bear buy "
-    "sell order loss moving average indicator strength regime brvm"))
-
-
 def relevant_passage(question: str, passage: Dict[str, Any]) -> bool:
     """Un passage de la bibliothèque répond-il vraiment à la question ? Il
-    doit reprendre au moins la moitié des mots utiles de la question (deux
-    au moins) ; pour une question d'un seul mot utile, il doit en plus
-    parler de finance (deux mots du domaine), sinon un mot commun suffirait
-    (« bugs » ramenait un livre de piratage, « image » un contrat
-    d'assurance)."""
-    q = set(documents.words(question)) - GENERIC
-    if not q or float(passage.get("score") or 0) < DOC_ALONE:
-        return False
-    w = set(documents.words(passage.get("text") or ""))
-    hit = q & w
-    if len(q) >= 2:
-        return len(hit) >= max(2, (len(q) + 1) // 2)
-    return bool(hit) and len((w & FINANCE) - q) >= 2
+    reprend assez de ses mots (`score` de la recherche) et parle de son sujet
+    (`closeness`)."""
+    return float(passage.get("score") or 0) >= DOC_ALONE and closeness(question, str(passage.get("text") or "")) > 0
 
 
 def from_documents(local: Dict[str, Any], found: List[Dict[str, Any]], lang: str = "fr",

@@ -260,6 +260,16 @@ def test_unsent_telegram_alerts_are_not_bot_errors_and_precision_is_information(
     assert c["ok"] is True and "0 erreur(s)" in c["detail"]
     assert "1 coupure(s) d'Internet ou de Binance" in c["detail"]
     assert "1 alerte(s) critique(s) émise(s) (Telegram non configuré)" in c["detail"]
+    # Depuis le 23/12/2026 : une ligne par message, sans mêler les alertes aux
+    # avertissements du bot, ni les bonnes nouvelles aux alertes.
+    log.write_text("2026-09-30 00:03:00,000 [WARNING] [ALIMENTATION] PC sur batterie (97 %)\n"
+                   "2026-09-30 00:03:00,000 [WARNING] [NOTIFY] 🔌 batterie (Telegram non configuré)\n"
+                   "2026-09-30 00:04:00,000 [INFO] [NOTIFY] ✅ secteur (Telegram non configuré)\n",
+                   encoding="utf-8")
+    c = rph.check_log(str(log), datetime(2026, 9, 30, 0, 31, tzinfo=timezone.utc))
+    assert c["ok"] is True and c["detail"] == (
+        "3 lignes, 0 erreur(s), 1 avertissement(s) ([ALIMENTATION] × 1) ; 1 alerte(s) critique(s) "
+        "émise(s) (Telegram non configuré)")
     log.write_text("2026-09-30 00:05:00,000 [ERROR] [CYCLE] KO: division par zéro\n", encoding="utf-8")
     bad = rph.check_log(str(log), datetime(2026, 9, 30, 0, 31, tzinfo=timezone.utc))
     assert bad["ok"] is False and "division par zéro" in bad["reco"]

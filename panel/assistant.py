@@ -32,8 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
 from trendguard import market_watch as mw
-from trendguard import modeles
-from trendguard.modele_local import conversation
+from trendguard import modele_local, modeles
 
 from . import rachelle_en as en
 from .rachelle_commun import NAME, country_of
@@ -50,14 +49,15 @@ class AIHelper:
     multi-modèles (trendguard/modeles.py) : les IA en ligne dont la clé est
     dans .env (Claude de préférence) et le modèle local (Ollama). Le modèle
     local n'a plus à lire tout le contexte de Rachelle : l'orchestre lui
-    donne un dossier à sa taille. PANEL_ASSISTANT_IA=false : aucune IA."""
+    donne un dossier à sa taille. PANEL_ASSISTANT_IA=false : aucune IA.
+    `post` remplace l'envoi des demandes à toutes les IA (essais)."""
 
-    def __init__(self, env: Optional[Dict[str, str]] = None,
-                 post: Callable[..., Any] = mw.http_post_json,
+    def __init__(self, env: Optional[Dict[str, str]] = None, post: Optional[Callable[..., Any]] = None,
                  claude_factory: Optional[Callable[[str], Any]] = None, ledger_path: str = ""):
         env = os.environ if env is None else env
         self.env = env
-        self.post = post
+        self.post = post or mw.http_post_json
+        self.local_post = post or modele_local.post     # mot à mot : une réponse coupée garde ses phrases entières
         self.claude_factory = claude_factory
         self.ledger_path = ledger_path
         self.provider = None
@@ -94,13 +94,17 @@ class AIHelper:
 
     def consult(self, names: Sequence[str], prompt: Tuple[str, str], system: str, messages: List[Dict[str, str]],
                 privacy: str = "INTERNAL", verify: Optional[Callable[[str], str]] = None,
-                out_tokens: Optional[int] = None, web: bool = False) -> Any:
+                out_tokens: Optional[int] = None, web: bool = False, patience: float = modeles.LOCAL_TIMEOUT,
+                ready: Callable[[], None] = lambda: None) -> Any:
         """Consulte les IA nommées (dans cet ordre, repli tracé) par le socle
         multi-modèles : invite enregistrée (`prompt` : identifiant et texte
         fixe), confidentialité, banc, disjoncteur et budgets vérifiés par
         modeles.execute ; chaque appel est inscrit dans la trace. Un modèle
         qui ne peut pas lire tout le dossier n'est pas appelé (Ollama le
-        couperait sans prévenir). Rend une modeles.Execution."""
+        couperait sans prévenir). Le modèle local sert une question à la fois :
+        son tour s'attend avant l'appel (`patience` secondes au plus), sans
+        compter ni dans son délai ni dans sa trace ; `ready()` est appelé
+        quand il vient. Rend une modeles.Execution."""
         user_text = "\n\n".join(str(m.get("content") or "") for m in messages)
         by = {m.provider: m for m in self.manifests()}
         models = [by[n] for n in names if n in by]
@@ -109,21 +113,23 @@ class AIHelper:
             why = "dossier trop long pour ce modèle" if models else "IA non configurée"
             return modeles.Execution(False, attempts=[{"provider": n, "refused": why} for n in names],
                                      code=modeles.UNAVAILABLE)
-        led = modeles.Ledger(self.ledger_path)
+        local = any(m.kind == "LOCAL" for m in fit)
         try:
-            return modeles.execute("rachelle", prompt, user_text,
-                                   lambda m: self._chat(m.provider, system, messages, out_tokens, web),
-                                   env=self.env, ledger=led, base_privacy=privacy, models=fit, verify=verify)
-        finally:
-            led.close()
+            with modele_local.conversation(patience) if local else contextlib.nullcontext():
+                ready()
+                with contextlib.closing(modeles.Ledger(self.ledger_path)) as led:
+                    return modeles.execute("rachelle", prompt, user_text,
+                                           lambda m: self._chat(m.provider, system, messages, out_tokens, web),
+                                           env=self.env, ledger=led, base_privacy=privacy, models=fit, verify=verify)
+        except modele_local.Busy as e:
+            return modeles.Execution(False, attempts=[{"provider": "local", "refused": str(e)}],
+                                     code=modeles.UNAVAILABLE)
 
     def _chat(self, name: str, system: str, messages: List[Dict[str, str]], out_tokens: Optional[int] = None,
               web: bool = False) -> Any:
         p, key, model = self._routes[name]
-        with conversation() if name == "local" else contextlib.nullcontext():   # les lectures de fond attendent
-            return modeles.chat_call(p, key, model, system, messages, post=self.post,
-                                     claude_factory=self.claude_factory, refusal=REFUSED, web=web,
-                                     out_tokens=out_tokens)
+        return modeles.chat_call(p, key, model, system, messages, post=self.local_post if name == "local" else self.post,
+                                 claude_factory=self.claude_factory, refusal=REFUSED, web=web, out_tokens=out_tokens)
 
 
 class Assistant:

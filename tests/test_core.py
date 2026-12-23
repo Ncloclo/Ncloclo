@@ -442,9 +442,16 @@ def test_notifier_critical_logged():
     lg = logging.getLogger("test.notifier")
     lg.handlers = [H()]
     lg.propagate = False
-    v29.Notifier("", "", logger=lg)("alerte critique", critical=True)
-    assert any(r.levelno == logging.ERROR and "alerte critique" in r.getMessage()
-               for r in records)
+    lg.setLevel(logging.INFO)
+    say = v29.Notifier("", "", logger=lg)
+    say("🔌 alerte critique", critical=True)
+    say("✅ bonne nouvelle", critical=True)
+    say("message ordinaire")
+    # Une ligne par message : une alerte n'est pas une panne du bot, une bonne
+    # nouvelle encore moins.
+    assert [(r.levelno, r.getMessage()) for r in records] == [
+        (logging.WARNING, "[NOTIFY] 🔌 alerte critique (Telegram non configuré)"),
+        (logging.INFO, "[NOTIFY] ✅ bonne nouvelle (Telegram non configuré)")]
 
 
 def test_heartbeat_tick(paper_env):

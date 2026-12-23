@@ -48,9 +48,9 @@ def periods(close: pd.DataFrame) -> Tuple[Tuple[str, str], Tuple[str, str]]:
 
 
 def both(close, volume, p, pre, universe=None) -> Tuple[Dict[str, float], Dict[str, float]]:
-    is_p, oos_p = periods(close)
-    return tuple(ts.backtest(close, volume, p, *per, pre=pre, universe=universe).metrics
-                 for per in (is_p, oos_p))
+    before, since = (ts.backtest(close, volume, p, *per, pre=pre, universe=universe).metrics
+                     for per in periods(close))
+    return before, since
 
 
 def stress(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams, pre) -> List[Tuple[str, Any]]:

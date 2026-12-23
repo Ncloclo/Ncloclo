@@ -110,10 +110,12 @@ class Notifier:
     def __call__(self, msg: str, dedup_key: Optional[str] = None,
                  critical: bool = False, sync: bool = False) -> bool:
         if critical and self.logger:
-            self.logger.error(f"[NOTIFY] {msg}")
+            # Ce qui est dit au propriétaire, une ligne par message : alerte en
+            # avertissement, bonne nouvelle en information. L'événement grave a
+            # déjà sa propre ligne, CRITICAL ou ERROR.
+            level = logging.INFO if msg.startswith("✅") else logging.WARNING
+            self.logger.log(level, f"[NOTIFY] {msg}" + ("" if self.enabled else " (Telegram non configuré)"))
         if not self.enabled:
-            if critical and self.logger:
-                self.logger.error(f"[NOTIFIER-OFF] {msg}")
             return True
         key = dedup_key or hashlib.sha1(msg.encode()).hexdigest()
         now = time.time()

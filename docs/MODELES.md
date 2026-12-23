@@ -60,6 +60,10 @@ avaient échoué, presque toutes au bout du délai, et ce que le modèle avait d
 - Une question posée à Rachelle passe d'abord : une lecture de fond (cours,
   étude d'une source) rend le modèle aussitôt, attend, puis recommence.
 - Une seule lecture de fond à la fois.
+- Une seule question à la fois aussi. Posée pendant que le modèle répond à une
+  autre, elle attend son tour, et son délai ne compte qu'à partir de là. Avant,
+  ce délai s'usait dans la file d'Ollama : la réponse était perdue, et comptée
+  comme une panne du modèle.
 - Quand une lecture de fond se perd au bout du délai (cinq minutes), il se
   repose une heure, deux après deux pertes de suite, six au plus. La mémoire du
   PC est alors pleine (0,25 jeton par seconde mesuré, contre 3 à 5 d'habitude),

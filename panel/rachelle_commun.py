@@ -18,6 +18,24 @@ NAME = "Rachelle"
 RULES_DEFAULT = {"breakout_n": 30, "regime_sma": 150, "trail_atr": 5.0, "bear_trail_atr": 2.0}
 
 
+def rule_settings(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """Les réglages de la règle en vigueur (l'évolution encadrée peut les
+    avoir changés), ou ceux d'origine tant que l'état du bot manque."""
+    return dict(RULES_DEFAULT, **((ctx.get("status") or {}).get("rules") or {}))
+
+
+def held_back(ctx: Dict[str, Any]) -> str:
+    """Ce qui retient le bot d'acheter avant même de regarder une crypto :
+    « stopped » (à l'arrêt), « bear » (marché baissier), « full » (toutes ses
+    places prises) ; "" quand rien de général ne le retient."""
+    st = ctx.get("status") or {}
+    if st.get("state") in ("stopped", "stopping"):
+        return "stopped"
+    if st.get("regime_bull") is False:
+        return "bear"
+    return "full" if int(st.get("positions") or 0) >= int(st.get("max_positions") or 8) else ""
+
+
 def hm(hours: Any) -> str:
     """Une durée en heures et minutes, la même dans les deux langues."""
     try:
@@ -120,9 +138,10 @@ def assets_named(message: str, ctx: Optional[Dict[str, Any]] = None) -> List[str
     found: List[str] = []
     names = ((n, a) for a in universe for n in _names(a) if not (n == a and a in UNSAFE_SYMBOLS))
     for name, a in sorted(names, key=lambda x: -len(x[0])):     # « neo », « dash » : en majuscules seulement
-        key = f" {plain(name)} "
-        if key.strip() and key in text:
-            text = text.replace(key, " ")       # « bitcoin cash » ne compte pas aussi pour « bitcoin »
+        plural = "s?" if name.endswith(("coin", "ether")) else ""       # « des bitcoins » ; jamais « suis » pour SUI
+        key = re.compile(rf" {re.escape(plain(name))}{plural} ")
+        if key.search(text):
+            text = key.sub(" ", text)           # « bitcoin cash » ne compte pas aussi pour « bitcoin »
             if a not in found:
                 found.append(a)
     for a in universe:

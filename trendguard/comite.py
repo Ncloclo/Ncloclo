@@ -552,9 +552,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                  pistes=sv.get("pistes"), contexte=contexte)
     view, res = evaluate(asset, data)
     print(f"COMITÉ D'AGENTS — {asset.upper()}, bougie du {jour(day)} (consultatif : la règle et la porte décident)")
-    for k, r in res.results.items():
-        print(f"  {k:<12} {r.stance:<7} {fr(r.score * res.factors.get(k, 1.0), '+.0f'):>5}  "
-              f"{'; '.join(r.evidence)}" + (f"  [veto : {r.veto}]" if r.veto else ""))
+    for k, said in res.results.items():
+        print(f"  {k:<12} {said.stance:<7} {fr(said.score * res.factors.get(k, 1.0), '+.0f'):>5}  "
+              f"{'; '.join(said.evidence)}" + (f"  [veto : {said.veto}]" if said.veto else ""))
     for c in res.challenges:
         print(f"  objection {c.by} → {c.target} : {c.reason}")
     print(f"Désaccord : {DIS_LABELS[res.disagreement[0]]} ; consensus {fr(res.consensus[0], '+.0f')} ({res.consensus[1]})")

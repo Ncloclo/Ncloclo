@@ -122,27 +122,28 @@ def check_log(log_file: str, now: datetime) -> Check:
     lines = _log_tail_24h(log_file, now)
     if not lines:
         return chk("Journal des 24 dernières heures", None, "vide ou illisible")
-    # Ce qui n'est pas une panne du bot : ses alertes critiques (écrites au
-    # journal exprès, [NOTIFY] ; [NOTIFIER-OFF] si Telegram n'est pas
-    # configuré) et les coupures d'Internet ou de Binance, qu'il rattrape seul.
-    grave = [x for x in lines if "[ERROR]" in x or "[CRITICAL]" in x]
-    alerts = [x for x in grave if "[NOTIFY]" in x or "[NOTIFIER-OFF]" in x]
-    network = [x for x in grave if x not in alerts and re.search(
+    # Ce qui n'est pas une panne du bot : ce qu'il dit au propriétaire
+    # ([NOTIFY] ; jusqu'au 23/12/2026, en ERROR et répété en [NOTIFIER-OFF])
+    # et les coupures d'Internet ou de Binance, qu'il rattrape seul.
+    said = [x for x in lines if "[NOTIFY]" in x or "[NOTIFIER-OFF]" in x]
+    alerts = [x for x in said if "[NOTIFY]" in x and "[NOTIFY] ✅" not in x]
+    grave = [x for x in lines if ("[ERROR]" in x or "[CRITICAL]" in x) and x not in said]
+    network = [x for x in grave if re.search(
         r"NetworkError|RequestTimeout|ExchangeNotAvailable|réseau|injoignable", x)]
-    errors = [x for x in grave if x not in alerts and x not in network]
-    warns = [x for x in lines if "[WARNING]" in x]
+    errors = [x for x in grave if x not in network]
+    warns = [x for x in lines if "[WARNING]" in x and x not in said]
     tags: Dict[str, int] = {}
     for x in warns:
         m = re.search(r"\[WARNING\] (\[[^\]]+\])", x)
         tags[m.group(1) if m else "[?]"] = tags.get(m.group(1) if m else "[?]", 0) + 1
     top = ", ".join(f"{t} × {n}" for t, n in sorted(tags.items(), key=lambda kv: -kv[1])[:3])
-    n_alerts = len([x for x in alerts if "[NOTIFY]" in x]) or len(alerts)
     return chk("Journal des 24 dernières heures", not errors,
                f"{len(lines)} lignes, {len(errors)} erreur(s), {len(warns)} avertissement(s)"
                + (f" ({top})" if top else "")
                + (f" ; {len(network)} coupure(s) d'Internet ou de Binance rattrapée(s)" if network else "")
-               + (f" ; {n_alerts} alerte(s) critique(s) émise(s)" if alerts else "")
-               + (" (Telegram non configuré)" if any("[NOTIFIER-OFF]" in x for x in alerts) else ""),
+               + (f" ; {len(alerts)} alerte(s) critique(s) émise(s)" if alerts else "")
+               + (" (Telegram non configuré)" if alerts and any(
+                   "[NOTIFIER-OFF]" in x or "(Telegram non configuré)" in x for x in said) else ""),
                "" if not errors else "Erreurs à examiner : " + errors[-1][20:160])
 
 
@@ -647,7 +648,7 @@ def _gate_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
             j = donnees.Journal(db, readonly=True)
             try:
                 v = j.verify()
-                cr = j.committee_record() if v["schema"] >= 2 else {"views": 0, "by": {}}
+                cr: Dict[str, Any] = j.committee_record() if v["schema"] >= 2 else {"views": 0, "by": {}}
             finally:
                 j.close()
             if cr["views"]:

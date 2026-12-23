@@ -16,7 +16,6 @@ from trendguard.texte import fr, fr_plain, jour, prix
 from .rachelle_commun import (
     AMOUNT_ASKED,
     NAME,
-    RULES_DEFAULT,
     AssetFacts,
     asset_facts,
     asset_label,
@@ -25,6 +24,7 @@ from .rachelle_commun import (
     news_kind,
     nombre,
     norm,
+    rule_settings,
     universe_size,
 )
 from .rachelle_fr_moteurs import (
@@ -414,7 +414,7 @@ GLOSSARY = {
 def _rules(ctx: Dict[str, Any]) -> Dict[str, Any]:
     """Réglages en vigueur (l'évolution encadrée peut les avoir changés),
     prêts à être cités."""
-    r = dict(RULES_DEFAULT, **((ctx.get("status") or {}).get("rules") or {}))
+    r = rule_settings(ctx)
 
     def num(v: Any) -> str:
         return fr(float(v), "g")
@@ -1068,7 +1068,8 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                       "previsions du bot", "prevoir", "prevoit", "probabilite", "probable",
                       "probables", "prochaine cloture", "cloture", "cette nuit", "demain",
                       "~ce soir", "que va faire le bot", "va faire le bot", "va faire",
-                      "va vendre", "va acheter", "vendre ce soir", "acheter ce soir",
+                      "va vendre", "va acheter", "va t il vendre", "va t il acheter",
+                      "vendre ce soir", "acheter ce soir",
                       "prochaine vente", "prochain achat", "prochaines ventes",
                       "prochains achats", "pire cas", "que va t il se passer", "prochaine decision",
                       "prochaine decision du bot", "quand decide", "a quelle heure decide"),
@@ -1083,7 +1084,8 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
      a_positions, [{"label": "Positions et ventes", "href": "#positions"}]),
     ("trades", ("trades", "trade", "trades clos", "nombre de trades", "combien de trades", "~historique",
                 "historique des trades", "pourquoi le bot a vendu", "pourquoi a t il vendu", "a vendu", "a achete",
-                "dernier trade", "derniers trades", "taux de reussite", "trades gagnants"), a_trades,
+                "dernier trade", "derniers trades", "taux de reussite", "trades gagnants", "win rate", "winrate"),
+     a_trades,
      [{"label": "Positions et ventes", "href": "#positions"}]),
     ("performance", ("performance", "performances", "comparee au bitcoin", "compare au bitcoin",
                      "par rapport au bitcoin", "face au bitcoin", "contre le bitcoin", "bat le bitcoin",
@@ -1211,7 +1213,12 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                  "scenarios", "probabilite de hausse", "prevision a 30 jours", "pas de trade"), a_analyse,
      [{"label": "Ce que pense le bot", "href": "#dash"}]),
     ("regle", ("pourquoi pas d achat", "pourquoi n achete", "pourquoi le bot n achete", "conditions d achat",
-               "conditions d entree", "fiche de la regle", "moteur de strategie", "regle du bot", "candidates"),
+               "conditions d entree", "fiche de la regle", "moteur de strategie", "regle du bot", "candidates",
+               "le bot attend", "il attend", "attend le bot", "attend pour acheter", "bot en attente",
+               "bot est en attente", "bot inactif", "bot est inactif", "bot ne fait rien", "n achete pas",
+               "n achete rien", "n achete plus", "n a rien achete", "pas achete", "aucun achat", "pas d achat",
+               "ne trade pas", "ne trade plus", "ne prend pas de position", "ne prend aucune position",
+               "reste en usdt"),
      a_regle, [{"label": "Ce que pense le bot", "href": "#dash"}]),
     ("moteur_risque", ("moteur de risque", "var", "valeur a risque", "perte extreme", "expected shortfall",
                        "stress test", "tests de resistance", "stress inverse", "budget de risque",
@@ -1291,7 +1298,8 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("halving", ("halving", "halvening"), _gloss("halving"), []),
     ("dca", ("dca", "dollar cost averaging", "achats reguliers", "investissement programme"), _gloss("dca"), []),
     ("levier", ("levier", "effet de levier", "leverage", "futures", "contrats a terme"), _gloss("levier"), []),
-    ("short", ("short", "vente a decouvert", "shorter", "parier sur la baisse"), _gloss("short"), []),
+    ("short", ("short", "vente a decouvert", "vendre a decouvert", "shorter", "parier sur la baisse"), _gloss("short"),
+     []),
     ("liquidite", ("liquidite", "liquidity"), _gloss("liquidite"), []),
     ("slippage", ("slippage", "glissement"), _gloss("slippage"), []),
     ("ordre", ("~ordre", "~ordres", "ordre au marche", "ordre limite", "ordre a cours limite", "types d ordres",

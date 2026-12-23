@@ -662,7 +662,7 @@ def demo_report() -> Dict[str, Any]:
 
     now = datetime.now(timezone.utc).replace(hour=0, minute=31, second=5, microsecond=0)
     ok, warn, info = True, False, None
-    sections = [
+    sections: List[Dict[str, Any]] = [
         {"title": "Sécurité", "checks": [
             report.chk("Secrets hors de GitHub", ok, "fichier .env exclu de GitHub, jamais publié"),
             report.chk("Droits du fichier des secrets", ok, "réservé à votre compte (exemple)"),

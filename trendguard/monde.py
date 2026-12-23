@@ -178,7 +178,7 @@ def scenarios(state: Dict[str, Any], prices: Optional[Dict[str, float]] = None,
                 px = stop                                         # vendu au stop (glissement ignoré)
             value += float(h.get("qty") or 0.0) * px
         dd = 1 - value / peak if peak > 0 else 0.0
-        node = {"kind": "SCENARIO", "shock_pct": shock * 100, "stops": hit, "equity": round(value, 2),
+        node: Dict[str, Any] = {"kind": "SCENARIO", "shock_pct": shock * 100, "stops": hit, "equity": round(value, 2),
                 "drawdown_pct": round(dd * 100, 2), "kill_switch": dd >= kill,
                 "assumption": "toutes les cryptos détenues bougent ensemble" + ("" if prices else
                                                                                " ; prix d'achat pris pour prix du jour"),

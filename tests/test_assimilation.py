@@ -9,6 +9,8 @@ import urllib.parse
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
+
 import trendguard_bot as tg
 from panel import assistant as pa
 from panel import rachelle_passages
@@ -16,6 +18,7 @@ from panel import server as ps
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
 from trendguard import documents as doc
+from trendguard import market_watch as mw
 from trendguard import modeles
 
 SECRET = "Le coffre de la tontine est chez Awa, rue des Jardins."
@@ -138,6 +141,67 @@ def test_research_keeps_only_what_speaks_of_the_topic_and_prunes_the_rest(tmp_pa
     assert not any("hors sujet" in m for m in lr.cycle()["done"])
 
 
+def test_wikipedia_pages_come_in_order_and_a_busy_site_is_not_an_empty_one(monkeypatch):
+    monkeypatch.setattr(asm, "RETRY_PAUSE", 0)
+    busy = json.dumps({"error": {"code": "cirrussearch-too-busy-error", "info": "Search is currently too busy."}})
+    hits = json.dumps({"query": {"search": [{"pageid": 3}, {"pageid": 1}, {"pageid": 2}]}})
+    pages = json.dumps({"query": {"pages": {
+        "1": {"title": "ETF", "extract": "ETF peut désigner :", "pageprops": {"disambiguation": ""}},
+        "2": {"title": "Fonds négocié en bourse", "extract": "Un fonds…",
+              "langlinks": [{"lang": "en", "*": "Exchange-traded fund"}, {"lang": "de", "*": "Börsengehandelter Fonds"}]},
+        "3": {"title": "Euronext", "extract": "Une bourse."}}}})
+
+    def read(*answers):
+        left = list(answers)
+
+        def one(url):
+            got = left.pop(0)
+            if isinstance(got, Exception):
+                raise got
+            return got
+        return asm.wiki_pages(one, asm.WIKI_FR, "ETF", 3), left
+    found, left = read(hits, pages)
+    assert [p["title"] for p in found] == ["Euronext", "Fonds négocié en bourse"] and not left     # sans l'homonymie
+    assert found[1]["english"] == ["Exchange-traded fund"]
+    for refusal in (busy, mw.HttpError(429, "trop de demandes")):                # un refus passager : redemandé une fois
+        assert len(read(refusal, hits, pages)[0]) == 2
+    with pytest.raises(asm.NoAnswer, match="too busy"):                          # deux de suite : une panne, dite
+        read(busy, busy)
+    with pytest.raises(mw.HttpError):                                            # une autre erreur n'est pas redemandée
+        read(mw.HttpError(500, "panne"), hits, pages)
+    assert read(json.dumps({"query": {"search": []}})) == ([], [])               # aucune page : une vraie réponse
+
+
+def test_a_search_that_could_not_be_made_is_not_noted_as_done(tmp_path):
+    """Internet coupé ou plafond du jour atteint : le document garde son tour.
+    Il était noté « cherché, 0 trouvaille » et attendait une semaine (23/12/2026)."""
+    web = Web()
+    lr, e, clock = _learner(tmp_path, web=web)
+    other = lr.lib.add_text("Notes", "Le carnet d'ordres montre la liquidité du marché. La liquidité rassure. " * 2)
+    st = lr.state()
+    lr.understand(st, e)
+    lr.understand(st, other)
+    doc_ = st["docs"][e["id"]]
+
+    def due():
+        return (lr._oldest(st, [e, other], "researched_at", asm.RESEARCH_DAYS) or {}).get("name")
+
+    def cut(url):
+        raise OSError("réseau coupé")
+    lr.fetch = cut
+    said = lr.research(st, e)
+    assert "reportée à demain" in said and "Wikipédia (fr) sans réponse" in said and "arXiv sans réponse" in said
+    assert "researched_at" not in doc_ and due() == "Notes"                      # un autre document, en attendant
+    clock[0] += 86400
+    assert due() == "Cours de risque"                                            # le lendemain, son tour revient
+    lr.fetch, day = web, lr.day(st)
+    day["web"] = asm.WEB_CALLS_DAY - 1
+    web.urls.clear()
+    assert lr.research(st, e) == "" and not web.urls and "researched_at" not in doc_    # plafond du jour : rien n'est lu
+    day["web"] = 0
+    assert "trouvaille(s)" in lr.research(st, e) and doc_["found"] == 3 and due() == "Notes"
+
+
 def test_research_asks_for_the_notions_the_local_model_understood(tmp_path, monkeypatch):
     web = Web()
     lr, e, _ = _learner(tmp_path, web=web)
@@ -188,6 +252,30 @@ def test_online_ais_get_the_topic_never_the_text_within_one_dollar_a_day(tmp_pat
     lr.env = {"ANTHROPIC_API_KEY": "k1", "TG_LLM_DB": env.get("TG_LLM_DB", "")}
     lr.ask_models(st, e)
     assert not sent
+
+
+def test_online_ais_that_do_not_answer_are_asked_again_tomorrow(tmp_path, monkeypatch):
+    """Une panne des IA en ligne ne vaut pas une réponse : le document les
+    interroge de nouveau le lendemain, pas une semaine plus tard."""
+    lr, e, clock = _learner(tmp_path, {"ANTHROPIC_API_KEY": "k1", "TG_LLM_PRIX_CLAUDE": "4/20"})
+    up = []
+
+    def fake(purpose, prompt, user_text, call, env=None, base_privacy="", models=None, **kw):
+        return modeles.Execution(bool(up), "La volatilité guide le stop." if up else "", models[0].provider,
+                                 models[0].model, code="" if up else "MODEL_UNAVAILABLE")
+    monkeypatch.setattr(modeles, "execute", fake)
+    st = lr.state()
+    lr.understand(st, e)
+
+    def due():
+        return lr._oldest(st, lr.sources(), "asked_at", asm.ASK_DAYS)
+    assert due() == e and lr.ask_models(st, e) == ""
+    assert not st["docs"][e["id"]].get("asked_at") and due() is None             # rien aujourd'hui
+    clock[0] += 86400
+    up.append(True)
+    assert due() == e and "interrogé 1 IA" in lr.ask_models(st, e) and due() is None
+    clock[0] += 86400
+    assert due() is None                                                       # répondu : pas avant une semaine
 
 
 def test_a_call_that_could_exceed_the_day_budget_is_not_made(tmp_path, monkeypatch):
