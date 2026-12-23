@@ -647,7 +647,7 @@ def _gate_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
             j = donnees.Journal(db, readonly=True)
             try:
                 v = j.verify()
-                cr = j.committee_record() if v["schema"] >= 2 else {"views": 0, "by": {}}
+                cr: Dict[str, Any] = j.committee_record() if v["schema"] >= 2 else {"views": 0, "by": {}}
             finally:
                 j.close()
             if cr["views"]:

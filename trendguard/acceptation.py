@@ -562,7 +562,7 @@ def grade(criteria: Sequence[Criterion], measured: Dict[str, Tuple[str, str]],
     """Chaque critère jugé (mesure, ou tests du dépôt, ou sans objet), la
     note par famille, la note pondérée et les P0 non satisfaits. Une preuve
     introuvable n'est jamais une réussite."""
-    rows = []
+    rows: List[Dict[str, Any]] = []
     for c in criteria:
         if c.not_applicable:
             status, detail = "NOT_APPLICABLE", c.not_applicable

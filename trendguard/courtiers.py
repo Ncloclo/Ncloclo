@@ -517,10 +517,11 @@ def mt5_status(env: Dict[str, str], module: Any = None, running: Optional[Callab
             return {"state": "indisponible", "checked_at": now,
                     "message": "MetaTrader 5 ne tourne que sous Windows"}
         try:
-            import MetaTrader5 as module
+            import MetaTrader5
         except ImportError:
             return {"state": "indisponible", "checked_at": now,
                     "message": "paquet MetaTrader5 absent : .venv\\Scripts\\python.exe -m pip install MetaTrader5"}
+        module = MetaTrader5
     if not launch and not (running or mt5_running)():
         return {"state": "ferme", "checked_at": now,
                 "message": "terminal MetaTrader 5 fermé : ouvrez-le pour que le bot lise le compte démo"}

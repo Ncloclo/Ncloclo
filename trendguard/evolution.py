@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import functools
 import itertools
 import math
 import os
@@ -412,8 +413,8 @@ def search(j: Judge, cur: ts.TrendParams, lv: Level) -> Dict[str, Any]:
     failures = []
     for change, new, t in first:
         trials = [t]
-        for fn in (trial_costs, trial_riddles, trial_plateau, trial_luck):
-            r = fn(j, cur, new, lv, change) if fn is trial_plateau else fn(j, cur, new, lv)
+        for fn in (trial_costs, trial_riddles, functools.partial(trial_plateau, change=change), trial_luck):
+            r = fn(j, cur, new, lv)
             trials.append(r)
             if not r[1]:
                 break

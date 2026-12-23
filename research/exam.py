@@ -57,8 +57,9 @@ Periods = Tuple[Tuple[str, str], Tuple[str, str]]
 
 def run(close: pd.DataFrame, volume: pd.DataFrame, p: ts.TrendParams, pre,
         hooks: Optional[ts.BacktestHooks] = None, pers: Optional[Periods] = None) -> Pair:
-    return tuple(ts.backtest(close, volume, p, *per, pre=pre, hooks=hooks).metrics
-                 for per in pers or periods(close))
+    before, since = (ts.backtest(close, volume, p, *per, pre=pre, hooks=hooks).metrics
+                     for per in pers or periods(close))
+    return before, since
 
 
 def ablations(p: ts.TrendParams) -> List[Tuple[str, str, ts.TrendParams, bool]]:
@@ -109,13 +110,14 @@ def random_entries(seed: int, q: float) -> ts.BacktestHooks:
 
 def median_pair(pairs: List[Pair]) -> Pair:
     keys = ("cagr_pct", "max_dd_pct", "sharpe", "calmar")
-    return tuple({k: float(np.median([pr[i][k] for pr in pairs])) for k in keys} for i in (0, 1))
+    before, since = ({k: float(np.median([pr[i][k] for pr in pairs])) for k in keys} for i in (0, 1))
+    return before, since
 
 
 def verdict(ref: Pair, var: Pair) -> Tuple[Tuple[bool, bool], str]:
     """Périodes où la règle améliore le rapport rendement / pire baisse
     (Calmar), et verdict en clair."""
-    helps = tuple(ref[i]["calmar"] > var[i]["calmar"] + 0.02 for i in (0, 1))
+    helps = (ref[0]["calmar"] > var[0]["calmar"] + 0.02, ref[1]["calmar"] > var[1]["calmar"] + 0.02)
     if all(helps):
         return helps, "✓ utile sur les deux périodes"
     if helps[0]:

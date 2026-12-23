@@ -181,8 +181,9 @@ def build(gcfg: Any, state: Dict[str, Any], journal_path: Optional[str] = None, 
     for s in controle.SERVICES:
         for d in s.deps:
             g.edge(f"service:{s.sid}", "DEPEND_DE", f"service:{d}", "registre des services")
-    for c in contrats.REGISTRY:
-        g.node(f"contract:{c.contract_id}", "contract", c.contract_id, "registre des contrats", level=c.level)
+    for signed in contrats.REGISTRY:
+        g.node(f"contract:{signed.contract_id}", "contract", signed.contract_id, "registre des contrats",
+               level=signed.level)
     for rid, rb in controle.RUNBOOKS.items():
         g.node(f"runbook:{rid}", "runbook", rb["title"], "procédures du plan de contrôle",
                version=controle.runbook_version(rid))

@@ -11,16 +11,20 @@ default:
 # outils des pages web (node_modules) et Chromium de Playwright (comme la CI)
 install:
     uv python install 3.12
-    {{ python }} -m pip install -r requirements-docker.txt ruff pip-audit
+    {{ python }} -m pip install -r requirements-docker.txt ruff pip-audit mypy==2.4.1
     {{ npm }} install --no-audit --no-fund --no-package-lock
     node node_modules/@playwright/test/cli.js install chromium
 
-# Tous les contrôles : Ruff, tests Python, pages web (ESLint, Chrome)
-check: lint test web
+# Tous les contrôles : Ruff, types, tests Python, pages web (ESLint, Chrome)
+check: lint types test web
 
 # Ruff
 lint:
     {{ python }} -m ruff check .
+
+# Types (mypy) : une minute la première fois, puis une vingtaine de secondes
+types:
+    {{ python }} -m mypy
 
 # Tests Python (une vingtaine de minutes)
 test:

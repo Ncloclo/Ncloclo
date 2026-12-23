@@ -26,3 +26,23 @@ ignore = [
 [tool.ruff.lint.isort]
 known-first-party = ["trendguard", "v29", "panel", "research",
                      "conftest", "fake_binance", "test_trendguard"]
+
+# Types (mypy) : ce qui casserait le programme en marche — une fonction qui ne
+# rend pas ce qu'elle annonce, un argument oublié, un nom qu'un module n'a pas.
+# Les annotations restent souples : les codes coupés ne relevaient que des
+# imprécisions (tout le code relu le 23/12/2026).
+[tool.mypy]
+python_version = "3.12"
+platform = "win32"          # le PC du bot : GitHub (Linux) voit ainsi la même chose
+files = ["trendguard", "panel", "v29", "research", "trendguard_bot.py"]
+ignore_missing_imports = true
+strict_optional = false
+check_untyped_defs = true
+disable_error_code = ["arg-type", "assignment", "call-overload", "dict-item", "has-type", "index", "misc",
+                      "operator", "type-var", "union-attr", "var-annotated"]
+
+# Morceaux d'une même classe rangés par métier (leurs attributs viennent de la
+# classe entière), et moteur d'origine (fcntl ou msvcrt selon le système).
+[[tool.mypy.overrides]]
+module = ["trendguard.bot_routines", "trendguard.bot_execution", "panel.security", "v29.*"]
+disable_error_code = ["attr-defined"]

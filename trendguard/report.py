@@ -181,7 +181,7 @@ def build(gcfg: Any, env: Dict[str, str], deps: Optional[Deps] = None,
                          "" if "ms" in pnl else "Relancez le panneau (il démarre avec l'ordinateur)."))
     code, proposals = code_checks(root, deps, gh)
     form = [check_log(gcfg.log_file, now)] + code
-    sections = [
+    sections: List[Dict[str, Any]] = [
         {"title": "Recommandations appliquées seules", "checks": list(applied or [])},
         {"title": "Sécurité", "checks": sec},
         {"title": "Centre de sécurité du panneau", "checks": panel_sec},
