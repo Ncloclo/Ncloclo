@@ -309,6 +309,14 @@ l'étudient et l'appliquent pour améliorer celle du bot (`docs/VIDEOS.md`).
   jamais vue, contre −20,5 % pour BTC). Vérificateur durci après de fausses
   règles du vrai modèle local et du modèle de vision : bon sens de la phrase,
   lecture des motifs, forme négative. Vision : 172 s par image sur ce PC.
+- Vraie vidéo du propriétaire (22/12/2026 ; offre et demande, entrées en 5
+  min, stop serré, 3 à 5 R) : huit passages ; les sept premiers ont révélé des
+  contresens, corrigés avec leur test : unité exigée par brique, phrase coupée
+  par Whisper (lue sur 3 lignes, preuve en entier), négation d'une
+  énumération, supposition (« peut-être »), « chandeliers japonais » (pas le
+  Chandelier Exit), réglage exigé du modèle de vision, gabarit de l'invite
+  recopié, égalité d'unités de temps. Rejeu : Calmar 0,41 puis 0,56 (0,70 puis
+  0,87 avec le régime du bot) contre 1,62 puis 0,95 : la règle tient.
 
 ### Cohérence de l'affichage (21/12/2026)
 

@@ -49,8 +49,8 @@ Sans élément trouvé, la commande liste les éléments analysables.
 | --- | --- | --- |
 | L'oreille | transcription horodatée | Whisper, au chargement dans l'Atelier |
 | L'œil | jusqu'à 12 images : 2 s après chaque règle dite, puis à intervalles réguliers (20 s d'écart au moins) ; leur texte ; pour 3 d'entre elles, ce que montre le graphique | FFmpeg, RapidOCR, modèle de vision local (`TG_VISION_MODEL`) |
-| L'analyste | règles relevées par motifs (français, anglais, nombres en lettres) et par le modèle local, passage par passage | expressions régulières ; Ollama (`TG_LLM_LOCAL_URL`), invite `video_strategie` 1.0.0 |
-| Le vérificateur | une règle du modèle n'est gardée que si sa preuve est dans la vidéo, à la forme affirmative, dans une phrase du bon sens (achat ou vente), et si les motifs ne lisent pas cette phrase comme une autre règle du même indicateur ; un nombre jamais dit prend la valeur usuelle, signalée | — |
+| L'analyste | règles relevées par motifs (français, anglais, nombres en lettres ; un objectif dit sur deux ou trois lignes d'une même phrase, que Whisper coupe, est lu en entier) et par le modèle local, passage par passage | expressions régulières ; Ollama (`TG_LLM_LOCAL_URL`), invite `video_strategie` 1.0.0 |
+| Le vérificateur | une règle du modèle n'est gardée que si sa preuve est dans la vidéo avec son unité (l'ATR ou la volatilité pour un multiple, « % » pour un pourcentage, un verbe de sortie pour une durée, un franchissement pour une cassure), à la forme affirmative (une négation porte sur toute l'énumération qu'elle ouvre ; une supposition, « peut-être », n'affirme rien), dans une phrase du bon sens (achat ou vente), et si les motifs ne lisent pas cette phrase comme une autre règle du même indicateur ; un nombre qui n'est pas dit dans la même phrase (deux lignes au plus de part et d'autre, sans passer un point) prend la valeur usuelle, signalée ; la preuve montrée est la phrase entière, que Whisper coupe en lignes | — |
 | Le traducteur | règles traduites en briques d'une liste fermée (22) : une par genre, une par groupe opposé, 4 conditions d'achat au plus ; sans stop dit, celui du bot (3 × la volatilité) | — |
 | Le testeur | rejeu sur les cryptos du bot, en journalier | `strategy_lab.simulate`, données figées `data_binance` |
 | Le juge | règle fixée d'avance, alertes | — |
@@ -111,8 +111,9 @@ si elle remplit les trois conditions :
 | Promesse de gain | « garanti », « sans risque », réussite de 90 % ou plus | rien : un taux de réussite ne dit rien du gain moyen |
 | Martingale | doubler la mise après une perte, moyenner à la baisse | non testée |
 | Levier | levier, marge, contrats à terme | testée sans levier (`docs/LEVIER.md`) |
-| Pas de stop, stop non dit | « sans stop », ou aucun stop | stop du bot ajouté |
-| Stop serré | frais au-delà de 10 % du risque (TrendGuard : 4,6 %) | testée telle quelle |
+| Pas de stop, stop non dit | « sans stop » (pas « pas de stop serré »), ou aucun stop | stop du bot ajouté |
+| Stop non traduit | un stop placé autrement (sous un creux, au-dessus d'une bougie, écart en points) | stop du bot ajouté |
+| Stop serré | frais au-delà de 10 % du risque (TrendGuard : 4,6 %), mesurés au rejeu, ou d'après le stop que la vidéo dit (« stop serré », « stop à 0,5 % ») ou affiche (« Stop: 5,24 (0,122 %) » de l'outil de position d'un graphique) | testée avec le stop traduit, ou celui du bot |
 | Cadence courte | 1 à 30 min, 1 h, 2 h, intraday | testée en journalier |
 | Cadence en heures | 4 h, 6 h, 8 h, 12 h | testée en journalier |
 | Risque par trade élevé | plus de 2 % du capital | testée avec 1 % |
@@ -149,8 +150,10 @@ pris pour une erreur de lecture : la règle est écartée.
 - Les motifs comprennent le français et l'anglais. Le modèle local lit
   d'autres langues, mais le vérificateur cherche les mots de la règle en
   français ou en anglais.
-- Le modèle local varie d'un essai à l'autre : les motifs et le vérificateur
-  restent la base.
+- Le modèle local varie d'un essai à l'autre (de 1 à 9 règles proposées
+  sur la même vidéo) : les motifs et le vérificateur restent la base.
+- Le modèle de vision décrit ce qu'il croit voir, souvent à la négative ou
+  au conditionnel : une règle n'en est tirée que s'il en donne le réglage.
 - Lenteur sur ce PC sans carte graphique : environ 1 min par passage pour le
   modèle local, 3 min par image pour le modèle de vision, quelques secondes
   pour le rejeu. Une analyse à la fois, dans un fil à part : le panneau reste
@@ -192,6 +195,46 @@ Corrigé : une règle niée n'est pas une règle (test
 `test_a_rule_said_in_the_negative_is_not_a_rule`). Aussi ajouté : « la
 moyenne 50 au-dessus de la moyenne 200 » se lit sans le mot « mobile », et
 « en moyenne 20 trades » n'est pas une moyenne mobile.
+
+**Une vraie vidéo.** « Voici la stratégie de trading qui m'a rendu
+rentable », chargée par le propriétaire dans l'Atelier. La méthode : des
+zones d'offre et de demande tracées à la main, la direction en 4 h, les
+entrées en 5 minutes, un stop serré au-dessus de la bougie de rejet, un
+objectif de 3 à 5 fois le risque, et des achats comme des ventes à
+découvert. 916 lignes de transcription, 12 images, environ 10 minutes par
+passage sur ce PC. Les sept premiers passages ont révélé des erreurs ;
+chacune est corrigée, avec son test. Le 8ᵉ n'en a plus trouvé.
+
+| Passage | Erreur trouvée | Correction |
+| --- | --- | --- |
+| 1 | gardées à tort : « vente après 3 jours » (tiré de « 2 à 3 bougies d'indécision ») ; « stop à 5,24 × la volatilité » (l'outil de position du graphique, « Stop: 5,24 (0,122 %) », un écart de prix lu par RapidOCR) ; une cassure prouvée par « observer les sommets et les creux » ; le stop serré non signalé | chaque brique exige son unité, et l'écart dit sa raison ; stop serré dit ou affiché ; alerte « Stop non traduit » |
+| 2 et 3 | « Alors je suis sur un ratio » / « théorique » / « de 1 pour 3. » : Whisper coupe la phrase, et les motifs ne lisaient pas l'objectif | phrase lue sur trois lignes ; un nombre ne compte que dans sa phrase |
+| 4 | une bande de Bollinger lue dans ce que le modèle de vision ne voyait pas (« Pas de moyennes mobiles, RSI, MACD, bandes de Bollinger discernables ») ; le type « cassure {jours} » (gabarit de l'invite recopié par le modèle local) écarté | la négation porte sur toute l'énumération ; le type est lu sans le gabarit |
+| 5 | un MACD lu dans une supposition (« peut-être RSI ou MACD, mais pas de label ») ; une preuve réduite à « avant une cassure » | une supposition n'affirme rien ; la preuve est la phrase entière |
+| 6 | « chandeliers japonais » (les bougies) lus comme un stop suiveur « Chandelier Exit » ; « les trois bandes de volume, avec celle du milieu » comme un retour à la moyenne | « chandelier exit » seulement ; le milieu d'une bande seulement ; un indicateur nommé par le modèle de vision sans son réglage n'est pas une règle |
+| 7 | l'alerte disait « Cadence 4h » : 4 h, 1 h et 5 min dits autant de fois, et l'ordre de lecture décidait | à égalité, l'unité la plus courte, celle des entrées |
+
+Ce qui se traduit en briques : achat sur une cassure (« Breakout structure,
+c'est une cassure de structure », 20 jours, valeur usuelle), vente à 3 fois
+le risque (« ratio de 1 pour 3 ») et stop du bot (3 × la volatilité), faute
+de brique pour un stop au-dessus d'une bougie. Rejeu des 7ᵉ et 8ᵉ passages
+(mêmes règles, mêmes chiffres) :
+
+| Période | Vidéo telle quelle | Vidéo + régime du bot | TrendGuard | BTC conservé |
+| --- | --- | --- | --- | --- |
+| 2018-2022 | Calmar 0,41 ; +21,7 %/an ; −52,6 % ; 305 trades | 0,70 ; +24,7 %/an ; −35,3 % ; 194 | 1,62 ; +41,2 %/an ; −25,4 % ; 138 | 0,05 ; +4,3 %/an ; −81,2 % |
+| Depuis 2023 | 0,56 ; +18,5 %/an ; −32,7 % ; 275 | 0,87 ; +28,7 %/an ; −32,9 % ; 226 | 0,95 ; +32,0 %/an ; −33,6 % ; 180 | 0,75 ; +39,9 %/an ; −53,0 % |
+| Jamais vue | +4,9 % ; 30 trades | +20,4 % ; 25 | +9,5 % ; 12 | −20,5 % |
+
+Verdict : la règle du bot tient. Ce rejeu ne teste pas la méthode telle
+qu'elle se pratique (5 minutes, zones tracées à la main, ventes à
+découvert, stop au-dessus de la bougie de rejet) : seulement ce qui s'en
+traduit en briques journalières. Alertes : stop non traduit, stop serré
+(dit dans la vidéo ; affiché à 0,122 % du prix sur une image des premiers
+passages, les frais aller-retour en mangeraient 328 % du risque), cadence courte. Le
+modèle local a proposé de 1 à 9 règles selon le passage : les motifs et le
+vérificateur restent la base. La leçon est dans la bibliothèque ; rien ne
+change dans le bot.
 
 ## Fichiers
 

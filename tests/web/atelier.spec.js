@@ -57,7 +57,7 @@ const REPORT = {
       texte: "clôture au-dessus du plus haut des 20 jours précédents" }],
     sortie: [
       { type: "stop_volatilite", params: { multiple: 3 }, dit: { multiple: false }, par: "bot", preuve: "",
-        note: "ajouté : la vidéo ne donne pas de stop (celui du bot)", texte: "stop initial à 3 × la volatilité sous l'achat" },
+        note: "ajouté : aucun stop de la vidéo n'est testable (celui du bot)", texte: "stop initial à 3 × la volatilité sous l'achat" },
       { type: "canal_bas", params: { jours: 10 }, dit: { jours: false }, par: "modèle local", note: "",
         preuve: "[00:02:40] « Je vends quand le prix clôture sous le plus bas »", texte: "vente sous le plus bas des 10 jours précédents" },
     ],
