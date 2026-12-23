@@ -21,7 +21,16 @@ from trendguard import (
 )
 from trendguard.texte import fr, jour, jour_heure
 
-from .rachelle_commun import nombre, norm
+from .rachelle_commun import held_back, nombre, norm, rule_settings
+
+HELD_BACK = {"stopped": "Le bot est arrêté : il n'achète rien tant qu'il n'est pas relancé.",
+             "bear": "Le marché est baissier (bitcoin sous sa moyenne {sma} jours) : la règle n'achète rien tant "
+                     "que ça dure.",
+             "full": "Ses {most} places sont prises : il lui faut une vente avant tout nouvel achat."}
+REASONS_FR = {"NO_BREAKOUT": "pas de cassure", "LOW_LIQUIDITY": "volume trop faible",
+              "REGIME_BLOCK": "BTC sous sa moyenne", "NO_MOMENTUM": "momentum négatif",
+              "SHORT_HISTORY": "historique trop court", "NO_VOLATILITY": "volatilité non mesurée",
+              "DATA_INVALID": "données inutilisables"}
 
 
 def a_expert(ctx: Dict[str, Any]) -> str:
@@ -102,20 +111,25 @@ def a_analyse(ctx: Dict[str, Any]) -> str:
 
 
 def a_regle(ctx: Dict[str, Any]) -> str:
-    """La règle du bot vue par sa fiche (moteur de stratégie) : candidates du
-    jour et, pour une crypto nommée, la condition d'achat qui manque."""
+    """La règle du bot vue par sa fiche (moteur de stratégie) : ce qui retient
+    le bot en ce moment, les candidates du jour et, pour une crypto nommée, la
+    condition d'achat qui manque."""
     sg = ctx.get("strategie") or {}
     assets = sg.get("assets") or {}
+    why = held_back(ctx)
+    lines = [HELD_BACK[why].format(sma=int(rule_settings(ctx)["regime_sma"]),
+                                   most=int((ctx.get("status") or {}).get("max_positions") or 8))] if why else []
     if not assets:
-        return ("**La règle du bot** est décrite dans une fiche (moteur de stratégie) : régime de BTC, cassure du "
-                "plus haut de 30 jours, momentum de 90 jours, historique, volume. Chaque nuit, chaque crypto est "
-                "dite « candidate » ou « pas de trade » avec la condition qui manque. Pour la voir : "
-                "python trendguard_bot.py regle.")
+        return "\n".join(lines + [
+            "**La règle du bot** est décrite dans une fiche (moteur de stratégie) : régime de BTC, cassure du "
+            "plus haut de 30 jours, momentum de 90 jours, historique, volume. Chaque nuit, chaque crypto est "
+            "dite « candidate » ou « pas de trade » avec la condition qui manque. Pour la voir : "
+            "python trendguard_bot.py regle."])
     words = set(norm(ctx.get("message", "")).split())
     named = [a for a in assets if a in words]
-    lines = [f"**La règle du bot** (bougie du {jour(sg.get('day'))}, fiche {sg.get('id')} v{sg.get('version')}) : "
-             + (f"candidates : {', '.join(a.upper() for a in sg.get('candidates') or [])}"
-                if sg.get("candidates") else "aucune crypto ne remplit toutes les conditions d'achat") + "."]
+    lines.append(f"**La règle du bot** (bougie du {jour(sg.get('day'))}, fiche {sg.get('id')} v{sg.get('version')}) : "
+                 + (f"candidates : {', '.join(a.upper() for a in sg.get('candidates') or [])}"
+                    if sg.get("candidates") else "aucune crypto ne remplit toutes les conditions d'achat") + ".")
     for a in named or []:
         x = assets[a]
         if x["d"] == "NO_TRADE":
@@ -126,11 +140,9 @@ def a_regle(ctx: Dict[str, Any]) -> str:
                                                  "EXIT": "vendue, clôture sous le stop"}.get(x["d"], x["d"]) + ".")
     if not named:
         top = sorted((sg.get("reasons") or {}).items(), key=lambda kv: -kv[1])[:2]
-        names = {"NO_BREAKOUT": "pas de cassure", "LOW_LIQUIDITY": "volume trop faible", "REGIME_BLOCK":
-                 "BTC sous sa moyenne", "NO_MOMENTUM": "momentum négatif", "SHORT_HISTORY": "historique trop court"}
         if top:
             lines.append("Raisons les plus fréquentes de ne pas acheter : "
-                         + ", ".join(f"{names.get(k, k)} ({v})" for k, v in top) + ".")
+                         + ", ".join(f"{REASONS_FR.get(k, k)} ({v})" for k, v in top) + ".")
     lines.append("La fiche décrit la règle exécutée, vérifiée chaque nuit" + (
         "" if not sg.get("mismatch") else " : ÉCART signalé, fiche à corriger") + " ; la porte d'exécution décide.")
     return "\n".join(lines)

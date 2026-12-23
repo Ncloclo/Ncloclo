@@ -55,14 +55,15 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
 from trendguard import assimilation as asm
-from trendguard import documents, modeles, profil
+from trendguard import cursus, documents, modeles, profil
 from trendguard import market_watch as mw
 from trendguard.texte import fr, jour_heure
 
 from .rachelle_commun import EXTRA_NAMES, asset_label, assets_named, plain
 from .rachelle_fr import GLOSSARY
 from .rachelle_garde import guard, redact
-from .rachelle_passages import GENERIC, PUBLIC_KINDS, relevant_passage
+from .rachelle_passages import PUBLIC_KINDS, relevant_passage
+from .rachelle_pertinence import closeness, content, subject, to_search
 from .rachelle_sujets import SOCIAL, match, speaks, topic_text
 
 MAX_JOBS = 20                  # réponses approfondies gardées en mémoire, au plus
@@ -74,6 +75,7 @@ COLLECT_LIMIT = 45             # délai de la collecte des sources (pièces join
 WEB_TIMEOUT = 8.0              # secondes par lecture du web
 WEB_CALLS_QUESTION = 6         # lectures du web par question, au plus
 WEB_CALLS_DAY = 300            # lectures du web par jour (Wikipédia, arXiv), au plus
+WIKI_READ = 5                  # pages de Wikipédia comparées (« ETF », « Bitcoin » en anglais : la 3e est la bonne)
 YOUTUBE_DAY = 50               # recherches YouTube par jour (quota gratuit de 100, partagé avec l'Atelier)
 ATTACH_WAIT = 600              # attente de la lecture d'une pièce jointe (audio, vidéo : Whisper)
 LOCAL_OUT_TOKENS = 600         # longueur de la réponse du modèle local (1 à 4 minutes sur ce PC)
@@ -160,9 +162,11 @@ L: Dict[str, Tuple[str, str]] = {
     "news_none": ("aucune actualité ne parle de la question", "no news item is about the question"),
     "news_ok": ("{n} actualité(s) liée(s)", "{n} related news item(s)"),
     "web_off": ("lecture du web désactivée (TG_RACHELLE_WEB=false)", "web reading disabled (TG_RACHELLE_WEB=false)"),
-    "no_terms": ("aucun mot à chercher", "nothing to search for"),
+    "no_terms": ("rien à chercher sur le web pour cette question", "nothing to search the web for with this question"),
     "web_cap": ("plafond de lectures du web atteint", "web reading cap reached"),
     "web_none": ("rien de pertinent ({calls} lecture(s))", "nothing relevant ({calls} read(s))"),
+    "web_fail": ("Wikipédia ou arXiv ne répond pas : rien lu sur le web",
+                 "Wikipedia or arXiv does not answer: nothing read from the web"),
     "web_ok": ("{n} source(s) : {titles} ({calls} lecture(s))", "{n} source(s): {titles} ({calls} read(s))"),
     "yt_nokey": ("pas de clé YouTube (YOUTUBE_API_KEY dans .env)", "no YouTube key (YOUTUBE_API_KEY in .env)"),
     "yt_cap": ("quota YouTube du jour atteint", "today's YouTube quota reached"),
@@ -179,6 +183,8 @@ L: Dict[str, Tuple[str, str]] = {
     "ais_label": ("IA (locale et en ligne)", "AI (local and online)"),
     "private": ("vos documents servent la réponse : elle reste sur ce PC",
                 "your documents serve this answer: it stays on this PC"),
+    "local_turn": ("attend son tour : le modèle local répond à une demande à la fois",
+                   "waiting for its turn: the local model answers one request at a time"),
     "local_wait": ("lit le dossier sur ce PC (1 à 4 minutes)", "reading the brief on this PC (1 to 4 minutes)"),
     "cloud_wait": ("lit le dossier…", "reading the brief…"),
     "ai_ok": ("réponse reçue ({chars} caractères)", "answer received ({chars} characters)"),
@@ -326,7 +332,7 @@ def wanted(message: str, local: Dict[str, Any], deep: bool = False,
     if best in FACT_TOPICS:
         return (True, "w_strong") if strong else (False, "")
     if not topics:
-        return (True, "w_unknown") if _content(message) else (False, "")
+        return (True, "w_unknown") if content(message) else (False, "")
     explain = strong or any(f" {w} " in text for w in DEEP)
     if best in GLOSSARY:
         return (False, "") if " bot " in text and not explain else (True, "w_notion")
@@ -504,7 +510,7 @@ def _reason(speak: str, code: str) -> str:
 # Ce que l'agent du web cherche pour une notion reconnue : (français, anglais).
 WEB_TOPICS: Dict[str, Tuple[str, str]] = {
     "stop": ("Ordre stop", "Stop-loss order"), "breakout": ("Breakout analyse technique", "Breakout (technical analysis)"),
-    "regime": ("Moyenne mobile", "Moving average"), "risk": ("Gestion du risque finance", "Position sizing"),
+    "regime": ("Tendance (économie)", "Market trend"), "risk": ("Gestion du risque finance", "Position sizing"),
     "r": ("Ratio risque rendement", "Risk–return ratio"), "drawdown": ("Drawdown finance", "Drawdown (economics)"),
     "paper": ("Paper trading", "Paper trading"), "spread": ("Fourchette bourse", "Bid–ask spread"),
     "fees": ("Frais de courtage", "Commission (finance)"), "trend": ("Suivi de tendance", "Trend following"),
@@ -522,15 +528,11 @@ WEB_TOPICS: Dict[str, Tuple[str, str]] = {
     "backtest": ("Backtesting", "Backtesting"), "crypto_market": ("Cryptomonnaie", "Cryptocurrency"),
     "finance": ("Marché financier", "Financial market"),
 }
+BROAD = ("finance", "crypto_market")       # trop larges pour répondre : cherchées faute de mieux
 # Notions de finance quantitative : l'agent du web lit aussi arXiv (q-fin).
 QUANT = frozenset({"rsi", "macd", "sma", "bollinger", "atr", "volume", "support", "sharpe", "backtest", "trend",
                    "breakout", "regime", "risk", "drawdown", "levier", "dca", "slippage", "liquidite", "spread",
                    "short"})
-
-
-def _content(text: str) -> List[str]:
-    """Les mots qui disent le sujet d'une question (mots généraux retirés)."""
-    return [w for w in documents.words(text) if w not in GENERIC]
 
 
 def _excerpt(text: str, n: int) -> str:
@@ -1015,17 +1017,11 @@ class Orchestra:
 
     def _news(self, job: Job) -> Tuple[List[Dict[str, Any]], str, str]:
         """Les actualités chargées par le panneau qui parlent de la question
-        (crypto citée, ou deux mots de la question)."""
+        (crypto citée, ou même sujet)."""
         items = (job.ctx.get("news") or {}).get("items") or []
         named = set(assets_named(job.question, job.ctx))
-        q = set(_content(job.question))
-        keep = []
-        for i in items:
-            w = set(documents.words(f"{i.get('title', '')} {i.get('summary', '')}"))
-            if (named & set(i.get("assets") or [])) or (q and len(q & w) >= min(2, len(q))):
-                keep.append(i)
-            if len(keep) >= 4:
-                break
+        keep = [i for i in items if named & set(i.get("assets") or []) or closeness(
+            job.question, str(i.get("summary") or ""), str(i.get("title") or ""))][:4]
         if not keep:
             return [], "vide", _l(job.speak, "news_none")
         pieces = [_piece("actualite", "actualites",
@@ -1035,21 +1031,35 @@ class Orchestra:
 
     def _queries(self, job: Job) -> List[Tuple[str, str, bool]]:
         """Ce que cherchent les agents du web : (français, anglais, choisi
-        d'avance) pour les cryptos citées et la notion reconnue, sinon les
-        mots utiles de la question."""
+        d'avance) pour les cryptos citées et la notion nommée (programme
+        d'études) ou reconnue, sinon les mots du sujet. Le bot n'est jamais
+        cherché : ses faits répondent."""
         out: List[Tuple[str, str, bool]] = []
         for a in assets_named(job.question, job.ctx)[:2]:
             name = asset_label(a).split(" (")[0]
-            out.append((f"{name} cryptomonnaie", f"{name} cryptocurrency", True))
-        for tid in list(job.local.get("topics") or [])[:2]:
-            if tid in WEB_TOPICS and len(out) < 2:
-                out.append((WEB_TOPICS[tid][0], WEB_TOPICS[tid][1], True))
-        if not out:
-            toks = [t for t in re.findall(r"[^\W\d_]{3,}", job.question)
-                    if documents.words(t) and documents.words(t)[0] not in GENERIC][:5]
-            if toks:
-                out.append((" ".join(toks), " ".join(toks), False))
-        return out
+            out.append((f"{name} (cryptomonnaie)", f"{name} (cryptocurrency)", True))
+        words = to_search(job.question)
+        notion = cursus.named(job.question) if words else None
+        topics = [t for t in list(job.local.get("topics") or [])[:2] if t in WEB_TOPICS]
+        precise = [notion] if notion else [WEB_TOPICS[t] for t in topics if t not in BROAD]
+        out += [(q_fr, q_en, True) for q_fr, q_en in precise if not (out and assets_named(q_fr))]
+        if not out and words:
+            out.append((words, words, False))
+        return out[:2] or [(*WEB_TOPICS[t], True) for t in topics[:1]]
+
+    def _judge(self, job: Job, q_fr: str, q_en: str, curated: bool) -> asm.Keep:
+        """La note d'une trouvaille (titre, texte), 0 si elle ne parle pas du
+        sujet : `closeness` pour des mots libres ; une recherche choisie
+        d'avance est déjà précise, un de ses mots suffit (jamais sa seule
+        précision : « ATOM (cryptomonnaie) » n'est pas toute page sur les
+        cryptomonnaies), et la page qu'elle vise passe devant (« Bitcoin »
+        avant « Cryptomonnaie »)."""
+        if not curated:
+            return lambda title, text: closeness(job.question, text, title)
+        aims = (*(re.sub(r"\(.*?\)", " ", q) for q in (q_fr, q_en)), job.question)
+        kw = documents.words(f"{aims[0]} {aims[1]}") + subject(job.question)
+        return lambda title, text: (2 + max(closeness(aim, text, title) for aim in aims)
+                                    if asm.relevant(f"{title} {text}", kw, 1) else 0)
 
     def _take(self, kind: str, n: int, calls: List[int]) -> bool:
         """Réserve `n` lectures du web (plafonds de la question et du jour)."""
@@ -1065,68 +1075,75 @@ class Orchestra:
             return True
 
     def _web_agent(self, job: Job) -> Tuple[List[Dict[str, Any]], str, str]:
-        """Wikipédia (en français, sinon en anglais) et, pour une notion de
-        finance quantitative, arXiv (q-fin) : des sources publiques, à
-        vérifier, lues dans les plafonds du jour et de la question."""
+        """Wikipédia (en français ; en anglais si aucune page française n'est
+        celle du sujet) et, pour une notion de finance quantitative, arXiv
+        (q-fin) : des sources publiques, à vérifier, lues dans les plafonds du
+        jour et de la question. Seules les pages les plus proches du sujet
+        restent : la première de chaque langue (pour « CFD », la suivante est
+        un chemin de fer), ou deux quand aucune ne porte le nom d'un sujet de
+        plusieurs mots. Une page anglaise doit aussi parler de finance, car
+        des mots français s'y trouvent par hasard. Un site qui ne répond pas
+        est dit, jamais « rien de pertinent »."""
         sp = job.speak
         if not self._web_on():
             return [], "saute", _l(sp, "web_off")
         queries = self._queries(job)
         if not queries:
             return [], "vide", _l(sp, "no_terms")
-        calls = [0]
+        calls, silent = [0], False
         pieces: List[Dict[str, Any]] = []
-        kw_q = _content(job.question)
         for q_fr, q_en, curated in queries[:2]:
-            kw = list(dict.fromkeys(documents.words(q_fr) + documents.words(q_en) + kw_q))
-            lang, query = ("en", q_en) if sp == "en" else ("fr", q_fr)
-            got = self._wikipedia(lang, query, kw, curated, calls)
-            if not got and lang == "fr":
-                got = self._wikipedia("en", q_en, kw, curated, calls)
-            pieces += got
+            judge = self._judge(job, q_fr, q_en, curated)
+            got: List[Tuple[int, str, Dict[str, Any]]] = []
+            for lang, query in (("en", q_en),) if sp == "en" else (("fr", q_fr), ("en", q_en)):
+                pages = self._wikipedia(lang, query, judge, calls)
+                silent |= pages is None
+                got += [(close, lang, p) for close, p in pages or [] if close >= 2 or lang == sp]
+                if any(close >= (2 if curated else 3) for close, _lang, _p in got):
+                    break
+            best = max((close for close, _lang, _p in got), default=0)
+            kept = [(lang, p) for close, lang, p in got if close == best]
+            first = {lang: p for lang, p in reversed(kept)}
+            several = not curated and best < 3 and len(subject(job.question)) > 1
+            pieces += [p for lang, p in kept if several or p is first[lang]][:2]
         if set(job.local.get("topics") or []) & QUANT:
-            pieces += self._arxiv(queries[0][1], calls)
+            papers = self._arxiv(queries[0][1], calls)
+            silent |= papers is None
+            pieces += papers or []
+        if not pieces and silent:
+            return [], "echec", _l(sp, "web_fail")
         if not pieces:
-            return [], ("saute", _l(sp, "web_cap")) if not calls[0] else ("vide", _l(sp, "web_none", calls=calls[0]))
+            return ([], "vide", _l(sp, "web_none", calls=calls[0])) if calls[0] else ([], "saute", _l(sp, "web_cap"))
         titles = ", ".join(p["title"].split(" : ", 1)[-1] for p in pieces[:3])
         return pieces, "ok", _l(sp, "web_ok", n=len(pieces), titles=titles, calls=calls[0])
 
-    def _wikipedia(self, lang: str, query: str, kw: List[str], curated: bool,
-                   calls: List[int]) -> List[Dict[str, Any]]:
-        """Les meilleures pages de Wikipédia pour `query` (l'introduction),
-        gardées si elles parlent du sujet (`kw`)."""
-        base = asm.WIKI_FR if lang == "fr" else asm.WIKI_EN
+    def _wikipedia(self, lang: str, query: str, judge: asm.Keep,
+                   calls: List[int]) -> Optional[List[Tuple[int, Dict[str, Any]]]]:
+        """Les pages de Wikipédia pour `query` (l'introduction) qui parlent du
+        sujet, dans son ordre, chacune avec sa note : la meilleure de son
+        titre et de son titre anglais (« day trading » est « Spéculation sur
+        séance »). None si Wikipédia n'a pas répondu."""
         if not self._take("web", 2, calls):
             return []
-        try:
-            hits = json.loads(self.fetch(base + urllib.parse.urlencode(
-                {"action": "query", "list": "search", "srsearch": query, "srlimit": 2, "format": "json"}),
-                WEB_TIMEOUT))
-            ids = [str(h["pageid"]) for h in hits.get("query", {}).get("search", []) if "pageid" in h]
-            if not ids:
-                return []
-            got = json.loads(self.fetch(base + urllib.parse.urlencode(
-                {"action": "query", "prop": "extracts", "explaintext": 1, "exintro": 1, "exchars": 2500,
-                 "pageids": "|".join(ids), "format": "json"}), WEB_TIMEOUT))
-        except Exception:                             # Wikipédia injoignable ou réponse illisible : rien de trouvé
-            return []
-        pages = got.get("query", {}).get("pages") or {}
-        out = []
-        for pid in ids:
-            p = pages.get(pid) or {}
-            title, text = str(p.get("title") or ""), str(p.get("extract") or "").strip()
-            if not title or not text or not asm.relevant(f"{title} {text}", kw, 1 if curated else 2):
-                continue
-            url = f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
-            # L'introduction d'un article est déjà son résumé : gardée entière (coupée entre deux mots).
-            out.append(_piece("wikipedia", "web", f"Wikipédia ({lang}) : {title}", _excerpt(text, 1500), url))
-            if curated or len(out) >= 2:
-                break
-        return out
+        booked = iter((True, True))
 
-    def _arxiv(self, query: str, calls: List[int]) -> List[Dict[str, Any]]:
+        def read(url: str) -> Any:                    # une troisième lecture, si Wikipédia était trop occupée, se compte aussi
+            if not next(booked, False) and not self._take("web", 1, calls):
+                raise RuntimeError("plafond de lectures du web atteint")
+            return self.fetch(url, WEB_TIMEOUT)
+        try:
+            pages = asm.wiki_pages(read, asm.WIKI_FR if lang == "fr" else asm.WIKI_EN, query, WIKI_READ, 2500)
+        except Exception:                             # injoignable, trop occupée ou illisible : l'agent le dit
+            return None
+        # L'introduction d'un article est déjà son résumé : gardée entière (coupée entre deux mots).
+        found = [(max(judge(title, p["extract"]) for title in (p["title"], *p["english"])),
+                  _piece("wikipedia", "web", f"Wikipédia ({lang}) : {p['title']}", _excerpt(p["extract"], 1500),
+                         asm.wiki_url(lang, p["title"]))) for p in pages]
+        return [(close, p) for close, p in found if close]
+
+    def _arxiv(self, query: str, calls: List[int]) -> Optional[List[Dict[str, Any]]]:
         """Un résumé d'arXiv en finance quantitative (q-fin), s'il parle du
-        sujet."""
+        sujet ; None si arXiv n'a pas répondu."""
         from trendguard.bibliotheque import parse
         words = re.findall(r"[A-Za-z]{3,}", query)[:3]
         if not words or not self._take("web", 1, calls):
@@ -1136,9 +1153,10 @@ class Orchestra:
                 {"search_query": asm.QFIN + " AND " + " AND ".join(f"all:{w}" for w in words), "max_results": 2}),
                 WEB_TIMEOUT))
         except Exception:                             # arXiv injoignable : l'agent garde Wikipédia
-            return []
-        kw = documents.words(query)
-        good = [p for p in papers if asm.relevant(f"{p.get('title', '')} {p.get('summary', '')}", kw, 2)]
+            return None
+        name = documents.words(re.sub(r"\(.*?\)", " ", query))      # « Short (finance) » : un seul mot, exigé dans le titre
+        good = [p for p in papers if asm.relevant(
+            f"{p.get('title', '')} {p.get('summary', '') if len(name) > 1 else ''}", name, 2)]
         return [_piece("arxiv", "web", "arXiv : " + str(p.get("title") or "")[:140],
                        _excerpt(str(p.get("summary") or ""), 900), str(p.get("link") or "")) for p in good[:1]]
 
@@ -1154,7 +1172,7 @@ class Orchestra:
         queries = self._queries(job)
         if not queries:
             return [], "vide", _l(sp, "no_terms")
-        query = queries[0][1 if sp == "en" else 0]
+        query, judge = queries[0][1 if sp == "en" else 0], self._judge(job, *queries[0])
         if not self._take("youtube", 1, [0]):
             return [], "saute", _l(sp, "yt_cap")
         try:
@@ -1163,14 +1181,12 @@ class Orchestra:
                  "relevanceLanguage": sp, "q": query, "key": key}), WEB_TIMEOUT))
         except Exception:                             # jamais l'adresse ni l'erreur brute : elles portent la clé
             return [], "echec", _l(sp, "yt_fail")
-        kw = documents.words(query)
         pieces = []
         for item in got.get("items") or []:
             vid = str((item.get("id") or {}).get("videoId") or "")
             sn = item.get("snippet") or {}
             title = str(sn.get("title") or "")
-            if not asm.VIDEO_ID.fullmatch(vid) or not title or not asm.relevant(
-                    f"{title} {sn.get('description', '')}", kw, 1):
+            if not asm.VIDEO_ID.fullmatch(vid) or not title or not judge(title, str(sn.get("description") or "")):
                 continue
             pieces.append(_piece("video", "videos", f"YouTube : {title[:140]}",
                                  f"{title} — {sn.get('channelTitle', '')} : {_excerpt(sn.get('description', ''), 300)}",
@@ -1204,7 +1220,7 @@ class Orchestra:
                 continue
             text = self.library.text_of(fid)
             mine = set(documents.words(text))
-            kw = [w for w in _content(job.question) if w in mine]
+            kw = [w for w in subject(job.question) if w in mine]
             if len(kw) < 2:
                 df, n = self.library.rarity()
                 kw = kw + [w for w in asm.keywords(text, df, n, 8) if w not in kw]
@@ -1263,18 +1279,25 @@ class Orchestra:
         web = v29._env_b("TG_RACHELLE_IA_WEB", True, self.env, unknown=False)
 
         def ask(sid: str, provider: str, label: str, kind: str) -> Optional[Dict[str, Any]]:
+            """La réponse d'une IA au dossier fait pour elle ; None quand elle
+            n'est pas consultée ou n'a pas répondu (l'étape dit pourquoi)."""
             if kind == "CLOUD" and private:
                 self._step(job, sid, "saute", _l(sp, "private"))
                 return None
-            self._step(job, sid, "en_cours", _l(sp, "local_wait" if kind == "LOCAL" else "cloud_wait"))
+            turn, reading = ("local_turn", "local_wait") if kind == "LOCAL" else ("cloud_wait", "cloud_wait")
+            self._step(job, sid, "en_cours", _l(sp, turn))
             brief = briefs[kind]
+            left = t_end - self.clock() - 30
             try:
                 ex = self.ai.consult([provider], ("rachelle", EXPERT_SYSTEM), system,
                                      [{"role": "user", "content": brief}],
                                      privacy="LOCAL_ONLY" if private else "INTERNAL",
                                      out_tokens=LOCAL_OUT_TOKENS if kind == "LOCAL" else CLOUD_OUT_TOKENS,
                                      web=web and provider in modeles.SEARCH_BY_TOOL,
-                                     verify=lambda t: "" if len(t.strip()) >= MIN_ANSWER else "réponse trop courte")
+                                     verify=lambda t: "" if len(t.strip()) >= MIN_ANSWER else "réponse trop courte",
+                                     # son tour, tant qu'une réponse entière tient encore dans le temps qui reste
+                                     patience=max(left - modeles.LOCAL_TIMEOUT, left / 2),
+                                     ready=lambda: self._step(job, sid, "en_cours", _l(sp, reading)))
             except Exception as e:                    # adaptateur en panne : l'étape le dit, les autres IA continuent
                 self._step(job, sid, "echec", f"{type(e).__name__} : {str(e)[:160]}")
                 return None
@@ -1364,7 +1387,7 @@ class Orchestra:
                     label = next((a["label"] for a in cloud if a["provider"] == ex.provider), ex.provider)
                     self._step(job, "fusion", "ok", _l(sp, "fuse_ai", n=len(kept), label=label))
                     return r["text"], []
-        q = set(_content(job.question))
+        q = set(subject(job.question) or content(job.question))
         best = max(kept, key=lambda a: _score(a, q))
         extras = _novel(best["text"], [a for a in kept if a is not best])
         self._step(job, "fusion", "ok", _l(sp, "fuse_best", label=best["label"], k=len(extras)))
@@ -1376,7 +1399,7 @@ class Orchestra:
         et pourquoi."""
         sp = job.speak
         ok = [a for a in checked if a["ok"]]
-        q = set(_content(job.question))
+        q = set(subject(job.question) or content(job.question))
         cover = len(q & set(documents.words(main or job.facts))) / len(q) if q else None
         agree = asm.agreement([a["text"] for a in ok]) if len(ok) >= 2 else None
         srcs = sum(1 for p in pieces if p["n"])
@@ -1462,11 +1485,12 @@ class Orchestra:
         sur une notion ou une question générale entre dans sa mémoire
         (Atelier, « avis d'une IA », à vérifier comme toute source). Jamais
         une réponse tirée de vos documents (elle partirait ensuite vers une
-        IA en ligne), ni sur l'état du bot ou une crypto (chiffres qui
-        changent)."""
+        IA en ligne), ni sur le bot, vos affaires ou une crypto (ce qui est
+        vrai aujourd'hui ne le sera plus demain)."""
         topics = list(job.local.get("topics") or [])
         if (grade != "high" or private or self.demo or self.library is None or job.files
-                or (topics and topics[0] not in GLOSSARY) or assets_named(job.question, job.ctx)):
+                or (topics and topics[0] not in GLOSSARY) or assets_named(job.question, job.ctx)
+                or not to_search(job.question)):
             return False
         cited = [f"[{p['n']}] {p['title']}" + (f" ({p['url']})" if p["url"] else "") for p in pieces if p["n"]]
         text = (f"Question : {job.question}\n\nRéponse vérifiée de Rachelle ({jour_heure(_now_iso(self.clock()))}) :\n"

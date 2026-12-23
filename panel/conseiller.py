@@ -44,6 +44,7 @@ from trendguard.texte import fr
 
 from .rachelle_garde import guard, redact
 from .rachelle_passages import PUBLIC_KINDS
+from .rachelle_pertinence import closeness, to_search
 from .rachelle_sujets import local_answer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -185,21 +186,26 @@ class Advisor:
         found = self.lib.search(question, 6)
         builtin = local_answer(question, ctx or {})
         steps.append(f"mémoire : {len(found)} passage(s)" + (", une leçon" if lesson else ""))
-        # 2 et 3. Web et autres IA : les mots de la question, puis la question seule
+        # 2 et 3. Web (les mots du sujet ; seulement les pages qui en parlent) et autres IA (la question seule)
         df, n = self.lib.rarity()
-        terms = asm.surface(question, asm.keywords(question, df, n, 5))
+        terms = asm.surface(question, asm.keywords(to_search(question), df, n, 5))
+
+        def keep(title: str, text: str) -> int:
+            return closeness(question, text, title)
         web: List[Dict[str, Any]] = []
         answers: Dict[str, str] = {}
         with self.learner.session() as lst:
             day = self.learner.day(lst)
+            self.learner.missed = []
             if terms:
                 tries = [" ".join(terms[:3]), " ".join(terms[:2]), terms[0]]
-                _n, english = self.learner.wikipedia("fr", asm.WIKI_FR, tries, src, day)
-                en_query = english[0] if english else " ".join(terms[:3])
-                self.learner.wikipedia("en", asm.WIKI_EN, [en_query], src, day)
-                self.learner.arxiv(en_query, src, day)
+                _n, english = self.learner.wikipedia("fr", asm.WIKI_FR, tries, src, day, keep)
+                en_query = english[0] if english else " ".join(terms[:3])      # le titre anglais de la page gardée
+                self.learner.wikipedia("en", asm.WIKI_EN, [en_query], src, day, None if english else keep)
+                self.learner.arxiv(en_query, src, day, asm.about(documents.words(en_query)))
             web = [e for e in self.lib.entries() if e.get("source") == src and e.get("kind") == "web"]
-            steps.append(f"web : {len(web)} page(s)")
+            why = " ; ".join(self.learner.missed) if not web else ""
+            steps.append(f"web : {len(web)} page(s)" + (f" ({why})" if why else ""))
             if asm.share_mode(self.learner.env) != "rien":
                 answers, tried = self.learner.consult(lst, question, DEEP_PROMPT, src, _clip(question, 80))
                 steps.append(f"IA en ligne : {len(answers)} réponse(s) sur {tried} interrogée(s)" if tried

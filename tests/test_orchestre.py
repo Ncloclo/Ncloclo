@@ -8,6 +8,7 @@ import json
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -17,7 +18,8 @@ from panel import assistant as asst
 from panel import interface, rachelle_garde, rachelle_sujets
 from panel import orchestre as orc
 from panel import server as ps
-from trendguard import modeles
+from trendguard import assimilation as asm
+from trendguard import modele_local, modeles
 
 KEY = "k" * 20
 LOCAL_URL = "http://127.0.0.1:11434/v1/chat/completions"
@@ -88,9 +90,9 @@ def _post(answers, seen):
     return post
 
 
-def _run(orch, question, history=(), **kw):
+def _run(orch, question, history=(), lang="fr", **kw):
     ctx = _ctx()
-    job = orch.start(question, list(history), ctx, rachelle_sujets.local_answer(question, ctx), **kw)
+    job = orch.start(question, list(history), ctx, rachelle_sujets.local_answer(question, ctx, lang), lang=lang, **kw)
     assert job is not None and job["steps"][0]["id"] == "repartiteur"
     return orch.get(job["id"])
 
@@ -195,6 +197,186 @@ def test_agents_consult_local_and_online_ais_verify_and_merge(tmp_path):
     assert len(local["content"]) <= orc.LOCAL_BRIEF                          # un dossier à la taille du modèle local
 
 
+BUSY = json.dumps({"error": {"code": "cirrussearch-too-busy-error",
+                             "info": "Search is currently too busy. Please try again later."}}).encode()
+ETF = [("ETF", "ETF peut désigner un fonds négocié en bourse, une action ou un marché.", ""),
+       ("ETF Airways", "ETF Airways est une compagnie aérienne croate effectuant des vols charters.", "ETF Airways"),
+       ("Fonds négocié en bourse", "Un fonds négocié en bourse, en anglais exchange-traded fund (ETF), regroupe des "
+                                   "actions et des obligations ; ses parts s'achètent en bourse.",
+        "Exchange-traded fund")]
+COIN = [("Cryptomonnaie", "Une cryptomonnaie est une monnaie électronique sans banque centrale, comme le bitcoin.",
+         "Cryptocurrency"),
+        ("Bitcoin", "Le Bitcoin est une cryptomonnaie, présentée en 2008 par Satoshi Nakamoto ; son prix varie "
+                    "beaucoup sur le marché.", "Bitcoin")]
+COIN_EN = [("Bitcoin Satoshi Vision", "Bitcoin Satoshi Vision is a cryptocurrency, a hard fork of Bitcoin Cash.", ""),
+           ("Cryptocurrency wallet", "A cryptocurrency wallet stores the keys of bitcoin transactions, or of another "
+                                     "cryptocurrency market.", ""),
+           ("Bitcoin", "Bitcoin is the first decentralized cryptocurrency; its price varies a lot on the market.", "")]
+ETHER = ("Ethereum", "Ethereum est un protocole d'échanges décentralisés fondé sur une blockchain ; son unité de compte, "
+                     "l'ether, est un moyen de paiement.", "Ethereum")
+CFD = [("Contrat de différence", "En finance, un CFD est un instrument financier dérivé et spéculatif, indexé sur la hausse "
+                                 "ou la baisse du cours d'un sous-jacent.", "Contract for difference"),
+       ("Compagnie de chemins de fer départementaux", "La Compagnie de chemins de fer départementaux (CFD) construit du "
+                                                      "matériel ferroviaire. Elle est cotée en bourse ; son capital est "
+                                                      "français.", "")]
+SUPPLY = [("Offre et demande", "L'offre et la demande est un modèle économique de détermination des prix dans un marché.",
+           "Supply and demand"),
+          ("Loi de Say", "La loi de Say est une loi économique selon laquelle l'offre crée sa propre demande sur un "
+                         "marché.", "Say's law")]
+APPLE = ("AirDrop", "AirDrop is a proprietary wireless ad hoc service in Apple's operating systems, which can transfer "
+                    "files among supported devices.", "")
+COINS = ("Airdrop (cryptocurrency)", "An airdrop is an unsolicited distribution of a cryptocurrency token or coin, usually for "
+                                     "free, to numerous wallet addresses.", "")
+RESALE = [("Revente de billets", "La revente de billets (en anglais, ticket scalping) : les billets sont achetés puis "
+                                 "vendus à un prix supérieur, sur un marché secondaire.", "Ticket resale")]
+SCALPING = [("Scalping (trading)", "Scalping, in reference to trading in securities, may refer to arbitrage of small "
+                                   "price gaps, or to a form of market manipulation.", "")]
+SESSION = [("Journal de trading", "Un journal de trading note chaque transaction d'une séance de day trading en bourse.",
+            "Trading journal"),
+           ("Spéculation sur séance", "La spéculation sur séance consiste à faire des achats puis des ventes durant la "
+                                      "même séance de bourse.", "Day trading")]
+
+
+class Wiki:
+    """Wikipédia simulée : `pages[(langue, recherche)]` = (titre, début, titre
+    anglais) dans son ordre ; la page « ETF » est une homonymie. `busy` :
+    combien de réponses « trop occupée » avant la première vraie. `paper` :
+    l'étude (titre, résumé) que rend arXiv."""
+
+    def __init__(self, pages, busy=0, paper=("", "")):
+        self.pages, self.busy, self.reads, self.paper = pages, busy, [], paper
+        self.every = [p for found in pages.values() for p in found]
+
+    def __call__(self, url, timeout):
+        parts = urllib.parse.urlsplit(url)
+        q = dict(urllib.parse.parse_qsl(parts.query))
+        if parts.hostname == "export.arxiv.org":
+            return ('<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2612.01234v1</id>'
+                    "<title>%s</title><summary>%s</summary></entry></feed>" % self.paper).encode()
+        self.reads.append(q.get("srsearch") or "pages")
+        if self.busy:
+            self.busy -= 1
+            return BUSY
+        if q.get("list") == "search":
+            found = self.pages.get((parts.hostname[:2], q["srsearch"]), [])[:int(q["srlimit"])]
+            return json.dumps({"query": {"search": [{"pageid": self.every.index(p)} for p in found]}}).encode()
+        return json.dumps({"query": {"pages": {k: {
+            "title": self.every[int(k)][0], "extract": self.every[int(k)][1],
+            "langlinks": [{"lang": "en", "*": self.every[int(k)][2]}] if self.every[int(k)][2] else [],
+            **({"pageprops": {"disambiguation": ""}} if self.every[int(k)][0] == "ETF" else {})}
+            for k in q["pageids"].split("|")}}}).encode()
+
+
+def _read_web(question, wiki, **usage):
+    """Les titres que cite une réponse approfondie, et l'étape du web."""
+    orch = orc.Orchestra(env={}, fetch=wiki, sync=True)
+    orch._usage.update(usage)
+    snap = _run(orch, question, lang="en" if question.startswith("What") else "fr", deep=True)
+    return [s["title"].split(" : ", 1)[1] for s in snap["sources"] if s["kind"] == "wikipedia"], _steps(snap)["web"]
+
+
+@pytest.mark.parametrize("question, pages, titles", [
+    # Ni l'homonymie ni la compagnie aérienne : la troisième page.
+    ("C'est quoi un ETF ?", {("fr", "ETF"): ETF}, ["Fonds négocié en bourse"]),
+    # Une recherche choisie d'avance : la page que nomme la question passe devant.
+    ("Qui a inventé le bitcoin ?", {("fr", "Bitcoin (cryptomonnaie)"): COIN}, ["Bitcoin"]),
+    ("What is bitcoin?", {("en", "Bitcoin (cryptocurrency)"): COIN_EN}, ["Bitcoin"]),             # la troisième
+    # Une crypto sans page à son nom : ni la page générale, ni une plateforme.
+    ("C'est quoi ATOM ?", {("fr", "ATOM (cryptomonnaie)"): COIN[:1], ("en", "ATOM (cryptocurrency)"): COIN_EN[:2]}, []),
+    # Deux cryptos : la page de chacune, pas la page générale qui parle des deux.
+    ("Quelle est la différence entre le Bitcoin et l'Ethereum ?",
+     {("fr", "Bitcoin (cryptomonnaie)"): COIN, ("fr", "Ethereum (cryptomonnaie)"): [COIN[0], ETHER]},
+     ["Bitcoin", "Ethereum"]),
+    # Un sujet d'un seul mot : la page suivante est un homonyme.
+    ("Qu'est-ce qu'un CFD ?", {("fr", "CFD"): CFD}, ["Contrat de différence"]),
+    # Un sujet de plusieurs mots qu'aucune page ne nomme : les deux plus proches.
+    ("C'est quoi la loi de l'offre et de la demande ?", {("fr", "loi offre demande"): SUPPLY},
+     ["Offre et demande", "Loi de Say"]),
+    # Aucune page française n'est celle du sujet : l'anglaise est lue aussi.
+    ("C'est quoi le scalping ?", {("fr", "scalping"): RESALE, ("en", "scalping"): SCALPING}, ["Scalping (trading)"]),
+    # Le titre anglais d'une page française dit aussi son sujet.
+    ("C'est quoi le day trading ?", {("fr", "day trading"): SESSION}, ["Spéculation sur séance"]),
+    # Une page anglaise qui porte le nom sans parler de finance n'aide pas une question française.
+    ("C'est quoi un airdrop ?", {("en", "airdrop"): [APPLE]}, []),
+    ("C'est quoi un airdrop ?", {("en", "airdrop"): [APPLE, COINS]}, ["Airdrop (cryptocurrency)"]),
+])
+def test_the_web_agent_cites_the_page_of_the_subject(question, pages, titles):
+    got, step = _read_web(question, Wiki(pages))
+    assert got == titles and step["state"] == ("ok" if titles else "vide")
+
+
+@pytest.mark.parametrize("paper, cited", [
+    (("Volatility clustering in equity markets", "In short, finance needs better models of short horizons."), False),
+    (("Short selling and price discovery", "Evidence from the ban on short sales in equity markets."), True),
+])
+def test_a_paper_must_name_the_notion_in_its_title(paper, cited):
+    """« In short » se lit dans bien des résumés d'arXiv, sans rien dire de la
+    vente à découvert (« Short (finance) »)."""
+    snap = _run(orc.Orchestra(env={}, fetch=Wiki({}, paper=paper), sync=True), "Comment vendre à découvert ?", deep=True)
+    assert [s["title"] for s in snap["sources"] if s["kind"] == "arxiv"] == ["arXiv : " + paper[0]] * cited
+
+
+def test_the_web_agent_says_what_it_could_not_read(monkeypatch):
+    """« Rien de pertinent » est réservé à ce qui a été lu : Wikipédia trop
+    occupée, un plafond atteint ou une question sur le bot se disent
+    autrement. Avant le 23/12/2026, l'étape affichait une erreur Python."""
+    monkeypatch.setattr(asm, "RETRY_PAUSE", 0)
+    ask, pages = "C'est quoi un ETF ?", {("fr", "ETF"): ETF}
+    wiki = Wiki({})
+    assert _read_web("Pourquoi le bot attend ?", wiki)[1]["detail"] == orc.L["no_terms"][0] and not wiki.reads
+    _got, step = _read_web(ask, Wiki({}))
+    assert step["state"] == "vide" and step["detail"].startswith("rien de pertinent")
+    _got, step = _read_web(ask, Wiki(pages), day=time.strftime("%Y-%m-%d", time.gmtime()), web=orc.WEB_CALLS_DAY)
+    assert (step["state"], step["detail"]) == ("saute", orc.L["web_cap"][0])
+    wiki = Wiki(pages, busy=1)                                                 # un refus passager : redemandé une fois
+    assert _read_web(ask, wiki)[0] == ["Fonds négocié en bourse"] and wiki.reads[:3] == ["ETF", "ETF", "pages"]
+    wiki = Wiki(pages, busy=99)
+    _got, step = _read_web(ask, wiki)
+    assert (step["state"], step["detail"]) == ("echec", orc.L["web_fail"][0])
+    assert len(wiki.reads) <= orc.WEB_CALLS_QUESTION
+
+
+def test_the_local_ai_serves_one_question_at_a_time(tmp_path):
+    """Deux questions à la suite : la seconde attend son tour (l'itinéraire le
+    dit) et reçoit sa réponse. Elle la perdait : son délai s'usait dans la file
+    d'Ollama, et cette attente passait pour une panne du modèle (23/12/2026)."""
+    path = _ledger(tmp_path, ("mistral", "mistral-medium-latest"), ("local", "qwen-essai"))
+    env = dict(ENV, TG_RACHELLE_WEB="false")
+    talks, seen, jobs = [], [], []
+
+    def step(k):
+        return _steps(orch.get(jobs[k]))["ia_locale"]
+
+    def post(url, payload, headers, timeout):
+        if url != LOCAL_URL:
+            return {"choices": [{"message": {"content": "Non."}}], "usage": {}}    # trop court : écarté
+        seen.append(modele_local._MODEL.locked())
+        end = time.time() + 10
+        while len(seen) == 1 and time.time() < end and not (
+                len(jobs) == 2 and "attend son tour" in {step(0)["detail"][:15], step(1)["detail"][:15]}):
+            time.sleep(0.01)                                                   # la première dure, l'autre attend
+        talks.append(modele_local._TALKS[0])
+        return {"choices": [{"message": {"content": CLEAN}}], "usage": {}}
+    ai = asst.AIHelper(env, post=post, ledger_path=path)
+    orch = orc.Orchestra(ai, env=env)
+    for q in ("Qu'est-ce que le RSI ?", "Qu'est-ce que le MACD ?"):
+        jobs.append(orch.start(q, [], _ctx(), rachelle_sujets.local_answer(q, _ctx()))["id"])
+    end = time.time() + 20
+    while any(orch.get(j)["state"] == "en_cours" for j in jobs) and time.time() < end:
+        time.sleep(0.02)
+    assert [step(k)["state"] for k in (0, 1)] == ["ok", "ok"]
+    assert seen == [True, True] and talks == [2, 1]                            # l'une puis l'autre
+    prompt = ("rachelle", orc.EXPERT_SYSTEM)
+    asked = [{"role": "user", "content": "Bonjour"}]
+    with modele_local.conversation():                                          # son tour ne vient pas : c'est dit…
+        ex = ai.consult(["local"], prompt, orc.EXPERT_SYSTEM, asked, patience=0)
+        assert orc._why_not(ex) == ("saute", "le modèle local répond à d'autres questions")
+        assert ai.consult(["mistral"], prompt, orc.EXPERT_SYSTEM, asked, patience=0).ok     # une IA en ligne n'attend pas
+    led = modeles.Ledger(path)
+    assert led.conn.execute("SELECT count(*), sum(ok) FROM llm_executions WHERE provider='local'").fetchone() == (2, 2)
+    led.close()                                                                # … et ce n'est pas une panne
+
+
 def test_online_ai_failures_are_traced_and_invented_figures_rejected(tmp_path):
     path = _ledger(tmp_path, ("mistral", "mistral-medium-latest"))
     env = {"MISTRAL_API_KEY": KEY, "GEMINI_API_KEY": KEY, "TG_RACHELLE_WEB": "false"}
@@ -258,6 +440,7 @@ def test_the_bot_brain_passes_its_analyses_and_learns_solid_answers(tmp_path):
     assert learned["kind"] == "avis_ia" and learned["source"] == "rachelle"
     assert "Réponse vérifiée de Rachelle" in learned["text"] and "wikipedia.org" in learned["text"]
     _run(orch, "Qu'est-ce que le RSI du bitcoin ?")                        # une crypto : des chiffres qui changent
+    _run(orch, "Pourquoi le bot attend ?", deep=True)                      # l'état du bot : vrai aujourd'hui seulement
     assert len(lib.learned) == 1
     # Le cerveau du bot transmet ses analyses que la réponse immédiate n'a pas montrées.
     seen.clear()

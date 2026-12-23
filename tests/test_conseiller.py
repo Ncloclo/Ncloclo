@@ -31,10 +31,12 @@ def Web():
         assert "Awa" not in urllib.parse.unquote_plus(url)
         q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
         if "wikipedia.org" in url and q.get("list") == "search":
-            return json.dumps({"query": {"search": [{"pageid": 7}]}}).encode()
+            return json.dumps({"query": {"search": [{"pageid": 8}, {"pageid": 7}]}}).encode()
         if "wikipedia.org" in url:
-            return json.dumps({"query": {"pages": {"7": {"title": "Volatilité", "extract":
-                                                         "La volatilité mesure la dispersion des rendements."}}}}).encode()
+            return json.dumps({"query": {"pages": {
+                "7": {"title": "Volatilité", "extract": "La volatilité mesure la dispersion des rendements d'un actif : "
+                                                        "plus le cours varie, plus le risque est grand."},
+                "8": {"title": "Stop (film)", "extract": "Stop est un film sorti en 1972."}}}}).encode()
         if "arxiv.org" in url:
             return ATOM
         raise AssertionError(url)
@@ -77,6 +79,7 @@ def test_a_deep_answer_uses_memory_web_and_other_ais_but_sends_only_the_question
     assert "volatilité" in r["sections"][0]["text"] and "s'accordent" in r["sections"][0]["note"]
     web = next(x for x in r["sections"] if x["title"].startswith("Sur le web"))
     assert web["items"][0]["url"].startswith("https://")
+    assert "Volatilité" in web["items"][0]["text"] and not any("film" in i["text"] for i in web["items"])   # hors sujet
     assert any("Awa" in i["text"] for i in next(x for x in r["sections"] if x["title"] == "Ce que dit ma mémoire")["items"])
     assert r["recommendations"][-1].startswith("Si cette réponse vous convient")
     kinds = [e["kind"] for e in adv.lib.entries()]
@@ -86,6 +89,17 @@ def test_a_deep_answer_uses_memory_web_and_other_ais_but_sends_only_the_question
     assert adv.answer("ma clé API est sk-abcdefghijklmnopqrstuvwxyz123456", {})["refused"]
     with pytest.raises(ValueError):
         adv.answer("  ", {})
+
+
+def test_the_adviser_says_when_the_web_does_not_answer(tmp_path):
+    adv = _advisor(tmp_path)
+
+    def cut(url):
+        raise OSError("réseau coupé")
+    adv.learner.fetch = cut
+    r = adv.answer("Comment la volatilité fixe-t-elle la distance du stop ?", {})
+    assert "web : 0 page(s) (Wikipédia (fr) sans réponse ; Wikipédia (en) sans réponse ; arXiv sans réponse)" in r["steps"]
+    assert "Sur le web (à vérifier)" not in [x["title"] for x in r["sections"]]
 
 
 def test_the_local_model_merges_everything_and_asks_its_questions(tmp_path, monkeypatch):
