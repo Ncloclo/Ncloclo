@@ -183,8 +183,8 @@ chaque jour en argent fictif, sur des jours que l'étude n'a jamais vus.
 - Un fichier est étudié s'il parle assez de trading (5 notions, ou 2 règles
   lisibles d'emblée).
 - Une étude à la fois, sur secteur seulement, avec au moins 1 Go de mémoire
-  libre, et pas pendant le repos du modèle local (`docs/MODELES.md`). Études et
-  cycles d'apprentissage vont chacun leur tour.
+  libre, et pas tant que le modèle local se repose ou qu'Ollama est fermé
+  (`docs/MODELES.md`). Études et cycles d'apprentissage vont chacun leur tour.
 - Une étude coupée ou incomplète est reprise, 3 essais au plus.
 - Rachelle passe d'abord : une lecture de fond rend le modèle local dès que
   vous posez une question, puis recommence (`docs/MODELES.md`).
@@ -280,7 +280,8 @@ est pleine, dix fois plus : il se repose alors (`docs/MODELES.md`).
 
 Ces essais ont corrigé, chacun avec son test :
 
-- une règle que l'auteur dit ne jamais suivre restait dans la stratégie rejouée ;
+- une règle que l'auteur dit ne jamais suivre restait dans la stratégie
+  rejouée ;
 - 24 alertes sur 44 disaient le contraire de la source (« je n'utilise pas de
   levier » donnait « Levier ») ;
 - une phrase coupée par Whisper, une énumération niée, une supposition

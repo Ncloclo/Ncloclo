@@ -304,7 +304,7 @@ d'une règle commune qui dise de quoi parle une question.
 | « C'est quoi un ETF ? » | une compagnie aérienne, ETF Airways | « Fonds négocié en bourse » |
 | « Comment se protéger contre l'inflation ? » | « Marché financier », comme pour toute question de finance | « Inflation » |
 
-- **Une seule règle**, désormais, pour vos documents, les actualités, le web,
+- **Une seule règle**, désormais, pour la bibliothèque, les actualités, le web,
   les vidéos et le Conseiller (`rachelle_pertinence.py`, mesurée sur la vraie
   Wikipédia : [`RACHELLE.md`](RACHELLE.md)).
 - **Deux questions de suite** : la seconde perdait la réponse du modèle local,
@@ -319,6 +319,16 @@ d'une règle commune qui dise de quoi parle une question.
   faites. Le bot redemande le lendemain, puis de moins en moins souvent.
 - **Rien n'est appris d'un moment.** Une réponse sur l'état du bot aurait pu
   entrer dans sa bibliothèque et ressortir des semaines plus tard.
+- **Une citation commence à la phrase qui répond**, au lieu du début du
+  passage. Sur 252 questions « C'est quoi… ? », 43 ont leur définition dans la
+  bibliothèque : elle ouvrait 5 réponses, elle en ouvre 42.
+- **Les liens des actualités étaient masqués.** Le garde-fou prenait 13 990
+  adresses sur 14 317 pour des clés. Le lien ne menait nulle part, et une
+  question qui trouvait une actualité n'allait plus à aucune IA en ligne.
+- **Ollama fermé n'est pas une panne du modèle.** Trois essais le mettaient à
+  l'écart un quart d'heure, même rouvert, et l'apprentissage usait les trois
+  lectures permises d'un document sans rien lire. Le bot dit maintenant
+  « ouvrez Ollama », attend, et s'en ressert dès qu'il rouvre.
 - Une erreur de Python s'affichait quand le web ne trouvait rien.
 
 ### Contrôle de types
@@ -332,16 +342,16 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 
 | Mesure | Avant | Après |
 | --- | --- | --- |
-| Modules Python | 178 | 195 |
-| Lignes (hors tests) | 74 522 | 76 354 |
-| Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 527 lignes |
+| Modules Python | 178 | 196 |
+| Lignes (hors tests) | 74 522 | 76 831 |
+| Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 578 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
 | Zones de code répété hors `v29` | 3 | 1 |
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 268 |
+| Fonctions de test | 1 208 | 1 287 |
 
 | Avant | Maintenant |
 | --- | --- |

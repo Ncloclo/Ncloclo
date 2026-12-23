@@ -290,8 +290,15 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
   et Conseiller. « Pourquoi le bot attend ? » citait le dessin animé « Satan
   attend ». Toucher à cette règle : faire passer `tests/test_rachelle_pertinence.py`,
   fait des vraies pages qui l'avaient trompée.
+- Comment elle le cite (23/12/2026) : `panel/rachelle_extraits.py`, sans marques
+  de mise en page, en commençant par la phrase qui répond ; « C'est quoi… ? » :
+  ce qui définit d'abord ; sinon l'actualité d'abord. Les adresses des sources
+  passent le garde-fou (`redact(texte, adresses)`) : presque toutes celles des
+  actualités ressemblent à une clé. Une IA n'en reçoit que le numéro.
 - Modèle local : une question à la fois (`modele_local.conversation`), la
-  suivante attend son tour.
+  suivante attend son tour. Ollama fermé (`modele_local.up`) est dit
+  (`modeles.LOCAL_DOWN`) et ne compte ni comme un échec du modèle, ni comme une
+  lecture perdue ; les lectures de fond attendent qu'il rouvre.
 - Une panne n'est pas « rien trouvé » : web injoignable ou plafond du jour,
   c'est dit, et la recherche ou le sujet du programme revient le lendemain.
 

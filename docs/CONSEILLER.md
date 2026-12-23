@@ -20,11 +20,12 @@ Choix du propriétaire, le même jour :
 
 1. **Mémoire**, sur ce PC : vos leçons, vos documents, ce que le bot a appris
    (bibliothèque de l'Atelier) et ce qu'il sait de son propre état (la même
-   base que Rachelle).
+   base que Rachelle). Un passage n'est cité que s'il parle du sujet, en
+   commençant par la phrase qui répond (la règle de Rachelle,
+   `docs/RACHELLE.md`).
 2. **Web** : Wikipédia (français puis anglais, par le lien entre les langues)
    et arXiv, sur le sujet de la question. Seules les pages qui en parlent sont
-   gardées (la règle de Rachelle, `docs/RACHELLE.md`) ; un site qui ne répond
-   pas est nommé.
+   gardées (la même règle) ; un site qui ne répond pas est nommé.
 3. **Autres IA** : chaque IA en ligne dont la clé et le prix sont déclarés
    (`TG_LLM_PRIX_CLAUDE=4/20`) reçoit la question ; Claude cherche aussi sur
    le web. Le budget du jour est partagé avec l'apprentissage continu
@@ -57,7 +58,7 @@ maintenant » :
 | Échec silencieux (`except` sans motif) | écrire le motif ou noter l'erreur |
 | Frontière critique (chaîne des ordres réels) | à examiner ; rien n'est préparé |
 | Adresse Internet non déclarée | la déclarer dans `cyber.ALLOWLIST` ou la retirer |
-| Fichiers à relire | installer l'outil de lecture manquant |
+| Fichiers à relire | la raison de chacun (outil à installer, Ollama à ouvrir), puis « Relire » dans l'Atelier |
 | Réussite aux exercices sous 60 % | leçons ou documents plus précis |
 | Fichiers modifiés hors commit | les garder par un commit ou les annuler |
 

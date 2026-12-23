@@ -44,7 +44,7 @@ Le diagnostic a utilisé 40 questions types, posées au panneau en marche.
    monnaies, météo, et 19 notions de trading. À « Pourquoi le bot attend ? »
    (ou « il n'achète rien », « il ne fait rien »…), elle dit d'abord ce qui le
    retient (bot arrêté, marché baissier, places prises), puis la règle. Un
-   passage de vos documents n'est cité que s'il parle du sujet de la question
+   passage de la bibliothèque n'est cité que s'il parle du sujet de la question
    (voir plus bas).
 2. **La réponse approfondie.** Quand la question le mérite, ses agents
    travaillent en même temps. L'itinéraire de chaque agent s'affiche sous la
@@ -65,7 +65,7 @@ Le **répartiteur** décide s'il faut approfondir :
 | --- | --- |
 | Faits du bot | la réponse immédiate, l'état du bot, la fiche des cryptos citées |
 | Cerveau du bot | les autres analyses du bot qui touchent la question (comité, règle, risque, veille…), transmises aux IA |
-| Vos documents | les passages de la bibliothèque de l'Atelier qui parlent du sujet de la question |
+| Votre bibliothèque | les passages de l'Atelier (vos documents, et ce que le bot a appris) qui parlent du sujet de la question |
 | Actualités | les articles chargés par le panneau qui parlent du sujet |
 | Web | Wikipédia en français, puis en anglais si aucune page française n'est celle du sujet ; arXiv pour une notion de finance quantitative. Un site qui ne répond pas est nommé, jamais présenté comme « rien de pertinent » |
 | Vidéos | YouTube : titre, chaîne et description, avec votre clé `YOUTUBE_API_KEY` ; aucune vidéo téléchargée |
@@ -79,7 +79,7 @@ Le **répartiteur** décide s'il faut approfondir :
 ### Le sujet d'une question, et ce qui en parle
 
 Une seule règle (`panel/rachelle_pertinence.py`, 23/12/2026) choisit tout ce
-que Rachelle cite : passages de vos documents, actualités, pages du web et
+que Rachelle cite : passages de la bibliothèque, actualités, pages du web et
 vidéos. Le Conseiller suit la même. Avant elle, « Pourquoi le bot attend ? »
 citait un dessin animé, « Satan attend », et « C'est quoi un ETF ? » la
 compagnie aérienne ETF Airways.
@@ -109,6 +109,32 @@ Ce résultat est celui d'après correction. Sur les 24 dernières questions,
 jamais vues avant, le premier essai donnait 18 bons résultats, 2 silences et
 4 pages trop générales ou homonymes, dont deux corrigées depuis.
 
+### Ce qu'elle en cite, et dans quel ordre
+
+Une citation commençait au début du passage : à « C'est quoi un ETF ? », on
+lisait « == Historique et vue d'ensemble », alors que la définition était deux
+phrases plus bas (`panel/rachelle_extraits.py`, 23/12/2026).
+
+- **« C'est quoi… ? »** : la citation commence à la phrase qui définit la
+  chose, et les sources qui la définissent passent d'abord.
+- **Une autre question** : la citation commence à la phrase qui en reprend le
+  plus de mots, et l'actualité passe d'abord.
+- **Sans marques de mise en page** : les titres sont écrits en clair.
+- **« L'essentiel »** ouvre une longue réponse avec ses deux premières phrases,
+  qui ne sont pas répétées plus bas. Sans aucune IA, c'est la définition
+  trouvée, avec le numéro de sa source.
+- **Les liens mènent à leur page.** Le garde-fou prenait presque toutes les
+  adresses des actualités (13 990 sur 14 317) pour des clés, et les masquait.
+  Celles des sources restent intactes ; une IA n'en reçoit que le numéro.
+
+Mesuré sur la vraie bibliothèque, avec 252 questions « C'est quoi… ? » qui y
+trouvent un passage, dont 43 une définition :
+
+| Questions dont… | Avant | Après |
+| --- | --- | --- |
+| la première citation définit la chose | 5 | 42 |
+| une citation montre des marques de mise en page | 176 | 0 |
+
 ### Ce que le vérificateur retire
 
 - un montant ou un pourcentage absent du dossier (chiffre inventé) ;
@@ -128,7 +154,9 @@ phrases sont fautives. Les secrets sont masqués.
   (4 500 caractères au plus pour 4 096 jetons de contexte). Il répond en
   600 jetons au plus, sans réflexion préalable. Sur ce PC, cela prend 1 à 4
   minutes. Il sert une question à la fois : la suivante attend son tour,
-  l'itinéraire le dit, et elle reçoit bien sa réponse.
+  l'itinéraire le dit, et elle reçoit bien sa réponse. Ollama fermé,
+  l'itinéraire dit de l'ouvrir, et Rachelle répond avec les faits du bot et les
+  sources ; rouvert, il sert dès la question suivante.
 - **IA en ligne** : seulement celles dont la clé est dans `.env` et qui ont
   réussi leur banc d'essai (`docs/MODELES.md`). Elles reçoivent un dossier de
   24 000 caractères au plus et répondent en 1 500 jetons. Claude peut aussi
@@ -191,7 +219,8 @@ Rien n'est appris dans ces cas :
 - **L'itinéraire** s'affiche sous la réponse immédiate : chaque agent, son
   état (en attente, au travail, fini, rien trouvé, non consulté et pourquoi,
   en échec) et sa durée. Il se replie quand la réponse approfondie arrive.
-- **La réponse approfondie** porte sa solidité. Elle se termine par :
+- **La réponse approfondie** porte sa solidité, et ce qui la fonde : ses
+  sources, les faits du bot, ou rien. Elle se termine par :
   - les sources numérotées, avec leurs liens ;
   - l'avis de chaque IA (retenue, écartée, non consultée) ;
   - les limites de la réponse.
