@@ -28,12 +28,14 @@ async function search(page, words) {
   await page.locator(".vid-form button").click();
 }
 
-test("Vidéos : chercher, lire au bon moment, garder un moment", async ({ page }) => {
+test("Vidéos : chercher, lire au bon moment, garder un moment", async ({ page }, info) => {
   const { seen, errors } = await visit(page);
   expect(seen).toEqual([]);                                   // ouvrir la page ne prévient personne
-  await search(page, "placer un stop");
+  // Les deux navigateurs de la CI partagent le panneau : des mots propres à chaque passage, comptés une fois.
+  const { left } = await (await page.request.get(BASE + "/api/videos")).json();
+  await search(page, `placer un stop ${info.project.name} ${info.retry} ${info.repeatEachIndex}`);
   await expect(page.locator(".vid-card")).toHaveCount(3);
-  await expect(page.locator(".vid-left")).toContainText("99 recherches restantes");
+  await expect(page.locator(".vid-left")).toContainText(`${left - 1} recherches restantes`);
   expect(seen.filter((u) => u.includes("embed"))).toEqual([]);  // pas de lecteur avant le clic
 
   await page.locator(".vid-card .vid-mark").first().click();
