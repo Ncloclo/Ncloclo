@@ -391,7 +391,15 @@ le risque ou les verrous du réel.
   refuse de démarrer, `BadSettings`). Un message nomme le réglage, jamais sa
   valeur. Avant, `TG_MAX_CAPITAL=1 000` valait « tout le compte », et
   `TG_MAX_TOTAL_RISK=6` 600 % de risque cumulé. `ENABLE_LIVE_TRADING` garde ses
-  mots d'origine : « oui » n'ouvre pas le réel.
+  mots d'origine : « oui » n'ouvre pas le réel. Le `.env` n'est lu qu'au
+  démarrage : le bot garde dans son état ce qu'il applique (`reglages.applied`,
+  sans clé), et « Réglages appliqués » (rapport, centre de sécurité) nomme ce
+  qui attend un ARRÊTER puis AUTO.
+- **Sources du savoir** : une source lue en plusieurs fois passe par
+  `savoir._each` (un refus ne coûte que sa part, dite « en partie » dans le
+  journal) et a son rang dans `recherche.SOURCES`. Reddit retiré le 24/12/2026 :
+  son `robots.txt` interdit toute lecture automatique, 1 429 refus sur 1 429. Ne
+  pas le remettre sans application déclarée chez lui.
 - **Fichiers d'état** : `autonomy.read_json` pour afficher seulement ;
   `read_to_rewrite` dès qu'on réécrit ensuite (un fichier abîmé est mis de côté
   en `.abime`) ; `read_strict` pour décider ; `write_json` ou `write_text` pour
@@ -405,8 +413,8 @@ le risque ou les verrous du réel.
   `friendly_error` pour un service avec clé ; jamais le texte brut de Python.
 - **Dossier des fichiers du bot** : `v29.FILES_DIR` (bases, états, `data_*`,
   `.env`) ; `v29.APP_DIR` est le programme (code, gabarits). Les essais ont leur
-  dossier et leurs réglages : un essai qui ouvre un fichier du bot échoue
-  (`tests/conftest.py`).
+  dossier et leurs réglages : un essai qui ouvre un fichier du bot, ou va sur
+  Internet, échoue (`tests/conftest.py`).
 - **Modules** : un métier par fichier, un nom importé de là où il est défini,
   aucun import en rond, aucune fonction de plus de 100 lignes hors `v29/` (trois
   exceptions voulues). Chaque module a sa ligne dans `docs/ARCHITECTURE.md`.

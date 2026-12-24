@@ -359,6 +359,19 @@ def build_guard_logger(log_file: str) -> logging.Logger:
 ENV_FILE = os.path.join(v29.FILES_DIR, ".env")
 
 
+def file_settings(path: Optional[str] = None) -> Optional[Dict[str, str]]:
+    """Le fichier .env tel qu'il est écrit maintenant : ce programme, lui, garde
+    les réglages lus à son lancement. None s'il n'y en a pas (Docker les donne
+    au lancement) ou s'il ne se lit pas."""
+    try:
+        from dotenv import dotenv_values
+
+        with open(path or ENV_FILE, encoding="utf-8") as fh:
+            return {k: v or "" for k, v in dotenv_values(stream=fh).items()}
+    except (ImportError, OSError, ValueError):
+        return None
+
+
 # Empreintes SHA-256 (irréversibles) des clés Binance exposées, montrées dans
 # une conversation ou une capture : le bot refuse de les enregistrer, et le
 # centre de sécurité signale celle qui serait encore en service. Aucune clé

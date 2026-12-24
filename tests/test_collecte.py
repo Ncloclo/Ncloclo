@@ -19,7 +19,7 @@ def quiet_texts(monkeypatch):
 
     def texts(memory, universe, held, now, watch_db=""):
         seen.update(universe=universe, held=held)
-        return {"read": {"presse": 4, "forum": 1}, "errors": seen.get("errors", [])}
+        return {"read": {"presse": 4, "forum": 1}, "errors": seen.get("errors", []), "partial": seen.get("partial", [])}
     monkeypatch.setattr(savoir, "collect", texts)
     return seen
 
@@ -31,14 +31,14 @@ def test_a_broken_source_is_said_and_never_stops_the_next_ones(quiet_texts):
     def breaks(memory, now, gcfg):
         yield "source B : début"
         raise OSError("page introuvable")
-    quiet_texts["errors"] = ["Reddit"]
+    quiet_texts.update(errors=["Hacker News"], partial=["StockTwits"])
     said = []
     collecte.collect(None, GCFG, ["btc"], NOW, said.append,
                      ((breaks, "source B illisible"), (works, "source A illisible")))
     assert said == ["2026-12-23 15:00:00 UTC source B : début",
                     "2026-12-23 15:00:00 UTC source B illisible : page introuvable",
                     "2026-12-23 15:00:00 UTC source A : 3 lignes",
-                    "2026-12-23 15:00:00 UTC lecture : 5 texte(s) ; en panne : Reddit"]
+                    "2026-12-23 15:00:00 UTC lecture : 5 texte(s) ; en panne : Hacker News ; en partie : StockTwits"]
     assert quiet_texts["universe"] == ["btc", "eth"] and quiet_texts["held"] == ["btc"]
 
 

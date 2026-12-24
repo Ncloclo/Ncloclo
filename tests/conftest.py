@@ -33,7 +33,7 @@ for _name in [n for n in os.environ if reglages.setting(n) or n in v29.ENV_DOC]:
     del os.environ[_name]                               # placés par VS Code (python.terminal.useEnvFile)
 
 BOT_FILES = re.compile(r"data_\w+|trendguard[_.](?!\w+\.py$).+|\.env|rapports|sauvegardes|rejeu_trendguard\.html")
-_opened = []
+_refused = []
 
 
 def bot_file(path):
@@ -52,12 +52,23 @@ def bot_file(path):
     return name if BOT_FILES.fullmatch(name.split(os.sep)[0]) else ""
 
 
+def outside(event, args):
+    """La machine hors de ce PC qu'un essai cherche à joindre, ou ""."""
+    host = args[0] if event == "socket.getaddrinfo" else args[1][0] if isinstance(args[1], tuple) and args[1] else ""
+    host = os.fsdecode(host) if isinstance(host, bytes) else str(host or "")
+    return "" if host.startswith(("127.", "0.0.0.0", "::", "localhost")) else host
+
+
 def _guard(event, args):
-    """Refuse, et retient, l'ouverture d'un fichier du bot par un essai."""
+    """Refuse, et retient, l'ouverture d'un fichier du bot par un essai, ou sa
+    sortie sur Internet (le site change, tombe ou limite : l'essai aussi)."""
     if event in ("open", "sqlite3.connect", "os.remove", "os.rename", "os.mkdir", "os.scandir", "os.listdir"):
         for name in filter(None, map(bot_file, args[:2] if event == "os.rename" else args[:1])):
-            _opened.append(name)
+            _refused.append(name)
             raise RuntimeError(f"un essai ouvre un fichier du bot : {name}")
+    elif event in ("socket.getaddrinfo", "socket.connect") and outside(event, args):
+        _refused.append(outside(event, args))
+        raise OSError(f"un essai va sur Internet : {outside(event, args)}")
 
 
 sys.addaudithook(_guard)
@@ -86,12 +97,12 @@ def _exchange_clock_reset():
 
 
 @pytest.fixture(autouse=True)
-def _never_the_files_of_the_bot():
-    """Un essai qui ouvre un fichier du bot échoue, même si le code essayé a
-    avalé le refus."""
-    _opened.clear()
+def _alone():
+    """Un essai qui ouvre un fichier du bot, ou va sur Internet, échoue, même
+    si le code essayé a avalé le refus."""
+    _refused.clear()
     yield
-    assert not _opened, f"cet essai ouvre des fichiers du bot : {sorted(set(_opened))}"
+    assert not _refused, f"cet essai ouvre des fichiers du bot ou va sur Internet : {sorted(set(_refused))}"
 
 
 @pytest.fixture(autouse=True)

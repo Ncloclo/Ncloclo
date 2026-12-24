@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from . import audit, chantiers, contrats, controle, cyber, jumeau, perception, porte_examen, uptime
-from .contrats_base import readiness_band
+from .contrats_base import READINESS_FR, readiness_band
 from .contrats_rapports import GovernanceReport
 from .texte import fr, jour
 
@@ -170,6 +170,7 @@ GATES = ("FUNCTIONAL", "CONTRACT", "SECURITY", "PERFORMANCE", "RELIABILITY", "DA
 GATE_FR = {"FUNCTIONAL": "fonctionnel", "CONTRACT": "contrats", "SECURITY": "sécurité", "PERFORMANCE": "performance",
            "RELIABILITY": "fiabilité", "DATA_INTEGRITY": "intégrité des données", "OBSERVABILITY": "observabilité",
            "FAILURE_RECOVERY": "reprise après panne", "REPRODUCIBILITY": "reproductibilité", "GOVERNANCE": "gouvernance"}
+RESULT_FR = {"PASS": "conforme", "FAIL": "non conforme", "WAIVED": "non jugée"}
 P0 = ("CONTRACT", "SECURITY", "DATA_INTEGRITY", "GOVERNANCE")
 AVAILABILITY_TARGET = 99.0
 BROAD = {"Exception", "BaseException"}
@@ -404,10 +405,11 @@ def describe(r: Dict[str, Any]) -> str:
     """Une phrase : note, portes, écarts."""
     rd, g = r["readiness"], r["gates"]
     fails = [GATE_FR[k] for k, (res, _d) in g.items() if res == "FAIL"]
-    return (f"{rd['status']} ({fr(rd['score'], '.0f')}/100) ; portes de qualité : "
-            f"{sum(v[0] == 'PASS' for v in g.values())} PASS, {len(fails)} FAIL"
-            + (f" ({', '.join(fails)})" if fails else "") + f", {sum(v[0] == 'WAIVED' for v in g.values())} WAIVED ; "
-            f"RACI : {len(r['raci']['problems'])} écart(s) ; contournements : {r['boundaries']['bypasses']}")
+    return (f"{READINESS_FR[rd['status']]} ({fr(rd['score'], '.0f')}/100) ; portes de qualité : "
+            f"{sum(v[0] == 'PASS' for v in g.values())} conforme(s), {len(fails)} non conforme(s)"
+            + (f" ({', '.join(fails)})" if fails else "")
+            + f", {sum(v[0] == 'WAIVED' for v in g.values())} non jugée(s) ; "
+            f"responsabilités : {len(r['raci']['problems'])} écart(s) ; contournements : {r['boundaries']['bypasses']}")
 
 
 def render(r: Dict[str, Any]) -> str:
@@ -417,12 +419,12 @@ def render(r: Dict[str, Any]) -> str:
     lines = ["# Gouvernance de l'architecture", "",
              f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py gouvernance` (documents transverses du prompt "
              "maître, [`GOUVERNANCE.md`](GOUVERNANCE.md)). Lecture seule.", "",
-             f"- **{rd['status']}** ; note {fr(rd['score'], '.0f')}/100" + (f" ; P0 en échec : {', '.join(rd['p0'])}"
-                                                                          if rd["p0"] else "") + ".",
+             f"- **{READINESS_FR[rd['status']]}** ({rd['status']}) ; note {fr(rd['score'], '.0f')}/100"
+             + (f" ; P0 en échec : {', '.join(rd['p0'])}" if rd["p0"] else "") + ".",
              f"- {describe(r)}."]
     lines += ["", "## Les dix portes de qualité", "", "| Porte | P0 | résultat | preuve |", "| --- | --- | --- | --- |"]
     for k, (res, d) in r["gates"].items():
-        lines.append(f"| {GATE_FR[k]} | {'oui' if k in P0 else 'non'} | {res} | {d} |")
+        lines.append(f"| {GATE_FR[k]} | {'oui' if k in P0 else 'non'} | {RESULT_FR[res]} | {d} |")
     lines += ["", "## RACI normalisée (un seul responsable par responsabilité)", "",
               "| Plan | responsabilité | A | R | C | I |", "| --- | --- | --- | --- | --- | --- |"]
 

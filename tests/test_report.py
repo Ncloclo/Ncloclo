@@ -167,17 +167,33 @@ def test_windows_checks_read_only():
     assert rps.check_windows(rp.Deps(run=run, platform="linux")) == []
 
 
-def test_antivirus_signature_age_unknown_is_not_a_number_of_days():
-    """Defender éteint (un autre antivirus, souvent) renvoie 65535 : l'âge
-    des signatures est inconnu, pas « 65535 jour(s) »."""
-    class Off(FakeRun):
+@pytest.mark.parametrize("defender, others, ok, detail, todo", [
+    ("True|1", None, True, "Microsoft Defender actif, signatures de 1 jour(s)", ""),
+    ("True|65535", None, True, "Microsoft Defender actif, âge des signatures inconnu", ""),     # pas « 65535 jour(s) »
+    ("True|30", None, False, "Microsoft Defender actif, signatures de 30 jour(s)", "Mettez à jour Microsoft Defender"),
+    # Un autre antivirus éteint Defender : rien à corriger, et surtout pas « réactivez Defender ».
+    ("False|65535", "Windows Defender|393472\nAutre Antivirus|266240", True, "Autre Antivirus actif, signatures à jour", ""),
+    ("False|65535", "Autre Antivirus|266256", False, "Autre Antivirus actif, signatures périmées", "Mettez à jour Autre Antivirus"),
+    ("False|65535", "Windows Defender|393472\nAutre Antivirus|262144", False,
+     "Microsoft Defender INACTIF, aucun autre antivirus actif", "Activez la protection"),
+    (None, "Autre Antivirus|266240", True, "Autre Antivirus actif, signatures à jour", ""),
+    (None, None, None, "état inconnu", "")])
+def test_the_antivirus_in_service_is_the_one_that_counts(defender, others, ok, detail, todo):
+    class Windows(FakeRun):
         def __call__(self, cmd, cwd=None, env=None, **kw):
-            if cmd[0] == "powershell" and "MpComputerStatus" in cmd[-1]:
-                self.calls.append(cmd)
-                return proc("False|65535")
+            for word, said in (("MpComputerStatus", defender), ("AntiVirusProduct", others)):
+                if cmd[0] == "powershell" and word in cmd[-1]:
+                    return proc(said or "", 0 if said else 1)
             return super().__call__(cmd, cwd=cwd, env=env, **kw)
-    av = {c["label"]: c for c in rps.check_windows(rp.Deps(run=Off(), platform="win32"))}["Antivirus"]
-    assert av["ok"] is False and "65535" not in av["detail"] and "âge des signatures inconnu" in av["detail"]
+    av = {c["label"]: c for c in rps.check_windows(rp.Deps(run=Windows(), platform="win32"))}["Antivirus"]
+    assert (av["ok"], av["detail"]) == (ok, detail) and av["reco"].startswith(todo) and bool(av["reco"]) is bool(todo)
+
+
+def test_the_advice_on_a_rejected_ai_model_fits_the_model():
+    row = {"label": "Modèle local", "kind": "LOCAL", "status": "DEGRADED"}
+    assert "ouvrez Ollama" in rph._model_advice(row) and "clé" not in rph._model_advice(row)
+    assert "vérifiez sa clé" in rph._model_advice({**row, "label": "Claude", "kind": "CLOUD"})
+    assert "modeles banc" in rph._model_advice({**row, "status": "BLOCKED"})
 
 
 def test_power_check_on_a_desktop_without_lid():

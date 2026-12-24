@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import pathlib
+import socket
 import threading
 import time
 from datetime import date, datetime, timezone
@@ -396,4 +397,16 @@ def test_no_test_touches_the_files_of_the_bot():
     assert not any(map(conftest.bot_file, (":memory:", 3, os.path.join(v29.FILES_DIR, "trendguard_paper.db"))))
     with pytest.raises(RuntimeError, match="fichier du bot"):
         open(os.path.join(root, ".env"), encoding="utf-8")
-    conftest._opened.clear()                        # ce refus-là était voulu
+    conftest._refused.clear()                       # ce refus-là était voulu
+
+
+def test_no_test_goes_on_the_internet():
+    """Le 24/12/2026, un essai de l'Atelier téléchargeait 21 historiques chez
+    Binance : il échouait sans réseau, et personne ne le voyait."""
+    with pytest.raises(OSError, match="va sur Internet : data-api.binance.vision"):
+        socket.create_connection(("data-api.binance.vision", 443), timeout=1)
+    assert conftest._refused == ["data-api.binance.vision"]
+    conftest._refused.clear()                       # ce refus-là était voulu
+    assert conftest.outside("socket.connect", (None, ("203.0.113.7", 443))) == "203.0.113.7"
+    for here in (("127.0.0.1", 80), ("::1", 80, 0, 0), ("localhost", 80), "/tmp/prise"):
+        assert conftest.outside("socket.connect", (None, here)) == ""

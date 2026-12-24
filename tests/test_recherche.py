@@ -21,7 +21,7 @@ NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 def _db(tmp_path, bilan=None, views=(), last=None):
     path = str(tmp_path / "savoir.db")
     m = savoir.Memory(path)
-    for family, age_h in (last or {"Presse spécialisée": 2, "Reddit": 1, "StockTwits": 30}).items():
+    for family, age_h in (last or {"Presse spécialisée": 2, "Hacker News": 1, "StockTwits": 30}).items():
         m.conn.execute("INSERT INTO docs (id, ts, day, family, kind, source, title, url, assets, tone) "
                        "VALUES (?,?,?,?,?,?,?,?,?,?)", (family, NOW.timestamp() - age_h * 3600, "2026-10-09", family,
                                                          "presse", family, "titre", "", "", 0.0))
@@ -36,31 +36,32 @@ def _db(tmp_path, bilan=None, views=(), last=None):
 
 def test_every_source_has_its_rank_trust_and_validity(tmp_path):
     bilan = {"scores": [{"source": "Presse spécialisée", "verdict": "fiable", "weeks": 25, "edge": 0.05},
-                        {"source": "Reddit", "verdict": "hasard", "weeks": 22, "edge": 0.0}]}
+                        {"source": "Hacker News", "verdict": "hasard", "weeks": 22, "edge": 0.0}]}
     sv = recherche._savoir_rows(_db(tmp_path, bilan))
     srcs = {s["name"]: s for s in recherche.sources({"last_cycle_ts": NOW.timestamp() - 60,
                                                      "last_watch_day": "2026-10-08"}, sv, NOW)}
     assert set(srcs) == set(recherche.SOURCES)                           # aucune source inventée
-    assert set(recherche.SAVOIR_FAMILIES) <= set(srcs)
-    assert srcs["Annonces de Binance"]["level"] == 1 and srcs["Reddit"]["level"] == 4
-    assert srcs["Presse spécialisée"]["trust"] > srcs["Reddit"]["trust"] > 0
-    assert srcs["StockTwits"]["fresh"] is False and srcs["Reddit"]["fresh"] is True    # 30 h pour 6 h permises
-    assert srcs["Hacker News"]["age_h"] is None and srcs["Bougies de Binance"]["fresh"]
+    assert {name for name, _read in savoir.READERS} <= set(srcs)          # aucune source lue sans son rang
+    assert srcs["Annonces de Binance"]["level"] == 1 and srcs["Hacker News"]["level"] == 4
+    assert srcs["Presse spécialisée"]["trust"] > srcs["Hacker News"]["trust"] > 0
+    assert srcs["StockTwits"]["fresh"] is False and srcs["Hacker News"]["fresh"] is True    # 30 h pour 6 h permises
+    assert srcs["Investing.com"]["age_h"] is None and srcs["Bougies de Binance"]["fresh"]
     assert recherche.trust(1, "fiable", 0.5, 24) == 100.0 and recherche.trust(4, "trompeuse", None, 24) == 14.0
 
 
 def test_aggregators_are_not_extra_confirmations():
-    assert recherche.independent(["Presse spécialisée", "Google Actualités", "Reddit", "Bing Actualités"]) == [
-        "Presse spécialisée", "Reddit"]
+    assert recherche.independent(["Presse spécialisée", "Google Actualités", "Hacker News", "Bing Actualités"]) == [
+        "Presse spécialisée", "Hacker News"]
+    assert recherche.independent(["Google Actualités", "Investing.com"]) == ["Investing.com"]
     assert recherche.independent(["Google Actualités"]) == ["Google Actualités"]     # seul, il compte
 
 
 def test_contradictions_and_verdicts(tmp_path):
     bilan = {"proven": ["Presse spécialisée"],
              "holds": {"eth": {"value": -0.7, "sources": ["Presse spécialisée"]},
-                       "sol": {"value": -0.6, "sources": ["Reddit"]}}}
+                       "sol": {"value": -0.6, "sources": ["Hacker News"]}}}
     views = [("2026-10-09", "Presse spécialisée", "btc", 0.5), ("2026-10-09", "Google Actualités", "btc", 0.4),
-             ("2026-10-09", "Reddit", "btc", -0.6), ("2026-10-09", "StockTwits", "eth", 0.1)]
+             ("2026-10-09", "Hacker News", "btc", -0.6), ("2026-10-09", "StockTwits", "eth", 0.1)]
     sv = recherche._savoir_rows(_db(tmp_path, bilan, views))
     state = {"vetoes": {"luna": {"until": "2026-12-31", "reason": "retrait"}, "old": {"until": "2026-01-01"}}}
     cl = {c["claim"]: c for c in recherche.claims(state, sv, NOW)}
@@ -70,7 +71,7 @@ def test_contradictions_and_verdicts(tmp_path):
     assert cl["SOL nettement en baisse cette semaine"]["verdict"] == "UNCERTAIN"
     assert all(c["evidence"] for c in cl.values())                        # aucune affirmation sans preuve
     co = recherche.contradictions(sv)
-    assert [c["asset"] for c in co] == ["btc"] and co[0]["up"] == ["Presse spécialisée"] and co[0]["down"] == ["Reddit"]
+    assert [c["asset"] for c in co] == ["btc"] and co[0]["up"] == ["Presse spécialisée"] and co[0]["down"] == ["Hacker News"]
 
 
 def test_only_an_official_source_can_block_a_buy():

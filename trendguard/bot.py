@@ -38,6 +38,7 @@ from . import (
     postmortem,
     qualite,
     regimes,
+    reglages,
     risque,
     savoir,
     stress,
@@ -202,6 +203,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                 self.notifier(f"🛑 {msg}", critical=True, dedup_key="tg-foreign")
                 return False
         self._capital_basis()
+        self.state["reglages"] = reglages.applied(os.environ)
         self._save_state()
         n_pos = len(self._holdings())
         self.logger.info(f"[BOOT] TrendGuard {self.g.run_mode.upper()} — "

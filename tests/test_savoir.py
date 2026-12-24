@@ -12,7 +12,7 @@ import pytest
 from test_market_watch import _run
 
 from test_trendguard import DAY, N_DAYS, SIM_FROM, make_bot, synthetic_market
-from trendguard import savoir
+from trendguard import cyber, savoir
 
 NOW = datetime(2026, 10, 1, 12, 0, tzinfo=timezone.utc)
 UNIVERSE = ["btc", "eth", "aave", "ltc", "xrp"]
@@ -43,12 +43,6 @@ RSS = b"""<?xml version="1.0"?><rss><channel>
 <pubDate>Thu, 01 Oct 2026 08:00:00 GMT</pubDate></item>
 </channel></rss>"""
 
-ATOM = b"""<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom">
-<entry><title>Litecoin is about to crash, sell now</title><link href="https://www.reddit.com/r/x/1"/>
-<updated>2026-10-01T07:00:00+00:00</updated></entry>
-<entry><title>Daily discussion</title><link href="https://www.reddit.com/r/x/2"/>
-<updated>2026-10-01T06:00:00+00:00</updated></entry></feed>"""
-
 
 def _stocktwits(bull, bear, other=0):
     msgs = ([{"entities": {"sentiment": {"basic": "Bullish"}}}] * bull
@@ -67,8 +61,6 @@ def fake_internet(calls=None, broken=()):
             calls.append(url)
         if any(b in url for b in broken):
             raise OSError("réseau coupé")
-        if "reddit.com" in url:
-            return ATOM
         if "hn.algolia.com" in url:
             return json.dumps({"hits": [{"title": "Ethereum upgrade approved", "objectID": "42",
                                          "created_at_i": int(NOW.timestamp()) - 3600}]}).encode()
@@ -91,7 +83,6 @@ def test_collect_reads_every_family_and_keeps_knowledge(memory, tmp_path):
     day = NOW.date().isoformat()
     views = memory.views_of(day)
     assert views["Presse spécialisée"]["btc"] == 1.0 and views["Presse spécialisée"]["aave"] == -1.0
-    assert views["Reddit"]["ltc"] == -1.0
     assert views["Hacker News"]["eth"] == 1.0
     assert views["StockTwits"]["btc"] == 0.6                    # (8 − 2) / 10 marqués
     assert "aave" not in views["StockTwits"]                    # moins de 5 messages marqués : pas d'avis
@@ -106,22 +97,36 @@ def test_collect_reads_every_family_and_keeps_knowledge(memory, tmp_path):
     assert not any("limit=0" in u for u in calls)
     # Les textes déjà lus ne sont pas comptés deux fois ; les relevés horaires, si.
     c = memory.counts(day)
-    assert c["docs"] == 4 * 3 + 2 + 1 + 2 + 2 + 1 and c["sources"] == 9   # presse, Investing.com, moteurs, Reddit, HN, StockTwits, tendances, F&G
-    # Reddit : un forum par lecture, à tour de rôle (Reddit limite les lectures sans compte).
-    assert sum("reddit.com" in u for u in calls) == 1
+    assert c["docs"] == 4 * 3 + 1 + 2 + 2 + 1 and c["sources"] == 8       # presse, Investing.com, moteurs, HN, StockTwits, tendances, F&G
     assert sum("stocktwits" in u for u in calls) == len(UNIVERSE)
+    # Reddit interdit toute lecture automatique (robots.txt) : jamais demandé.
+    assert not any("reddit" in u for u in calls) and "www.reddit.com" not in cyber.ALLOWLIST
 
 
 def test_a_broken_source_never_stops_the_others(memory):
-    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(broken=("stocktwits", "reddit")))
-    assert set(run["errors"]) == {"StockTwits", "Reddit"} and "réseau coupé" in run["errors"]["Reddit"]
-    assert run["read"]["Presse spécialisée"] == 9                  # 3 flux de 3 articles
+    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(broken=("stocktwits", "algolia")))
+    assert set(run["errors"]) == {"StockTwits", "Hacker News"} and "réseau coupé" in run["errors"]["Hacker News"]
+    assert run["read"]["Presse spécialisée"] == 9 and not run["partial"]       # 3 flux de 3 articles
     assert memory.get("last_run")["errors"] == run["errors"]
     from trendguard import market_watch as mw
     assert "limite de lecture ou blocage" in mw.site_error(mw.HttpError(403, "Forbidden"))
     # La page Veille ajoute « (nouvel essai à la prochaine lecture) » : pas deux fois.
     assert all("nouvel essai" not in mw.site_error(mw.HttpError(code, ""))
                for code in (401, 403, 404, 429))
+
+
+def test_one_refused_crypto_costs_only_its_own_reading(memory):
+    """StockTwits refuse une requête de temps en temps : elle emportait les
+    cinq autres relevés du passage (31 lectures sur 74 le 23/12/2026)."""
+    internet = fake_internet()
+
+    def fetch(url):
+        if "stocktwits" in url and "/BTC.X" not in url:
+            raise OSError("refusé")
+        return internet(url)
+    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fetch)
+    assert memory.views_of(NOW.date().isoformat())["StockTwits"]["btc"] == 0.6 and not run["errors"]
+    assert list(run["partial"]) == ["StockTwits"] and "refusé" in run["partial"]["StockTwits"]      # gardé, et dit
 
 
 def test_old_texts_are_pruned_but_views_are_kept(memory):
@@ -298,7 +303,7 @@ def test_panel_and_report_read_the_knowledge_core(memory, tmp_path):
     g = tg.GuardConfig(run_mode="paper", db_file=str(tmp_path / "tg.db"), log_file=str(tmp_path / "tg.log"),
                        lock_file=str(tmp_path / "tg.lock"), savoir=True, savoir_db=memory.path)
     view = BotData(g, market=None).savoir()
-    assert view["counts"]["docs"] > 0 and view["last_run"]["read"]["Reddit"] == 2
+    assert view["counts"]["docs"] > 0 and view["last_run"]["read"]["Hacker News"] == 2
     assert {s["source"] for s in view["bilan"]["scores"]} >= {"Optimiste", "Fear & Greed"}
     check = report_health.knowledge_check(g)
     assert check[0]["label"] == "Noyau de savoir" and check[0]["ok"] is None
@@ -319,7 +324,6 @@ def test_investing_com_is_read_by_its_public_feeds_only(memory):
     assert memory.views_of(NOW.date().isoformat())["Investing.com"]["btc"] == 1.0
     down = savoir.collect(memory, UNIVERSE, [], NOW + timedelta(hours=2), fetch=fake_internet(broken=("investing.com",)))
     assert "Investing.com" in down["errors"]
-    from trendguard import cyber
     assert "www.investing.com" in cyber.ALLOWLIST and "www.tradingview.com" not in cyber.ALLOWLIST
 
 
@@ -330,6 +334,7 @@ def test_one_press_feed_down_does_not_silence_the_press(memory):
     first = mw.FEEDS[0][1].split("/")[2]
     run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(broken=(first,)))
     assert "Presse spécialisée" not in run["errors"] and run["read"]["Presse spécialisée"] == 6
+    assert list(run["partial"]) == ["Presse spécialisée"]
     hosts = tuple(u.split("/")[2] for _n, u in mw.FEEDS)
     down = savoir.collect(memory, UNIVERSE, [], NOW + timedelta(hours=2), fetch=fake_internet(broken=hosts))
     assert "Presse spécialisée" in down["errors"]

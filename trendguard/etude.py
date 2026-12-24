@@ -31,6 +31,7 @@ import v29
 from . import autonomy, greffes, modeles, systeme
 from . import market_watch as mw
 from .commun import strict_json
+from .config import LIVE_UNIVERSE_DEFAULT
 from .etude_agents import VERSION, Removed, Study, lesson_name, on_battery
 from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
 from .etude_carnet import SUFFIX
@@ -61,9 +62,13 @@ def busy_pc() -> str:
     return ""
 
 
-def load_recent() -> Prices:
-    """L'historique à jour du bot (data_evolution), lu sans être rafraîchi."""
-    return load_market(os.path.join(v29.FILES_DIR, "data_evolution"))
+def load_recent() -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
+    """L'historique à jour du bot (data_evolution), lu sans être rafraîchi ni
+    téléchargé : s'il manque une crypto, (None, None), et le suivi attend."""
+    cache = os.path.join(v29.FILES_DIR, "data_evolution")
+    if not all(os.path.exists(os.path.join(cache, f"{a.lower()}.csv")) for a in LIVE_UNIVERSE_DEFAULT):
+        return None, None
+    return load_market(cache)
 
 
 def passed(rep: Dict[str, Any]) -> bool:

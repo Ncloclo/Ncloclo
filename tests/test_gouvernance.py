@@ -4,21 +4,24 @@ vérité par donnée, frontières critiques vérifiées dans le code, zéro éch
 silencieux, dix portes de qualité, note et son contrat."""
 
 import dataclasses
+import re
 from datetime import datetime, timezone
 
 import pytest
 
 from panel import rachelle_sujets
 from trendguard import (
+    acceptation,
     contrats,
     contrats_rapports,
+    controle,
     gouvernance,
     perception,
     porte_examen,
     report_health,
 )
 from trendguard.config import GuardConfig
-from trendguard.contrats_base import ContractError
+from trendguard.contrats_base import READINESS_FR, ContractError
 from trendguard.contrats_rapports import GovernanceReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
@@ -144,8 +147,13 @@ def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
     r = rachelle_sujets.local_answer("qui est responsable de quoi dans le bot", {})["answer"]
     assert "Gouvernance" in r and "un seul responsable" in r and "je n'agis pas" in r
     g = _g(tmp_path)
-    line = next(x for x in report_health.analysis_checks(g, {}) if x["label"] == "Gouvernance")
-    assert "portes de qualité" in line["detail"]
+    lines = report_health.analysis_checks(g, {})
+    line = next(x for x in lines if x["label"] == "Gouvernance")
+    assert "portes de qualité" in line["detail"] and "non jugée(s)" in line["detail"]
+    codes = {*READINESS_FR, *contrats_rapports.GATE_RESULTS, *controle.STATUS_FR, *acceptation.BAND_FR,
+             *acceptation.STATUS_FR}
+    shown = {(x["label"], w) for x in lines for w in re.findall(r"[A-Z_]{4,}", x["detail"]) if w in codes}
+    assert not shown, f"codes anglais dans le rapport : {shown}"
     from trendguard import config, systeme
     monkeypatch.setattr(config, "load_guard_config_from_env", lambda: g)
     monkeypatch.setattr(systeme, "read_state", lambda path: {})

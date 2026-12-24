@@ -10,11 +10,11 @@ avec le même capital que le paper. Code : `trendguard/libre.py`.
 
 ## Ce qu'il fait, chaque jour à la décision de 00:02
 
-1. **Il apprend, vite.** Chaque source du noyau de savoir (presse, Google et
-   Bing Actualités, Reddit, Hacker News, StockTwits, tendances CoinGecko,
-   Fear & Greed, IA quand des clés sont enregistrées) gagne du poids quand son
-   avis de la veille a vu juste sur le cours du jour, en perd sinon. Aucune
-   période de preuve : il apprend dès le premier jour.
+1. **Il apprend, vite.** Chaque source du noyau de savoir (presse,
+   Investing.com, Google et Bing Actualités, Hacker News, StockTwits, tendances
+   CoinGecko, Fear & Greed, IA quand des clés sont enregistrées) gagne du poids
+   quand son avis de la veille a vu juste sur le cours du jour, en perd sinon.
+   Aucune période de preuve : il apprend dès le premier jour.
 2. **Il se fait son propre avis** sur chaque crypto : les avis du jour de
    toutes les sources, pondérés par ce qu'il a appris d'elles.
 3. **Il agit seul.** Il vend une crypto vue en baisse ou dont la perte
@@ -41,7 +41,7 @@ laquelle des deux façons de faire gagne le plus. Pour l'arrêter :
 
 | Demande | Pourquoi non |
 | --- | --- |
-| Lire Internet chaque seconde | les sites bloquent ceux qui lisent trop vite (Reddit l'a fait pendant les essais) et leurs règles l'interdisent ; le bot lit désormais toutes les 15 minutes, le plus souvent qu'ils tolèrent |
+| Lire Internet chaque seconde | les sites bloquent ceux qui lisent trop vite et leurs règles l'interdisent ; le bot lit désormais toutes les 15 minutes, le plus souvent qu'ils tolèrent |
 | Web profond, dark web, proxy Tor | rien d'utile au trading et un vrai danger pour le PC qui garde vos clés : logiciels malveillants, contenus illégaux, arnaques |
 | Fusion avec Kali Linux | Kali sert à tester la sécurité des systèmes informatiques, pas à trader ; rien à y gagner pour le bot |
 | Entraîner son propre modèle d'IA | il faudrait des cartes graphiques et des téraoctets de données ; ce PC a 16 Go de mémoire et peu de place sur son disque. Le bot interroge plutôt les IA existantes (Claude, GPT, Gemini, DeepSeek, Grok…), dès que leurs clés sont enregistrées |

@@ -26,6 +26,9 @@ from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
 
 import v29
 
+from .config import LIVE_UNIVERSE_DEFAULT
+from .texte import fr
+
 
 class Setting(NamedTuple):
     """Un réglage : sa valeur par défaut, dont le type dit comment il se lit
@@ -196,6 +199,11 @@ BY_NAME: Dict[str, Setting] = {name: s for _family, rows in SETTINGS for name, s
 OURS = re.compile(r"(TG|PANEL|BINANCE|SMTP|TELEGRAM|WHATSAPP|TWILIO|CALLMEBOT|ALERT|MT5|ALPACA|CCXT|VEILLE)_")
 # « VEILLE_MODEL_<IA> » décrit un réglage par IA : VEILLE_MODEL_GROK, VEILLE_MODEL_CLAUDE…
 _FAMILIES = [(re.compile(re.sub(r"<\w+>", "[A-Z0-9]+", name)), s) for name, s in BY_NAME.items() if "<" in name]
+# Ce que le bot lit à son démarrage, et là seulement (les autres familles servent au panneau et aux commandes). Sans ses
+# clés : elles ne quittent jamais le .env.
+OF_THE_BOT = tuple(name for family, rows in SETTINGS if family in (
+    "Mode et argent réel", "Portefeuille et risque", "Argent fictif (paper)", "Votre pays et votre monnaie", "Autonomie",
+    "Veille et noyau de savoir") for name in rows if name not in ("BINANCE_API_KEY", "BINANCE_API_SECRET"))
 
 
 def setting(name: str) -> Optional[Setting]:
@@ -241,6 +249,47 @@ def spending_limit(env: Mapping[str, str], name: str, default: Optional[str]) ->
         return max(Decimal(f"{v29.read_number(raw):.12g}"), Decimal(0))
     except ValueError:
         return Decimal(0)
+
+
+def value(name: str, raw: Optional[str]) -> Any:
+    """La valeur que ce texte donne à un réglage du bot, la même pour « 0.4 »
+    et « 0,40 », « oui » et « true » ; vide : celle par défaut ; illisible : le
+    texte lui-même."""
+    s, text = BY_NAME[name], (raw or "").strip()
+    if name == "TG_UNIVERSE":
+        return sorted({x.strip().upper() for x in text.split(",") if x.strip()} or LIVE_UNIVERSE_DEFAULT)
+    if not text or not readable(s, text):
+        return text or s.default
+    if isinstance(s.default, bool):
+        return v29.yes_no(text)
+    if isinstance(s.default, (int, float)):
+        return v29.read_number(text)
+    return text.lower() if s.choices else text
+
+
+def applied(env: Mapping[str, str]) -> Dict[str, Any]:
+    """Les réglages du bot, lus dans l'environnement d'un programme ou dans le
+    fichier .env. Le bot garde les siens dans son état : lui seul sait ce qu'il
+    applique."""
+    return {name: value(name, env.get(name)) for name in OF_THE_BOT}
+
+
+def late(used: Mapping[str, Any], wanted: Mapping[str, Any]) -> List[str]:
+    """Les réglages appliqués qui ne sont pas ceux demandés :
+    « TG_PAPER_CAPITAL (200 au lieu de 500) »."""
+    def told(v: Any) -> str:
+        if isinstance(v, bool):
+            return "oui" if v else "non"
+        if isinstance(v, (int, float)):
+            return fr(v, ",.10g")
+        return f"{len(v)} cryptos" if isinstance(v, list) else str(v) or "vide"
+
+    out = []
+    for name in OF_THE_BOT:
+        if name in used and used[name] != wanted[name]:
+            now, then = told(used[name]), told(wanted[name])
+            out.append(f"{name} ({now} au lieu de {then})" if now != then else name)
+    return out
 
 
 def show() -> int:

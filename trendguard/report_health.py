@@ -51,6 +51,7 @@ from . import (
     savoir,
     sre,
 )
+from .config import file_settings
 from .systeme import (
     Check,
     Deps,
@@ -256,6 +257,27 @@ def settings_check(env: Mapping[str, str]) -> Check:
                "tous lus comme vous les avez écrits" if not bad else " ; ".join(bad),
                "" if not bad else "Corrigez ces réglages dans le fichier .env (liste et valeurs possibles : "
                                   "python trendguard_bot.py docs), puis relancez le bot.")
+
+
+def applied_check(st: Optional[Dict[str, Any]], panel: Optional[Mapping[str, str]] = None) -> Check:
+    """Le bot applique-t-il le fichier .env d'aujourd'hui ? Il ne le lit qu'à
+    son démarrage : un réglage changé depuis n'agit pas, et rien ne le disait
+    (24/12/2026 : 46 cryptos suivies, 21 demandées depuis un jour). `panel` :
+    l'environnement du panneau, qui ne le lit aussi qu'une fois."""
+    label, file = "Réglages appliqués", file_settings()
+    if file is None or st is None:
+        return chk(label, None, NOT_CHECKED if st is None else "pas de fichier .env : réglages donnés au lancement")
+    wanted, used = reglages.applied(file), st.get("reglages") or {}
+    bot = reglages.late(used, wanted)
+    here = reglages.late(reglages.applied(panel), wanted) if panel is not None else []
+    said = [f"{who} n'applique pas encore le fichier .env : {', '.join(names)}"
+            for who, names in (("le bot", bot), ("le panneau", here)) if names]
+    if said:
+        return chk(label, False, " ; ".join(said),
+                   ("Le bot relit ce fichier à son démarrage : cliquez sur ARRÊTER, puis sur AUTO une fois le bot arrêté."
+                    if bot else "Le panneau relit ce fichier à l'ouverture de la session Windows."))
+    return chk(label, True if used else None,
+               "ceux du fichier .env" if used else "ceux du bot seront connus à son prochain démarrage")
 
 
 def mode_check(gcfg: Any) -> Check:
@@ -808,6 +830,15 @@ def _decision_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     return out
 
 
+def _model_advice(row: Dict[str, Any]) -> str:
+    """Quoi faire d'un modèle d'IA écarté. Un modèle local n'a pas de clé."""
+    if row["status"] == "BLOCKED":
+        return f"{row['label']} : banc raté, à refaire (python trendguard_bot.py modeles banc)"
+    return f"{row['label']} : pannes répétées, " + (
+        "ouvrez Ollama, ou fermez des programmes s'il répond trop lentement" if row["kind"] == "LOCAL"
+        else "vérifiez sa clé et son crédit")
+
+
 def skills_checks(gcfg: Any, st: Optional[Dict[str, Any]]) -> List[Check]:
     """Compétences acquises : apprentissage libre, noyau de savoir, modèles
     d'IA et évolution encadrée ; non mesurées sans l'état du bot (`st` : None)."""
@@ -824,8 +855,7 @@ def skills_checks(gcfg: Any, st: Optional[Dict[str, Any]]) -> List[Check]:
         rows = modeles.status(path=modeles.ledger_path(getattr(gcfg, "watch_db", "")))
         bad = [r for r in rows if r["configured"] and (r["status"] == "BLOCKED" or r["breaker"] == "OPEN")]
         out.append(chk("Modèles d'IA", False if bad else None, modeles.describe(rows),
-                       "" if not bad else "Modèle écarté (banc raté ou pannes répétées) : vérifier sa clé, puis "
-                                          "python trendguard_bot.py modeles banc"))
+                       " ; ".join(map(_model_advice, bad)) + "." * bool(bad)))
     except Exception as e:           # trace illisible : le rapport continue
         out.append(chk("Modèles d'IA", None, f"trace illisible ({type(e).__name__})"))
     try:

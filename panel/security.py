@@ -210,6 +210,11 @@ class SecurityCenter:
         except OSError:
             return []
 
+    def _applied_check(self, st: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Le bot et ce panneau appliquent-ils le fichier .env d'aujourd'hui ?
+        (rien en démonstration : ce n'est pas l'état d'un vrai bot)"""
+        return [] if self.demo else self._from_report([report_health.applied_check(st, os.environ)])
+
     def _garde_check(self, st: Dict[str, Any]) -> Dict[str, Any]:
         """Garde « NO TRADE » de la dernière décision (garde.py) : ce qu'elle
         a vérifié, et si elle a bloqué les achats (une protection, pas une
@@ -298,6 +303,7 @@ class SecurityCenter:
             *self._resource_checks(),
             *self._crash_check(),
             told("Garde avant achat", self._garde_check),
+            *self._applied_check(st),
             self._evolution_check(),
             self._report_check(),
             told("Alertes", self._alerts_check),

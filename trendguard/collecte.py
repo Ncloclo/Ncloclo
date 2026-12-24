@@ -157,8 +157,9 @@ def collect(memory: savoir.Memory, gcfg: Any, held: Sequence[str], now: datetime
                 say(f"{stamp} {line}")
         except Exception as e:           # une source en panne n'arrête pas les suivantes
             say(f"{stamp} {failure} : {e}")
-    say(f"{stamp} lecture : {sum(run['read'].values())} texte(s) ; "
-        + (f"en panne : {', '.join(run['errors'])}" if run["errors"] else "toutes les sources lues"))
+    told = [f"{word} : {', '.join(run[kind])}" for kind, word in (("errors", "en panne"), ("partial", "en partie"))
+            if run[kind]]
+    say(f"{stamp} lecture : {sum(run['read'].values())} texte(s) ; {' ; '.join(told) or 'toutes les sources lues'}")
 
 
 def main(argv: Optional[List[str]] = None) -> int:

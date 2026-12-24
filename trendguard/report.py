@@ -39,6 +39,7 @@ import v29
 from . import autonomy, maintenance
 from .report_health import (
     analysis_checks,
+    applied_check,
     bot_checks,
     check_log,
     code_checks,
@@ -108,7 +109,7 @@ SECURITY_TITLES = ("Sécurité", "Centre de sécurité du panneau")
 PANEL_DUPLICATES = {"État du bot", "Disponibilité du bot (7 j)", "Relance automatique", "Arrêt d'urgence", "Mode",
                     "Clés API Binance", "Fichier des secrets (.env)", "Rapport quotidien",
                     "Évolution encadrée", "Alimentation du PC", "Espace disque", "Mémoire du PC",
-                    "Plantages de Windows"}
+                    "Plantages de Windows", "Réglages appliqués"}
 
 
 def security_checks(gcfg: Any, env: Dict[str, str], deps: Deps, root: str, day: str,
@@ -183,7 +184,7 @@ def build(gcfg: Any, env: Dict[str, str], deps: Optional[Deps] = None,
                  if c.get("label") not in PANEL_DUPLICATES]
     prev = load_latest(gcfg) or {}
     res = pc_resources(deps, root)
-    health = state_check(lost) + bot_checks(gcfg, st, status, now) + [settings_check(env)] + resource_checks(
+    health = state_check(lost) + bot_checks(gcfg, st, status, now) + [settings_check(env), applied_check(st)] + resource_checks(
         deps, root, detail=True, prev_free=(prev.get("resources") or {}).get("disk_free"), r=res) + wifi_check(deps, now) + crash_check(deps, now)
     health.insert(0, chk("Panneau de contrôle", "ms" in pnl,
                          f"en marche, répond en {pnl['ms']} ms" if "ms" in pnl else "injoignable",

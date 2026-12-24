@@ -2,13 +2,18 @@
 le code disent la même chose ; une limite d'argent n'est jamais devinée."""
 import ast
 import io
+import json
+import logging
 import pathlib
 import re
 import sys
 
 import pytest
+from test_panel import _cfg
 
 import v29
+from panel import server as ps
+from test_trendguard import make_bot, synthetic_market
 from trendguard import alerts, analyste_ia, assimilation, cli, config, documents, modeles, reglages
 from trendguard import report_health as rph
 from trendguard.assimilation import budget, share_mode
@@ -163,6 +168,63 @@ def test_what_the_bot_cannot_read_is_told(monkeypatch, tmp_path, capsys):
     assert "TG_X" in shown[0][1] and ".env" in shown[0][1]
     log = (tmp_path / "trendguard_paper.log").read_text(encoding="utf-8")
     assert log.count("[CRITICAL] [RÉGLAGES] Configuration invalide : TG_X") == 2
+
+
+def test_a_setting_has_one_value_however_it_is_written():
+    v = reglages.value
+    assert v("TG_KILL_DRAWDOWN", "0.4") == v("TG_KILL_DRAWDOWN", " 0,40 ") == v("TG_KILL_DRAWDOWN", None) == 0.4
+    assert v("TG_EVOLUTION", "oui") is v("TG_EVOLUTION", "TRUE") is True and v("TG_EVOLUTION", "non") is False
+    assert v("TG_UNIVERSE", "eth, BTC,,btc") == ["BTC", "ETH"] and v("TG_UNIVERSE", "") == sorted(config.LIVE_UNIVERSE_DEFAULT)
+    assert v("TG_RISK_PCT", "beaucoup") == "beaucoup" and v("RUN_MODE", "LIVE") == "live"
+    # Gardés dans l'état du bot, qui sort du PC avec les sauvegardes : aucune clé, aucun mot de passe.
+    kept = reglages.applied({**{n: "valeur-secrete" for n in reglages.BY_NAME}, "TG_RISK_PCT": "0,005"})
+    assert kept["TG_RISK_PCT"] == 0.005 and json.loads(json.dumps(kept)) == kept
+    assert not [n for n in kept if re.search("KEY|SECRET|PASSWORD|TOKEN|SID|PHONE|EMAIL|CHAT", n)]
+
+
+def test_a_setting_changed_since_the_start_of_the_bot_is_told(monkeypatch, tmp_path):
+    """24/12/2026 : le fichier .env demandait 21 cryptos depuis un jour, le
+    bot en suivait 46, et rien ne le disait."""
+    env = tmp_path / ".env"
+    monkeypatch.setattr(config, "ENV_FILE", str(env))
+    old = {"TG_PAPER_CAPITAL": "200", "TG_UNIVERSE": "BTC,ETH,SOL", "TG_EVOLUTION": "true", "TG_RISK_PCT": "0.010"}
+    started = {"reglages": reglages.applied(old)}
+    assert rph.applied_check(started)["ok"] is None                             # Docker : réglages donnés au lancement
+    env.write_text("TG_PAPER_CAPITAL=500\nTG_UNIVERSE=ETH,BTC  # deux cryptos\nTG_EVOLUTION=non\nTG_RISK_PCT=0,01\n",
+                   encoding="utf-8")
+    row = rph.applied_check(started)
+    assert row["ok"] is False and "ARRÊTER, puis sur AUTO" in row["reco"]
+    assert row["detail"] == ("le bot n'applique pas encore le fichier .env : TG_UNIVERSE (3 cryptos au lieu de 2 cryptos), "
+                             "TG_PAPER_CAPITAL (200 au lieu de 500), TG_EVOLUTION (oui au lieu de non)")
+    assert rph.applied_check(None)["detail"] == rph.NOT_CHECKED                   # état illisible : pas « conforme »
+    assert rph.applied_check({})["ok"] is None                                    # bot lancé avant cette version
+    started = {"reglages": reglages.applied(config.file_settings())}
+    assert rph.applied_check(started)["ok"] is True
+    # Même nombre de cryptos, pas les mêmes ; une ligne effacée revient à la valeur par défaut.
+    env.write_text("TG_PAPER_CAPITAL=500\nTG_UNIVERSE=BTC,SOL\nTG_EVOLUTION=non\n", encoding="utf-8")
+    assert rph.applied_check(started)["detail"].endswith(": TG_UNIVERSE")
+    env.write_text("TG_UNIVERSE=BTC,ETH\nTG_EVOLUTION=non\n", encoding="utf-8")
+    assert "TG_PAPER_CAPITAL (500 au lieu de 10 000)" in rph.applied_check(started)["detail"]
+    # Le panneau, lui aussi, ne lit ce fichier qu'à son ouverture.
+    env.write_text("TG_PAPER_CAPITAL=500\nTG_UNIVERSE=BTC,ETH\nTG_EVOLUTION=non\n", encoding="utf-8")
+    row = rph.applied_check(started, dict(old, TG_UNIVERSE="BTC,ETH", TG_EVOLUTION="non"))
+    assert row["ok"] is False and "session Windows" in row["reco"]
+    assert row["detail"] == "le panneau n'applique pas encore le fichier .env : TG_PAPER_CAPITAL (200 au lieu de 500)"
+
+
+def test_the_bot_notes_what_it_applies_and_the_panel_compares(monkeypatch, tmp_path):
+    (tmp_path / ".env").write_text("TG_PAPER_CAPITAL=500\nTG_SAVOIR=non\n", encoding="utf-8")
+    monkeypatch.setattr(config, "ENV_FILE", str(tmp_path / ".env"))
+    _clean(monkeypatch, TG_PAPER_CAPITAL="200", TG_SAVOIR="false")
+    bot, _fb = make_bot("paper", synthetic_market()[0], logging.getLogger("essai.reglages"))
+    assert bot.boot()
+    state = bot.store.get_kv(bot.STATE_KEY)
+    app = ps.build_app(_cfg(tmp_path), demo=True)
+    assert app._applied_check(state) == []                                      # démonstration : aucun vrai bot
+    app.demo = False
+    row, = app._applied_check(state)
+    late = "n'applique pas encore le fichier .env : TG_PAPER_CAPITAL (200 au lieu de 500)"
+    assert row["ok"] is False and row["detail"].startswith(f"le bot {late} ; le panneau {late} ; le bot relit ce fichier")
 
 
 def test_caps_and_consents_fall_on_the_safe_side():

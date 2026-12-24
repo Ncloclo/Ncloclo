@@ -25,7 +25,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from . import autonomy, controle, systeme, uptime
-from .contrats_base import readiness_band
+from .contrats_base import READINESS_FR, readiness_band
 from .contrats_rapports import SREReport
 from .texte import fr, jour
 
@@ -149,9 +149,10 @@ def anomalies(state: Dict[str, Any], res: Optional[Dict[str, Any]], dr: Dict[str
 
 
 def predictions(rows: List[Dict[str, Any]], st: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Prévisions de panne (§16) : épuisement du disque et arrêts aux mêmes
+    """Prévisions de panne (§16) : épuisement du disque et arrêt dans les 24
     heures ; chacune avec sa probabilité ou son horizon, et ce qui la fonde.
-    Une prévision n'est jamais une certitude."""
+    Une prévision n'est jamais une certitude : la part des jours avec un arrêt
+    suit la règle de Laplace, (k + 1) / (n + 2), au plus 94 % sur 14 jours."""
     out = []
     slope = _slope(rows, "disk_free_gb")
     last = next((r["disk_free_gb"] for r in reversed(rows) if r.get("disk_free_gb") is not None), None)
@@ -162,14 +163,15 @@ def predictions(rows: List[Dict[str, Any]], st: Dict[str, Any]) -> List[Dict[str
                         "probability": None, "evidence": f"{fr(-slope * 1024, '.0f')} Mo de moins par jour sur "
                         f"{len(rows)} jours", "kind": "PREDICTION"})
         else:
-            out.append({"failure": "disque plein", "horizon_days": None, "probability": 0.0,
-                        "evidence": f"place stable ou en hausse sur {len(rows)} jours", "kind": "PREDICTION"})
+            out.append({"failure": "disque plein", "horizon_days": None, "probability": None,
+                        "evidence": f"rien ne l'annonce, place stable ou en hausse sur {len(rows)} jours",
+                        "kind": "PREDICTION"})
     if st["top_hour"] is not None and st["days_with_stop"] >= 3:
-        p = min(st["days_with_stop"] / STOPS_WINDOW_D, 1.0)
-        out.append({"failure": f"arrêt imprévu vers {st['top_hour']} h UTC", "horizon_days": 1,
-                    "probability": round(p, 2), "evidence": f"{st['days_with_stop']} jour(s) avec un arrêt sur "
-                    f"{STOPS_WINDOW_D} ; {st['top_count']} arrêt(s) commencé(s) vers cette heure",
-                    "kind": "PREDICTION"})
+        k = min(st["days_with_stop"], STOPS_WINDOW_D)
+        out.append({"failure": f"arrêt imprévu dans les 24 heures, le plus souvent vers {st['top_hour']} h UTC",
+                    "horizon_days": 1, "probability": round((k + 1) / (STOPS_WINDOW_D + 2), 2),
+                    "evidence": f"{k} jour(s) avec un arrêt sur {STOPS_WINDOW_D} ; {st['top_count']} arrêt(s) "
+                    "commencé(s) vers cette heure", "kind": "PREDICTION"})
     return out
 
 
@@ -320,7 +322,8 @@ def render(r: Dict[str, Any]) -> str:
     lines = ["# Fiabilité et autoréparation encadrée", "",
              f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py sre` (étape 32 du prompt maître, "
              "[`SRE.md`](SRE.md)). Une prévision n'est pas une certitude ; une cause soupçonnée n'est pas prouvée.", "",
-             f"- **{q['status']}** ; note {fr(q['score'], '.0f')}/100.", f"- {describe(r)}."]
+             f"- **{READINESS_FR[q['status']]}** ({q['status']}) ; note {fr(q['score'], '.0f')}/100.",
+             f"- {describe(r)}."]
     lines += ["", "## Anomalies", ""]
     if r["anomalies"]:
         lines += ["| Mesure | référence | vu | gravité | preuve |", "| --- | --- | --- | --- | --- |"]

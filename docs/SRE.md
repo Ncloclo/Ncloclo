@@ -23,7 +23,7 @@ la base) dans `<bot>.sre.json`, sur ce PC seulement.
 | Exigence | Dans TrendGuard |
 | --- | --- |
 | Anomalies (§11) | arrêts imprévus sur 7 jours contre les 3 semaines d'avant (les arrêts demandés ne comptent jamais), écart d'horloge avec Binance, place sur le disque, âge de la dernière sauvegarde, note des données ; chacune avec sa référence, la valeur vue, sa gravité et sa preuve |
-| Prévisions (§16) | disque plein (pente de la place libre sur les jours mesurés) ; arrêt imprévu à l'heure où ils commencent le plus souvent (probabilité = part des jours avec un arrêt sur 14) ; toujours marquées PREDICTION |
+| Prévisions (§16) | disque plein (pente de la place libre sur les jours mesurés) ; arrêt imprévu dans les 24 heures, avec l'heure où ils commencent le plus souvent (probabilité tirée des jours avec un arrêt sur 14 par la règle de Laplace, (k + 1) / 16 : jamais 100 %) ; toujours marquées PREDICTION |
 | Capacité (§17) | place libre, marge avant l'alerte, taille de la base et sa croissance par jour |
 | Rayon d'impact (§14) | les services qui dépendent, directement ou non, du service en panne ; CRITICAL si un service de palier 0 est touché |
 | Causes racines (§13) | soupçonnées tant qu'elles ne sont pas prouvées |

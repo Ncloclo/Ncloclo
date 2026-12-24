@@ -302,7 +302,16 @@ l'Atelier…).
 - Lancés sur le PC du bot, les essais lisaient son `.env` et ouvraient
   certaines de ses bases : leur résultat pouvait dépendre de vos réglages. Ils
   ont leurs réglages et leur dossier (`v29.FILES_DIR`, posé par
-  `tests/conftest.py`), et un essai qui ouvre un fichier du bot échoue.
+  `tests/conftest.py`), et un essai qui ouvre un fichier du bot échoue. Un
+  essai qui va sur Internet aussi : trois le faisaient encore, sur 1 873.
+- **Antivirus** : seul Microsoft Defender était regardé. Il s'éteint quand un
+  autre prend sa place, et le rapport demandait chaque nuit de le réactiver sur
+  un PC déjà protégé. L'antivirus en service est maintenant celui que Windows
+  déclare actif.
+- **Prévision d'arrêt** : le rapport annonçait « arrêt imprévu vers 18 h UTC
+  (probabilité 100 %) ». Il comptait les jours avec un arrêt à n'importe quelle
+  heure, et 14 jours sur 14 ne font pas une certitude. Il dit maintenant ce
+  qu'il compte, avec 94 % au plus.
 - Une faille sans correction publiée restait « à surveiller » pour toujours. Le
   rapport regarde maintenant si la bibliothèque qui exige la fautive peut s'en
   passer. C'était le cas d'`orjson` (quatre failles connues le 24 décembre) :
@@ -431,6 +440,31 @@ le bot en service, regardé vivre, qui l'a montré le 24 décembre.
   façon. `tests/test_structure.py` refuse toute autre, et
   `tests/test_sans_fenetre.py` lance Ruff comme le vrai panneau.
 
+### Des réglages demandés, mais pas appliqués
+
+Le bot lit le fichier `.env` à son démarrage, et son superviseur lui repassait
+les anciens réglages à chaque relance. Le 24 décembre, il suivait 46 cryptos ;
+le fichier en demandait 21 depuis un jour. Rien ne le disait.
+
+- **« Réglages appliqués »**, nouvelle ligne du rapport de la nuit et du centre
+  de sécurité, nomme ce qui attend : « `TG_UNIVERSE` (46 cryptos au lieu de 21
+  cryptos) ». Le bot garde dans son état les réglages qu'il a lus, sans aucune
+  clé, et le contrôle les compare au fichier.
+- **ARRÊTER, puis AUTO**, relit le fichier. Un programme relancé ne reçoit plus
+  les anciens réglages de celui qui le lance.
+
+### Sources du savoir : ce que le journal a montré
+
+| Source | Avant | Maintenant |
+| --- | --- | --- |
+| StockTwits | une crypto refusée faisait perdre les cinq autres du passage : 31 lectures sur 74 le 23 décembre | seule la crypto refusée manque, et le journal dit « en partie » |
+| Reddit | 1 429 lectures en un mois, toutes refusées ; son `robots.txt` interdit toute lecture automatique | retiré |
+| Investing.com | lue depuis le 24 novembre, absente du classement des sources | classée avec la presse ; Google et Bing Actualités, qui la reprennent, ne la confirment pas |
+
+Le suivi quotidien des idées de l'Atelier, « lu sans être rafraîchi »,
+téléchargeait 21 historiques quand celui du bot manquait. Il attend, désormais
+(relevé par la proposition automatique du 24 décembre).
+
 ### Contrôle de types
 
 mypy relit tout le code à chaque `just check`, sur le PC. À la première
@@ -443,7 +477,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Mesure | Avant | Après |
 | --- | --- | --- |
 | Modules Python | 178 | 197 |
-| Lignes (hors tests) | 74 522 | 77 423 |
+| Lignes (hors tests) | 74 522 | 77 532 |
 | Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 578 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
@@ -451,7 +485,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 345 |
+| Fonctions de test | 1 208 | 1 353 |
 
 | Avant | Maintenant |
 | --- | --- |

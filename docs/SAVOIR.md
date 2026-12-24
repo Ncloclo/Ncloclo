@@ -16,8 +16,8 @@ juge) et `trendguard/collecte.py` (une lecture d'Internet, source par source).
 | Presse spécialisée | CoinDesk, Cointelegraph, Decrypt | titre, lien, cryptos citées, ton |
 | Investing.com | ses flux RSS publics : cryptos, marchés boursiers, devises, matières premières, indicateurs économiques (jamais le reste du site, que ses conditions réservent) | titre, lien, cryptos citées, ton |
 | Moteurs de recherche | Google Actualités, Bing Actualités | titre, lien, cryptos citées, ton |
-| Forums | Reddit (r/CryptoCurrency, r/Bitcoin, r/ethereum, un par heure), Hacker News | titre, lien, cryptos citées, ton |
-| Réseau social | StockTwits | part des messages marqués « haussier » ou « baissier » par leurs auteurs, 6 cryptos par heure à tour de rôle |
+| Forum | Hacker News | titre, lien, cryptos citées, ton |
+| Réseau social | StockTwits | part des messages marqués « haussier » ou « baissier » par leurs auteurs, 6 cryptos à chaque lecture, à tour de rôle |
 | Tendances | CoinGecko (cryptos les plus recherchées), indice Fear & Greed | attention du public ; humeur du marché, avec tout son historique depuis 2018 |
 | IA | conseil des IA de la veille (Claude, GPT, Gemini, Grok, Perplexity…) | avis de chaque IA sur chaque crypto, quand des clés sont enregistrées |
 
@@ -26,6 +26,10 @@ un avis par crypto, de −1 (baisse) à +1 (hausse) : le ton moyen de ses textes
 du jour, ou la part de messages haussiers. Le noyau grandit à chaque lecture.
 Les textes de plus de 180 jours sont effacés ; les avis et les bilans sont
 gardés pour toujours.
+
+Une source qui refuse une partie de la lecture (un flux de presse, une crypto
+sur StockTwits) garde tout le reste ; le journal la dit lue « en partie », ou
+« en panne » si rien n'a répondu.
 
 ## Comment il apprend : chaque source est jugée sur les cours réels
 
@@ -73,8 +77,8 @@ cours.
 
 - **Pas « chaque seconde ».** Le bot décide une fois par jour, à la clôture :
   une information à la seconde n'y change rien. Les sources publiques bloquent
-  ceux qui lisent trop vite (Reddit l'a déjà fait pendant les essais), et la
-  nuit le bot passe par le partage de connexion de votre téléphone. Il lit
+  ceux qui lisent trop vite (StockTwits refuse déjà des requêtes), et la nuit
+  le bot passe par le partage de connexion de votre téléphone. Il lit
   toutes les 15 minutes, le plus souvent que ces sites tolèrent ;
   `TG_SAVOIR_MINUTES` la règle (15 au moins).
 - **Pas de conscience, pas de « perfection ».** Un programme ne pense pas et
@@ -88,7 +92,9 @@ cours.
   les fait plus. Les textes lus sont des données, jamais des instructions.
 - **Sources absentes.** X (Twitter) est payant ; YouTube est bloqué sur le
   réseau du bureau ; Google Tendances n'a pas d'accès officiel ; CryptoPanic
-  demande un compte.
+  demande un compte. Reddit interdit toute lecture automatique (`robots.txt`)
+  et a refusé les 1 429 lectures essayées du 23 novembre au 24 décembre 2026 :
+  retiré. Le lire demanderait une application déclarée chez lui, à votre nom.
 
 ## Les IA
 
