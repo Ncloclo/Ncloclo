@@ -101,7 +101,13 @@ export const fvol = (v) => (v == null ? "–" : v >= 1e9 ? nf(2).format(v / 1e9)
 export const up = (s) => (s || "").toUpperCase();
 // Date et heure dans la langue du panneau ; l'année en entier, comme les
 // rapports et Rachelle (trendguard/texte.jour : « 21/12/2026 »).
-export const dfmt = (opts) => new Intl.DateTimeFormat(locale(), opts);
+// Un format gardé par langue et par options : en créer un à chaque date coûte cher.
+const dates = new Map();
+export const dfmt = (opts) => {
+  const key = locale() + JSON.stringify(opts);
+  if (!dates.has(key)) dates.set(key, new Intl.DateTimeFormat(locale(), opts));
+  return dates.get(key);
+};
 export const fdate = (iso) => {
   const d = iso ? new Date(iso) : null;
   if (!d || isNaN(d)) return "–";

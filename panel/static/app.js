@@ -24,10 +24,11 @@
 import { $, $$, cssVar, onUnauthorized, prefs } from "./js/core.js";
 import { restyleCharts } from "./js/charts.js";
 import { closeChat } from "./js/assistant.js";
-import { refreshStatus } from "./js/etat.js";
+import { refreshStatus, S } from "./js/etat.js";
 import { currentTab, menuOpen, refreshTab, route, setMenu, tick } from "./js/navigation.js";
 import { handleDetailEscape, restyleDetail } from "./js/detail.js";
 import { showLogin } from "./js/connexion.js";
+import { readOverview } from "./js/valeurs.js";
 import "./js/pages/tableau.js";
 import "./js/pages/sections.js";
 import "./js/pages/valeurs.js";
@@ -72,7 +73,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { re
 // Annoncé par etat.js : les pages qui le montrent se redessinent, la carte
 // de la crypto achetée s'illumine.
 document.addEventListener("tg:achat", (e) => {
-  if (!["dash", "charts", "positions", "assets"].includes(currentTab())) return;
+  if (!["dash", "values", "charts", "positions", "assets"].includes(currentTab())) return;
   refreshTab(true).then(() => flashBuy(e.detail.asset));
 });
 
@@ -91,4 +92,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 // Pays et langue de l'appareil, puis la première page.
 refreshStatus()
   .then(() => startGeo().catch(() => { /* données géographiques indisponibles : langue gardée */ }))
-  .then(() => { route(); setInterval(tick, 1000); });
+  .then(() => {
+    route();
+    setInterval(tick, 1000);
+    // La pastille de l'onglet Positions, juste sur toutes les pages.
+    if (S) readOverview().catch(() => { /* la page qui montre vos sections le dira */ });
+  });

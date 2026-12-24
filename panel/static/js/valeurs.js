@@ -5,6 +5,7 @@
 // pourquoi. Données : /api/values et /api/overview (trendguard/catalogue.py).
 
 import { api, el, fpct, fpx, lang, up, verbatim } from "./core.js";
+import { countFictional } from "./etat.js";
 
 // Les six sections, dans l'ordre du panneau : identifiant, onglet, nom, icône.
 export const SECTIONS = [
@@ -95,6 +96,11 @@ export async function read(path, age) {
   return v;
 }
 export const readValues = (section = "") => read("/api/values" + (section ? `?section=${section}` : ""), 55000);
-export const readOverview = () => read("/api/overview", 14000);
+// Les six sections ; vos positions fictives comptent aussi dans la pastille de l'onglet Positions.
+export async function readOverview() {
+  const o = await read("/api/overview", 14000);
+  countFictional(((o.trial || {}).positions || []).length);
+  return o;
+}
 // Votre choix a changé : ce qui est « à vous » aussi.
 export const forget = () => kept.clear();

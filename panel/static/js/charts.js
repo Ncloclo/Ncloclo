@@ -28,6 +28,8 @@ export function chartOptions(extra = {}, logo = true) {
 // Après un changement de thème : couleurs de base relues, options propres à
 // chaque graphique gardées.
 export const restyleCharts = () => charts.forEach((c) => c.applyOptions(chartOptions(c.tgExtra, c.tgLogo)));
+// La langue de l'appareil, trouvée après les premiers tracés : dates de l'axe et chiffres aussi.
+document.addEventListener("tg:langue", restyleCharts);
 // Logo TradingView (crédit de la bibliothèque) sur les graphiques détaillés ;
 // sur les petits graphiques, le crédit figure dans le menu. `fit` : tracé
 // recadré quand la largeur change (pas pour les panneaux synchronisés, qui

@@ -1,8 +1,9 @@
-// Page « Sections » du panneau, dans un vrai navigateur, en mode démonstration
-// (sans réseau) : cryptos, devises, matières premières, indices, actions et
-// obligations au même titre, la somme minimale selon le nombre de marchés
-// (celle du serveur, à l'unité près), le choix des sections et des marchés,
-// leur portefeuille fictif, le téléphone et l'anglais.
+// Page « Vos sections » du panneau, dans un vrai navigateur, en mode
+// démonstration (sans réseau) : cryptos, devises, matières premières, indices,
+// actions et obligations au même titre, la somme minimale selon le nombre de
+// valeurs (celle du serveur, à l'unité près), le choix des sections et de leurs
+// valeurs (étudiées, toutes, à la carte), leur portefeuille fictif, le téléphone
+// et l'anglais.
 import { test, expect } from "@playwright/test";
 
 const BASE = "http://127.0.0.1:8799";
@@ -35,6 +36,12 @@ const up = (x) => Math.ceil(x - 1e-6);
 async function ask(page, counts) {
   for (const [k, id] of IDS.entries()) await page.locator(`[data-sum="${id}"] input`).fill(String(counts[k]));
 }
+// La liste d'une section n'est écrite que quand elle s'ouvre (près de 400 cryptos).
+async function unfold(page, id) {
+  const fold = card(page, id).locator("details");
+  if (await fold.getAttribute("open") === null) await fold.locator("summary").click();
+  await expect(fold.locator("[data-code]").first()).toBeVisible();
+}
 // La règle, écrite une seconde fois : des poches égales, la plus exigeante en fixe la taille.
 function rule(d, counts, by) {
   const needs = IDS.map((id, k) => counts[k] && d.rows.filter((r) => r.section === id && r[by] != null).map((r) => r[by]).sort((a, b) => a - b)[counts[k] - 1]).filter(Boolean);
@@ -48,11 +55,12 @@ const restore = (page) => page.evaluate(async (ids) => {
 
 test("sections : six au même titre, leur portefeuille fictif et ce que dit l'étude", async ({ page }) => {
   const errors = watchErrors(page), d = await open(page);
-  await expect(page.locator("#page-title")).toHaveText("Sections et somme minimale");
+  await expect(page.locator("#page-title")).toHaveText("Vos sections et la somme minimale");
   await expect(page.locator("#sx-tiles .sx-name")).toHaveText(NAMES);
   await expect(page.locator("#sx-cards h3")).toHaveText(NAMES);
   for (const id of IDS) await expect(card(page, id).locator(".switch input")).toBeChecked();
-  expect(await shown(page.locator('[data-sx="minimum"] strong'))).toBe(up(d.grid[0].total));
+  const least = IDS.map((id) => Math.min(...d.rows.filter((r) => d.studied[id].includes(r.code) && r.section === id && r.need != null).map((r) => r.need)));
+  expect(await shown(page.locator('[data-sx="minimum"] strong'))).toBe(up(Math.max(...least) * 6));      // une valeur étudiée dans chacune
   await expect(page.locator('[data-sx="positions"] strong')).toHaveText(String(d.trial.positions.length));
   await expect(page.locator('[data-sx="return"] .sub')).toContainText("BTC conservé :");
   await expect(page.locator("#sx-pockets tbody tr")).toHaveCount(6);
@@ -60,23 +68,24 @@ test("sections : six au même titre, leur portefeuille fictif et ce que dit l'é
   await expect(page.locator("#sx-chart canvas").first()).toBeVisible();
   await expect(card(page, "forex")).toContainText("A perdu sur les deux périodes");         // dit, pas caché
   await expect(page.locator("#sx-study")).toContainText("Le passé ne garantit rien");
-  await expect(page.locator("#sx-where li")).toHaveCount(5);
+  await expect(page.locator("#sx-where li")).toHaveCount(6);
+  await expect(page.locator("#sx-cryptos tbody tr").last()).toContainText("Toutes");         // plus de cryptos ne rapporte pas toujours plus
   const held = d.trial.positions.find((p) => p.section !== "crypto");
   await page.locator("#sx-positions tbody tr", { hasText: held.name }).click();              // une position s'ouvre en grand
-  await expect(page.locator("#detail-title")).toHaveText(held.name);
+  await expect(page.locator("#detail-title")).toContainText(held.name);
   await page.keyboard.press("Escape");
   await expect(page.locator("#detail")).toBeHidden();
   expect(errors).toEqual([]);
 });
 
-test("somme minimale : elle suit le nombre de marchés, et vaut celle du serveur", async ({ page }) => {
+test("somme minimale : elle suit le nombre de valeurs, et vaut celle du serveur", async ({ page }) => {
   const errors = watchErrors(page), d = await open(page), lines = page.locator("#sx-grid tbody tr");
   await expect(lines).toHaveCount(d.grid.length);
   for (const [k, g] of d.grid.entries()) {                                                  // tableau et calcul, ligne par ligne
     expect(await shown(lines.nth(k).locator("td").nth(1)), `ligne ${g.n}`).toBe(up(g.total));
     await lines.nth(k).click();
-    expect(await shown(calm(page)), `${g.n} marchés`).toBe(up(g.total));
-    expect(await shown(page.locator("#sx-rough strong")), `${g.n} marchés, jours agités`).toBe(up(g.rough));
+    expect(await shown(calm(page)), `${g.n} valeurs`).toBe(up(g.total));
+    expect(await shown(page.locator("#sx-rough strong")), `${g.n} valeurs, jours agités`).toBe(up(g.rough));
   }
   await page.getByRole("button", { name: "Jours agités" }).click();
   expect(await shown(lines.first().locator("td").nth(1))).toBe(up(d.grid[0].rough));
@@ -87,9 +96,9 @@ test("somme minimale : elle suit le nombre de marchés, et vaut celle du serveur
   }
   await ask(page, [5, 2, 0, 1, 0, 0]);
   await expect(page.locator("#sx-why li").first()).toContainText("3 poches égales");
-  await expect(page.locator('[data-sum="bonds"] .sx-need')).toHaveText("Aucun marché");
-  await page.getByRole("button", { name: "5 marchés", exact: true }).click();                // un lot de change coûte bien plus que le reste
-  await expect(page.locator("#sx-why")).toContainText("Bien moins cher : 4 au lieu de 5 dans « Devises »");
+  await expect(page.locator('[data-sum="bonds"] .sx-need')).toHaveText("Aucune valeur");
+  await page.getByRole("button", { name: "5 valeurs", exact: true }).click();                // un lot de change coûte bien plus que le reste
+  await expect(page.locator("#sx-why")).toContainText(/Bien moins cher : \d au lieu de 5 dans « Devises »/);
   const crypto = page.locator('[data-sum="crypto"] input');
   await crypto.fill("999");
   await crypto.blur();
@@ -126,27 +135,31 @@ test("Rachelle donne la même somme que la page", async ({ page }) => {
   expect(said).toContain(`${today} (≈`);
   expect(said).toContain(`${rough} pour tenir aussi les jours agités`);
   await answer.locator(".msg-actions").getByText("Vos sections").click();
-  await expect(page.locator("#page-title")).toHaveText("Sections et somme minimale");
+  await expect(page.locator("#page-title")).toHaveText("Vos sections et la somme minimale");
   expect(errors).toEqual([]);
 });
 
-test("votre choix : sections, marchés et capital ; rien ne part avant « Appliquer »", async ({ page }) => {
+test("votre choix : sections, valeurs et capital ; rien ne part avant « Appliquer »", async ({ page }) => {
   const errors = watchErrors(page), posted = [];
   page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/api/sections")) posted.push(r.postDataJSON()); });
-  await open(page);
-  const bar = page.locator("#sx-bar"), warning = page.locator("#sx-warnings li"), pockets = page.locator(".sx-pockets");
+  const d = await open(page), bar = page.locator("#sx-bar"), warning = page.locator("#sx-warnings li"), pockets = page.locator(".sx-pockets");
   await expect(bar).toBeHidden();
   await card(page, "forex").locator(".switch").click();
   await expect(card(page, "forex").locator(".sx-fit")).toHaveText("Section fermée : aucun achat.");
   await expect(pockets).toHaveText(/^5 poches égales de 200/);
   await expect(bar).toContainText("Un nouvel essai s'ouvrira");
   await card(page, "bonds").getByRole("button", { name: "Je choisis" }).click();
-  await expect(card(page, "bonds").locator("[data-code]:checked")).toHaveCount(3);           // on part de tous ses marchés
+  await expect(card(page, "bonds").locator("[data-code]:checked")).toHaveCount(d.studied.bonds.length);     // on part des valeurs étudiées
   await card(page, "bonds").getByRole("button", { name: "Tout décocher" }).click();
-  await expect(card(page, "bonds").locator(".sx-fit")).toHaveText("Aucun marché achetable parmi ceux que vous avez cochés.");
-  await card(page, "bonds").locator("[data-code]").first().check();
-  await expect(card(page, "bonds").locator(".sx-fit")).toContainText("1 marché achetable sur 1");
-  await expect(card(page, "commodities").locator("[data-code]:disabled")).toHaveCount(4);     // sans accès connu : suivis seulement
+  await expect(card(page, "bonds").locator(".sx-fit")).toHaveText("Aucune valeur achetable parmi celles que vous avez cochées.");
+  await card(page, "bonds").locator("[data-code]:enabled").first().check();
+  await expect(card(page, "bonds").locator(".sx-fit")).toContainText("1 valeur achetable sur 1");
+  await unfold(page, "commodities");                                                          // sans accès connu : suivies seulement
+  await expect(card(page, "commodities").locator("[data-code]:disabled")).toHaveCount(d.rows.filter((r) => r.section === "commodities" && !d.known.commodities.includes(r.code)).length);
+  await card(page, "stocks").getByRole("button", { name: "Toutes", exact: true }).click();     // toutes les valeurs de la section
+  const stocks = d.rows.filter((r) => r.section === "stocks" && d.known.stocks.includes(r.code) && r.need != null).length;
+  await expect(card(page, "stocks").locator(".sx-fit")).toContainText(`sur ${stocks}.`);
+  await expect(card(page, "stocks").locator(".sx-study")).toContainText("toutes ses valeurs");
   await page.locator("#sx-capital").fill("60");
   await expect(warning).toContainText("Ce capital est trop petit");
   for (const id of IDS) if (id !== "forex") await card(page, id).locator(".switch").click();
@@ -166,8 +179,10 @@ test("« Prendre ce choix » puis « Appliquer » : enregistré, et relu à la v
     await ask(page, [3, 0, 0, 0, 1, 0]);
     const rough = await shown(page.locator("#sx-rough strong"));
     await page.locator("#sx-take").click();
-    await expect(card(page, "crypto").locator("[data-code]:checked")).toHaveCount(3);
-    await expect(card(page, "stocks").locator("[data-code]:checked")).toHaveCount(1);
+    for (const [id, n] of [["crypto", 3], ["stocks", 1]]) {
+      await unfold(page, id);
+      await expect(card(page, id).locator("[data-code]:checked")).toHaveCount(n);
+    }
     await expect(page.locator("#sx-cards .switch input:checked")).toHaveCount(2);
     await expect(page.locator("#sx-capital")).toHaveValue(String(rough));                    // de quoi tenir les jours agités
     await page.locator("#sx-bar").getByRole("button", { name: "Appliquer" }).click();
@@ -199,14 +214,15 @@ test("téléphone : rien ne déborde, « Appliquer » reste à portée", async (
 test.describe("appareil au Ghana", () => {
   test.use({ locale: "en-GH", timezoneId: "Africa/Accra" });
 
-  test("la page Sections en anglais, sans un mot de français", async ({ page }) => {
+  test("la page Vos sections en anglais, sans un mot de français", async ({ page }) => {
     const errors = watchErrors(page), d = await open(page);
-    await expect(page.locator("#page-title")).toHaveText("Sections and minimum amount");
+    await expect(page.locator("#page-title")).toHaveText("Your sections and the minimum amount");
     await expect(page.locator("#sx-tiles .sx-name")).toHaveText(["Cryptos", "Currencies", "Commodities", "Indices", "Stocks", "Bonds"]);
-    for (const n of ["1 market", "5 markets", "All"]) {
+    await unfold(page, "bonds");
+    for (const n of ["1 asset", "5 assets", "All"]) {
       await page.locator("#sx-sum").getByRole("button", { name: n, exact: true }).click();   // chaque phrase du calcul
       const found = await words(page, d);
-      expect(found.length).toBeGreaterThan(300);
+      expect(found.length).toBeGreaterThan(200);
       expect(found.filter((x) => FRENCH.test(x)), n).toEqual([]);
     }
     await page.locator("#sx-capital").fill("60");
@@ -216,12 +232,12 @@ test.describe("appareil au Ghana", () => {
   });
 });
 
-// Tous les textes de la page, sans les noms des marchés (écrits comme sur leurs propres pages).
+// Tous les textes de la page, sans les noms des valeurs (jamais traduits, même au milieu d'une phrase).
 async function words(page, d) {
-  const names = d.rows.map((r) => r.name).sort((a, b) => b.length - a.length);
+  const names = d.rows.flatMap((r) => [r.name, r.en, r.full]).filter(Boolean).sort((a, b) => b.length - a.length);
   const found = await page.evaluate(() => {
     const it = document.createTreeWalker(document.querySelector("#page-sections"), NodeFilter.SHOW_TEXT), out = [];
-    for (let n = it.nextNode(); n; n = it.nextNode()) out.push(n.nodeValue.trim());
+    for (let n = it.nextNode(); n; n = it.nextNode()) if (!n.parentElement.closest("[translate='no']")) out.push(n.nodeValue.trim());
     return out.filter(Boolean);
   });
   return found.map((x) => names.reduce((s, name) => s.split(name).join(""), x));

@@ -1,7 +1,7 @@
 // Panneau TrendGuard, page « Veille » : sentiment, contrats à terme,
 // calendrier, IA et noyau de savoir.
 
-import { $, api, countUp, el, fdate, fpct, ftime, locale, nf, table, up } from "../core.js";
+import { $, api, countUp, dfmt, el, fdate, fpct, ftime, nf, table, up } from "../core.js";
 import { register } from "../navigation.js";
 
 // Contrats à terme de Binance (trendguard/derives.py) : financement payé
@@ -90,7 +90,7 @@ function fcal(v) {
   const body = nf((num.split(".")[1] || "").length).format(Number(num) * (neg ? -1 : 1));
   return cmp + body + (unit === "%" ? " %" : unit ? unit.toUpperCase() : "");
 }
-const dCal = new Intl.DateTimeFormat(locale(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+const CAL = { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" };
 function renderCalendar(c) {
   $("#w-cal-card").hidden = !c;
   if (!c) return;
@@ -98,7 +98,7 @@ function renderCalendar(c) {
   const rows = (c.events || []).map((e) => {
     const t = Date.parse(e.at), past = t < now, soon = !past && t - now < 48 * 3600e3;
     const nums = [e.forecast && `prévision ${fcal(e.forecast)}`, e.previous && `précédent ${fcal(e.previous)}`].filter(Boolean).join(", ");
-    return [soon ? "warn" : "ok", `${dCal.format(new Date(t))} UTC — ${e.label}${nums ? ` · ${nums}` : ""}${past ? " · passée" : ""}`];
+    return [soon ? "warn" : "ok", `${dfmt(CAL).format(new Date(t))} UTC — ${e.label}${nums ? ` · ${nums}` : ""}${past ? " · passée" : ""}`];
   });
   if (!rows.length) rows.push(["ok", "Aucune grande annonce américaine prévue d'ici 7 jours."]);
   if (c.reaction && c.reaction.text) rows.push(["ok", `Mesure : ${c.reaction.text}.`]);

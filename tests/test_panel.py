@@ -25,7 +25,7 @@ from panel.control import BotControl
 from panel.data import BotData
 from panel.market import Market
 from test_trendguard import SIM_FROM, make_bot, run_days, synthetic_market
-from trendguard import anticipation, autonomy, cli, report_health
+from trendguard import acces, anticipation, autonomy, cli, report_health
 from trendguard.config import BadSettings
 
 
@@ -180,8 +180,13 @@ def test_selection_endpoint_and_sells_on_charts(demo_server):
 def test_news_endpoint(demo_server):
     base, _ = demo_server
     code, n = _json(base + "/api/news")
-    assert code == 200 and len(n["items"]) == 16 and not n["loading"]
-    assert n["movers"]["up"][0]["change_pct"] >= n["movers"]["down"][0]["change_pct"]
+    assert code == 200 and len(n["items"]) == 18 and not n["loading"]
+    told = {i["title"]: i for i in n["items"]}
+    oil = next(i for t, i in told.items() if t.startswith("Oil slips"))          # chaque article dit de quoi il parle
+    assert [v["key"] for v in oil["values"]] == ["brent", "or"] and oil["sections"] == ["commodities"] and oil["mine"] is True
+    assert {s for i in n["items"] for s in i["sections"]} == set(acces.SECTION_NAME)
+    best = {s["id"]: s["best"] for s in _json(base + "/api/overview")[1]["sections"]}       # la plus forte hausse de chaque section
+    assert set(best) == set(acces.SECTION_NAME) and best["stocks"]["pct"] > 0
     assert len(n["markets"]["quotes"]) == 10 and n["markets"]["fear_greed"]["value"] == 74
     assert set(n["held"]) == {"aave", "ada", "icp", "link", "ltc", "xlm"}
 
@@ -675,6 +680,9 @@ class _Data:
     def holdings(self, st=None):
         return []
 
+    def value(self, key):
+        return {"key": key, "close": 101.0} if key == "eth/usdt" else None
+
 
 def test_capital_curve_starts_with_the_bot_and_shows_its_first_buys(tmp_path):
     data = _Data()
@@ -730,8 +738,10 @@ def test_detailed_chart_gets_the_bot_rule_levels(tmp_path):
             return [[today + i * 3600, 1.0, 2.0, 0.5, 101.0, 10.0] for i in range(limit)], False
 
     app = ps.PanelApp(_cfg(tmp_path), _Data(), M(), None)
-    assert "strategy" not in app.candles("eth", "1h", 48)
-    s = app.candles("eth", "1h", 48, levels=True)["strategy"]
+    assert not {"strategy", "value"} & set(app.candles("eth", "1h", 48))
+    detail = app.candles("eth", "1h", 48, levels=True)
+    assert detail["value"] == {"key": "eth/usdt", "close": 101.0}             # sa fiche, celle de toutes les valeurs
+    s = detail["strategy"]
     p = evolution.params_for(app.g)
     assert (s["breakout_n"], s["atr_n"], s["init_stop_atr"], s["mom_n"]) == \
         (p.breakout_n, p.atr_n, p.init_stop_atr, p.mom_n)

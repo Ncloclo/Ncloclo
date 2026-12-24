@@ -6,7 +6,7 @@
 // clair et suit aussi le zoom à la molette, au doigt ou à la souris. Un
 // rafraîchissement ne défait jamais un zoom.
 
-import { el, icon, locale } from "./core.js";
+import { dfmt, el, icon } from "./core.js";
 
 const DAY = 86400;
 // [clé, libellé, durée en secondes] ; « Tout » : toute la courbe chargée.
@@ -42,14 +42,12 @@ export function intervalFor(key, current) {
 export const limitFor = (key, interval, warm, min) =>
   Math.max(min, Math.min(1000, Math.ceil(spanOf(key) / (IV_SEC[interval] || 3600)) + warm));
 
-const hours = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-const days = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short" });
-const years = new Intl.DateTimeFormat(locale(), { day: "numeric", month: "short", year: "numeric" });
+const DAYS = { day: "numeric", month: "short" }, HOURS = { ...DAYS, hour: "2-digit", minute: "2-digit" }, YEARS = { ...DAYS, year: "numeric" };
 // Période visible : « 12 nov. → 24 nov. · 12 j », avec les heures sous deux jours.
 export function rangeText(from, to) {
   const s = Math.max(0, to - from);
   const a = new Date(from * 1000), b = new Date(to * 1000);
-  const fmt = s < 2 * DAY ? hours : a.getFullYear() !== b.getFullYear() ? years : days;
+  const fmt = dfmt(s < 2 * DAY ? HOURS : a.getFullYear() !== b.getFullYear() ? YEARS : DAYS);
   const n = s < 2 * DAY ? `${Math.max(1, Math.round(s / 3600))} h` : s < 91 * DAY ? `${Math.round(s / DAY)} j`
     : s < 730 * DAY ? `${Math.round(s / (30.44 * DAY))} mois` : `${Math.round(s / (365.25 * DAY))} ans`;
   return `${fmt.format(a)} → ${fmt.format(b)} · ${n}`;
@@ -64,6 +62,13 @@ function lowerBound(t, x) {
   }
   return lo;
 }
+
+// Les périodes écrites à l'écran : à une première visite, la langue de l'appareil
+// n'est connue qu'après les premiers tracés, et leurs dates sont alors réécrites.
+const written = new Set();
+document.addEventListener("tg:langue", () => written.forEach((z) => {
+  if (z.parts.label.isConnected) z.writeRange(); else written.delete(z);
+}));
 
 export class TimeZoom {
   // `chart` : graphique principal. `parts` : éléments de la barre, tous
@@ -86,7 +91,10 @@ export class TimeZoom {
     this.ahead = 0;
     this.shown = null;
     if (!chart) return;
-    if (parts.label) chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.writeRange());
+    if (parts.label) {
+      written.add(this);
+      chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.writeRange());
+    }
     if (opts.interactive !== false) {
       const box = chart.chartElement(), manual = () => this.manual();
       box.addEventListener("wheel", manual, { passive: true });

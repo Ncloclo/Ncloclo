@@ -6,12 +6,12 @@
 
 import { $, api, countUp, el, fage, fdate, fdur, flocal, fmax2, fpct, fpx, ftime, fusd, LWC, nf, prefs, up } from "../core.js";
 import { buyMarkersOn, COLORS, LIVE, makeChart, trialChart, uniq } from "../charts.js";
-import { countFictional, refreshStatus, S } from "../etat.js";
+import { refreshStatus, S } from "../etat.js";
 import { register } from "../navigation.js";
 import { openValue } from "../detail.js";
 import { drawSix, thought } from "../six.js";
 import { money, own } from "../somme.js";
-import { coin, mixed, named, names, readOverview, sectionOf, short, tone } from "../valeurs.js";
+import { coin, mixed, named, names, readOverview, sectionOf, tone } from "../valeurs.js";
 import { loadNews, renderTicker } from "./actualites.js";
 import { showValues } from "./valeurs.js";
 import { daysFor, TimeZoom, zoomBar } from "../zoom.js";
@@ -92,7 +92,6 @@ function renderValues(o) {
   $("#d-signals-sub").replaceChildren(...(signals.length ? names(signals) : [document.createTextNode("aucun aujourd'hui")]));
   countUp($("#d-pos"), held.length + bot, (v) => String(Math.round(v)));
   $("#d-pos-sub").textContent = `${held.length} dans vos sections · ${bot} dans l'essai du bot`;
-  countFictional(held.length);
   renderFictional(o);
 }
 $("#d-signals-card").addEventListener("click", () => showValues("signal"));
@@ -164,9 +163,13 @@ async function renderDash() {
   ((S.watch && S.watch.alerts) || []).forEach((a) => alerts.push(["warn", a]));
   if (all.error) alerts.push(["warn", `Marchés : dernière lecture ratée (${all.error}), derniers cours gardés.`]);
   if (pos.stale) alerts.push(["warn", "Cours Binance momentanément indisponibles : dernières valeurs affichées."]);
-  NEWS_ALERTS.forEach(([i, held]) => alerts.push(["warn", `Actualité sensible sur ${held.map(short).join(", ")} (détenue) : ${i.title}`]));
+  NEWS_ALERTS.forEach(([i, held]) => alerts.push(["warn", el("span", "", "Actualité sensible sur"), " ", ...names(held), " ", el("span", "", held.length > 1 ? "(détenues) :" : "(détenue) :"), " ", el("span", "t-title", i.title)]));
   if (!alerts.length) alerts.push(["ok", "Aucune alerte. Tout est normal."]);
-  $("#d-alerts").replaceChildren(...alerts.map(([k, t]) => el("li", k, t)));
+  $("#d-alerts").replaceChildren(...alerts.map(([k, ...said]) => {
+    const li = el("li", k);
+    li.append(...said);
+    return li;
+  }));
 }
 
 // ---------- Positions des deux portefeuilles, la plus gagnante d'abord ----------
@@ -304,7 +307,8 @@ function renderMind(m, o) {
   $("#d-mind-history").replaceChildren(...hist.map((h) => {
     const li = el("li");
     if (h.day) li.append(el("strong", "", fdate(h.day) + " · "));
-    li.append(document.createTextNode(h.text));
+    // Une phrase par nœud : chacune se traduit pour elle-même.
+    h.text.split(/(?<=\.) (?=\p{Lu})/u).forEach((s, k) => li.append(...(k ? [" "] : []), document.createTextNode(s)));
     return li;
   }));
 }

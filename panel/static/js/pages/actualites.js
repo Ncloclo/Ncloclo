@@ -108,7 +108,7 @@ async function renderNews() {
   renderNewsList();
   const ok = n.sources.filter((x) => x.ok).length, bad = n.sources.filter((x) => !x.ok);
   $("#n-sources").textContent = n.loading ? "Première lecture des sources (jusqu'à 30 s sur une connexion lente)…"
-    : `${ok} source${ok > 1 ? "s" : ""} lue${ok > 1 ? "s" : ""}${n.updated ? " · mise à jour " + fago(n.updated) : ""}`
+    : `${ok} ${ok > 1 ? "sources lues" : "source lue"}${n.updated ? " · mise à jour " + fago(n.updated) : ""}`
       + (bad.length ? ` · indisponibles : ${bad.map((x) => x.name).join(", ")}` : "")
       + " · liens vers les articles d'origine, aucune donnée envoyée";
   if (n.loading) setTimeout(() => { if (currentTab() === "news") refreshTab(true); }, 4000);

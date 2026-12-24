@@ -131,6 +131,23 @@ def test_a_held_value_says_how_far_its_stop_is():
     assert (gone["name"], gone["en"], gone["chance"]) == ("Disparue", "Disparue", None)                        # plus suivie : rien d'inventé
 
 
+def test_the_day_of_a_section_is_the_one_of_most_of_its_values():
+    """La BRVM ferme avant New York : son jour d'avance ne date pas toutes les actions."""
+    shares = [row("aapl", day="2026-12-23"), row("tm", day="2026-12-23"), dict(row("aapl", day="2026-12-24"), key="brvm_snts")]
+    assert next(s for s in catalogue.overview(shares) if s["id"] == "stocks")["day"] == "2026-12-23"
+    even = [row("aapl", day="2026-12-22"), row("tm", day="2026-12-23"), row("msft", day=None)]
+    assert next(s for s in catalogue.overview(even) if s["id"] == "stocks")["day"] == "2026-12-23"         # à égalité : le plus récent
+
+
+def test_the_fictional_portfolio_speaks_both_languages():
+    held = {"key": "or", "code": "or", "section": "commodities", "name": "Or (once, $)", "entry": 90.0, "stop": 95.0, "price": 100.0}
+    gone = {"key": "zzz", "name": "Disparue"}
+    said = catalogue.spoken({"capital": 300.0, "positions": [held], "closed": [gone]}, [row("or")])
+    assert (said["positions"][0]["name"], said["positions"][0]["en"], said["positions"][0]["entry"]) == ("Or", "Gold", 90.0)
+    assert (said["closed"][0]["name"], said["closed"][0]["en"], said["capital"]) == ("Disparue", "Disparue", 300.0)
+    assert catalogue.spoken(None, [row("or")]) is None                                                    # aucun portefeuille ouvert
+
+
 @pytest.mark.parametrize("key, name, english", (("btc/usdt", "BTC", "BTC"), ("or", "Or", "Gold"), ("cac40", "CAC 40", "CAC 40"),
                                                 ("fx_sek", "USD/SEK", "USD/SEK"), ("jpm", "JPMorgan Chase", "JPMorgan Chase")))
 def test_a_name_is_short_in_both_languages(key, name, english):
