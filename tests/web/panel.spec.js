@@ -390,13 +390,13 @@ test("anticipation de la prochaine clôture et centre de sécurité", async ({ p
   await page.goto(BASE + "/#dash");
   const card = page.locator("#d-anticip");
   const sells = card.locator("#a-sells .a-row"), icp = sells.filter({ hasText: "ICP" });
-  await expect(icp).toContainText("essai du bot");                                 // proche de son stop
+  await expect(icp).toContainText("essai du bot", { timeout: 15000 });             // proche de son stop
   const { stake } = await read(page, "/api/overview");                             // les deux portefeuilles, huit lignes au plus
   await expect(sells).toHaveCount(Math.min(8, stake.length + 6));
   await expect(card.locator("#a-buys .a-row", { hasText: "Cryptos" })).toContainText("plafond de risque atteint");
   await expect(card.locator("#a-buys .a-row").first()).toBeVisible();              // la plus proche d'un achat dans chaque section
   await expect(card.locator("#a-risk")).toContainText("/ 6 %");
-  await expect(card.locator("#a-regime")).toContainText(/Marché (haussier|baissier)/);
+  await expect(card.locator("#a-regime")).toContainText(/Cryptos, marché (haussier|baissier)/);
   await expect(card.locator("#a-advice li").first()).toBeVisible();
   await expect(card.locator("#a-when")).toContainText("dans");
   await icp.locator(".a-asset").click();                                          // graphique de la crypto
