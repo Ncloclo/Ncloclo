@@ -68,28 +68,40 @@ def sidecar(lock_file: str, ext: str) -> str:
 
 
 _PROBE_LOCK = threading.Lock()
+SURE_SEC = 60                        # un verrou revérifié pris est cru sur une seule sonde pendant ce temps
+_SURE_UNTIL: Dict[str, float] = {}
+
+
+def _is_free(path: str) -> bool:
+    """Le verrou se laisse-t-il prendre ? (il est rendu aussitôt)"""
+    probe = v29.ProcessLock(path)
+    try:
+        probe.acquire()
+    except SystemExit:
+        return False
+    probe.release()
+    return True
 
 
 def lock_held(path: str) -> bool:
     """Le verrou est-il tenu par un process vivant ? Sonde sans attente.
     Deux sondes simultanées se gêneraient (l'une verrait le verrou pris par
-    l'autre) : dans un même process elles passent l'une après l'autre, et
-    un verrou vu pris est revérifié un instant plus tard (sonde d'un autre
-    process, comme le superviseur)."""
+    l'autre) : dans un même process elles passent l'une après l'autre, et un
+    verrou vu pris est revérifié un instant plus tard (sonde d'un autre
+    process, comme le superviseur), une fois par minute seulement : Rachelle
+    le demande cinq fois par question, et y perdait un quart de seconde
+    (24/12/2026). Rendu, il est vu libre à la première sonde."""
     if not path or path in (os.devnull, "/dev/null"):
         return False
     with _PROBE_LOCK:
-        for attempt in range(2):
-            probe = v29.ProcessLock(path)
-            try:
-                probe.acquire()
-            except SystemExit:
-                if attempt == 0:
-                    time.sleep(0.05)
-                    continue
-                return True
-            probe.release()
+        if _is_free(path):
+            _SURE_UNTIL.pop(path, None)
             return False
+        if time.monotonic() >= _SURE_UNTIL.get(path, 0.0):
+            time.sleep(0.05)
+            if _is_free(path):
+                return False
+            _SURE_UNTIL[path] = time.monotonic() + SURE_SEC
     return True
 
 
@@ -235,7 +247,7 @@ def launch_tool(gcfg: Any, args: List[str], log_ext: str) -> bool:
         pass
     try:
         with open(log, "a", encoding="utf-8") as out:
-            subprocess.Popen([sys.executable, BOT_SCRIPT, *args], stdout=out, **kw)
+            subprocess.Popen([console_python(sys.executable), BOT_SCRIPT, *args], stdout=out, **kw)
     except OSError:
         return False
     return True

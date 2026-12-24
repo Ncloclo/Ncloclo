@@ -180,6 +180,24 @@ def test_a_state_file_read_loosely_is_never_rewritten():
     assert risky == caches, risky ^ caches
 
 
+def test_programs_are_launched_by_one_function():
+    """Le panneau n'a pas de console : un programme lancé sans précaution y
+    ouvre une fenêtre noire, et ce qu'il écrit se perd. Une commande passe par
+    `systeme.run` (du texte) ou `systeme.quiet` (des octets) ; ne lancent
+    eux-mêmes que ceux qui démarrent un programme qui reste (le bot, son
+    superviseur, le panneau, l'environnement propre)."""
+    own = {"trendguard/systeme.py", "trendguard/autonomy.py", "trendguard/environnement.py", "panel/control.py"}
+    launch = {"subprocess": {"run", "Popen", "call", "check_call", "check_output", "getoutput"},
+              "os": {"system", "popen", "startfile"}}
+    direct = set()
+    for _pkg, path, tree in _modules("trendguard", "panel", "v29"):
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.attr in launch.get(n.value.id, ()) \
+                    or isinstance(n, ast.ImportFrom) and {a.name for a in n.names} & launch.get(n.module or "", set()):
+                direct.add(path.relative_to(ROOT).as_posix())
+    assert direct == own, direct ^ own
+
+
 def test_a_swallowed_failure_says_why():
     """Un `except` large qui ne fait rien de l'erreur (pass, continue, valeur
     vide) porte son explication en commentaire, ou rend le message : sans elle,

@@ -32,12 +32,11 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import v29
 from trendguard import autonomy
-from trendguard.systeme import power_source
+from trendguard.systeme import power_source, quiet
 
 BOT_SCRIPT = autonomy.BOT_SCRIPT
 START_GRACE_SEC = 20        # démarrage en cours : le verrou n'est pas sondé
 BREAKAWAY = 0x01000000      # CREATE_BREAKAWAY_FROM_JOB (Windows)
-NO_WINDOW = 0x08000000      # CREATE_NO_WINDOW (Windows)
 # Création par WMI : la ligne, le dossier et les variables passent par
 # l'environnement, sans guillemets à échapper ; rend le numéro du process.
 # Les variables données à WMI remplacent tout l'environnement : il reçoit
@@ -57,10 +56,10 @@ def start_outside_job(cmd: List[str], cwd: str, env: Dict[str, str]) -> int:
     quel, sans cmd.exe : avec pythonw.exe, aucune console. Rend le numéro du
     process ; OSError si Windows refuse."""
     variables = [f"{k}={v}" for k, v in autonomy.child_env(**env).items() if k and "=" not in k]
-    out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WMI_CREATE],
-                         env=dict(os.environ, TG_LIGNE=subprocess.list2cmdline(cmd), TG_DOSSIER=cwd,
-                                  TG_VARIABLES=json.dumps(variables)),
-                         capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW)
+    out = quiet(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WMI_CREATE],
+                env=dict(os.environ, TG_LIGNE=subprocess.list2cmdline(cmd), TG_DOSSIER=cwd,
+                         TG_VARIABLES=json.dumps(variables)),
+                capture_output=True, text=True, timeout=60)
     if out.returncode != 0 or not out.stdout.strip():
         raise OSError(f"création par WMI refusée (code {out.returncode})")
     return int(out.stdout.strip().splitlines()[-1])

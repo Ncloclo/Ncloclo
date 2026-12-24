@@ -17,12 +17,13 @@ import dataclasses
 import io
 import posixpath
 import re
-import subprocess
 import zipfile
 from typing import Any, Callable, Dict, FrozenSet, Iterator, List, Optional, Tuple
 from xml.etree import ElementTree
 
 import numpy as np
+
+from .systeme import quiet
 
 MIN_SIDE = 160                       # pixels : plus petit, c'est une icône ou un logo
 MIN_AREA = 60_000
@@ -207,7 +208,7 @@ def of(path: str, kind: str, limit: int, skip: FrozenSet[int] = frozenset()) -> 
 
 # ---------- Images d'une vidéo (FFmpeg) ----------
 
-def video_duration(path: str, run: Callable[..., Any] = subprocess.run) -> Optional[float]:
+def video_duration(path: str, run: Callable[..., Any] = quiet) -> Optional[float]:
     """Durée d'une vidéo en secondes, lue par FFmpeg (None si illisible)."""
     r = run(["ffmpeg", "-nostdin", "-hide_banner", "-i", path], capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=120)
@@ -215,7 +216,7 @@ def video_duration(path: str, run: Callable[..., Any] = subprocess.run) -> Optio
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3)) if m else None
 
 
-def views(path: str, run: Callable[..., Any] = subprocess.run) -> Tuple[List[float], np.ndarray]:
+def views(path: str, run: Callable[..., Any] = quiet) -> Tuple[List[float], np.ndarray]:
     """Les images clés d'une vidéo, réduites et en gris : (instants, images).
     Une vidéo de 23 minutes se parcourt ainsi en deux secondes. Vides si
     FFmpeg n'en rend aucune."""
@@ -262,7 +263,7 @@ def frame_times(duration: float, n: int = MAX_FRAMES, gap: float = FRAME_GAP) ->
     return [(j + 0.5) * duration / k for j in range(k)] if duration > 0 else []
 
 
-def grab(path: str, at: float, run: Callable[..., Any] = subprocess.run) -> bytes:
+def grab(path: str, at: float, run: Callable[..., Any] = quiet) -> bytes:
     """Une image de la vidéo à `at` secondes, en JPEG (vide si elle manque)."""
     r = run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-ss", f"{at:.3f}", "-i", path, "-frames:v", "1",
              "-vf", f"scale='min({FRAME_SIDE},iw)':-2", "-q:v", "3", "-f", "image2pipe", "-c:v", "mjpeg", "-"],

@@ -44,7 +44,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tupl
 
 import v29
 
-from . import autonomy, cyber, multi_actifs, profil, savoir
+from . import autonomy, cyber, multi_actifs, profil, savoir, systeme
 from . import config as tgc
 from . import market_watch as mw
 from .commun import as_number
@@ -435,8 +435,7 @@ def mt5_running() -> bool:
     if os.name != "nt":
         return False
     try:
-        out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"], capture_output=True,
-                             text=True, timeout=15, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        out = systeme.run(["tasklist", "/FI", "IMAGENAME eq terminal64.exe", "/NH"], timeout=15).stdout
     except (OSError, subprocess.SubprocessError):
         return False
     return "terminal64.exe" in (out or "").lower()

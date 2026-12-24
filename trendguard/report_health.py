@@ -495,11 +495,10 @@ def resource_checks(deps: Optional[Deps] = None, root: str = "", detail: bool = 
 def code_checks(root: str, deps: Deps, gh: Optional[Callable[[str], Any]]) -> Tuple[List[Check], List[str]]:
     """Code du bot : intègre, d'origine, contrôlé ; propositions en attente."""
     out = []
-    changed = _git(deps, root, "status", "--porcelain", "--untracked-files=no")
-    if changed is None:
+    files = changed_files(deps, root)
+    if files is None:
         out.append(chk("Code du bot", None, "vérification impossible (git absent)"))
     else:
-        files = changed_files(changed)
         out.append(chk("Code du bot", not files, "identique à la version publiée" if not files else
                        "modifié localement : " + ", ".join(files[:5]),
                        "" if not files else "Si ce n'est pas une mise à jour en cours, demandez "

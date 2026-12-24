@@ -37,7 +37,6 @@ import os
 import posixpath
 import re
 import shutil
-import subprocess
 import tempfile
 import threading
 import time
@@ -52,6 +51,7 @@ import v29
 
 from . import autonomy, figures, modele_local, modeles
 from . import market_watch as mw
+from .systeme import quiet
 
 DIR = os.path.join(v29.FILES_DIR, "data_atelier")
 MAX_UPLOAD = 2 * 1024 ** 3          # 2 Go par fichier (une vidéo longue)
@@ -533,7 +533,7 @@ def _stamp(seconds: float) -> str:
 
 
 def media_text(path: str, kind: str, env: Optional[Dict[str, str]] = None,
-               run: Callable[..., Any] = subprocess.run) -> str:
+               run: Callable[..., Any] = quiet) -> str:
     """Transcription d'un audio ou d'une vidéo, horodatée (Whisper sur ce PC).
     FFmpeg extrait la piste son (mono, 16 kHz) ; Whisper reçoit le son déjà
     décodé, sans autre bibliothèque de décodage."""

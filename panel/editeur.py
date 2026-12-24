@@ -30,7 +30,7 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from trendguard import autonomy
+from trendguard import autonomy, systeme
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MAX_FILE = 1_000_000
@@ -75,33 +75,40 @@ class Editor:
     contrôles), `journal` est le dossier de son historique."""
 
     def __init__(self, root: pathlib.Path = ROOT, journal: Optional[str] = None,
-                 run: Callable[..., Any] = subprocess.run, python: str = sys.executable):
+                 run: Callable[..., Any] = systeme.run, python: str = sys.executable):
         self.root = pathlib.Path(root).resolve()
         self.journal = pathlib.Path(journal or (self.root / "data_atelier" / "editions"))
         self.run = run
         self.python = python
         self.lock = threading.Lock()
+        self._found = False                  # git et le dépôt, vus une fois
 
     # ---------- Commandes ----------
 
     def _cmd(self, args: List[str], timeout: int = 120) -> Tuple[int, str]:
         try:
-            r = self.run(args, cwd=str(self.root), capture_output=True, text=True, encoding="utf-8",
-                         errors="replace", timeout=timeout)
+            r = self.run(args, cwd=str(self.root), timeout=timeout)
+        except subprocess.TimeoutExpired:
+            return 1, f"arrêté sans avoir fini, au bout de {timeout} secondes"
         except (OSError, subprocess.SubprocessError) as e:
-            return 1, f"{type(e).__name__} : {e}"
+            return 1, f"lancement impossible ({type(e).__name__})"
         return r.returncode, ((r.stdout or "") + (r.stderr or "")).strip()
 
     def _git(self, *args: str) -> Tuple[int, str]:
         return self._cmd(["git", *args])
 
     def available(self) -> Tuple[bool, str]:
-        """(possible, raison) : il faut git et un dépôt."""
+        """(possible, raison) : il faut git et un dépôt. Vus une fois, c'est
+        acquis : la page le redemande toutes les 15 secondes, et chaque git
+        lancé ouvrait une fenêtre noire (24/12/2026)."""
+        if self._found:
+            return True, ""
         if not shutil.which("git"):
             return False, "git est introuvable sur ce PC"
         code, out = self._git("rev-parse", "--is-inside-work-tree")
         if code or out.strip() != "true":
             return False, "le dossier du bot n'est pas un dépôt git"
+        self._found = True
         return True, ""
 
     # ---------- Fichiers ----------

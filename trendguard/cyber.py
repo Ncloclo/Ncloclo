@@ -181,10 +181,9 @@ def integrity(deps: Optional[systeme.Deps] = None) -> Dict[str, Any]:
     modifiés hors d'une Pull Request (il n'en faut aucun)."""
     deps = deps or systeme.Deps()
     head = systeme.git(deps, str(ROOT), "rev-parse", "--short", "HEAD")
-    status = systeme.git(deps, str(ROOT), "status", "--porcelain", "--untracked-files=no")
-    if head is None or status is None:
+    modified = systeme.changed_files(deps, str(ROOT))
+    if head is None or modified is None:
         return {"ok": None, "commit": None, "modified": [], "detail": "git indisponible : intégrité non mesurée"}
-    modified = systeme.changed_files(status)
     return {"ok": not modified, "commit": head.strip(), "modified": modified,
             "detail": f"version {head.strip()}, " + (f"{len(modified)} fichier(s) modifié(s) hors Pull Request"
                                                     if modified else "aucun fichier modifié")}

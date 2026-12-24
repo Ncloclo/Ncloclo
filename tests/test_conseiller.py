@@ -4,6 +4,7 @@ bot gardées comme leçons, auto-diagnostic et propositions appliquées
 seulement sur validation, par l'éditeur protégé. Aucun accès au réseau."""
 
 import json
+import subprocess
 import urllib.parse
 from decimal import Decimal
 from types import SimpleNamespace
@@ -43,12 +44,17 @@ def Web():
     return fetch
 
 
+def done(stdout=""):
+    """Une commande terminée sans erreur."""
+    return SimpleNamespace(stdout=stdout, stderr="", returncode=0)
+
+
 def _advisor(tmp_path, env=None, run=None, editor=None):
     lib = doc.Library(str(tmp_path / "lib"))
     lib.add_text("Carnet", "La volatilité fixe la distance du stop. " + PRIVATE)
     env = {"TG_LLM_DB": str(tmp_path / "llm.db"), **(env or {})}
     lr = asm.Learner(lib, env, fetch=Web(), pause=0)
-    return cs.Advisor(lr, editor, run=run or (lambda *a, **k: SimpleNamespace(stdout="[]")))
+    return cs.Advisor(lr, editor, run=run or (lambda *a, **k: done("[]")))
 
 
 def test_harmonize_keeps_what_the_ais_agree_on():
@@ -152,11 +158,11 @@ class FakeEditor:
 
 def _run(cmd, **kw):
     if "--output-format=json" in cmd:
-        return SimpleNamespace(stdout=json.dumps(RUFF))
+        return done(json.dumps(RUFF))
     if "--stdin-filename" in cmd:
-        return SimpleNamespace(stdout="x = 1\n")
+        return done("x = 1\n")
     if cmd[:2] == ["git", "status"]:
-        return SimpleNamespace(stdout=" M trendguard/outil.py\n M .vscode/settings.json\n")
+        return done(" M trendguard/outil.py\n M .vscode/settings.json\n")
     raise AssertionError(cmd)
 
 
@@ -191,6 +197,37 @@ def test_the_bot_diagnoses_itself_and_applies_only_what_you_approve(tmp_path):
     pid = next(p["id"] for p in locked.view()["proposals"] if p["fix"])
     with pytest.raises(ValueError, match="lecture seule"):
         locked.apply(pid)
+
+
+def test_a_check_that_could_not_run_is_said_not_passed(tmp_path):
+    """Lancé du vrai panneau, Ruff ne rendait rien : le diagnostic comptait
+    « aucune remarque ». Un contrôle impossible se dit."""
+    def titles(name, run):
+        adv = _advisor(tmp_path / name, run=run, editor=FakeEditor())
+        adv.review()
+        return {p["title"] for p in adv.view()["proposals"]}
+    unread = {"Qualité du code non vérifiée", "État du dépôt non vérifié"}
+    assert not unread & titles("sain", lambda cmd, **kw: done("" if cmd[0] == "git" else "[]"))
+    assert unread <= titles("muet", lambda cmd, **kw: SimpleNamespace(stdout="", stderr="", returncode=1))
+
+    def absent(cmd, **kw):
+        raise FileNotFoundError(cmd[0])
+    assert unread <= titles("absent", absent)
+
+    def stuck(cmd, **kw):
+        if "--stdin-filename" in cmd:
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return _run(cmd, **kw)
+    ed = FakeEditor()
+    adv = _advisor(tmp_path / "bloque", run=stuck, editor=ed)
+    adv.review()
+    pid = next(p["id"] for p in adv.view()["proposals"] if p["fix"])
+    with pytest.raises(ValueError, match="Ruff n'a pas répondu"):
+        adv.apply(pid)
+    adv.run = lambda cmd, **kw: SimpleNamespace(stdout="", stderr="stream did not contain valid UTF-8", returncode=2)
+    with pytest.raises(ValueError, match="pas pu lire ce fichier"):       # pas « déjà appliquée »
+        adv.apply(pid)
+    assert not ed.saved
 
 
 def _cfg(tmp_path):

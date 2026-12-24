@@ -258,6 +258,26 @@ def test_simultaneous_probes_never_see_a_free_lock_as_held(tmp_path):
         lock.release()
 
 
+def test_a_lock_known_to_be_held_is_not_awaited_again(tmp_path, monkeypatch):
+    """Rachelle sonde les verrous cinq fois par question : la pause d'avant la
+    seconde sonde, à chaque fois, lui coûtait un quart de seconde."""
+    path, pauses, now = str(tmp_path / "pris.lock"), [], [1000.0]
+    monkeypatch.setattr(autonomy.time, "sleep", pauses.append)
+    monkeypatch.setattr(autonomy.time, "monotonic", lambda: now[0])
+    lock = v29.ProcessLock(path)
+    lock.acquire()
+    assert [autonomy.lock_held(path) for _ in range(5)] == [True] * 5 and len(pauses) == 1
+    now[0] += autonomy.SURE_SEC                         # une minute plus tard : revérifié
+    assert autonomy.lock_held(path) and len(pauses) == 2
+    lock.release()
+    assert not autonomy.lock_held(path) and len(pauses) == 2        # rendu : vu tout de suite
+    lock.acquire()
+    try:
+        assert autonomy.lock_held(path) and len(pauses) == 3        # repris : revérifié
+    finally:
+        lock.release()
+
+
 # ---------- Démarrage avec l'ordinateur ----------
 
 class FakeRegistry:

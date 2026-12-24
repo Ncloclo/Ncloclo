@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import os
 import re
-import subprocess
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -91,7 +90,7 @@ class Analyzer:
     étude dont la stratégie ou une idée est « à étudier » (Conseiller)."""
 
     def __init__(self, lib: Any, env: Optional[Dict[str, str]] = None, loader: Optional[Callable[[], Prices]] = None,
-                 run: Callable[..., Any] = subprocess.run,
+                 run: Callable[..., Any] = systeme.quiet,
                  ask: Optional[Callable[[str, str], Optional[Dict[str, Any]]]] = None,
                  post: Optional[Callable[..., Any]] = None, on_pass: Optional[Callable[[Dict[str, Any]], None]] = None,
                  clock: Callable[[], float] = time.time):
