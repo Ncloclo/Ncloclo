@@ -88,7 +88,9 @@ def test_welcome_ai_instructions_and_why_follow_the_language():
 def demo_server(tmp_path):
     cfg = tg.GuardConfig(run_mode="paper", db_file=str(tmp_path / "tg.db"), log_file=str(tmp_path / "tg.log"),
                          lock_file=str(tmp_path / "tg.lock"), auto_diagnose_days=0)
-    httpd = ps.serve(ps.build_app(cfg, demo=True), "127.0.0.1", 0)
+    app = ps.build_app(cfg, demo=True)
+    app.data.values()                    # les 520 valeurs d'exemple, calculées une fois : avant toute requête à délai
+    httpd = ps.serve(app, "127.0.0.1", 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
     httpd.shutdown()

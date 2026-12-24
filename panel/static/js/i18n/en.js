@@ -139,6 +139,8 @@ export default {
   "Clair": "Light",
   "Temps de réflexion et de chargement (rubriques, sélections, Rachelle)": "Thinking and loading time (sections, selections, Rachelle)",
   "Aucun": "None",
+  "aucun": "none",
+  "aucune": "none",
   "Animation du rejeu (prix réels Binance)": "Replay animation (real Binance prices)",
   "Revues hebdomadaires de l'agent Claude Code": "Weekly reviews by the Claude Code agent",
   "Se déconnecter": "Log out",

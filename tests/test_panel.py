@@ -39,6 +39,7 @@ def _cfg(tmp_path, **kw):
 @pytest.fixture
 def demo_server(tmp_path):
     app = ps.build_app(_cfg(tmp_path), demo=True)
+    app.data.values()                    # les 520 valeurs d'exemple, calculées une fois : avant toute requête à délai
     httpd = ps.serve(app, "127.0.0.1", 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}", app
@@ -109,9 +110,12 @@ def test_assistant_endpoint_guard_and_rate_limit(demo_server):
     assert r["refused"] and "votre sécurité" in r["answer"]
     # Sans l'en-tête du panneau : refusé (CSRF), comme les autres actions.
     assert _req(base + "/api/assistant", method="POST", headers={"X-TrendGuard": "0"})[0] == 403
-    codes = [_json(base + "/api/assistant", method="POST", body={"message": "stop"})[0]
-             for _ in range(ps.CHAT_PER_MINUTE)]
-    assert codes[-1] == 429                              # 20 questions par minute au plus
+    # 20 questions par minute au plus, que le PC soit rapide ou non.
+    asked = len(app._chat_times)
+    app._chat_times.extend([time.time()] * (ps.CHAT_PER_MINUTE - asked))
+    assert asked == 3 and _json(base + "/api/assistant", method="POST", body={"message": "stop"})[0] == 429
+    app._chat_times.popleft()
+    assert _json(base + "/api/assistant", method="POST", body={"message": "stop"})[0] == 200
 
 
 def test_unreadable_data_does_not_silence_rachelle(demo_server, monkeypatch):
