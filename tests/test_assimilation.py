@@ -396,6 +396,12 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     assert st["docs"][other["id"]]["reads"] == asm.READS and lr.to_read(st, lr.sources()) is None
     assert "trois fois la volatilité" in lr.lib.text_of(next(
         x["id"] for x in lr.lib.entries() if x["kind"] == "synthese" and x["source"] == other["id"]))
+    # Une version d'avant comptait aussi les lectures tentées Ollama fermé : rendues, une seule fois.
+    del st["reads_version"]
+    lr.save(st)
+    assert done().startswith("pas encore lu") and lr.state()["docs"][other["id"]]["reads"] == 1
+    assert done().startswith("pas encore lu") and lr.state()["docs"][other["id"]]["reads"] == 2
+    assert lr.state()["docs"][e["id"]]["reads"] == 2                                # lu par le modèle : inchangé
 
 
 def test_studies_and_learning_take_turns():
