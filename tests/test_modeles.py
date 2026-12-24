@@ -9,6 +9,7 @@ import logging
 import pathlib
 import sqlite3
 import time
+import urllib.error
 from decimal import Decimal
 
 import pytest
@@ -124,6 +125,30 @@ def test_breaker_opens_after_three_failures_and_closes_on_success():
     for table in ("llm_executions", "llm_benchmarks"):
         with pytest.raises(sqlite3.IntegrityError):
             led.conn.execute(f"DELETE FROM {table}")                   # trace en ajout seulement
+
+
+def test_ollama_closed_says_so_and_answers_as_soon_as_it_reopens(tmp_path):
+    """Fermé, il passait pour une panne du réseau, puis du modèle : trois
+    questions, et il était mis de côté un quart d'heure, rouvert ou non ; une
+    lecture qui avait attendu son tour comptait pour trop lente (23/12/2026)."""
+    path, env = str(tmp_path / "llm.db"), {"TG_LLM_LOCAL_URL": LOCAL}
+    led = modeles.Ledger(path)
+    _approve(led, ("local", modeles.LOCAL_MODEL))
+
+    def ask(e):
+        def call(m):
+            raise e
+        return modeles.execute("x", ("p", "v"), "bonjour", call, env=env, ledger=led).attempts[-1]
+    for e in (urllib.error.URLError(ConnectionRefusedError(10061, "refusée")), ConnectionResetError(10054, "coupée"),
+              ConnectionError("connexion fermée sans réponse")):
+        tried = ask(e)
+        assert (tried["error"], tried["retryable"]) == (modeles.LOCAL_DOWN, True)
+    led.record("x", "local", "m", ("p", "v"), "PUBLIC", False, 306_000, modeles.LOCAL_DOWN)
+    assert led.health("local") == dict(modeles.EMPTY_HEALTH, down=True) and led.lost("local", 150) == (0, 0.0)
+    assert "arrêté à son dernier appel (ouvrez Ollama)" in modeles.describe(modeles.status(env, path))
+    assert modeles.execute("x", ("p", "v"), "bonjour", _ok(), env=env, ledger=led).ok and not led.health("local")["down"]
+    assert ask(TimeoutError("timed out"))["error"] == "délai dépassé" and led.health("local")["failures"] == 1
+    led.close()
 
 
 def test_daily_token_and_cost_budgets():

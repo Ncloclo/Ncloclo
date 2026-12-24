@@ -43,6 +43,7 @@ import v29
 from . import qualite
 from . import strategy_lab as sl
 from . import trend_strategy as ts
+from .market_watch import site_error
 from .systeme import GB
 from .texte import fr, jour
 
@@ -103,7 +104,7 @@ def fetch_daily_history(exchange: Any, bases: List[str], quote: str = "USDT",
                     break
                 t = nxt
         except Exception as e:
-            errors[b.lower()] = f"{type(e).__name__}: {str(e)[:120]}"
+            errors[b.lower()] = site_error(e)
             continue
         if not rows:
             errors[b.lower()] = "aucune bougie"

@@ -30,6 +30,7 @@ ATOM = ('<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/20
         "<summary>Stops scaled by volatility reduce drawdowns.</summary><published>2026-12-01</published>"
         "</entry></feed>").encode()
 NOW = 1_800_000_000.0
+LOCAL_ENV = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions"}
 
 
 class Web:
@@ -204,7 +205,7 @@ def test_a_search_that_could_not_be_made_is_not_noted_as_done(tmp_path):
 
 def test_research_asks_for_the_notions_the_local_model_understood(tmp_path, monkeypatch):
     web = Web()
-    lr, e, _ = _learner(tmp_path, web=web)
+    lr, e, _ = _learner(tmp_path, LOCAL_ENV, web=web)
     monkeypatch.setattr(asm, "local_json", lambda *a: {
         "resume": "Le stop suit la volatilité.", "notions": ["gestion du risque", "volatilité"],
         "questions": [{"q": "Que fixe la volatilité ?", "r": "la distance du stop"}]})
@@ -355,10 +356,11 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     """Compris par des extraits faute de modèle local, un document lui est
     redonné quand il est prêt : les vôtres d'abord, READS fois au plus."""
     monkeypatch.setattr(asm.cursus, "STUDY_DAY", 0)
-    answers, rest = [None], [0.0]
+    answers, rest, open_ = [None], [0.0], [True]
     monkeypatch.setattr(asm, "local_json", lambda *a, **k: answers[0])
     monkeypatch.setattr(asm, "resting", lambda env, now: rest[0])
-    lr, e, clock = _learner(tmp_path, {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions"})
+    monkeypatch.setattr(asm, "up", lambda env: open_[0])
+    lr, e, clock = _learner(tmp_path, LOCAL_ENV)
     other = lr.lib.add_text("Notes de stop", "Le stop suit la volatilité. La volatilité mesure les écarts du marché. " * 2)
 
     def done():
@@ -371,7 +373,14 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     lines = []
     asm.show(lr.status(), lines.append)
     assert any("au repos jusqu'à" in x for x in lines)
-    rest[0], answers[0] = 0.0, {"resume": "Un stop à trois fois la volatilité.", "notions": ["Stop suiveur"],
+    rest[0], open_[0] = 0.0, False                                             # Ollama fermé : aucune lecture n'est usée
+    for _ in range(asm.READS):
+        clock[0] += 1500
+        assert not any("modèle local" in d for d in lr.cycle()["done"])
+    assert [d["reads"] for d in lr.state()["docs"].values()] == [1, 1] and lr.status()["down"]
+    asm.show(lr.status(), lines.append)
+    assert any("Modèle local : arrêté : ouvrez Ollama" in x for x in lines)
+    open_[0], answers[0] = True, {"resume": "Un stop à trois fois la volatilité.", "notions": ["Stop suiveur"],
                                 "questions": [{"q": "Où placer le stop ?", "r": "À trois fois la volatilité"}]}
     assert done().startswith("relu : Notes de stop (modèle local") and done().startswith("relu : Cours de risque (modèle local")
     st = lr.state()
@@ -387,6 +396,12 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     assert st["docs"][other["id"]]["reads"] == asm.READS and lr.to_read(st, lr.sources()) is None
     assert "trois fois la volatilité" in lr.lib.text_of(next(
         x["id"] for x in lr.lib.entries() if x["kind"] == "synthese" and x["source"] == other["id"]))
+    # Une version d'avant comptait aussi les lectures tentées Ollama fermé : rendues, une seule fois.
+    del st["reads_version"]
+    lr.save(st)
+    assert done().startswith("pas encore lu") and lr.state()["docs"][other["id"]]["reads"] == 1
+    assert done().startswith("pas encore lu") and lr.state()["docs"][other["id"]]["reads"] == 2
+    assert lr.state()["docs"][e["id"]]["reads"] == 2                                # lu par le modèle : inchangé
 
 
 def test_studies_and_learning_take_turns():
@@ -457,13 +472,13 @@ def test_rachelle_keeps_your_documents_on_this_pc_and_marks_the_web_to_check(tmp
     assert r["source"] == "local" and "premier samedi" in r["answer"]
     lib.add_derived("web", "Wikipédia (fr) : Tontine", "Une tontine est une épargne collective rotative.", "x",
                     "https://fr.wikipedia.org/wiki/Tontine")
-    found = lib.search("épargne collective rotative", 3)
-    shown = rachelle_passages.from_documents({"answer": "", "topics": []}, found)["answer"]
+    ask = "C'est quoi une épargne collective rotative ?"
+    shown = rachelle_passages.from_documents({"answer": "", "topics": []}, lib.search(ask, 3), "fr", ask)["answer"]
     assert "rotative" in shown and "à vérifier" in shown
 
 
 def test_the_local_model_reads_the_text_and_only_it(tmp_path, monkeypatch):
-    lr, e, _ = _learner(tmp_path)
+    lr, e, _ = _learner(tmp_path, LOCAL_ENV)
     seen = {}
     local = modeles.ModelManifest("local", "Llama", "LOCAL", "llama3.1", "127.0.0.1", ("texte",), "LOCAL_ONLY", True)
     cloud = modeles.ModelManifest("claude", "Claude", "CLOUD", "claude-opus-5-5", "api.anthropic.com", ("texte",),
@@ -475,7 +490,6 @@ def test_the_local_model_reads_the_text_and_only_it(tmp_path, monkeypatch):
                           "questions": [{"q": "De quoi dépend la distance du stop ?", "r": "de la volatilité"}]})
         assert verify(out) == "" and verify("pas du JSON")
         return modeles.Execution(True, out, "local", "llama3.1")
-    monkeypatch.setattr(modeles, "local_provider", lambda env=None: object())
     monkeypatch.setattr(modeles, "registry", lambda env=None: [cloud, local])
     monkeypatch.setattr(modeles, "execute", fake)
     st = lr.state()

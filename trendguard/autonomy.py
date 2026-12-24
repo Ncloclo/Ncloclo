@@ -153,6 +153,19 @@ def write_json(path: str, data: Dict[str, Any], attempts: int = 10) -> None:
     write_text(path, json.dumps(data, ensure_ascii=False, indent=1), attempts)
 
 
+def replace_file(source: str, target: str, attempts: int = 100) -> None:
+    """Renomme un fichier du bot, à la place de `target` s'il existe. Sous
+    Windows, attend qu'un autre programme finisse de le lire (5 s au plus)."""
+    for left in range(attempts - 1, -1, -1):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if not left:
+                raise
+            time.sleep(0.05)
+
+
 def write_text(path: str, text: str, attempts: int = 10, private: bool = False) -> None:
     """Écriture atomique d'un fichier du bot. Chaque écriture a son propre
     fichier provisoire : deux écritures simultanées (deux clics dans le
@@ -170,14 +183,7 @@ def write_text(path: str, text: str, attempts: int = 10, private: bool = False) 
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        for k in range(attempts):
-            try:
-                os.replace(tmp, path)
-                return
-            except PermissionError:
-                if k == attempts - 1:
-                    raise
-                time.sleep(0.05)
+        replace_file(tmp, path, attempts)
     finally:
         _rm(tmp)                             # déjà renommé, sauf en cas d'échec
 

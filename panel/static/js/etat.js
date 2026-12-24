@@ -1,21 +1,38 @@
 // Panneau TrendGuard : état du bot (lu toutes les 5 s), barre du haut,
 // bouton AUTO et achat en temps réel (événement « tg:achat »).
 
-import { $, $$, api, fpx, fusd, ripple, toast, up } from "./core.js";
+import { $, $$, UNREACHABLE, api, fpx, fusd, ripple, toast, up } from "./core.js";
 
 export let S = null, lastOk = 0, nextDecisionAt = 0, statusErr = false;
+// La panne que dit le panneau quand l'état du bot ne se lit pas ; "" sinon.
+export let lost = "";
 export async function refreshStatus() {
   try {
     S = await api("/api/status");
-    lastOk = Date.now();
-    statusErr = false;
-    nextDecisionAt = Date.now() + S.next_decision_s * 1000;
-    renderStatus();
-    checkNewBuy();
   } catch (e) {
     statusErr = true;
-    if (e.message !== "connexion requise") $("#updated").textContent = "Panneau injoignable";
+    if (e.message === UNREACHABLE) $("#updated").textContent = "Panneau injoignable";
+    else if (e.message !== "connexion requise") showLost(e.message);
+    return;
   }
+  lastOk = Date.now();
+  statusErr = false;
+  nextDecisionAt = Date.now() + S.next_decision_s * 1000;
+  showLost("");
+  renderStatus();
+  checkNewBuy();
+}
+// Le panneau répond, mais la base du bot ne se lit pas : dit en haut de chaque page, avec quoi faire.
+function showLost(why) {
+  const box = $("#lost");
+  if (lost !== why) box.textContent = why;                      // relue toutes les 5 s, annoncée une fois
+  box.hidden = !why;
+  lost = why;
+  if (!why) return;
+  $("#updated").textContent = "";
+  $("#st-pill").className = "pill stopped";
+  $("#st-pill span").textContent = "État illisible";
+  if (!S) $("#auto-sub").textContent = "Indisponible";
 }
 // Achat en temps réel : annonce, puis graphiques redessinés avec sa flèche.
 let lastBuyKey = null;

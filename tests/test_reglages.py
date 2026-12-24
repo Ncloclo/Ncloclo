@@ -155,8 +155,9 @@ def test_what_the_bot_cannot_read_is_told(monkeypatch, tmp_path, capsys):
         "MessageBoxW": staticmethod(lambda *a: shown.append(a))})})}))
     monkeypatch.setattr(sys, "stderr", None)
     try:
-        assert cli._refuse("TG_X : nombre illisible", "run") == 2 and not shown
-        assert cli._refuse("TG_X : nombre illisible", "panel") == 2
+        told = ("RÉGLAGES", "Corrigez-le dans le fichier .env.")
+        assert cli._refuse("Configuration invalide : TG_X", "run", *told) == 2 and not shown
+        assert cli._refuse("Configuration invalide : TG_X", "panel", *told) == 2
     finally:
         monkeypatch.undo()
     assert "TG_X" in shown[0][1] and ".env" in shown[0][1]

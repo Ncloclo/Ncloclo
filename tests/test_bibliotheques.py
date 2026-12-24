@@ -249,6 +249,40 @@ def test_flaw_that_ccxt_prevents_fixing_is_information_until_it_can_be_fixed(roo
     assert unknown["ok"] is None and "mais ccxt 4.5.84 exige urllib3==2.7.0" in unknown["detail"]
 
 
+def test_flaw_without_a_fix_ends_when_the_library_that_needs_it_does_without(root):
+    """orjson, le 24/12/2026 : quatre failles sans correction publiée, et une
+    nouvelle version de ccxt qui n'en a plus besoin. Le rapport répétait
+    « aucune correction publiée » sans jamais regarder ccxt."""
+    needs = {"ccxt": ("4.5.93", ["orjson<4,>=3.11.9", 'orjson==3.11.9; extra == "dev"']),
+             "mypy": ("2.4.1", ['orjson; extra == "faster-cache"'])}
+    asked = []
+
+    def report(requirements, **published):
+        def pypi(name):
+            asked.append(name)
+            version, requires = published[name]         # absente : PyPI injoignable
+            return {"info": {"version": version, "requires_dist": requires}}
+        deps = rp.Deps(run=lambda cmd, **kw: _audit(("orjson", "3.13.0", []), n=70), platform="linux",
+                       extra={"installed": PINS, "own_env": True, "requirements": requirements, "pypi": pypi})
+        flaws = rps.library_checks(root, deps)[1]
+        return flaws["ok"], flaws["reco"], flaws["detail"]
+    optional = ["requests", 'orjson<4,>=3.11.9; extra == "orjson"']
+    ok, reco, detail = report(needs, ccxt=("4.5.98", optional))
+    assert ok is False and reco == rps.LIBRARY_RECO
+    assert ("orjson 3.13.0 (aucune correction publiée, mais ccxt 4.5.98 ne l'exige plus : "
+            "la mise à jour faite, désinstallez-la)") in detail
+    assert asked == ["ccxt"]                            # une option non demandée n'exige rien
+    # Encore exigée, déjà à jour, ou PyPI injoignable : rien à faire, rien d'affirmé.
+    for published in ({"ccxt": ("4.5.98", ["orjson<4,>=3.11.9"])}, {"ccxt": ("4.5.93", [])}, {}):
+        ok, reco, detail = report(needs, **published)
+        assert ok is None and not reco and "orjson 3.13.0 (aucune correction publiée)" in detail
+    # Il suffit qu'une seule de celles qui l'exigent en ait encore besoin.
+    both = {**needs, "autre": ("1.0", ["orjson"])}
+    assert report(both, ccxt=("4.5.98", optional), autre=("2.0", ["orjson>=3"]))[0] is None
+    ok, _, detail = report(both, ccxt=("4.5.98", optional), autre=("2.0", []))
+    assert ok is False and "mais ccxt 4.5.98 et autre 2.0 ne l'exigent plus" in detail
+
+
 def test_github_flaw_check_fails_only_when_a_fix_can_be_installed(monkeypatch, capsys):
     seen = []
 

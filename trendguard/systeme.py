@@ -7,6 +7,7 @@ dans les tests.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import pathlib
@@ -18,13 +19,21 @@ import sys
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from . import autonomy
 from .markdown import show_report
 
 Check = Dict[str, Any]
 GB = 2 ** 30
+STATE_KEY = "trendguard"           # l'état du bot dans sa base (table kv)
+RESTORE = ("Arrêtez le bot (python trendguard_bot.py stop), puis remettez la dernière sauvegarde : "
+           "python trendguard_bot.py restaurer-base.")
+RETRY = "Réessayez dans une minute ; si cela dure, redémarrez le PC."
+# Ce que SQLite dit d'une base qu'il ne peut pas lire, en français.
+DAMAGED, BAD_STATE = "fichier abîmé", "état enregistré abîmé"
+REASONS = (("not a database", DAMAGED), ("malformed", DAMAGED), ("locked", "occupée par un autre programme"),
+           ("unable to open", "ouverture refusée par le système"), ("disk i/o", "disque en défaut"))
 
 
 def chk(label: str, ok: Optional[bool], detail: str, reco: str = "", action: str = "") -> Check:
@@ -376,19 +385,62 @@ def exam_main(argv: Optional[Sequence[str]], description: str, evaluate: Callabl
     return 0 if ready(r) else 1
 
 
+class UnreadableState(RuntimeError):
+    """La base du bot existe, mais son état ne se lit pas : une panne à dire
+    (`why` : la cause ; `advice` : quoi faire), jamais un bot sans position ni
+    trade. `cause` : l'erreur de SQLite, ou celle de l'état enregistré."""
+
+    def __init__(self, cause: BaseException):
+        text = str(cause)
+        self.why = (next((why for said, why in REASONS if said in text.lower()), text)
+                    if isinstance(cause, sqlite3.Error) else BAD_STATE)
+        self.damaged = self.why in (DAMAGED, BAD_STATE)
+        self.advice = RESTORE if self.damaged else RETRY
+        super().__init__(f"la base du bot ne se lit pas ({self.why})")
+
+    @property
+    def told(self) -> str:
+        """La panne et la marche à suivre, en deux phrases."""
+        text = str(self)
+        return f"{text[0].upper()}{text[1:]}. {self.advice}"
+
+
+@contextlib.contextmanager
+def own_base() -> Iterator[None]:
+    """La base du bot ouverte par une commande : abîmée, occupée ou illisible,
+    elle est dite en clair (`UnreadableState`), pas par une erreur Python."""
+    try:
+        yield
+    except (sqlite3.Error, json.JSONDecodeError) as e:
+        raise UnreadableState(e) from e
+
+
 def read_state(db_file: str) -> Dict[str, Any]:
-    """État du bot, en lecture seule (le bot garde la main sur sa base)."""
+    """L'état du bot, en lecture seule (le bot garde la main sur sa base) ; {}
+    s'il n'a encore rien enregistré. Une base abîmée ou occupée, un état
+    illisible : `UnreadableState`, jamais un état vide, qui passerait pour un
+    bot arrêté sans position (23/12/2026). Seule lecture de cet état hors du
+    bot lui-même : ne pas la recopier."""
     if not db_file or db_file == ":memory:" or not os.path.exists(db_file):
         return {}
     uri = pathlib.Path(os.path.abspath(db_file)).as_uri() + "?mode=ro"
     try:
-        con = sqlite3.connect(uri, uri=True, timeout=5)
-    except sqlite3.Error:
-        return {}
+        with contextlib.closing(sqlite3.connect(uri, uri=True, timeout=5)) as con:
+            row = con.execute("SELECT value FROM kv WHERE key=?", (STATE_KEY,)).fetchone()
+        state = json.loads(row[0]) if row else {}
+    except (sqlite3.Error, ValueError, TypeError) as e:
+        if "no such table" in str(e):          # base neuve : le bot n'y a encore rien écrit
+            return {}
+        raise UnreadableState(e) from e
+    if state and not isinstance(state, dict):
+        raise UnreadableState(TypeError("état au mauvais format"))
+    return state or {}
+
+
+def known_state(read: Callable[[], Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], Optional[UnreadableState]]:
+    """L'état du bot rendu par `read`, pour ce qui se montre aussi sans lui :
+    (état, None), ou (None, la panne à dire)."""
     try:
-        row = con.execute("SELECT value FROM kv WHERE key=?", ("trendguard",)).fetchone()
-        return json.loads(row[0]) if row else {}
-    except (sqlite3.Error, ValueError):
-        return {}
-    finally:
-        con.close()
+        return read(), None
+    except UnreadableState as e:
+        return None, e

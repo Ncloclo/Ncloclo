@@ -144,25 +144,82 @@ def http_post_json(url: str, payload: Dict[str, Any], headers: Dict[str, str],
         raise HttpError(e.code, _refusal(e)) from None
 
 
+# Une même panne porte un nom différent dans chaque bibliothèque (urllib,
+# requests, ccxt, SDK des IA) ; une erreur est reconnue à sa classe ou à celle
+# dont elle descend.
+REFUSED = {"AuthenticationError", "PermissionDeniedError"}
+LIMITED = {"RateLimitError", "RateLimitExceeded", "DDoSProtection"}
+TIMEOUTS = {"TimeoutError", "APITimeoutError", "Timeout", "RequestTimeout"}
+OFFLINE = {"URLError", "APIConnectionError", "ConnectionError", "IncompleteRead", "ChunkedEncodingError", "NetworkError"}
+MALFORMED = {"JSONDecodeError", "ParseError", "UnicodeDecodeError", "BadZipFile", "BadGzipFile", "PdfReadError"}
+
+
+def http_status(e: BaseException) -> Optional[int]:
+    """Le code HTTP que porte une erreur (celui de `requests` est dans sa
+    réponse), ou None."""
+    for holder in (e, getattr(e, "response", None)):
+        for name in ("status", "status_code"):
+            code = getattr(holder, name, None)
+            if isinstance(code, int):
+                return code
+    return None
+
+
+def _said(e: BaseException) -> str:
+    """Ce que le service dit de son refus : le message de sa réponse JSON
+    (« crédit épuisé »), ou son texte ; "" pour la page d'erreur d'un site,
+    ou l'adresse demandée, qui n'apprennent rien."""
+    text = str(e)
+    found = re.search(r"""["'](?:message|msg|error)["']\s*:\s*(["'])((?:\\.|(?!\1).){1,160})""", text)
+    if found:
+        return " : " + found[2].replace('\\"', '"')
+    plain = text.split(" : ", 1)[-1] if isinstance(e, HttpError) else ""
+    return f" : {plain[:160]}" if plain and not re.search("[<{]", plain) else ""
+
+
 def friendly_error(e: BaseException) -> str:
-    """Message court et utile (clé, modèle, quota, réseau)."""
-    status = getattr(e, "status", None) or getattr(e, "status_code", None)
-    name = type(e).__name__
-    if status in (401, 403) or name in ("AuthenticationError", "PermissionDeniedError"):
+    """Message court et utile (clé, modèle, quota, réseau) d'un service
+    appelé avec une clé ; pour un site public : site_error."""
+    status, text = http_status(e), str(e)
+    kinds = {c.__name__ for c in type(e).__mro__}
+    if status in (401, 403) or kinds & REFUSED:
         return "clé API refusée"
-    if status == 404 or name == "NotFoundError":
+    if status == 404 or "NotFoundError" in kinds:
         return "modèle ou adresse inconnus (voir VEILLE_MODEL_*)"
-    if status == 429 or name == "RateLimitError":
+    if status == 429 or kinds & LIMITED:
         return "quota ou limite de débit atteints"
-    if status == 400 or name == "BadRequestError":
-        return f"requête refusée : {str(e)[:160]}"
-    if name in ("TimeoutError", "APITimeoutError", "socket.timeout") or "timed out" in str(e):
+    if status is not None and status >= 400:
+        return f"{'service en panne' if status >= 500 else 'requête refusée'} (code {status}){_said(e)}"
+    if kinds & TIMEOUTS or "timed out" in text:
         return "délai dépassé"
-    if name in ("URLError", "APIConnectionError", "ConnectionError"):
+    if "ExchangeNotAvailable" in kinds:
+        return "service indisponible"
+    if "InvalidNonce" in kinds:
+        return "horloge du PC décalée"
+    if kinds & OFFLINE:
         return "réseau injoignable"
-    if name == "ModuleNotFoundError":
+    if kinds & MALFORMED:
+        return "données illisibles (format inattendu)"
+    if "ModuleNotFoundError" in kinds:
         return f"module manquant ({e}) : pip install -r requirements.txt"
-    return f"{name} : {str(e)[:160]}"
+    if type(e) is ValueError and text:            # une phrase écrite pour être lue
+        return text[:160]
+    return type(e).__name__ + (f" : {text[:160]}" if text else "")
+
+
+def site_error(e: BaseException) -> str:
+    """Pourquoi un site public n'a pas pu être lu. Il se lit sans clé : un
+    refus vient d'une limite de lecture ou d'un blocage, pas d'une clé. Le
+    « nouvel essai à la prochaine lecture » est ajouté une seule fois, par la
+    page qui affiche l'erreur."""
+    status = http_status(e)
+    if status in (401, 403, 451):
+        return "accès refusé par le site (limite de lecture ou blocage)"
+    if status == 404:
+        return "adresse refusée ou introuvable (le site a changé son flux, ou refuse les lectures sans compte)"
+    if status in (418, 429):
+        return "le site limite les lectures sans compte"
+    return friendly_error(e)
 
 
 def last_try(book: Any) -> Optional[datetime]:
@@ -209,7 +266,7 @@ def refresh_book(memory: Any, key: str, now: datetime, due: Callable[[Any, datet
     try:
         read(book)
     except Exception as e:
-        book["error"] = friendly_error(e)
+        book["error"] = site_error(e)
     memory.put(key, book)
     return book
 
@@ -414,7 +471,7 @@ def collect_news(held: Iterable[str], now: datetime,
         try:
             items += parse_rss(fetch(url), name)
         except Exception as e:
-            errors.append(f"{name} : {friendly_error(e)}")
+            errors.append(f"{name} : {site_error(e)}")
     horizon = now - timedelta(hours=NEWS_HOURS)
     seen: Set[str] = set()
     fresh: List[Item] = []
@@ -435,7 +492,7 @@ def market_indicators(fetch: Callable[[str], Any] = http_json,
     out: Dict[str, Any] = {}
     errors: List[str] = []
     if universe:
-        d_ind, d_err = derives.indicators(fetch, universe)
+        d_ind, d_err = derives.indicators(fetch, universe, site_error)
         if len(d_ind) > 1:                  # plus que l'heure du relevé
             out["derives"] = d_ind
         errors += d_err
@@ -444,12 +501,12 @@ def market_indicators(fetch: Callable[[str], Any] = http_json,
         out["fear_greed"] = int(d["value"])
         out["fear_greed_label"] = d["value_classification"]
     except Exception as e:
-        errors.append(f"Fear & Greed : {friendly_error(e)}")
+        errors.append(f"Fear & Greed : {site_error(e)}")
     try:
         p = fetch("https://data-api.binance.vision/api/v3/ticker/price?symbol=USDCUSDT")
         out["usdc_usdt"] = float(p["price"])
     except Exception as e:
-        errors.append(f"USDC/USDT : {friendly_error(e)}")
+        errors.append(f"USDC/USDT : {site_error(e)}")
     return out, errors
 
 
@@ -869,7 +926,7 @@ def daily_report(universe: Iterable[str], held: Iterable[str], now: datetime, me
         vetoes, monitoring = refresh_official(universe, now, memory, fetch_json)
     except Exception as e:
         vetoes, monitoring = {}, []
-        errors.append(f"Annonces Binance : {friendly_error(e)}")
+        errors.append(f"Annonces Binance : {site_error(e)}")
     items, err = collect_news(held, now, fetch_bytes)
     errors += err
     indicators, err = market_indicators(fetch_json, universe)
@@ -1074,19 +1131,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "set-key":
         return cmd_set_key(args.provider or "", evaluate=True)
     from . import config as tgc
+    from .systeme import UnreadableState, read_state
     g = tgc.load_guard_config_from_env()
     held: List[str] = []
-    paper_db = g.db_file
-    if os.path.exists(paper_db):
-        con = sqlite3.connect(f"file:{paper_db}?mode=ro", uri=True)
-        try:
-            row = con.execute("SELECT value FROM kv WHERE key='trendguard'").fetchone()
-            if row:
-                held = sorted((json.loads(row[0]).get("paper") or {}).get("holdings", {}))
-        except sqlite3.Error:
-            pass
-        finally:
-            con.close()
+    try:
+        held = sorted((read_state(g.db_file).get("paper") or {}).get("holdings", {}))
+    except UnreadableState as e:             # la veille se lit aussi sans les positions
+        print(f"⚠️ Positions du bot inconnues. {e.told}", file=sys.stderr)
     v29.sync_exchange_clock(v29.PublicKlines(), samples=2)
     from . import modeles
     memory = WatchMemory(args.db)

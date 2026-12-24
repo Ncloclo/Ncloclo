@@ -103,6 +103,8 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .page-sub { margin: 2px 0 0; font-size: 13px; color: var(--muted); max-width: 80ch; }   /* ce que contient la page */
 .top-actions { display: flex; align-items: center; gap: 10px; }
 .updated { font-size: 12px; color: var(--muted); }
+/* La base du bot ne se lit pas : dit en haut de chaque page, avec quoi faire. */
+.lost { margin: 18px 24px 0; padding: 12px 14px; border-radius: var(--ctl-r); border-left: 3px solid var(--down); background: var(--down-wash); font-size: 14px; overflow-wrap: anywhere; }
 #pages { padding: 22px 24px 40px; max-width: 1400px; width: 100%; }
 .page { display: none; flex-direction: column; gap: 16px; }
 .page.active { display: flex; animation: page-in .45s var(--ease); }
@@ -709,6 +711,7 @@ dialog[open] { animation: pop .35s var(--ease); }
   h1 { font-size: 18px; }
   .page-sub { display: none; }                      /* barre du haut compacte */
   #pages { padding: 14px 16px 96px; }
+  .lost { margin: 12px 16px 0; }
   .hero { grid-template-columns: minmax(0, 1fr); }
   .big { font-size: 32px; }
   .grid-2 { grid-template-columns: minmax(0, 1fr); }

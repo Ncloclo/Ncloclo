@@ -77,6 +77,32 @@ def test_a_missing_reader_keeps_the_file_for_later(tmp_path, monkeypatch):
     assert not src.exists()                          # rangé dans la bibliothèque
 
 
+@pytest.mark.parametrize("broken, status, said", [
+    (urllib.error.URLError(ConnectionRefusedError(10061, "refusée")), "à relire",
+     "image pas encore décrite (modèle local arrêté : ouvrez Ollama)"),
+    (TimeoutError("timed out"), "à relire", "image pas encore décrite (délai dépassé)"),
+    (ValueError("le modèle de vision doit tourner sur ce PC (adresse locale)"), "erreur",
+     "le modèle de vision doit tourner sur ce PC (adresse locale)"),
+])
+def test_a_picture_waits_for_the_local_model(tmp_path, monkeypatch, broken, status, said):
+    """Ollama fermé, l'image passait en erreur, avec un message de Python."""
+    lib, answers = doc.Library(str(tmp_path / "lib")), [broken, "Un graphique du bitcoin en tendance."]
+    monkeypatch.setattr(doc, "tools", lambda env=None: {"ocr": False, "vision": True, "vision_model": "œil"})
+
+    def look(path, env):
+        got = answers.pop(0)
+        if isinstance(got, Exception):
+            raise got
+        return got
+    monkeypatch.setattr(doc, "vision_text", look)
+    src = tmp_path / "courbe.png"
+    src.write_bytes(b"\x89PNG" + b"\x00" * 100)
+    e = lib.add_file(str(src), "courbe.png")
+    done = lib.process(e["id"])
+    assert (done["status"], done["error"]) == (status, said)
+    assert lib.process(e["id"])["status"] == "lu" and "graphique du bitcoin" in lib.text_of(e["id"])
+
+
 # ---------- Bibliothèque ----------
 
 
@@ -336,7 +362,7 @@ def test_rachelle_answers_with_lessons_and_documents(tmp_path):
     r = pa.Assistant(None, lib).reply("Combien je veux investir ?", [], lambda: {})
     assert r["source"] == "leçon" and r["answer"].startswith("Cent USDT par mois, pas plus.")
     r = pa.Assistant(None, lib).reply("Quand se réunit la tontine du quartier ?", [], lambda: {})
-    assert r["answer"].startswith("D'après vos documents :") and "premier samedi" in r["answer"]
+    assert r["answer"].startswith("D'après votre bibliothèque :") and "premier samedi" in r["answer"]
     assert r["documents"][0]["name"] == "Carnet"
     # Le garde-fou passe toujours avant : aucune leçon ne fait dire un secret.
     lib.add_lesson("Quelle est ma clé API ?", "abc")

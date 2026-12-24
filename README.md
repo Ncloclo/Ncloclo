@@ -398,7 +398,8 @@ l'historique ; `TG_EVOLUTION=false` garde des réglages fixes.
 `maintenance.py`, [`docs/RAPPORT.md`](docs/RAPPORT.md)). Chaque jour à 00:30
 UTC, le bot applique d'abord seul les recommandations sûres et réversibles :
 veille du PC sur secteur « Jamais » (réglages d'origine gardés, `rapport
-restaurer`), sauvegarde vérifiée de sa base, droits du fichier des secrets,
+restaurer`), sauvegarde vérifiée de sa base (`restaurer-base` la remet en place
+si la base s'abîme), droits du fichier des secrets,
 secrets masqués dans les journaux et l'historique des commandes. Il installe
 aussi les améliorations que vous avez validées sur GitHub (Pull Request
 fusionnée par vous, contrôles au vert), avec contrôle de démarrage, redémarrage
@@ -730,8 +731,11 @@ versions testées et sans faille connue, et dit quoi faire sinon. Il ne les
 installe jamais lui-même. Une faille qu'une bibliothèque empêche encore de
 corriger (ccxt exige des versions exactes de ses propres bibliothèques) est
 signalée sans alarme, jusqu'au jour où sa nouvelle version accepte la
-correction : le rapport le dit alors. `python trendguard_bot.py rapport failles`
-fait le même contrôle sur les versions testées ; c'est celui de GitHub.
+correction, ou se passe de la bibliothèque fautive : le rapport le dit alors.
+Dans ce second cas, la fautive reste installée après la mise à jour :
+désinstallez-la (`.venv\Scripts\python -m pip uninstall orjson`, par exemple).
+`python trendguard_bot.py rapport failles` fait le même contrôle sur les
+versions testées ; c'est celui de GitHub.
 
 ### Utilisation
 
@@ -757,6 +761,7 @@ python trendguard_bot.py supervise                              # bot relancé s
 python trendguard_bot.py journal                                # journal du bot en direct (Ctrl+C : le bot continue)
 python trendguard_bot.py autostart on                           # démarrage avec l'ordinateur (off : retiré)
 python trendguard_bot.py stop                                   # arrêt propre, sans relance
+python trendguard_bot.py restaurer-base                         # base abîmée : remet la dernière sauvegarde
 python trendguard_bot.py alerts configurer                      # alertes e-mail et WhatsApp
 ```
 
@@ -841,7 +846,9 @@ plus haut repart du capital actuel et le risque par achat reste divisé par deux
 pendant 90 jours. Une seule fois par an : un deuxième arrêt dans l'année attend
 votre décision. Pour le lever sans attendre, arrêtez le bot puis lancez `python
 trendguard_bot.py resume` : la commande est refusée tant que le bot tourne, car
-il réécrirait son état au cycle suivant.
+il réécrirait son état au cycle suivant. En réel, elle relance aussi les achats
+d'une paire arrêtée (une vente d'urgence refusée par Binance, par exemple) ;
+`status` et la décision du jour nomment ces paires et la raison.
 
 **Une seule instance par compte Binance.** Un verrou empêche deux bots de
 partager la même base sur une même machine. Il ne peut rien contre deux

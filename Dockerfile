@@ -22,7 +22,7 @@ COPY tests ./tests
 # envoi : elle exige docs/, .github/, git et ruff, absents de l'image.
 RUN python -m pytest -q -p no:cacheprovider tests/test_trendguard.py tests/test_core.py \
     tests/test_live_execution.py tests/test_live_planned.py tests/test_real_conditions.py \
-    tests/test_realisme.py tests/test_process_lock.py
+    tests/test_connecteur.py tests/test_coupures.py tests/test_realisme.py tests/test_process_lock.py
 
 RUN useradd --uid 10001 --create-home bot \
     && mkdir /data && chown bot:bot /data

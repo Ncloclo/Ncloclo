@@ -46,7 +46,7 @@ from . import trend_strategy as ts
 from .commun import as_number
 from .commun import session_day as closed_session
 from .config import load_guard_config_from_env
-from .market_watch import HttpError, friendly_error, session_due
+from .market_watch import HttpError, session_due, site_error
 from .texte import fr, jour
 
 KEY = "bourses"                         # méta du noyau de savoir
@@ -523,7 +523,7 @@ def read_official(memory_book: Dict[str, Any], source: str, fetch: Fetch, now: d
         book.update(got, fetched_at=book["tried_at"], error="", read_for=session_day(now), fingerprint=sign,
                     session=day if fresh else book.get("session", day))
     except Exception as e:
-        book["error"] = friendly_error(e)
+        book["error"] = site_error(e)
     return book
 
 

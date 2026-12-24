@@ -51,7 +51,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import autonomy, cursus, documents, modeles
 from . import market_watch as mw
-from .modele_local import local_json, resting
+from .modele_local import local_json, resting, up
 from .reglages import spending_limit
 from .texte import fr
 
@@ -76,6 +76,7 @@ READS = 3                           # lectures d'un même document par le modèl
 KEYWORDS = 8
 RELEVANT = 2                        # mots du sujet qu'une trouvaille du web doit reprendre
 FILTER_VERSION = 1                  # trouvailles déjà gardées repassées au filtre (une fois)
+READS_VERSION = 1                   # lectures comptées Ollama fermé, rendues (une fois)
 PAUSE = 1.0                         # secondes entre deux lectures d'un même site
 RETRY_PAUSE = 1.5                   # secondes avant de redemander à un site trop occupé (une seule fois)
 TIMEOUT = 30
@@ -197,8 +198,9 @@ class Learner:
     # ══════════════════════════════════════════════════════════════════
 
     def ready(self) -> bool:
-        """Le modèle local peut-il lire maintenant (configuré, pas au repos) ?"""
-        return modeles.local_provider(self.env) is not None and not resting(self.env, self.clock())
+        """Le modèle local peut-il lire maintenant (configuré, ouvert, pas au
+        repos) ?"""
+        return not resting(self.env, self.clock()) and up(self.env)
 
     def to_read(self, st: Dict[str, Any], docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         """Le prochain document à comprendre, les vôtres avant les cours du
@@ -214,12 +216,15 @@ class Learner:
 
     def understand(self, st: Dict[str, Any], e: Dict[str, Any]) -> str:
         """Mots-clés, résumé, notions et questions d'un document ; la
-        synthèse entre dans la bibliothèque (Rachelle la cite)."""
+        synthèse entre dans la bibliothèque (Rachelle la cite). Le modèle
+        local, s'il est prêt, en lit le début qui tient dans son contexte.
+        Ollama fermé, chaque pas usait une des READS lectures d'un document
+        sans rien lire (23/12/2026)."""
         doc = st["docs"].setdefault(e["id"], {})
         again = bool(doc.get("understood_at"))
-        text = self.lib.text_of(e["id"])
-        doc["reads"] = int(doc.get("reads") or 0) + self.ready()
-        local = self._local_understanding(text)
+        text, ready = self.lib.text_of(e["id"]), self.ready()
+        doc["reads"] = int(doc.get("reads") or 0) + ready
+        local = local_json(self.env, "atelier.comprendre", UNDERSTAND_PROMPT, text) if ready else None
         if again and local is None:                   # les extraits d'avant restent
             return f"pas encore lu par le modèle local (trop lent ou arrêté) : {e.get('name', '')}"
         df, n = self.lib.rarity()
@@ -250,13 +255,6 @@ class Learner:
             n = cursus.extend(st.setdefault("cursus", {}), notions, str(e.get("theme") or "Élargi"))
             grown = f", {n} sujet(s) ajouté(s) au programme" if n else ""
         return f"{'relu' if again else 'compris'} : {e.get('name', '')} ({how}, {len(questions)} question(s){grown})"
-
-    def _local_understanding(self, text: str) -> Optional[Dict[str, Any]]:
-        """Le résumé du modèle local, sur le début du document qui tient dans
-        son contexte ; None s'il n'est pas là, se repose ou répond mal."""
-        if resting(self.env, self.clock()):
-            return None
-        return local_json(self.env, "atelier.comprendre", UNDERSTAND_PROMPT, text)
 
     def _add_question(self, st: Dict[str, Any], q: str, r: str, source: str) -> None:
         q, r = q.strip(), r.strip()
@@ -592,6 +590,21 @@ class Learner:
         finally:
             _RUN.release()
 
+    def repair(self, st: Dict[str, Any]) -> List[str]:
+        """Ce qu'une version d'avant a laissé de faux dans l'état, corrigé une
+        seule fois : trouvailles d'avant le filtre de pertinence ; lectures
+        comptées alors qu'Ollama était fermé, rendues (23/12/2026)."""
+        if st.get("reads_version") != READS_VERSION:
+            st["reads_version"] = READS_VERSION
+            for doc in st["docs"].values():
+                if doc.get("how") != LOCAL:
+                    doc.pop("reads", None)
+        if st.get("filter_version") == FILTER_VERSION:
+            return []
+        st["filter_version"] = FILTER_VERSION
+        gone = self.prune(st)
+        return [f"{gone} trouvaille(s) du web hors sujet retirée(s)"] if gone else []
+
     def cycle(self) -> Dict[str, Any]:
         """Un pas de chaque étape : un document compris, un document
         cherché, un document soumis aux IA, les exercices dus. Rend ce qui a
@@ -599,13 +612,10 @@ class Learner:
         if not _RUN.acquire(blocking=False):
             return {"done": [], "busy": True}
         try:
-            st, now, done = self.state(), self.clock(), []
-            if st.get("filter_version") != FILTER_VERSION:  # trouvailles d'avant le filtre de pertinence
-                st["filter_version"] = FILTER_VERSION
-                gone = self.prune(st)
-                if gone:
-                    done.append(f"{gone} trouvaille(s) du web hors sujet retirée(s)")
-                    self.note(st, done[-1])
+            st, now = self.state(), self.clock()
+            done = self.repair(st)
+            for msg in done:
+                self.note(st, msg)
             try:
                 msg = self.study(st)                  # le programme d'abord : le nouveau cours est compris aussitôt
             except Exception as x:                    # un sujet en panne n'arrête pas le cycle
@@ -668,6 +678,7 @@ class Learner:
         d = st["days"].get(today(self.clock()), {})
         priced = modeles.prices(self.env)
         clouds = [p.label for p, _k, _m in mw.configured(self.env) if p.name in priced]
+        has_local = modeles.local_provider(self.env) is not None
         derived: Dict[str, int] = {}
         for e in self.lib.entries():
             if e.get("kind") in documents.DERIVED:
@@ -681,7 +692,7 @@ class Learner:
                 "accuracy": round(100 * right / (right + wrong)) if right + wrong else None,
                 "web_today": int(d.get("web", 0)), "usd_today": str(d.get("usd", "0")),
                 "budget": str(budget(self.env)), "share": share_mode(self.env),
-                "local": modeles.local_provider(self.env) is not None, "rest": resting(self.env, self.clock()),
+                "local": has_local, "down": has_local and not up(self.env), "rest": resting(self.env, self.clock()),
                 "youtube": bool((self.env.get("YOUTUBE_API_KEY") or "").strip()), "clouds": clouds,
                 "last_cycle": st.get("last_cycle"), "every_minutes": CYCLE_MINUTES,
                 "cursus": cursus.progress(st.get("cursus") or {}, self.clock()),
@@ -915,8 +926,8 @@ def show(status: Dict[str, Any], say: Callable[[str], None] = print) -> None:
     say(f"Exercices : {s['questions']} question(s), {s['due']} à revoir ; réussite sur 7 jours : {acc}")
     say(f"Aujourd'hui : {s['web_today']} lecture(s) du web, {s['usd_today']} $ dépensé(s) sur {s['budget']} $ "
         f"(partage : {s['share']})")
-    local = "non" if not s["local"] else "oui" if not s["rest"] else (
-        f"au repos jusqu'à {datetime.fromtimestamp(s['rest']).strftime('%H:%M')} (lectures trop lentes)")
+    local = ("non" if not s["local"] else "arrêté : ouvrez Ollama" if s["down"] else "oui" if not s["rest"] else
+             f"au repos jusqu'à {datetime.fromtimestamp(s['rest']).strftime('%H:%M')} (lectures trop lentes)")
     say(f"Modèle local : {local} ; YouTube : {'oui' if s['youtube'] else 'clé absente'} ; "
         f"IA en ligne avec prix déclaré : {', '.join(s['clouds']) or 'aucune'}")
     for x in s["log"][:5]:

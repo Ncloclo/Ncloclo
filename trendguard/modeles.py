@@ -79,7 +79,9 @@ UNAVAILABLE = "MODEL_UNAVAILABLE"
 SECRET_LIKE = (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"),
                re.compile(r"\b(?=[A-Za-z0-9_\-+=]*\d)(?=[A-Za-z0-9_\-+=]*[A-Za-z])[A-Za-z0-9_\-+=]{32,}"),
                re.compile(r"(?i)\b(mot de passe|password|api[ _-]?key|secret)\s*[:=]\s*\S{6,}"))
-RETRYABLE = ("délai dépassé", "réseau injoignable", "quota ou limite de débit atteints")
+LOCAL_DOWN = "modèle local arrêté : ouvrez Ollama"      # son serveur est sur ce PC : ce n'est ni le réseau, ni le modèle
+DOWN_LAST = "arrêté à son dernier appel (ouvrez Ollama)"
+RETRYABLE = ("délai dépassé", "réseau injoignable", "quota ou limite de débit atteints", LOCAL_DOWN)
 # Politiques de routage (§8 des deux versions) : poids des mesures réelles
 # selon l'usage ; une mesure absente compte pour 0,5 (neutre), jamais inventée.
 POLICIES: Dict[str, Dict[str, float]] = {
@@ -94,7 +96,7 @@ LIFECYCLE_LABELS = {"REGISTERED": "enregistré, sans clé", "TESTING": "à éval
 MODE_LABELS = {"HYBRID": "hybride (IA extérieures et modèle local)", "CLOUD_ONLY": "IA extérieures seulement",
                "LOCAL_ONLY": "modèle local seulement",
                "DEGRADED": "dégradé sûr (aucune IA en service : réponses intégrées)"}
-EMPTY_HEALTH: Dict[str, Any] = {"calls": 0, "failures": 0, "breaker": "CLOSED", "p50_ms": None, "p95_ms": None,
+EMPTY_HEALTH: Dict[str, Any] = {"calls": 0, "failures": 0, "breaker": "CLOSED", "down": False, "p50_ms": None, "p95_ms": None,
                                 "health_score": None}
 
 
@@ -411,12 +413,16 @@ class Ledger:
         nombre, échecs, note de santé (part des réussites), durée médiane et
         95e centile, état du disjoncteur (ouvert après 3 échecs de suite,
         demi-ouvert 15 minutes plus tard : un essai permis, fermé au premier
-        succès)."""
+        succès). Ollama fermé ne dit rien du modèle : compté, il le mettait de
+        côté un quart d'heure de plus une fois rouvert (23/12/2026)."""
         now = now or time.time()
+        last = self.conn.execute("SELECT error FROM llm_executions WHERE provider=? ORDER BY id DESC LIMIT 1",
+                                 (provider,)).fetchone()
+        down = last is not None and last[0] == LOCAL_DOWN
         rows = list(self.conn.execute("SELECT at, ok, latency_ms FROM llm_executions WHERE provider=? "
-                                      "ORDER BY id DESC LIMIT 20", (provider,)))
+                                      "AND COALESCE(error, '') <> ? ORDER BY id DESC LIMIT 20", (provider, LOCAL_DOWN)))
         if not rows:
-            return dict(EMPTY_HEALTH)
+            return dict(EMPTY_HEALTH, down=down)
         streak = 0
         for _at, ok, _ms in rows:
             if ok:
@@ -427,17 +433,18 @@ class Ledger:
             breaker = "OPEN" if now - rows[0][0] < BREAKER_COOLDOWN else "HALF_OPEN"
         lat = sorted(ms for _a, ok, ms in rows if ok)
         failures = sum(1 for _a, ok, _m in rows if not ok)
-        return {"calls": len(rows), "failures": failures, "breaker": breaker,
+        return {"calls": len(rows), "failures": failures, "breaker": breaker, "down": down,
                 "p50_ms": int(statistics.median(lat)) if lat else None,
                 "p95_ms": lat[min(len(lat) - 1, int(0.95 * len(lat)))] if lat else None,
                 "health_score": round(1 - failures / len(rows), 2)}
 
     def lost(self, provider: str, seconds: float) -> Tuple[int, float]:
         """Les derniers essais de suite qui ont occupé un modèle au moins
-        `seconds` secondes pour rien : (combien, l'heure du dernier)."""
+        `seconds` secondes pour rien : (combien, l'heure du dernier). Ollama
+        fermé n'occupe pas le PC, même après avoir attendu son tour."""
         count, last = 0, 0.0
-        for at, ok, ms in self.conn.execute("SELECT at, ok, latency_ms FROM llm_executions WHERE provider=? "
-                                            "ORDER BY id DESC LIMIT 20", (provider,)):
+        for at, ok, ms in self.conn.execute("SELECT at, ok, latency_ms FROM llm_executions WHERE provider=? AND "
+                                            "COALESCE(error, '') <> ? ORDER BY id DESC LIMIT 20", (provider, LOCAL_DOWN)):
             if ok:
                 break
             if ms >= seconds * 1000:
@@ -594,6 +601,14 @@ def route(models: Sequence[ModelManifest], privacy: str, ledger: Ledger, budget_
     return Route([x[-1] for x in ok], refused, why)
 
 
+def local_error(e: BaseException) -> str:
+    """Ce qui a empêché le modèle local de répondre, en clair."""
+    why = mw.friendly_error(e)
+    if mw.http_status(e) == 404:
+        return "modèle local absent d'Ollama (TG_LLM_LOCAL_MODEL)"
+    return LOCAL_DOWN if why == "réseau injoignable" else why
+
+
 class Rejected(Exception):
     """Réponse refusée par la vérification (montant inventé, sortie hors schéma…)."""
 
@@ -667,7 +682,8 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
                 if problem:
                     raise Rejected(problem)
             except Exception as e:
-                why = f"réponse rejetée : {e}" if isinstance(e, Rejected) else mw.friendly_error(e)
+                why = (f"réponse rejetée : {e}" if isinstance(e, Rejected)
+                       else local_error(e) if m.kind == "LOCAL" else mw.friendly_error(e))
                 ledger.record(purpose, name, m.model, pid, privacy, False, int((time.time() - t0) * 1000), why,
                               tokens=tokens, fallback_from=previous, reason=reason, input_hash=digest,
                               request_id=request_id, cost_usd=cost_of(tokens, price_table.get(name)))
@@ -1026,6 +1042,8 @@ def describe(rows: List[Dict[str, Any]]) -> str:
                 h += f", médiane {fr(r['p50_ms'] / 1000, '.1f')} s"
         if r["breaker"] != "CLOSED":
             h += f", disjoncteur {BREAKER_LABELS[r['breaker']]}"
+        if r.get("down"):
+            h += f", {DOWN_LAST}"
         parts.append(f"{r['label']} ({r['model']}) : {h}")
     return (f"{len(conf)} IA configurée(s), mode {MODE_LABELS[mode(rows)]} : " + " ; ".join(parts))
 

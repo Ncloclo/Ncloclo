@@ -329,14 +329,14 @@ Contrats de données → Base de données et journal financier → Noyau cogniti
 | Dépend de | Politique, autorisation et porte d'exécution (sécurité), Sécurité de base (sécurité) |
 | Bloque | Trading réel |
 | Code | `v29/exchange.py`, `v29/execution.py` |
-| Tests | `tests/test_live_execution.py`, `tests/test_fake_binance.py`, `tests/test_real_conditions.py` |
+| Tests | `tests/test_live_execution.py`, `tests/test_connecteur.py`, `tests/test_coupures.py`, `tests/test_fake_binance.py`, `tests/test_real_conditions.py` |
 | Contrats | `Order.v1` |
 | Documentation | [`TRADING.md`](TRADING.md) |
 | Sécurité | identifiant client unique ; ordre ambigu : la paire s'arrête ; stop de secours chez Binance |
 | Observabilité | chaque ordre dans le journal et l'audit |
 | Acceptation | validé par la vérification sans ordre (verify) sur Binance réel |
 | Santé | 100 % (seuil 95 %) |
-| Note | éprouvé contre un faux Binance et le testnet ; jamais employé en réel |
+| Note | éprouvé contre un faux Binance, avec le vrai ccxt (réseau remplacé) et le testnet ; jamais employé en réel |
 
 ### TASK-000018 — Trading réel
 

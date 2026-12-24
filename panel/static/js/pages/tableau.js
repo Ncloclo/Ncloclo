@@ -58,6 +58,7 @@ async function renderDash() {
   if (!S) await refreshStatus();
   const newsP = loadNews().then((n) => { renderTicker(n); newsAlerts(n); }).catch(() => { /* bandeau : réessai au prochain rafraîchissement */ });
   api("/api/anticipation").then(renderAnticipation).catch(() => { /* réessai au prochain rafraîchissement */ });
+  if (!S) return;                       // état illisible : dit en haut de la page
   const [pos, eq, mind] = await Promise.all([api("/api/positions"), api(`/api/equity?days=${equityDays()}`), api("/api/reasoning")]);
   renderMind(mind);
   countUp($("#d-equity"), S.equity, fusd);

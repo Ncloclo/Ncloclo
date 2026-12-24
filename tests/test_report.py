@@ -19,7 +19,7 @@ import trendguard_bot as tg
 import v29
 from panel import rachelle_sujets
 from panel import server as ps
-from trendguard import alerts
+from trendguard import alerts, sauvegarde
 from trendguard import evolution as ev
 from trendguard import report as rp
 from trendguard import report_health as rph
@@ -146,14 +146,14 @@ def test_database_backup_is_verified_and_rotated(tmp_path):
     (tmp_path / "trendguard_paper.selection.json").write_text("{}", encoding="utf-8")
     dest = tmp_path / "sauvegardes"
     for day in ("2026-09-28", "2026-09-29", "2026-09-30"):
-        c = rps.backup_database(str(db), str(dest), day, keep=2)
+        c = sauvegarde.backup_database(str(db), str(dest), day, keep=2)
     assert c["ok"] is True and "intégrité vérifiée" in c["detail"] and c["action"]
     assert sorted(os.listdir(dest)) == ["trendguard_paper-2026-09-29.db",
                                         "trendguard_paper-2026-09-29.selection.json",
                                         "trendguard_paper-2026-09-30.db",
                                         "trendguard_paper-2026-09-30.selection.json"]
-    assert rps.check_database(str(db))["ok"] is True
-    assert rp.read_state(str(db)) == {"halted": False}
+    assert sauvegarde.check_database(str(db))["ok"] is True
+    assert sy.read_state(str(db)) == {"halted": False}
 
 
 def test_windows_checks_read_only():
@@ -312,6 +312,21 @@ def _deps(tmp_path, **kw):
                 now=datetime(2026, 9, 30, 0, 31, tzinfo=timezone.utc), extra={"root": str(tmp_path)})
     base.update(kw)
     return rp.Deps(**base)
+
+
+def test_an_unreadable_base_is_one_thing_to_do_in_the_report(root):
+    """Un bot dont la base est abîmée passait pour un bot en ordre, « arrêt
+    d'urgence prêt », et la sauvegarde conseillait de vérifier le disque."""
+    db = root / "trendguard_paper.db"
+    db.write_bytes(b"pas une base" * 500)
+    g = tg.GuardConfig(db_file=str(db), log_file=str(root / "bot.log"), lock_file=str(root / "tg.lock"))
+    r = rp.build(g, {}, _deps(root))
+    rows = {c["label"]: c for s in r["sections"] for c in s["checks"]}
+    for label in ("État du bot", "Sauvegarde de la base", "Intégrité de la base"):
+        assert rows[label]["ok"] is False and rows[label]["reco"] == sy.RESTORE, label
+    assert r["recommendations"].count(sy.RESTORE) == 1 and "fichier abîmé" in rows["Sauvegarde de la base"]["detail"]
+    assert rows["Arrêt d'urgence"]["ok"] is None and rows["Compétences"]["ok"] is None
+    assert not os.path.exists(root / "sauvegardes")                     # aucune sauvegarde touchée
 
 
 def test_report_is_complete_ordered_and_secret_free(root):

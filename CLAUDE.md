@@ -290,8 +290,15 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
   et Conseiller. « Pourquoi le bot attend ? » citait le dessin animé « Satan
   attend ». Toucher à cette règle : faire passer `tests/test_rachelle_pertinence.py`,
   fait des vraies pages qui l'avaient trompée.
+- Comment elle le cite (23/12/2026) : `panel/rachelle_extraits.py`, sans marques
+  de mise en page, en commençant par la phrase qui répond ; « C'est quoi… ? » :
+  ce qui définit d'abord ; sinon l'actualité d'abord. Les adresses des sources
+  passent le garde-fou (`redact(texte, adresses)`) : presque toutes celles des
+  actualités ressemblent à une clé. Une IA n'en reçoit que le numéro.
 - Modèle local : une question à la fois (`modele_local.conversation`), la
-  suivante attend son tour.
+  suivante attend son tour. Ollama fermé (`modele_local.up`) est dit
+  (`modeles.LOCAL_DOWN`) et ne compte ni comme un échec du modèle, ni comme une
+  lecture perdue ; les lectures de fond attendent qu'il rouvre.
 - Une panne n'est pas « rien trouvé » : web injoignable ou plafond du jour,
   c'est dit, et la recherche ou le sujet du programme revient le lendemain.
 
@@ -388,6 +395,13 @@ le risque ou les verrous du réel.
   `read_to_rewrite` dès qu'on réécrit ensuite (un fichier abîmé est mis de côté
   en `.abime`) ; `read_strict` pour décider ; `write_json` ou `write_text` pour
   écrire.
+- **État du bot** : hors du bot, lu par `systeme.read_state` seulement ; une base
+  abîmée ou occupée lève `UnreadableState` (jamais « 0 position »), une page qui
+  s'affiche sans lui passe par `known_state`. Sauvegardes : `sauvegarde.py` ;
+  base abîmée : commande `restaurer-base`, jamais une copie à la main (les
+  restes `-wal` de l'ancienne base réécrivent la sauvegarde).
+- **Pannes de réseau** : `market_watch.site_error` pour un site public,
+  `friendly_error` pour un service avec clé ; jamais le texte brut de Python.
 - **Dossier des fichiers du bot** : `v29.FILES_DIR` (bases, états, `data_*`,
   `.env`) ; `v29.APP_DIR` est le programme (code, gabarits). Les essais ont leur
   dossier et leurs réglages : un essai qui ouvre un fichier du bot échoue
@@ -400,7 +414,11 @@ le risque ou les verrous du réel.
   **Rachelle** : `rachelle_*.py`, un fichier par rôle ; `assistant.py` ne fait que
   les relier.
 - **Ordres** : seul `bot.py` importe `bot_execution` ; `gouvernance.reach` lit tout
-  le code pour le vérifier.
+  le code pour le vérifier. Toucher à `v29/` ou à `bot_execution` : faire passer
+  `tests/test_connecteur.py` (vrai ccxt, réseau remplacé) et
+  `tests/test_coupures.py` (courant ou réseau coupé à chaque requête). Des jetons
+  absents du solde libre ne sont vendus qu'une fois les ordres ouverts lus : un
+  stop du bot peut les bloquer.
 - **Fonctions communes** : `commun.py`, `texte.py`, `markdown.py`,
   `market_watch.http_get` (taille bornée). Ne pas en recopier.
 - Une panne ne s'avale pas sans un mot : elle va dans le journal, et un contrôle

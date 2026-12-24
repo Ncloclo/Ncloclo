@@ -159,7 +159,7 @@ def why(reply: Dict[str, Any], st: Dict[str, Any], now: Optional[datetime] = Non
     out = ["répondu par " + ("une IA, vérifiée (montants inventés refusés)" if src not in ("local", "")
                              else "Rachelle sur ce PC, sans IA (règles écrites)")]
     f = freshness_view(st, now)
-    out.append(f"état du bot : {f['cycle']['label']}" + (f" (dernier cycle il y a {fr(f['cycle']['age_s'] / 60, '.0f')} "
+    out.append(f"fraîcheur de l'état du bot : {f['cycle']['label']}" + (f" (dernier cycle il y a {fr(f['cycle']['age_s'] / 60, '.0f')} "
                                                         "min)" if f["cycle"]["age_s"] is not None else ""))
     out += [f"source : {TOPIC_SOURCES[t]}" for t in reply.get("topics") or [] if t in TOPIC_SOURCES]
     out.append("elle n'agit pas : aucune réponse ne passe d'ordre ni ne change un réglage")

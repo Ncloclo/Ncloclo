@@ -1,14 +1,13 @@
 """Rapport quotidien, contrôles de sécurité (docs/RAPPORT.md) : secrets
 hors de GitHub, des journaux et de l'historique des commandes, droits du
-fichier des secrets, dossier hors du nuage, sauvegarde et intégrité de la
-base, clé Binance (droits, âge, adresse autorisée), pare-feu, antivirus,
-chiffrement du disque, mises à jour de Windows, veille et alimentation du PC,
-bibliothèques du bot.
+fichier des secrets, dossier hors du nuage, clé Binance (droits, âge, adresse
+autorisée), pare-feu, antivirus, chiffrement du disque, mises à jour de
+Windows, veille et alimentation du PC, bibliothèques du bot. La base du bot et
+ses sauvegardes : sauvegarde.py.
 
-Seules protections appliquées ici, sûres et réversibles : la sauvegarde de
-la base, les droits du fichier des secrets resserrés, un secret masqué dans
-un journal ou dans l'historique des commandes. Tout le reste est un constat
-ou une recommandation.
+Seules protections appliquées ici, sûres et réversibles : les droits du fichier
+des secrets resserrés, un secret masqué dans un journal ou dans l'historique
+des commandes. Tout le reste est un constat ou une recommandation.
 """
 
 from __future__ import annotations
@@ -16,10 +15,7 @@ from __future__ import annotations
 import glob
 import json
 import os
-import pathlib
 import re
-import shutil
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -40,7 +36,6 @@ from .systeme import pypi_json as _pypi_json
 from .systeme import requirements_of as _requirements_of
 from .systeme import run as _run
 
-KEEP_BACKUPS = 14
 SECRET_SUFFIXES = ("_KEY", "_SECRET", "_TOKEN", "_PASSWORD", "_APIKEY")
 SECRET_MIN_LEN = 8
 BROAD_SIDS = {"S-1-1-0": "Tout le monde", "S-1-5-32-545": "Utilisateurs",
@@ -64,6 +59,7 @@ UPDATES_MAX_DAYS = 45           # sans mise à jour de sécurité de Windows : �
 ENCRYPTION = {1: (True, "actif (BitLocker ou chiffrement de l'appareil)"),
               3: (True, "en cours d'activation"), 6: (True, "actif"),
               2: (None, "INACTIF")}
+Requirements = Dict[str, Tuple[str, List[str]]]    # nom → (version, exigences déclarées)
 PINS_FILE = "requirements-docker.txt"       # versions testées des bibliothèques
 AUDIT_TIMEOUT = 300
 LIBRARY_RECO = ("Mettez les bibliothèques du bot à jour (README ▸ « Bibliothèques du bot »), "
@@ -268,92 +264,6 @@ def key_rights(r: Dict[str, Any], now: Optional[float] = None) -> Tuple[List[str
     if isinstance(created, (int, float)) and not isinstance(created, bool) and created > 0:
         age = max(0, int(((now or time.time()) - created / 1000) // 86400))
     return extra, age
-
-
-def backup_database(db_file: str, dest: str, day: str, keep: int = KEEP_BACKUPS) -> Check:
-    """Sauvegarde du jour de la base du bot (et de ses réglages), vérifiée,
-    en gardant les 14 dernières."""
-    label = "Sauvegarde de la base"
-    if not db_file or db_file == ":memory:" or not os.path.exists(db_file):
-        return chk(label, None, "aucune base à sauvegarder")
-    os.makedirs(dest, exist_ok=True)
-    stem = os.path.splitext(os.path.basename(db_file))[0]
-    target = os.path.join(dest, f"{stem}-{day}.db")
-    src = sqlite3.connect(pathlib.Path(os.path.abspath(db_file)).as_uri() + "?mode=ro", uri=True,
-                          timeout=10)
-    out = sqlite3.connect(target)
-    try:
-        src.backup(out)
-    finally:
-        out.close()
-        src.close()
-    con = sqlite3.connect(target)
-    try:
-        ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-    finally:
-        con.close()
-    restored = restore_test(target) if ok else ""
-    ok = ok and not restored.startswith("ÉCHEC")
-    base = os.path.splitext(db_file)[0]
-    for ext in (".selection.json", ".evolution.json", ".registre.json", ".audit.jsonl", ".modesur.json"):
-        if os.path.exists(base + ext):
-            shutil.copy2(base + ext, os.path.join(dest, f"{stem}-{day}{ext}"))
-    kept = sorted(glob.glob(os.path.join(dest, f"{stem}-????-??-??.db")))
-    for old in kept[:-keep]:
-        for p in glob.glob(old[:-3] + "*"):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
-    size = os.path.getsize(target) // 1024
-    return chk(label, ok, f"faite ({size} Ko, intégrité vérifiée ; {restored}), {min(len(kept), keep)} jour(s) "
-               "gardé(s)" if ok else f"sauvegarde abîmée : celle d'hier est gardée ({restored or 'intégrité'})",
-               "" if ok else "Vérifiez l'espace disque et relancez le rapport.",
-               action=f"base sauvegardée ({os.path.basename(target)})" if ok else "")
-
-
-def restore_test(path: str) -> str:
-    """Essai de restauration (étape 3, §59) : la sauvegarde est rouverte
-    comme le ferait le bot, son état relu et son journal financier vérifié.
-    Une sauvegarde jamais relue ne compte pas."""
-    from . import donnees
-    try:
-        con = sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True, timeout=10)
-        try:
-            row = con.execute("SELECT value FROM kv WHERE key='trendguard'").fetchone()
-        finally:
-            con.close()
-        st = json.loads(row[0]) if row else {}
-        held = len(((st.get("paper") or {}).get("holdings")) or {})
-        j = donnees.Journal(path, readonly=True)
-        try:
-            v = j.verify()
-        finally:
-            j.close()
-    except (sqlite3.Error, ValueError, OSError) as e:
-        return f"ÉCHEC de la restauration d'essai : {e}"
-    if not v["ok"]:
-        return "ÉCHEC de la restauration d'essai : " + " ; ".join(v["problems"])
-    return (f"restauration essayée : état du bot relu ({held} position(s) paper, "
-            f"{len(st.get('trades') or [])} trade(s)), journal financier intact ({donnees.describe(v)})")
-
-
-def check_database(db_file: str) -> Check:
-    label = "Intégrité de la base"
-    if not db_file or db_file == ":memory:" or not os.path.exists(db_file):
-        return chk(label, None, "aucune base")
-    try:
-        con = sqlite3.connect(pathlib.Path(os.path.abspath(db_file)).as_uri() + "?mode=ro",
-                              uri=True, timeout=10)
-        try:
-            res = con.execute("PRAGMA quick_check").fetchone()[0]
-        finally:
-            con.close()
-    except sqlite3.Error as e:
-        return chk(label, None, f"vérification impossible ({type(e).__name__})")
-    return chk(label, res == "ok", "base saine" if res == "ok" else f"base abîmée : {res[:120]}",
-               "" if res == "ok" else "Arrêtez le bot et restaurez la dernière sauvegarde "
-                                      "(dossier sauvegardes).")
 
 
 def binance_key_check(env: Dict[str, str], testnet: bool = False,
@@ -592,15 +502,12 @@ def needed_fix(installed: str, flaws: List[Dict[str, Any]]) -> Optional[str]:
     return needed
 
 
-def blockers(name: str, fix: str, requirements: Dict[str, Tuple[str, List[str]]]
-             ) -> List[Tuple[str, str, str]]:
-    """Bibliothèques dont une exigence exclut la version corrigée :
-    [(nom, version, exigence)]. ccxt, par exemple, épingle chacune des
-    siennes à une version exacte."""
+def requiring(name: str, requirements: Requirements) -> List[Tuple[str, str, Any]]:
+    """Bibliothèques qui en exigent une autre, options non demandées à part :
+    [(nom, version, exigence)]."""
     try:
         from packaging.requirements import InvalidRequirement, Requirement
         from packaging.utils import canonicalize_name
-        from packaging.version import InvalidVersion, Version
     except ImportError:
         return []
     target, out = canonicalize_name(name), []
@@ -608,35 +515,83 @@ def blockers(name: str, fix: str, requirements: Dict[str, Tuple[str, List[str]]]
         for raw in requires:
             try:
                 req = Requirement(raw)
-                if canonicalize_name(req.name) != target or (
-                        req.marker is not None and not req.marker.evaluate({"extra": ""})):
-                    continue
-                if req.specifier and not req.specifier.contains(Version(fix), prereleases=True):
-                    out.append((dist, version, f"{req.name}{req.specifier}"))
-            except (InvalidRequirement, InvalidVersion):
+            except InvalidRequirement:
                 continue
+            if canonicalize_name(req.name) == target and (
+                    req.marker is None or req.marker.evaluate({"extra": ""})):
+                out.append((dist, version, req))
     return out
 
 
-def _upstream(dist: str, name: str, fix: str, deps: Deps) -> Tuple[Optional[str], bool]:
-    """(dernière version publiée de `dist`, accepte-t-elle la correction ?)."""
+def blockers(name: str, fix: str, requirements: Requirements) -> List[Tuple[str, str, str]]:
+    """Bibliothèques dont une exigence exclut la version corrigée :
+    [(nom, version, exigence)]. ccxt, par exemple, épingle chacune des
+    siennes à une version exacte."""
+    asking = requiring(name, requirements)
+    if not asking:
+        return []
+    from packaging.version import InvalidVersion, Version
+    try:
+        fixed = Version(fix)
+    except InvalidVersion:
+        return []
+    return [(dist, version, f"{req.name}{req.specifier}") for dist, version, req in asking
+            if req.specifier and not req.specifier.contains(fixed, prereleases=True)]
+
+
+def _latest(dist: str, deps: Deps) -> Tuple[Optional[str], List[str]]:
+    """(dernière version publiée d'une bibliothèque, ses exigences) ; pas de
+    version quand PyPI est injoignable : rien n'est alors affirmé."""
     fetch = deps.extra.get("pypi") or (_pypi_json if deps.run is _run else None)
     try:
-        info = fetch(dist)["info"] if fetch else None
-    except Exception:              # PyPI injoignable : rien n'est affirmé
-        info = None
-    if not info:
-        return None, False
-    latest = info.get("version")
-    return latest, not blockers(name, fix, {dist: (latest, info.get("requires_dist") or [])})
+        info = fetch(dist)["info"] if fetch else {}
+    except Exception:
+        info = {}
+    return info.get("version"), info.get("requires_dist") or []
+
+
+def _freed(name: str, installed: Requirements, deps: Deps) -> List[str]:
+    """Nouvelles versions qui se passent d'une bibliothèque : [« ccxt 4.5.98 »].
+    Vide tant qu'une seule de celles qui l'exigent en a encore besoin, ou que
+    rien d'installé ne l'exige."""
+    out: List[str] = []
+    for dist, version in {d: v for d, v, _ in requiring(name, installed)}.items():
+        latest, requires = _latest(dist, deps)
+        if not latest or latest == version or requiring(name, {dist: (latest, requires)}):
+            return []
+        out.append(f"{dist} {latest}")
+    return out
+
+
+def _flaw(name: str, version: str, flaws: List[Dict[str, Any]], installed: Requirements,
+          deps: Deps) -> Tuple[bool, str]:
+    """Une bibliothèque qui a une faille connue : (à corriger maintenant ?,
+    ce qu'en dit le rapport)."""
+    fix = needed_fix(version, flaws)
+    if fix is None:
+        freed = _freed(name, installed, deps)
+        if not freed:
+            return False, f"{name} {version} (aucune correction publiée)"
+        return True, (f"{name} {version} (aucune correction publiée, mais {' et '.join(freed)} "
+                      + ("ne l'exige plus" if len(freed) == 1 else "ne l'exigent plus")
+                      + " : la mise à jour faite, désinstallez-la)")
+    blocking = blockers(name, fix, installed)
+    if not blocking:
+        return True, f"{name} {version} (corrigée en {fix})"
+    dist, dist_version, need = blocking[0]
+    latest, requires = _latest(dist, deps)
+    if latest and latest != dist_version and not blockers(name, fix, {dist: (latest, requires)}):
+        return True, f"{name} {version} (corrigée en {fix}, que {dist} {latest} accepte)"
+    return False, (f"{name} {version} (corrigée en {fix}, mais {dist} {dist_version}"
+                   + (", sa dernière version," if latest == dist_version else "") + f" exige {need})")
 
 
 def audit_check(root: str, deps: Deps, requirements: Optional[str] = None) -> Check:
     """Failles connues (pip-audit) des bibliothèques installées là où tourne
     le bot, ou d'une liste de versions (`requirements`, comme sur GitHub).
-    À corriger quand la correction peut s'installer ; simple information
-    quand une bibliothèque épinglée l'empêche encore, jusqu'à ce que sa
-    nouvelle version publiée l'accepte."""
+    À corriger quand la correction peut s'installer, ou quand la bibliothèque
+    qui exigeait la fautive s'en passe désormais ; simple information sinon,
+    jusqu'au jour où une nouvelle version publiée le permet."""
     label = "Failles connues des bibliothèques"
     cmd = [sys.executable, "-m", "pip_audit", "--progress-spinner", "off", "--desc", "off", "-f", "json"]
     try:
@@ -650,29 +605,13 @@ def audit_check(root: str, deps: Deps, requirements: Optional[str] = None) -> Ch
         found = json.loads(text[text.index("{"):])["dependencies"]
     except (ValueError, KeyError, TypeError):
         return chk(label, None, "vérification impossible (réseau ?)")
-    installed = _requirements_of(deps)
+    installed = _requirements_of(deps) or {}
     now: List[str] = []
     later: List[str] = []
     for lib in found:
-        if not lib.get("vulns"):
-            continue
-        name, version = lib.get("name", "?"), lib.get("version", "?")
-        fix = needed_fix(version, lib["vulns"])
-        if fix is None:
-            later.append(f"{name} {version} (aucune correction publiée)")
-            continue
-        blocking = blockers(name, fix, installed) if installed else []
-        if not blocking:
-            now.append(f"{name} {version} (corrigée en {fix})")
-            continue
-        dist, dist_version, need = blocking[0]
-        latest, accepts = _upstream(dist, name, fix, deps)
-        if accepts and latest and latest != dist_version:
-            now.append(f"{name} {version} (corrigée en {fix}, que {dist} {latest} accepte)")
-        else:
-            later.append(f"{name} {version} (corrigée en {fix}, mais {dist} {dist_version}"
-                         + (", sa dernière version," if latest == dist_version else "")
-                         + f" exige {need})")
+        if lib.get("vulns"):
+            ready, said = _flaw(lib.get("name", "?"), lib.get("version", "?"), lib["vulns"], installed, deps)
+            (now if ready else later).append(said)
     if now:
         listed = now + later
         return chk(label, False, f"{len(listed)} sur {len(found)} : " + ", ".join(listed[:6])

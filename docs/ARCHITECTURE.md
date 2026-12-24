@@ -118,7 +118,7 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `greffes.py` | l'améliorateur et le statisticien : chaque idée greffée seule sur la règle du bot (`ts.backtest`), huit épreuves écrites avant la mesure, marge selon le nombre d'essais, suivi en argent fictif |
 | `etude_professeur.py` | le professeur : ce que la source ne dit pas, les notions hors de la liste, les liens entre sources, la leçon |
 | `etude_carnet.py` | le carnet d'une étude : chaque réponse d'un outil lent gardée sous l'empreinte de ce qui l'a produite, pour reprendre sans tout relire |
-| `modele_local.py` | le modèle local écouté au fil de sa réponse : une réponse coupée est gardée et refermée, une question de Rachelle passe avant les lectures de fond |
+| `modele_local.py` | le modèle local écouté au fil de sa réponse : une réponse coupée est gardée et refermée, une question de Rachelle passe avant les lectures de fond ; Ollama est-il ouvert (`up`), le modèle se repose-t-il (`resting`) |
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
@@ -130,18 +130,19 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `learning.py` | apprentissage libre : normale des carnets, ruse réglée sur elle, prévisions corrigées par l'expérience |
 | `evolution.py` | évolution encadrée : réglages ajustés par le bot sous épreuves, niveaux, essais de 30 jours |
 | `report.py` | rapport quotidien : assemblage, archive, envoi, ligne de commande |
-| `report_security.py` | contrôles de sécurité du rapport : secrets, base, clé Binance, Windows, alimentation, bibliothèques ; protections sûres appliquées seules |
+| `report_security.py` | contrôles de sécurité du rapport : secrets, clé Binance, Windows, alimentation, bibliothèques ; protections sûres appliquées seules |
+| `sauvegarde.py` | la base du bot : sauvegarde de chaque nuit relue avant de compter, contrôle d'intégrité, et commande `restaurer-base` qui remet la dernière à la place d'une base abîmée, gardée à côté |
 | `report_health.py` | santé du fond et de la forme : panneau, bot, disque et mémoire du PC, journal, stratégie, compétences, code |
 | `report_render.py` | mise en page du rapport : texte, résumé court, page de l'e-mail |
 | `maintenance.py` | recommandations appliquées seules : veille du PC, mises à jour validées par le propriétaire |
-| `systeme.py` | accès au système partagé : commandes, git, GitHub, réglages de Windows, bibliothèques installées, disque et mémoire, état en lecture seule |
+| `systeme.py` | accès au système partagé : commandes, git, GitHub, réglages de Windows, bibliothèques installées, disque et mémoire ; seul lecteur de l'état du bot en dehors de lui (`read_state` ; illisible : `UnreadableState`, la raison et quoi faire) |
 | `environnement.py` | environnement propre du bot (dossier `.venv`) : commande relancée dedans s'il est complet, un seul fil de calcul, Python du démarrage avec l'ordinateur |
 | `commun.py` | petites fonctions communes, sans état (nombre ou rien, JSON strict, moments d'une série, séance du jour, donnée récente) : une seule écriture de chacune |
 | `markdown.py` | rapports en Markdown : mise en forme du dépôt, fins de ligne LF, affichage |
 | `texte.py` | nombres écrits à la française (`fr`, `fr_plain` ; jamais de « −0 »), dates (`jour` : « 24/11/2026 ») et décimales d'un prix (`decimales_prix` : PEPE garde ses chiffres utiles) pour le bot, le panneau, les rapports et les études ; `panel/static/js/core.js` applique les mêmes règles côté panneau |
 | `journal.py` | journaux muets des simulations et des vérifications (`silent_logger`) |
 | `alerts.py` | alertes Telegram, e-mail et WhatsApp ; un canal dont le mot de passe est refusé trois fois n'essaie plus qu'une fois par jour |
-| `market_watch.py` | veille : annonces officielles de Binance, actualités, avis des IA |
+| `market_watch.py` | veille : annonces officielles de Binance, actualités, avis des IA ; lecture du web (`http_get`) et pannes dites en français (`friendly_error`, `site_error`) |
 | `regimes.py` | régimes de marché : tendance de BTC, volatilité, appétit pour le risque, phase ; information et journal des trades, aucune décision |
 | `garde.py` | garde « NO TRADE » avant les achats du jour : données, mouvement de BTC, perte du jour, disque ; seuils sans effet sur 8 ans de résultats |
 | `postmortem.py` | analyse après chaque trade : régime à l'achat, meilleur et pire moment en R, glissement, leçon |
@@ -216,10 +217,11 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `rachelle_fr.py`, `rachelle_fr_moteurs.py` | ses réponses en français, sujet par sujet ; celles sur les moteurs du bot et leurs examens |
 | `rachelle_en.py` | ses réponses en anglais, pour toute langue autre que le français |
 | `rachelle_commun.py` | ce que ses langues partagent : mots ramenés à leur forme simple, cryptos citées, durées, pays de l'appareil |
-| `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (vos documents, actualités, web, vidéos) |
+| `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
+| `rachelle_extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
 | `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
 | `news.py` | actualités et marchés du panneau |
-| `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, vos documents, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
+| `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, bibliothèque, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
 | `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |
@@ -365,6 +367,13 @@ trendguard_bot.py ─► trendguard
   remplacent d'un coup : une panne de courant ne coupe jamais un fichier.
   Tout envoi d'alerte passe par une seule fonction (`AlertHub._send`), toute
   lecture du web par `market_watch.http_get`.
+- Hors du bot, son état se lit par `systeme.read_state` seulement. Une base
+  absente donne un état vide (bot neuf) ; une base abîmée ou occupée lève
+  `UnreadableState`, jamais prise pour un bot sans position. Une page qui peut
+  s'afficher sans l'état passe par `known_state`, et dit ce qui manque.
+- Une panne de réseau se dit par `market_watch.site_error` pour un site public
+  (il n'a pas de clé à refuser), par `friendly_error` pour un service appelé
+  avec une clé.
 - Seul `bot.py` importe l'exécution des ordres. `gouvernance.reach` lit tout
   le code chaque nuit : un module ajouté demain est surveillé sans être
   inscrit nulle part.

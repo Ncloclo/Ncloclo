@@ -34,6 +34,7 @@ from typing import Any, Callable, Dict, List, Optional, Set
 from . import etude_contradicteur as contradicteur
 from . import etude_professeur as professeur
 from . import greffes, modeles, systeme
+from . import market_watch as mw
 from .etude_aiguilleur import READ, survey
 from .etude_alertes import alerts, unit_name, units_said
 from .etude_briques import checked, label
@@ -151,7 +152,7 @@ class Study:
         except Removed:
             raise
         except Exception as exc:
-            self.tell(sid, "échec", f"{type(exc).__name__} : {str(exc)[:200]}")
+            self.tell(sid, "échec", mw.friendly_error(exc))
 
     def run(self) -> Dict[str, Any]:
         """Les treize agents, dans l'ordre ; le rapport est écrit à chaque pas."""

@@ -71,6 +71,10 @@ avaient échoué, presque toutes au bout du délai, et ce que le modèle avait d
   perdues sur 7 dans la nuit du 23/12/2026. Une réponse, même à Rachelle, met
   fin au repos. Ce que vous demandez (question, image chargée, « Étudier »)
   n'attend jamais.
+- Ollama fermé, le bot le dit (« modèle local arrêté : ouvrez Ollama »). Ce
+  n'est ni un échec du modèle, ni une lecture perdue : les lectures de fond
+  attendent qu'il rouvre, et il sert de nouveau dès la question suivante.
+  Avant, trois essais le mettaient à l'écart un quart d'heure, même rouvert.
 - Chaque appel passe par le socle : trace, disjoncteur, confidentialité
   LOCAL_ONLY (aucune IA en ligne ne peut recevoir ce texte).
 

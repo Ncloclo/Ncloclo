@@ -6,6 +6,7 @@ l'état du bot. Partie de rachelle_fr.py.
 from __future__ import annotations
 
 import os
+import re
 from typing import Any, Dict, List
 
 from trendguard import (
@@ -31,6 +32,14 @@ REASONS_FR = {"NO_BREAKOUT": "pas de cassure", "LOW_LIQUIDITY": "volume trop fai
               "REGIME_BLOCK": "BTC sous sa moyenne", "NO_MOMENTUM": "momentum négatif",
               "SHORT_HISTORY": "historique trop court", "NO_VOLATILITY": "volatilité non mesurée",
               "DATA_INVALID": "données inutilisables"}
+
+
+def _today(ctx: Dict[str, Any], datum: Any, text: str) -> str:
+    """La phrase du jour d'un moteur, tirée de `datum`. L'état du bot ne se
+    lit pas : elle le dit, au lieu d'un faux « aucun achat évalué »."""
+    if not datum and "state" in (ctx.get("illisible") or {}):
+        text = "non vérifié, l'état du bot ne se lit pas"
+    return "Aujourd'hui : " + re.sub(r",? aujourd'hui\b", "", text) + "."
 
 
 def a_expert(ctx: Dict[str, Any]) -> str:
@@ -210,7 +219,7 @@ def a_sre(ctx: Dict[str, Any]) -> str:
         "Pour chaque service en panne, une remédiation classée LOW à CRITICAL avec son rayon d'impact : seule la "
         "relance du bot par son superviseur se fait seule ; le reste attend vous, et une remédiation critique ne "
         "s'autorise jamais elle-même.",
-        "Aujourd'hui : " + (view.get("text") or "non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "non mesuré"),
         "Détail : python trendguard_bot.py sre. Je lis et j'explique, je n'agis pas."])
 
 
@@ -224,7 +233,7 @@ def a_ingenierie(ctx: Dict[str, Any]) -> str:
         "Le bot n'écrit jamais son propre code : la seule mise à jour qu'il installe est une Pull Request que vous "
         "avez fusionnée, aux contrôles au vert, avec retour automatique à la version précédente en cas d'échec, et "
         "jamais en réel sans votre commande.",
-        "Aujourd'hui : " + (view.get("text") or "non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "non mesuré"),
         "Détail : python trendguard_bot.py ingenierie. Je lis et j'explique, je n'agis pas."])
 
 
@@ -240,7 +249,7 @@ def a_gouvernance(ctx: Dict[str, Any]) -> str:
         "Dix portes de qualité (fonctionnel, contrats, sécurité, performance, fiabilité, intégrité des données, "
         "observabilité, reprise après panne, reproductibilité, gouvernance) : PASS, FAIL ou WAIVED ; un échec sur "
         "une porte critique bloque.",
-        "Aujourd'hui : " + (view.get("text") or "non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "non mesuré"),
         "Détail : python trendguard_bot.py gouvernance. Je lis et j'explique, je n'agis pas."])
 
 
@@ -255,7 +264,7 @@ def a_perception(ctx: Dict[str, Any]) -> str:
         "Quand deux sources parlent du même jour, elles sont recoupées : d'accord à 0,5 % près (confirmé), ou en "
         "conflit — la source de plus haut rang l'emporte, jamais une moyenne. Ce qui manque est dit INCONNU, jamais "
         "deviné.",
-        "Aujourd'hui : " + (view.get("text") or "non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "non mesuré"),
         "La perception observe, elle ne décide pas : aucun lien direct vers la politique, l'autorisation, la porte "
         "ou les ordres. Détail : python trendguard_bot.py perception. Je lis et j'explique, je n'agis pas."])
 
@@ -269,7 +278,7 @@ def a_jumeau(ctx: Dict[str, Any]) -> str:
         "hasard par blocs de 30 jours) donne la pire baisse atteinte une fois sur vingt, et il n'est cru que s'il a "
         "convergé (moins de 1 % d'écart en doublant les tirages) ; les crises passées sont rejouées, une panne de "
         "données est injectée, chaque réglage est bougé de 10 %.",
-        "Aujourd'hui : " + (view.get("text") or "non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "non mesuré"),
         "Une simulation n'est jamais une observation : le jumeau n'écrit rien dans le bot et ne parle pas à Binance.",
         "Détail : python trendguard_bot.py jumeau. Je lis et j'explique, je n'agis pas."])
 
@@ -282,7 +291,7 @@ def a_objectifs(ctx: Dict[str, Any]) -> str:
         "découpée en objectifs mesurables — chaque point de la porte du réel (60 jours de paper, 10 trades clos, "
         "vérification sans ordre, alertes, sécurité du rapport…), l'acceptation du paper, puis les paliers du réel "
         "— chacun avec qui doit agir : vous, le bot, le temps ou le marché.",
-        "Aujourd'hui : " + (view.get("text") or "non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "non mesuré"),
         "L'estimation est une fourchette, pas une promesse ; armer le réel, changer le risque et lever le mode sûr "
         "restent à vous seul.",
         "Détail : python trendguard_bot.py objectifs. Je lis et j'explique, je n'agis pas."])
@@ -310,7 +319,7 @@ def a_monde(ctx: Dict[str, Any]) -> str:
         "comme un fait ; ce qui a changé jour après jour ; le raisonnement de la décision du jour, étape par étape.",
         "Et si le marché perdait 10, 20 ou 30 % ? Les stops touchés, le capital, l'arrêt d'urgence — des scénarios "
         "sans probabilité inventée, pas des prévisions.",
-        "Aujourd'hui : " + (view.get("text") or "non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "non mesuré"),
         "Détail : python trendguard_bot.py monde. Je lis et j'explique, je n'agis pas."])
 
 
@@ -323,7 +332,7 @@ def a_memoire(ctx: Dict[str, Any]) -> str:
         "demande depuis ses sources de vérité (état du bot, journal financier, registres), jamais stocké à part.",
         "Chaque fait a sa source et ses dates ; une déduction est marquée comme telle ; ce qu'une source "
         "extérieure dit reste « rapporté », jamais un fait.",
-        "Aujourd'hui : " + (view.get("text") or "non mesurée") + ".",
+        _today(ctx, view, view.get("text") or "non mesurée"),
         "Tout sur une crypto : python trendguard_bot.py memoire ETH. Je lis et j'explique, je n'agis pas."])
 
 
@@ -348,7 +357,7 @@ def a_cyber(ctx: Dict[str, Any]) -> str:
         "Binance — présence seulement, jamais la valeur), chaque adresse Internet du code comparée à une liste "
         "blanche, l'intégrité du code (aucun fichier modifié hors Pull Request), les bibliothèques à la version "
         "testée, les événements de sécurité et la réponse prévue à chacun.",
-        "Aujourd'hui : " + (view.get("text") or "état non mesuré") + ".",
+        _today(ctx, view, view.get("text") or "état non mesuré"),
         "C'est une défense, jamais offensif : rien n'est scanné ni attaqué ; les seules réactions automatiques "
         "réduisent (clé exposée refusée, ordre inconnu : arrêt, mode sûr).",
         "Détail : python trendguard_bot.py cyber. Je lis et j'explique, je n'agis pas."])
@@ -376,7 +385,7 @@ def a_controle(ctx: Dict[str, Any]) -> str:
              "d'exécution, le moteur de risque, les journaux, les sauvegardes, les alertes, le panneau…), les "
              "incidents du moment regroupés par cause, chacun avec sa procédure, les objectifs de service et les "
              "sauvegardes (âge, restauration d'essai).",
-             "Aujourd'hui : " + (view.get("text") or "état non mesuré") + "."]
+             _today(ctx, view, view.get("text") or "état non mesuré")]
     lines += [f"- {i['severity']} : {i['what']} ({i['detail']})" for i in (view.get("incidents") or [])[:4]]
     lines.append("Il voit, il n'agit pas : le superviseur relance le bot après un plantage et peut poser le mode "
                  "sûr, rien d'autre. Détail : python trendguard_bot.py controle. Je lis et j'explique, je n'agis pas.")
@@ -390,10 +399,10 @@ def a_deploiement(ctx: Dict[str, Any]) -> str:
         "**Paliers du réel** : paper → réel simulé (testnet de Binance) → réel contrôlé → production limitée → "
         "production, un palier à la fois. Seul un réglage que vous changez fait monter d'un palier ; le bot ne "
         "s'en donne jamais un, même avec d'excellents résultats.",
-        "Aujourd'hui : " + (view.get("text") or "palier inconnu") + ".",
+        _today(ctx, view, view.get("text") or "palier inconnu"),
         "Réel contrôlé : 2 achats par jour au plus, 40 % du capital acheté par jour, capital confié au bot fixé par "
         "vous (TG_MAX_CAPITAL) ; production limitée : 4 achats, 75 %. Ces plafonds ne font que réduire.",
-        "Exécutions : " + (view.get("quality") or "aucune exécution mesurée") + ".",
+        "Exécutions : " + (view.get("quality") or ("aucune exécution mesurée" if view else "non vérifiées")) + ".",
         "Détail des portes et des 60 critères : python trendguard_bot.py deploiement. Je lis et j'explique, je "
         "n'agis pas."])
 
@@ -407,7 +416,7 @@ def a_porte(ctx: Dict[str, Any]) -> str:
              "encore valable et non utilisée, mode sûr toujours levé, risque inchangé, sinon nouveau contrôle). "
              "Une panne ou un doute : pas d'achat. Les ventes n'y passent pas : réduire le risque reste toujours "
              "possible.",
-             "Aujourd'hui : " + porte_examen.describe(view) + "."]
+             _today(ctx, view, porte_examen.describe(view))]
     lines += [f"- {x}" for x in (view.get("reasons") or [])[-3:]]
     lines.append("Examen complet (50 critères, essai de 10 000 demandes) : python trendguard_bot.py porte. "
                  "Je lis et j'explique, je n'agis pas : je n'ai aucune route vers Binance.")
@@ -422,7 +431,7 @@ def a_autorisation(ctx: Dict[str, Any]) -> str:
         "après l'arrêt d'urgence, saisir des clés et fusionner du code. La règle propose un achat, la porte "
         "l'autorise, le bot l'exécute ; aucune IA, aucun agent (moi comprise) n'a de droit critique : je lis et "
         "j'explique, je n'agis pas.",
-        "Aujourd'hui : " + autorisation.describe(ctx.get("autorisation")) + ".",
+        _today(ctx, ctx.get("autorisation"), autorisation.describe(ctx.get("autorisation"))),
         "Chaque action du panneau passe par cette matrice. Détail : python trendguard_bot.py autorisation."])
 
 
@@ -433,7 +442,7 @@ def a_politique(ctx: Dict[str, Any]) -> str:
         f"reporté ou interdit, écrites en registre versionné ({len(politique.REGISTRY)} politiques, "
         f"{politique.REGISTRY_VERSION}), chacune avec sa raison et son seuil ; une politique illisible bloque ; "
         "la plus grave l'emporte.",
-        "Aujourd'hui : " + politique.describe(ctx.get("politique")) + ".",
+        _today(ctx, ctx.get("politique"), politique.describe(ctx.get("politique"))),
         "La porte d'exécution reste la seule à appliquer ; le registre en est la description, vérifiée à chaque "
         "achat. Aucune dérogation silencieuse : une règle change dans le code, versionnée et testée. Registre : "
         "python trendguard_bot.py politique."])
@@ -446,7 +455,7 @@ def a_acceptation(ctx: Dict[str, Any]) -> str:
              "un test du dépôt ; un seul critère P0 raté suffit à bloquer ; il faut aussi au moins 30 jours et 30 "
              "événements d'observation, et un paper identique au backtest de la même période."]
     if ac.get("rows"):
-        lines.append("Aujourd'hui : " + acceptation.describe(ac) + ".")
+        lines.append(_today(ctx, ac, acceptation.describe(ac)))
         lines += [f"- {m}" for m in ac.get("missing", [])[1:3]]
     lines.append("Le paper valide la préparation ; il n'autorise jamais le réel (politique, autorisation et porte "
                  "d'exécution restent à franchir). Détail : python trendguard_bot.py acceptation.")
@@ -459,7 +468,7 @@ def a_portefeuille(ctx: Dict[str, Any]) -> str:
     lines = ["**Moteur de portefeuille** : à chaque décision, poids, exposition, liquidités, concentration, risque "
              "engagé contre le plafond, volatilité et part de chaque crypto dans le risque ; d'autres répartitions "
              "(parts égales, variance minimale, parité de risque…) sont calculées pour comparer.",
-             "Aujourd'hui : " + moteur_portefeuille.describe(ctx.get("portefeuille")) + "."]
+             _today(ctx, ctx.get("portefeuille"), moteur_portefeuille.describe(ctx.get("portefeuille")))]
     lines += [f"- {p}" for p in doc_points("PORTEFEUILLE.md", "## Verdict", 3)]
     lines.append("La règle donne à chaque achat le même risque jusqu'à son stop (une parité de risque) et ne "
                  "rééquilibre jamais : vendre une partie des gagnants couperait les meilleurs trades. Étude : "

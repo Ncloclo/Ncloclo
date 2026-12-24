@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import sqlite3
 import sys
 import webbrowser
 from datetime import datetime, timedelta
@@ -31,10 +30,10 @@ import v29
 
 from . import diagnostics as dg
 from . import trend_strategy as ts
-from .bot import TrendGuardBot
 from .commun import strict_json
 from .config import load_guard_config_from_env
 from .replay import simulated_bot
+from .systeme import UnreadableState, read_state
 from .texte import fr, jour, jour_heure
 
 TEMPLATE = os.path.join(v29.APP_DIR, "templates", "rejeu_trendguard.html")
@@ -188,20 +187,9 @@ def build_replay(close: pd.DataFrame, volume: pd.DataFrame, start: str,
 
 def read_paper_portfolio(db_file: str, close: pd.DataFrame) -> Optional[Dict[str, Any]]:
     """Portefeuille paper actuel du bot, lu en LECTURE SEULE dans sa base
-    (le bot peut tourner en même temps). None si la base est absente."""
-    if not db_file or not os.path.exists(db_file):
-        return None
-    con = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
-    try:
-        row = con.execute("SELECT value FROM kv WHERE key=?",
-                          (TrendGuardBot.STATE_KEY,)).fetchone()
-    except sqlite3.Error:
-        return None
-    finally:
-        con.close()
-    if not row:
-        return None
-    st = json.loads(row[0])
+    (le bot peut tourner en même temps). None si la base est absente ou
+    encore vide ; illisible : systeme.UnreadableState."""
+    st = read_state(db_file)
     if "paper" not in st:
         return None
     holdings = []
@@ -267,7 +255,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     print(f"Rejeu du bot du {jour(args.start)} à la dernière clôture…", flush=True)
     data = build_replay(close, volume, args.start, args.capital, g.params, args.end)
     data["generated"] = jour_heure(v29._utcnow_iso()) + " UTC"
-    data["paper_live"] = read_paper_portfolio(args.db, close)
+    try:
+        data["paper_live"] = read_paper_portfolio(args.db, close)
+    except UnreadableState as e:             # le rejeu, lui, est fait : la page s'écrit sans ce tableau
+        data["paper_live"] = None
+        print(f"⚠️ Portefeuille actuel absent de la page. {e.told}", file=sys.stderr)
     with open(args.out, "w", encoding="utf-8") as fh:
         fh.write(render_html(data))
     m = data["metrics"]

@@ -154,7 +154,7 @@ def test_the_vision_model_describes_only_the_most_telling_images(tmp_path, monke
     lines = eye.describe(shots, [175.0], set())
     assert seen == [b"2", b"3", b"4"] and all(x.source == "vision" for x in lines)
     assert [x.stamp for x in lines] == ["00:02:00"] * len(lines) and "RSI 14" in lines[-1].text
-    assert notes == ["image 00:03:00 non décrite : TimeoutError"] and "environ trois minutes" in said[0]
+    assert notes == ["image 00:03:00 non décrite : délai dépassé"] and "environ trois minutes" in said[0]
     eye.describe(shots, [175.0], set())
     assert seen == [b"2", b"3", b"4", b"3", b"4"]                               # réponses gardées ; les autres redemandées
     eye, _said, _notes = make(tmp_path, monkeypatch, have={"vision": False})

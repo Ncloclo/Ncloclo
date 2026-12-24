@@ -54,6 +54,7 @@ from . import (
 from .systeme import (
     Check,
     Deps,
+    UnreadableState,
     changed_files,
     chk,
     ci_status,
@@ -70,6 +71,7 @@ DISK_MIN_GB = 2                 # en dessous, le bot ne peut plus écrire longte
 DISK_MIN_PCT = 10               # en dessous, Windows manque de place pour ses mises à jour
 DISK_RECO = (f"Libérez de la place sur le disque : moins de {DISK_MIN_PCT} % ou de {DISK_MIN_GB} Go sont "
              "libres (Windows en a besoin pour ses mises à jour, le bot pour sa base et ses journaux).")
+NOT_CHECKED = "vérification impossible : l'état du bot ne se lit pas"
 MEMORY_MAX_PCT = 90             # au-dessus, Windows refuse bientôt de la mémoire aux programmes
 
 
@@ -156,11 +158,18 @@ def decision_time(log_file: str, now: datetime) -> Optional[str]:
     return None
 
 
-def bot_checks(gcfg: Any, st: Dict[str, Any], status: Optional[Dict[str, Any]],
+def state_check(lost: Optional[UnreadableState]) -> List[Check]:
+    """L'état du bot ne se lit pas : un défaut, dit une fois, avec la marche à
+    suivre (ce qui en dépend n'est alors pas vérifié, jamais « prêt »)."""
+    return [] if lost is None else [chk("État du bot", False, f"illisible : {lost}", lost.advice)]
+
+
+def bot_checks(gcfg: Any, st: Optional[Dict[str, Any]], status: Optional[Dict[str, Any]],
                now: datetime) -> List[Check]:
     """Santé du bot pour le rapport : marche, dernier cycle, disponibilité sur
     7 jours, relance automatique, démarrage avec l'ordinateur (panneau en
-    marche), décision du jour, arrêt d'urgence, risque et mode."""
+    marche), décision du jour, arrêt d'urgence, risque et mode. `st` : None si
+    l'état du bot ne se lit pas."""
     return (running_checks(status) + [decision_check(gcfg, now), halt_check(gcfg, st),
                                       risk_check(gcfg), mode_check(gcfg)])
 
@@ -206,8 +215,11 @@ def decision_check(gcfg: Any, now: datetime) -> Check:
                "" if not late else "Laissez le PC allumé la nuit, sur secteur.")
 
 
-def halt_check(gcfg: Any, st: Dict[str, Any]) -> Check:
-    """Arrêt d'urgence prêt, ou déclenché avec la date de sa reprise."""
+def halt_check(gcfg: Any, st: Optional[Dict[str, Any]]) -> Check:
+    """Arrêt d'urgence prêt, ou déclenché avec la date de sa reprise ; non
+    vérifié si l'état du bot ne se lit pas (`st` : None)."""
+    if st is None:
+        return chk("Arrêt d'urgence", None, NOT_CHECKED)
     halted = bool(st.get("halted"))
     resume_days = getattr(gcfg, "kill_resume_days", 0)
     return chk("Arrêt d'urgence", not halted,
@@ -587,11 +599,14 @@ def _cached_close(gcfg: Any) -> Tuple[Any, Any]:
         return None, None
 
 
-def analysis_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
+def analysis_checks(gcfg: Any, st: Optional[Dict[str, Any]]) -> List[Check]:
     """Risque et analyse du portefeuille, d'après la dernière décision :
     qualité des données, VaR, tests de résistance, attribution des
     résultats, calendrier économique, registre des expériences. Des
-    informations, jamais des points à corriger."""
+    informations, jamais des points à corriger. Rien de cela ne se mesure
+    sans l'état du bot (`st` : None)."""
+    if st is None:
+        return [chk("Analyses du portefeuille", None, NOT_CHECKED)]
     return (_market_checks(st) + _gate_checks(gcfg, st) + _engine_checks(gcfg, st) + _decision_checks(gcfg, st))
 
 
@@ -658,7 +673,7 @@ def _gate_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
                                + (f" ; trades achetés ensuite selon l'avis : {by}" if by else
                                   " ; aucun trade clos à comparer pour l'instant")
                                + " (jugé à partir de 20 trades par avis)"))
-            out.append(chk("Journal financier", v["ok"], donnees.describe(v),
+            out.append(chk("Journal financier", v["ok"] if v["schema"] else None, donnees.describe(v),
                            "" if v["ok"] else "Le journal financier a un défaut : python trendguard_bot.py "
                                               "donnees, puis signalez-le (rien n'est corrigé en silence)."))
         except Exception as e:           # un bilan illisible n'empêche pas le rapport
@@ -794,9 +809,11 @@ def _decision_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
     return out
 
 
-def skills_checks(gcfg: Any, st: Dict[str, Any]) -> List[Check]:
+def skills_checks(gcfg: Any, st: Optional[Dict[str, Any]]) -> List[Check]:
     """Compétences acquises : apprentissage libre, noyau de savoir, modèles
-    d'IA et évolution encadrée."""
+    d'IA et évolution encadrée ; non mesurées sans l'état du bot (`st` : None)."""
+    if st is None:
+        return [chk("Compétences", None, NOT_CHECKED)]
     lr = learning.summary(st.get("learning"))
     out = [chk("Apprentissage libre", None, lr["text"]),
            chk("Journal des trades", None, postmortem.summary(st.get("trades") or [])["text"])]

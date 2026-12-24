@@ -91,6 +91,18 @@ def test_a_deep_answer_uses_memory_web_and_other_ais_but_sends_only_the_question
         adv.answer("  ", {})
 
 
+def test_the_adviser_quotes_only_what_answers(tmp_path):
+    """La même règle que Rachelle (panel/rachelle_pertinence.py)."""
+    adv = _advisor(tmp_path)
+    adv.lib.add_text("Satan attend", "Satan attend est un dessin animé. Le bot attend un bus dans un film.")
+    r = adv.answer("Pourquoi le bot attend ?", {})
+    assert "Satan" not in json.dumps(r["sections"], ensure_ascii=False) and "mémoire : 0 passage(s)" in r["steps"]
+    adv.lib.add_text("Cours", "== Histoire ==\nLes marchés sont anciens. " + "Ils changent. " * 30
+                     + "\n== Définition ==\nLe spread est un écart entre deux prix. " + "Il varie. " * 40)
+    r = adv.answer("C'est quoi le spread ?", {})
+    assert "« […] Le spread est un écart" in json.dumps(r["sections"], ensure_ascii=False)
+
+
 def test_the_adviser_says_when_the_web_does_not_answer(tmp_path):
     adv = _advisor(tmp_path)
 
@@ -170,7 +182,12 @@ def test_the_bot_diagnoses_itself_and_applies_only_what_you_approve(tmp_path):
     adv.review()                                              # un nouveau diagnostic garde vos choix
     assert {p["id"]: p for p in adv.view()["proposals"]}[manual["id"]]["status"] == "écartée"
     locked = _advisor(tmp_path / "b", run=_run, editor=FakeEditor(protected=True))
+    waiting = locked.lib.entries()[0]["id"]                   # une image chargée pendant qu'Ollama est fermé
+    locked.lib._update(waiting, status="à relire", error="image pas encore décrite (modèle local arrêté : ouvrez Ollama)")
     locked.review()
+    reread = {p["title"]: p for p in locked.view()["proposals"]}["1 fichier(s) à relire"]
+    assert reread["why"] == "Carnet : image pas encore décrite (modèle local arrêté : ouvrez Ollama)"
+    assert "« Relire »" in reread["advice"]                   # sa raison à lui, pas une liste d'outils à installer
     pid = next(p["id"] for p in locked.view()["proposals"] if p["fix"])
     with pytest.raises(ValueError, match="lecture seule"):
         locked.apply(pid)

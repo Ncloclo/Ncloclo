@@ -39,7 +39,7 @@ from .rachelle_commun import NAME, country_of
 from .rachelle_fr import SUGGESTIONS, WELCOME
 from .rachelle_garde import REFUSED, guard
 from .rachelle_passages import from_documents, lesson_answer
-from .rachelle_sujets import local_answer, speaks
+from .rachelle_sujets import local_answer, speaks, unread_note
 
 MAX_MESSAGE = 1200
 
@@ -208,11 +208,9 @@ class Assistant:
         question = hint or message
         local = from_documents(local_answer(question, ctx, local_lang), found, local_lang, question)
         local["source"] = "local"
-        if self.orchestra is None:
-            return local
         try:
-            job = self.orchestra.start(message, history, ctx, local, lang=code, files=attached, deep=bool(deep),
-                                       hint=hint)
+            job = self.orchestra and self.orchestra.start(message, history, ctx, local, lang=code, files=attached,
+                                                          deep=bool(deep), hint=hint)
         except Exception:                                  # orchestre indisponible : la réponse immédiate suffit
             job = None
         if job:
@@ -222,4 +220,7 @@ class Assistant:
                                     "vos documents)…") if local_lang == "fr" else
                                    "I have no ready-made answer: my agents are searching for you (web, AI, your "
                                    "documents)…")
+        note = unread_note(local.get("shown") or [], ctx, local_lang)
+        if note:
+            local["answer"] += "\n" + note
         return local

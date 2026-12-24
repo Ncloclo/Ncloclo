@@ -39,6 +39,7 @@ from .models import (
     Signal,
     clear_halt,
     halt_ctx,
+    halt_text,
     is_frozen,
 )
 from .risk import RR_BY_MODULE, RiskEngine, break_even_stop, record_closed_trade, trailing_stop
@@ -56,6 +57,8 @@ from .utils import _isnan, _parse_iso, _row_get, _utcnow, _utcnow_iso
 #       persistée (pending_order) résolue par client-id.
 #   I5. Les quantités vendues/protégées sont plafonnées au solde libre du
 #       bot (hors EXTERNAL_BASE_RESERVE).
+#   I6. Des jetons absents du solde libre ne sont comptés vendus qu'après avoir
+#       lu les ordres ouverts : un stop du bot peut les bloquer.
 
 def update_extremes(p: Position, df: pd.DataFrame, live_price: float) -> None:
     if p.high_since_entry is None:
@@ -116,7 +119,7 @@ class ExecutionEngine:
         self.logger.critical(f"[HALT] {reason} ({kind})")
         self._event("halt", "CRITICAL",
                     {"reason": reason, "kind": kind, **(payload or {})})
-        self.notifier(f"🛑 HALT {reason}", critical=True)
+        self.notifier(f"🛑 {self.cfg.symbol} : {halt_text(ctx)}.", critical=True)
         self._persist(ctx)
 
     # ---------- Paper ----------
@@ -272,7 +275,8 @@ class ExecutionEngine:
                   "soft_stop": meta.get("soft_stop"),
                   "risk_per_unit": meta.get("risk_per_unit"),
                   "equity": meta.get("equity"),
-                  "eff_risk_pct": meta.get("eff_risk_pct")}
+                  "eff_risk_pct": meta.get("eff_risk_pct"),
+                  "extra": meta.get("extra")}      # à la stratégie : gardé avec l'ordre, rendu tel quel
         if not self.live:
             res = self._paper_buy(ctx, amount, ref_price)
             return (EntryResult.OPENED if self._open_from_fill(ctx, intent, [res])
@@ -741,6 +745,11 @@ class ExecutionEngine:
             self.ex.sleep(1.0)
             sellable = self.ex.bot_free_base(ctx, force=True)
         if sellable < p.amount_held * 0.98:
+            # Bloqués par un stop du bot que sa base ne connaît pas (réseau ou
+            # courant coupé juste après l'envoi), pas vendus : ce stop est repris.
+            # Ordres illisibles : l'erreur remonte, rien n'est conclu.
+            if self._adopt(ctx, self.ex.open_orders()):
+                return True
             self._reconcile_missing_base(ctx, sellable)
             if not ctx.position.in_position:
                 return True
@@ -808,12 +817,19 @@ class ExecutionEngine:
 
     def _adopt_open_protection(self, ctx: BotContext) -> bool:
         """Retrouve sur l'exchange nos ordres de protection ouverts
-        (préfixes de client-id) et les rattache à la position."""
+        (préfixes de client-id) et les rattache à la position. Réseau coupé :
+        l'erreur remonte. On ne sait rien du stop ; ce n'est pas un refus, qui
+        ferait vendre la position. Il est relu au prochain cycle."""
         try:
             orders = self.ex.open_orders()
+        except ccxt.NetworkError:
+            raise
         except Exception as e:
             self.logger.warning(f"[PROT] open orders KO: {e}")
             return False
+        return self._adopt(ctx, orders)
+
+    def _adopt(self, ctx: BotContext, orders: List[OrderResult]) -> bool:
         p = ctx.position
         found = False
         for r in orders:
@@ -823,6 +839,8 @@ class ExecutionEngine:
             found = True
             is_stop = r.order_type.startswith("STOP") \
                 or r.client_id.startswith((CID_OCO_SL, CID_STOP))
+            if is_stop and r.stop_price > 0:
+                p.sl_price = r.stop_price        # le stop réel, pas celui de la base
             if r.list_id:
                 p.oco_order_id = r.list_id
                 p.protection_mode = ProtectionMode.OCO.value
@@ -1011,6 +1029,13 @@ class ExecutionEngine:
         sellable = self.ex.bot_free_base(ctx, force=True)
         qty = self.ex.round_amount(min(qty, sellable, p.amount_held))
         if qty * ref_price < self.ex.min_notional():
+            if full and p.amount_held * ref_price >= self.ex.min_notional():
+                # Jetons pas libres, donc pas de la poussière : bloqués par un
+                # stop du bot resté inconnu (repris), ou vendus hors bot.
+                if not self._adopt(ctx, self.ex.open_orders()):
+                    self._reconcile_missing_base(ctx, sellable)
+                self._persist(ctx)
+                return not ctx.position.in_position
             if full:
                 self._finalize_close(ctx, ref_price, f"{reason}_DUST")
                 self._persist(ctx)
@@ -1317,7 +1342,7 @@ class ExecutionEngine:
             if ctx.position.in_position:
                 p.sl_update_candle_ts = current_candle_ts
                 p.last_trailing_ts = time.time()
-                self.logger.info(f"[{reason}] SL {old:.8f} → {new_sl:.8f}")
+                self.logger.info(f"[{reason}] SL {old:.8f} → {p.sl_price:.8f}")
             self._persist(ctx)
             return ctx.position.in_position
         if not ctx.position.in_position:

@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from trendguard import analyste, courtiers, paiements, profil, report_render
 from trendguard.commun import as_number
 from trendguard.devise import XOF_PER_EUR
+from trendguard.sauvegarde import KEEP
 from trendguard.texte import fr, fr_plain, jour, prix
 
 from .rachelle_commun import (
@@ -61,6 +62,17 @@ from .rachelle_fr_moteurs import (
     a_validation,
 )
 
+UNREAD = "⚠️ Une partie de mes données ne se lit pas pour l'instant ({what}) : ma réponse peut être incomplète."
+LOST = ("Je ne peux pas vous le dire pour l'instant : une de mes données ne se lit pas ({what}), et je préfère vous "
+        "le dire plutôt que de vous donner un chiffre faux.\n{why}")
+# Le nom de chaque donnée que le panneau me donne (server.assistant_context).
+DATA_NAMES = {
+    "state": "état du bot", "status": "état du bot", "news": "actualités et marchés", "bourses": "bourses du monde",
+    "assets": "cours des cryptos", "trades": "trades clos", "btc_since": "cours du bitcoin",
+    "analyste": "analyste des matières premières", "courtiers": "courtiers", "reasoning": "raisonnement du jour",
+    "positions": "positions", "anticipation": "anticipation", "security": "centre de sécurité",
+    "report": "rapport quotidien", "expert": "diagnostic expert", "modeles": "modèles d'IA", "rachelle": "mes agents",
+    "chantiers": "feuille de route", "acceptation": "acceptation du paper", "deploiement": "paliers du réel"}
 WELCOME = (f"Je suis {NAME}, ravie de vous accueillir. Comment puis-je vous aider "
            f"aujourd'hui ?")
 
@@ -530,10 +542,10 @@ def a_alerts(ctx: Dict[str, Any]) -> str:
 
 def a_autonomy(ctx: Dict[str, Any]) -> str:
     au = (ctx.get("status") or {}).get("autonomy") or {}
-    auto = "activé" if au.get("autostart") else "désactivé"
+    auto = (f"Le démarrage avec l'ordinateur est {'activé' if au['autostart'] else 'désactivé'} "
+            "(Réglages ▸ Autonomie). " if "autostart" in au else "")
     return ("**Autonomie** : AUTO lance un superviseur qui relance le bot s'il plante ou se "
-            "bloque. Le démarrage avec l'ordinateur est " + auto + " (Réglages ▸ Autonomie). "
-            "Le PC ne se met pas en veille tout seul pendant que le bot tourne. ARRÊTER est "
+            "bloque. " + auto + "Le PC ne se met pas en veille tout seul pendant que le bot tourne. ARRÊTER est "
             "respecté : aucune relance, même au redémarrage, jusqu'au prochain AUTO.")
 
 
@@ -553,6 +565,21 @@ def a_report(ctx: Dict[str, Any]) -> str:
         lines.append(f"- À faire {k} : {reco}")
     lines.append("- Rapport complet : Réglages ▸ Rapport quotidien ▸ Rapport complet.")
     return "\n".join(lines)
+
+
+def a_sauvegardes(ctx: Dict[str, Any]) -> str:
+    """Les sauvegardes, et quoi faire le jour où la base s'abîme : cette
+    réponse ne lit rien, elle doit marcher ce jour-là."""
+    return (f"**Sauvegardes** : chaque nuit, le bot copie sa base (positions, trades, réglages) dans son dossier "
+            f"« sauvegardes », relit la copie et garde les {KEEP} dernières. Une copie abîmée ne remplace jamais une "
+            "bonne ; le rapport du jour dit si tout s'est bien passé.\n"
+            "**Si la base s'abîme**, le panneau le dit en haut de chaque page. Dans le dossier du bot :\n"
+            "- 1. Arrêtez le bot : python trendguard_bot.py stop\n"
+            "- 2. Remettez la dernière sauvegarde : python trendguard_bot.py restaurer-base (l'ancienne base est "
+            "gardée à côté)\n"
+            "- 3. Relancez-le avec le bouton AUTO.\n"
+            "Ne copiez pas une sauvegarde à la main : après une coupure de courant, les restes de l'ancienne base "
+            "l'abîmeraient à son tour.")
 
 
 def _px(v: Any) -> str:
@@ -583,6 +610,7 @@ def a_selection(ctx: Dict[str, Any]) -> str:
     sel = (ctx.get("status") or {}).get("selection") or {}
     n, total = len(sel.get("active") or []), universe_size(ctx)
     mode = "sélection auto" if sel.get("mode") == "auto" else "sélection manuelle"
+    now = f"Actuellement : {mode}, {n} crypto(s) achetable(s) sur {total}.\n" if sel else ""
     return ("**Choisir les cryptos du bot** (page Cryptos) :\n"
             f"- Sélection auto : les {total} cryptos suivies sont toutes cochées ; le bot n'en "
             "achète une que sur son signal, en marché haussier. C'est le réglage par défaut, "
@@ -591,8 +619,7 @@ def a_selection(ctx: Dict[str, Any]) -> str:
             "(bénéfice des achats et des ventes) sont cochées ; cochez ou décochez les autres "
             "(tant qu'aucune n'est cochée, le bot n'achète rien).\n"
             "- Une crypto détenue qui sort de la sélection reste gérée jusqu'à sa vente.\n"
-            f"Actuellement : {mode}, {n} crypto(s) achetable(s) sur {total}.\n"
-            "Pourquoi toutes : sur les 21 cryptos d'origine, de 2023 au 27/09/2026, les garder "
+            f"{now}Pourquoi toutes : sur les 21 cryptos d'origine, de 2023 au 27/09/2026, les garder "
             "toutes a rapporté +37,2 % par an (baisse max −33,6 %), contre +15,5 % avec "
             "seulement les 10 plus rentables ; BTC conservé sans rien faire : +54,5 % par an "
             "(baisse max −53 %). Résultats passés, sans garantie. La prochaine grande tendance "
@@ -1197,9 +1224,13 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("report", ("rapport", "rapport quotidien", "rapport de securite", "rapport du jour",
                 "rapport de cette nuit", "rapport de la nuit", "rapport de nuit", "rapport de ce matin",
                 "resume le rapport", "resume du rapport",
-                "analyse du jour", "diagnostic du jour", "analyse profonde", "sauvegarde",
-                "sauvegardes"),
+                "analyse du jour", "diagnostic du jour", "analyse profonde"),
      a_report, [{"label": "Réglages ▸ rapport", "href": "#settings"}]),
+    ("sauvegardes", ("sauvegarde", "sauvegardes", "sauvegardee", "sauvegardees", "sauvegarder", "restaurer",
+                     "restauration", "restaurer la base", "restaurer la sauvegarde", "base abimee",
+                     "base est abimee", "base du bot est abimee", "base illisible", "base est illisible",
+                     "base corrompue", "base est corrompue", "base du bot ne se lit pas", "etat illisible"),
+     a_sauvegardes, [{"label": "Réglages ▸ rapport", "href": "#settings"}]),
     ("learning", ("apprend", "apprendre de", "apprentissage", "apprentissage libre", "s adapter",
                   "s adapte", "adaptation", "experience", "lecons", "precision", "precis",
                   "rapide", "libre"),
@@ -1230,7 +1261,7 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("apprentissage", ("gouvernance des modeles", "apprentissage continu", "modeles", "derive", "challenger",
                        "champion", "fiche du modele", "ce que le bot apprend"), a_apprentissage, []),
     ("controle", ("plan de controle", "sante des services", "incident", "incidents", "procedure", "supervision",
-                  "superviseur", "sauvegardes", "budget d erreur"), a_controle, []),
+                  "superviseur", "budget d erreur"), a_controle, []),
     ("deploiement", ("paliers du reel", "palier", "paliers", "deploiement", "reel controle", "production limitee",
                      "promotion"), a_deploiement, []),
     ("porte", ("porte d execution", "validation finale", "execution gate", "juste avant l ordre",

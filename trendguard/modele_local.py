@@ -16,7 +16,8 @@ avait déjà écrit était perdu. Ici :
 - la conversation passe d'abord : une lecture de fond (étude, apprentissage)
   s'arrête quand Rachelle a besoin de lui, puis reprend ;
 - quand ses lectures de fond n'aboutissent plus, il se repose (`resting`) :
-  insister ralentirait le PC pour rien.
+  insister ralentirait le PC pour rien ;
+- Ollama fermé (`up`), les lectures de fond attendent qu'il rouvre.
 
 Confidentialité LOCAL_ONLY : aucune IA en ligne ne reçoit jamais ces textes.
 """
@@ -24,13 +25,16 @@ Confidentialité LOCAL_ONLY : aucune IA en ligne ne reçoit jamais ces textes.
 from __future__ import annotations
 
 import contextlib
+import http.client
 import json
 import os
 import re
+import socket
 import sqlite3
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
@@ -42,7 +46,7 @@ SHARE = 0.6                          # part du contexte du modèle local donnée
 CUT = "coupee"                       # marque d'une réponse JSON coupée (délai ou longueur)
 REST = 3600.0                        # repos après une lecture perdue ; doublé à chaque perte de suite
 REST_MAX = 6 * 3600.0
-LOST = modeles.LOCAL_TIMEOUT / 2     # un échec plus bref (Ollama fermé) ne coûte rien au PC : pas de repos
+LOST = modeles.LOCAL_TIMEOUT / 2     # un échec plus bref ne coûte rien au PC : pas de repos
 Tokens = Tuple[Optional[int], Optional[int]]
 _TURN = threading.Condition()
 _TALKS = [0]                         # conversations qui attendent le modèle local, ou qui l'occupent
@@ -55,6 +59,23 @@ class Interrupted(Exception):
 
 class Busy(Exception):
     """Le tour d'une question n'est pas venu : le modèle local en sert d'autres."""
+
+
+def _listens(url: str) -> bool:
+    """Un serveur écoute-t-il à cette adresse ? Ouvert, il accepte en un
+    millième de seconde ; fermé, Windows se tait jusqu'au bout du délai."""
+    at = urllib.parse.urlsplit(url)
+    try:
+        socket.create_connection((at.hostname or "", at.port or (443 if at.scheme == "https" else 80)), timeout=1.0).close()
+    except OSError:
+        return False
+    return True
+
+
+def up(env: Optional[Dict[str, str]] = None) -> bool:
+    """Le modèle local est-il configuré, et son serveur (Ollama) ouvert ?"""
+    provider = modeles.local_provider(os.environ if env is None else env)
+    return provider is not None and _listens(provider.url)
 
 
 def resting(env: Optional[Dict[str, str]] = None, now: Optional[float] = None) -> float:
@@ -103,14 +124,15 @@ def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOU
            leave: Callable[[], bool] = lambda: False) -> Tuple[str, Tokens, bool]:
     """La réponse d'un serveur compatible (« chat/completions »), reçue mot à
     mot : (texte, (jetons lus, écrits) s'ils sont donnés, entière ?). Passé
-    `timeout` secondes, ce qui est arrivé est rendu ; rien d'arrivé :
-    TimeoutError. `leave()` vrai : Interrupted."""
+    `timeout` secondes, ou si le serveur s'arrête, ce qui est arrivé est
+    rendu ; rien d'arrivé : TimeoutError, ou ConnectionError s'il s'est
+    arrêté. `leave()` vrai : Interrupted."""
     data = json.dumps(dict(body, stream=True, stream_options={"include_usage": True})).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"User-Agent": mw.UA, "Content-Type": "application/json"})
     out: List[str] = []
     usage: Dict[str, Any] = {}
-    whole = False
+    whole = late = False
     end = clock() + timeout
     try:
         with opener(req, timeout=timeout) as answer:
@@ -129,14 +151,17 @@ def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOU
                         out.append(str((choice.get("delta") or {}).get("content") or ""))
                         whole = whole or choice.get("finish_reason") == "stop"
                 if clock() >= end:
+                    late = True
                     break
     except urllib.error.HTTPError as e:
         raise mw.HttpError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
     except TimeoutError:                               # plus rien n'arrive : ce qui est écrit suffit peut-être
+        late = True
+    except (ConnectionError, http.client.IncompleteRead):        # Ollama fermé en route : de même
         pass
     text = "".join(out)
-    if not text and not whole:
-        raise TimeoutError("timed out")
+    if not text and not whole:                         # fermé après 76 s sans un mot, il passait pour trop lent (23/12/2026)
+        raise TimeoutError("timed out") if late else ConnectionError("connexion fermée sans réponse")
     return text, (usage.get("prompt_tokens"), usage.get("completion_tokens")), whole
 
 

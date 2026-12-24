@@ -405,6 +405,27 @@ def halt_ctx(ctx: BotContext, reason: str, kind: str = HaltKind.INTEGRITY,
         ctx.orphan_balance_since = ctx.orphan_balance_since or n.isoformat()
 
 
+_HALT_WHY = {
+    "AMBIGUOUS_BUY": "achat resté sans réponse de Binance",
+    "AMBIGUOUS_SELL": "vente restée sans réponse de Binance",
+    "AMBIGUOUS_ORDER": "ordre resté sans réponse de Binance",
+    "PENDING_ORDER_UNRESOLVED": "ordre encore sans réponse de Binance",
+    "PANIC_FAILED": "vente d'urgence refusée par Binance",
+    "PANIC_EXCEPTION": "vente d'urgence interrompue par une panne",
+    "UNKNOWN_BOT_ORDERS": "ordres du bot inconnus de sa base",
+    "RECOVERY_TRADES_UNAVAILABLE": "achat d'origine illisible chez Binance",
+    "RECOVERY_ENTRY_UNKNOWN": "achat d'origine introuvable chez Binance",
+}
+
+
+def halt_text(ctx: BotContext) -> str:
+    """Pourquoi les achats de cette paire sont arrêtés, et ce qui les relance."""
+    reason = ctx.risk.halt_reason or ""
+    then = ("levé dès que Binance répond" if reason in AUTO_CLEARABLE_HALTS
+            else "vérifiez sur Binance, puis commande resume, bot arrêté")
+    return f"achats arrêtés, {_HALT_WHY.get(reason, reason or 'raison inconnue')} ({then})"
+
+
 def clear_halt(ctx: BotContext) -> None:
     r = ctx.risk
     r.halted = False

@@ -311,17 +311,11 @@ def quotes(ex: Any, assets: Sequence[str], now: datetime, cache: str = CACHE) ->
 
 def _short(e: BaseException) -> str:
     """Message court d'une plateforme illisible (sans clé ni secret)."""
-    name, text = type(e).__name__, str(e).replace("\n", " ")
     if isinstance(e, PermissionError):
-        return text[:160]
-    if name in ("RequestTimeout", "TimeoutError") or "timed out" in text:
-        return "délai dépassé"
-    if name in ("NetworkError", "ExchangeNotAvailable", "DDoSProtection", "URLError", "ConnectionError",
-                "OnMaintenance"):
-        return "plateforme injoignable"
-    if name in ("AuthenticationError", "PermissionDenied", "AccountSuspended"):
-        return "accès refusé"
-    return f"{name} : {text[:140]}"
+        return str(e).replace("\n", " ")[:160]
+    why = mw.friendly_error(e)
+    return {"réseau injoignable": "plateforme injoignable", "service indisponible": "plateforme injoignable",
+            "clé API refusée": "accès refusé"}.get(why, why)
 
 
 def compare(universe: Sequence[str], factory: Factory = exchange, now: Optional[datetime] = None,

@@ -17,7 +17,7 @@ from test_market_watch import _run
 import trendguard_bot as tg
 import v29
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
-from trendguard import donnees, porte, report_health, report_security
+from trendguard import donnees, porte, report_health, sauvegarde
 from trendguard import trend_strategy as ts
 from trendguard.contrats_ordres import OrderIntent
 
@@ -84,6 +84,13 @@ def test_constraints_live_in_the_database():
     assert j.record_order(key, "aave", "BUY", 0.05, 200.0, "paper", "FILLED", decision_id=f"D-{DAY}",
                           risk_check_id=d.risk_check_id, authorization_id=a.authorization_id) == oid
     assert j.counts()["fin_orders"] == 1 and j.counts()["fin_executions"] == 1       # aucun doublon
+    late = lambda status, qty: j.record_order(  # noqa: E731
+        "k1", "aave", "BUY", qty, 200.0, "live", status, decision_id=f"D-{DAY}", risk_check_id=d.risk_check_id,
+        authorization_id=a.authorization_id)
+    assert late("SENT", 0.05) == late("FILLED", 0.04) == late("SENT", 0.05)          # confirmé après une coupure
+    row = j.conn.execute("SELECT o.status, o.qty, x.qty AS done FROM fin_orders o JOIN fin_executions x "
+                         "ON x.order_id = o.id WHERE o.idempotency_key='k1'").fetchall()
+    assert [tuple(r) for r in row] == [("FILLED", 0.04, 0.04)] and j.verify()["ok"]
     with pytest.raises(sqlite3.IntegrityError):                  # un achat sans contrôle du risque
         j.record_order("k2", "aave", "BUY", 0.05, 200.0, "paper", "FILLED")
     with pytest.raises(sqlite3.IntegrityError):
@@ -179,7 +186,7 @@ def test_backup_is_restored_for_real_and_reported(tmp_path, logger):
     j = donnees.Journal(db)
     _decision(j)
     j.close()
-    c = report_security.backup_database(db, str(tmp_path / "sauvegardes"), DAY)
+    c = sauvegarde.backup_database(db, str(tmp_path / "sauvegardes"), DAY)
     assert c["ok"] is True and "restauration essayée : état du bot relu (1 position(s) paper" in c["detail"]
     assert "journal financier intact" in c["detail"]
     g = tg.GuardConfig(run_mode="paper", db_file=db, log_file=str(tmp_path / "x.log"),
@@ -188,4 +195,4 @@ def test_backup_is_restored_for_real_and_reported(tmp_path, logger):
     assert checks["Journal financier"]["ok"] is True and "1 décision(s)" in checks["Journal financier"]["detail"]
     broken = tmp_path / "abime.db"
     broken.write_bytes(b"pas une base")
-    assert report_security.restore_test(str(broken)).startswith("ÉCHEC")
+    assert sauvegarde.restore_test(str(broken)).startswith("ÉCHEC")

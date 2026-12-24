@@ -32,7 +32,7 @@ from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from .commun import recent
-from .market_watch import friendly_error, refresh_book, source_due
+from .market_watch import refresh_book, site_error, source_due
 from .savoir import source_command
 from .texte import fr, jour, jour_heure
 
@@ -139,7 +139,7 @@ def _read(book: Dict[str, Any], fetch: Callable[[str], bytes], markets: Sequence
         try:
             s = summarize(code, parse(fetch(url_for(CONTRACTS[code][0]))))
         except Exception as e:                  # un contrat à la fois
-            errors.append(f"{code} : {friendly_error(e)}")
+            errors.append(f"{code} : {site_error(e)}")
             continue
         if s:
             positions[code] = s

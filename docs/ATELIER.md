@@ -17,7 +17,9 @@ sans IA en ligne.
 | Vidéo | .mp4, .mkv, .mov, .webm… | FFmpeg extrait le son, puis Whisper |
 
 Jusqu'à 2 Go par fichier. Un fichier identique n'est gardé qu'une fois. Les
-anciens formats (.doc, .xls, .ppt) sont à enregistrer dans le nouveau.
+anciens formats (.doc, .xls, .ppt) sont à enregistrer dans le nouveau. Un
+fichier « à relire » dit ce qui a manqué (un outil à installer, ou Ollama fermé
+pour une image) : la cause levée, cliquez sur « Relire ».
 
 Aussi :
 
@@ -31,8 +33,8 @@ Aussi :
 
 - Il extrait le texte, le découpe en passages courts (ils tiennent dans le
   contexte du modèle local) et les retrouve par mots-clés, sans réseau.
-- Rachelle cite les passages utiles dans ses réponses (« 📚 Dans vos
-  documents »), et répond seule à partir d'eux quand elle ne connaît pas le
+- Rachelle cite les passages utiles dans ses réponses (« Dans votre
+  bibliothèque »), et répond seule à partir d'eux quand elle ne connaît pas le
   sujet. Quand la réponse s'appuie sur vos documents, elle reste sur ce PC :
   les passages de vos fichiers, textes, leçons et synthèses ne partent jamais
   vers une IA en ligne (correctif du 20/12/2026). Seuls les passages publics
@@ -67,8 +69,10 @@ le bot fait un cycle :
    ligne ne le reçoit (confidentialité LOCAL_ONLY). La synthèse entre dans la
    bibliothèque, liée au document. Ce que le modèle local n'a pas pu lire
    (absent, trop lent) lui est **redonné plus tard**, vos documents d'abord,
-   trois fois au plus. Mesure du 23/12/2026 : 49 de vos 75 documents, dont 11
-   PDF sur 12, n'avaient été résumés que par des extraits, sans retour.
+   trois fois au plus ; Ollama fermé n'use aucune de ces trois lectures, le
+   bot attend qu'il rouvre. Mesure du 23/12/2026 : 49 de vos 75 documents,
+   dont 11 PDF sur 12, n'avaient été résumés que par des extraits, sans
+   retour.
 2. **Chercher des cas semblables**, avec les seuls mots-clés : Wikipédia
    (français, anglais), arXiv et, avec une clé `YOUTUBE_API_KEY` (gratuite,
    console Google Cloud, API YouTube Data v3), les vidéos YouTube : titre,

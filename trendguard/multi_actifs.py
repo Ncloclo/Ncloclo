@@ -40,7 +40,7 @@ import pandas as pd
 
 from . import trend_strategy as ts
 from .commun import as_number
-from .market_watch import last_try, refresh_book
+from .market_watch import last_try, refresh_book, site_error
 from .texte import fr
 
 # (code, nom, catégorie, symbole Yahoo). Les actions sont à part : choisies
@@ -259,7 +259,7 @@ def download(cache: str, fetch: Fetch, codes: Optional[List[str]] = None,
                 raise ValueError("historique vide")
             s.rename("close").to_frame().to_csv(os.path.join(cache, f"{code}.csv"), index_label="date")
         except Exception as e:
-            errors[code] = f"{type(e).__name__} : {str(e)[:120]}"
+            errors[code] = site_error(e)
         if pause:
             time.sleep(pause)
     return errors

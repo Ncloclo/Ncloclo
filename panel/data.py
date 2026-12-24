@@ -35,10 +35,9 @@ from trendguard import (
 )
 from trendguard import market_watch as mw
 from trendguard.journal import silent_logger
+from trendguard.systeme import known_state, read_state
 
 from .market import Market
-
-STATE_KEY = "trendguard"
 
 
 def _ro(path: str) -> Optional[sqlite3.Connection]:
@@ -171,16 +170,9 @@ class BotData:
     # ---------- État ----------
 
     def state(self) -> Dict[str, Any]:
-        con = _ro(self.g.db_file)
-        if con is None:
-            return {}
-        try:
-            row = con.execute("SELECT value FROM kv WHERE key=?", (STATE_KEY,)).fetchone()
-            return json.loads(row[0]) if row else {}
-        except sqlite3.Error:
-            return {}
-        finally:
-            con.close()
+        """L'état du bot ; illisible, systeme.UnreadableState : le panneau dit
+        la panne (503), au lieu de montrer un bot arrêté sans position."""
+        return read_state(self.g.db_file)
 
     def equity(self, days: int = 90, max_points: int = 1500) -> List[Dict[str, float]]:
         """Courbe du capital de l'essai en cours : les relevés d'avant son
@@ -472,7 +464,7 @@ class BotData:
         if got is None:
             return None
         book = got[0]
-        state = self.state() if state is None else state
+        state = known_state(self.state)[0] or {} if state is None else state      # le calendrier se lit aussi sans lui
         now = datetime.now(timezone.utc)
         book = book if isinstance(book, dict) else {}
         return {"events": evenements.window(book, now - timedelta(days=1), now + timedelta(days=7)),
@@ -487,7 +479,7 @@ class BotData:
             return None
         try:
             out = savoir.summary(memory, datetime.now(timezone.utc).date().isoformat())
-            st = self.state()
+            st = known_state(self.state)[0] or {}
             out["libre"] = libre.summary(memory.get("libre"), st.get("last_equity"), st.get("start_equity"))
             return out
         except (sqlite3.Error, ValueError, KeyError, TypeError):

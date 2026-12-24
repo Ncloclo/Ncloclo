@@ -49,7 +49,8 @@ from xml.etree import ElementTree
 
 import v29
 
-from . import autonomy, figures
+from . import autonomy, figures, modele_local, modeles
+from . import market_watch as mw
 
 DIR = os.path.join(v29.FILES_DIR, "data_atelier")
 MAX_UPLOAD = 2 * 1024 ** 3          # 2 Go par fichier (une vidéo longue)
@@ -518,9 +519,8 @@ def vision_text(source: Union[str, bytes], env: Optional[Dict[str, str]] = None,
             "messages": [{"role": "user", "content": [
                 {"type": "text", "text": prompt},
                 {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{data}"}}]}]}
-    if post is None:
-        from .modele_local import background  # reçue mot à mot : Rachelle passe d'abord
-        return background(url, body, timeout=VISION_TIMEOUT)[0].strip()
+    if post is None:                                   # reçue mot à mot : Rachelle passe d'abord
+        return modele_local.background(url, body, timeout=VISION_TIMEOUT)[0].strip()
     reply = post(url, dict(body, stream=False), {}, timeout=VISION_TIMEOUT)
     return str(reply["choices"][0]["message"]["content"]).strip()
 
@@ -608,7 +608,13 @@ def extract(path: str, kind: str, env: Optional[Dict[str, str]] = None,
                 parts.append("[texte lu dans l'image]\n" + t)
             how.append("caractères reconnus (RapidOCR)")
         if have["vision"]:
-            d = vision_text(path, env)
+            try:
+                d = vision_text(path, env)
+            except Exception as e:
+                why = modeles.local_error(e)
+                if why not in modeles.RETRYABLE:
+                    raise
+                raise MissingTool(f"image pas encore décrite ({why})") from None
             if d:
                 parts.append("[description par le modèle de vision local]\n" + d)
             how.append(f"décrite par {have['vision_model']} (Ollama, sur ce PC)")
@@ -860,7 +866,7 @@ class Library:
         except MissingTool as m:
             return self._update(eid, status="à relire", error=str(m))
         except Exception as x:                                    # fichier abîmé, outil en échec
-            return self._update(eid, status="erreur", error=f"{type(x).__name__} : {str(x)[:300]}")
+            return self._update(eid, status="erreur", error=mw.friendly_error(x))
         text = text.strip()
         if not text:
             return self._update(eid, status="vide", how=how, error="aucun texte trouvé")

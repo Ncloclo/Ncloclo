@@ -154,7 +154,7 @@ class Eye:
                 shot.seen = str(self.book.once(agent, data, lambda d=data: documents.vision_text(
                     d, self.env, self.post, prompt=VISION_PROMPT) or None) or "")
             except Exception as exc:                   # modèle injoignable, réponse vide : le texte reste
-                self.notes.append(f"{shot.where} non décrite : {type(exc).__name__}")
+                self.notes.append(f"{shot.where} non décrite : {modeles.local_error(exc)}")
                 continue
             out += shot.lines("vision", known)
         return out

@@ -604,7 +604,7 @@ class RoutinesMixin:
                 [s.base.lower() for s in self.slots.values()], now, memory)
         except Exception as e:
             self.logger.warning(f"[VEILLE] annonces Binance indisponibles "
-                                f"({mw.friendly_error(e)}) : vetos précédents conservés")
+                                f"({mw.site_error(e)}) : vetos précédents conservés")
             return
         finally:
             if memory is not None:

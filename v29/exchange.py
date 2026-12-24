@@ -409,7 +409,8 @@ class ExchangeAdapter:
             client_id=str(cid), status=status, filled=filled,
             average=avg, cost=cost, fee_base=fee_base, fee_quote=fee_quote,
             fee_other=fee_other, fee_known=fee_known,
-            order_type=str(order.get("type") or info.get("type") or "").upper(),
+            # Le type de Binance : ccxt appelle « market » un ordre stop.
+            order_type=str(info.get("type") or order.get("type") or "").upper(),
             side=str(order.get("side") or info.get("side") or "").lower(),
             list_id=list_id,
             amount=_fnum(order.get("amount")) or _fnum(info.get("origQty")),

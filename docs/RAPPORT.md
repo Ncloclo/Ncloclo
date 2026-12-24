@@ -59,7 +59,8 @@ défaut) :
   gardés : `python trendguard_bot.py rapport restaurer` les remet et arrête ces
   corrections, `python trendguard_bot.py rapport corriger` les reprend ;
 - sauvegarde quotidienne de la base et des réglages du bot (dossier
-  `sauvegardes/`, 14 jours gardés), vérifiée par un contrôle d'intégrité ;
+  `sauvegardes/`, 14 jours gardés), relue comme le ferait le bot : une copie
+  abîmée ne remplace jamais une bonne (voir « Si la base du bot s'abîme ») ;
 - droits du fichier des secrets réservés à votre compte s'ils étaient trop
   larges (Windows : accès retiré à « Tout le monde », « Utilisateurs » et
   « Utilisateurs authentifiés » ; Linux et macOS : 600) ;
@@ -97,12 +98,37 @@ les installer). Ce qu'il ne peut pas appliquer lui-même (une clé Binance à
 corriger, un mot de passe d'application Gmail à créer, des bibliothèques à
 mettre à jour) reste en tête des recommandations, classées par importance.
 
+## Si la base du bot s'abîme
+
+Une coupure de courant ou un disque en défaut peuvent abîmer la base du bot
+(son état, ses positions, ses trades). Le panneau, Rachelle et le rapport le
+disent alors, et le bot refuse de démarrer plutôt que de repartir de zéro. Deux
+commandes, dans cet ordre :
+
+```bash
+python trendguard_bot.py stop             # arrêter le bot
+python trendguard_bot.py restaurer-base   # remettre la dernière sauvegarde saine
+```
+
+Puis relancez le bot (bouton AUTO du panneau).
+
+- **L'ancienne base est gardée** à côté, sous un nom en `.abime-…` : rien n'est
+  supprimé.
+- **Ce que le bot a fait depuis la sauvegarde n'y est plus.** En réel, il
+  compare d'abord ses positions avec celles de Binance.
+- **Une base saine n'est pas touchée**, et la commande est refusée tant que le
+  bot tourne.
+- **Ne copiez jamais une sauvegarde à la main** à la place de la base. Après une
+  coupure de courant, ses dernières écritures restent à côté d'elle (`-wal`,
+  `-shm`) : elles seraient rejouées sur la sauvegarde et l'abîmeraient à son
+  tour.
+
 ## Ce qu'il analyse
 
 | Partie | Contrôles |
 | --- | --- |
 | Recommandations appliquées seules | correction de la veille du PC, mise à jour validée installée (ou pourquoi pas) |
-| Sécurité | secrets hors de GitHub (fichier `.env` jamais publié), droits du fichier des secrets, aucune clé ni aucun mot de passe dans les fichiers publiés, les journaux ni l'historique des commandes, dossier du bot hors du nuage (OneDrive, Dropbox…), droits de la clé Binance (retrait interdit, restriction IP, aucun droit superflu comme la marge, les contrats à terme ou les transferts, âge de la clé ; refusée : l'adresse actuelle du PC à autoriser, à corriger en réel, simple information en paper où la clé ne sert à rien), sauvegarde et intégrité de la base, pare-feu et antivirus de Windows, chiffrement du disque, mises à jour de sécurité de Windows (45 jours au plus, redémarrage en attente), veille du PC, alimentation d'un portable (sur batterie, il s'endort capot fermé puis s'éteint : à brancher), bibliothèques du bot aux versions testées (`requirements-docker.txt`) et sans faille connue (`pip-audit`, sur celles réellement installées là où il tourne ; une faille qu'une bibliothèque épinglée, comme ccxt, empêche encore de corriger reste une information, jusqu'à ce que sa nouvelle version publiée accepte la correction) |
+| Sécurité | secrets hors de GitHub (fichier `.env` jamais publié), droits du fichier des secrets, aucune clé ni aucun mot de passe dans les fichiers publiés, les journaux ni l'historique des commandes, dossier du bot hors du nuage (OneDrive, Dropbox…), droits de la clé Binance (retrait interdit, restriction IP, aucun droit superflu comme la marge, les contrats à terme ou les transferts, âge de la clé ; refusée : l'adresse actuelle du PC à autoriser, à corriger en réel, simple information en paper où la clé ne sert à rien), sauvegarde et intégrité de la base, pare-feu et antivirus de Windows, chiffrement du disque, mises à jour de sécurité de Windows (45 jours au plus, redémarrage en attente), veille du PC, alimentation d'un portable (sur batterie, il s'endort capot fermé puis s'éteint : à brancher), bibliothèques du bot aux versions testées (`requirements-docker.txt`) et sans faille connue (`pip-audit`, sur celles réellement installées là où il tourne ; une faille qu'une bibliothèque épinglée, comme ccxt, empêche encore de corriger reste une information, jusqu'à ce que sa nouvelle version publiée accepte la correction, ou se passe de la bibliothèque fautive) |
 | Centre de sécurité du panneau | accès, mots de passe ratés, alertes (dernier envoi), clé partagée par erreur (la clé en service n'est pas l'une des clés exposées, reconnues par leur empreinte), garde-fou de Rachelle |
 | Santé du bot (le fond) | panneau en marche, bot en marche, dernier cycle, décision du jour à l'heure, disponibilité sur 7 jours, relance automatique, démarrage avec l'ordinateur, arrêt d'urgence (et, s'il est déclenché, quand il pourra se lever seul), risque configuré dans les limites sages, réglages du fichier `.env` lus comme vous les avez écrits (un nom inconnu, donc une faute de frappe, ou une valeur illisible est signalé ; le nom seulement, jamais la valeur), mode, place sur le disque (à corriger sous 10 % ou 2 Go libres ; dans le rapport, où part la place : Téléchargements, fichier d'échange, hibernation, fichiers temporaires, corbeille, en tailles et jamais en noms de fichiers, et la place perdue depuis le rapport précédent) et mémoire du PC (à corriger quand 90 % est réservé aux programmes ; dans le rapport, les trois programmes qui en prennent le plus), Wi-Fi des dernières 24 heures (coupures par réseau, réseau à préférer, réseau en service à la décision de 00:02, partage de connexion d'un téléphone ; les noms des réseaux restent dans le rapport, jamais dans les fichiers publiés), plantages de Windows sur 30 jours (écran bleu expliqué en clair, arrêt brutal ; une information au premier, à corriger dès deux en 7 jours ; repris dans le centre de sécurité du panneau) |
 | Stratégie (le fond) | le diagnostic expert complet (données, marché, signaux, portefeuille, santé de la stratégie, réel contre attendu, stratégies concurrentes, veille) |

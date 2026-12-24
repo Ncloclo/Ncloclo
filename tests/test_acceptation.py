@@ -5,16 +5,18 @@ la même période, note pondérée, observation, verdict : un seul P0 raté ou
 non mesurable bloque ; jamais une autorisation du réel."""
 
 import copy
+import dataclasses
 import logging
 from datetime import timedelta
 
 import pytest
 from test_market_watch import _run
 
+import v29
 from panel import rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import acceptation as ac
-from trendguard import contrats, report_health
+from trendguard import contrats, donnees, report_health
 from trendguard.config import GuardConfig
 from trendguard.contrats_base import ContractError
 from trendguard.contrats_rapports import PaperAcceptanceReport
@@ -105,6 +107,20 @@ def test_accounting_errors_are_caught(paper_run):
 
 
 # ---------- Verdict (§47-53) ----------
+
+def test_a_missing_or_unreadable_journal_is_never_a_success(paper_run, tmp_path, monkeypatch):
+    """Une base sans journal financier (`status` lancé avant le premier
+    démarrage du bot) faisait échouer toute la mesure (23/12/2026)."""
+    bot, _close, _volume = paper_run
+    g = dataclasses.replace(bot.g, db_file=str(tmp_path / "neuve.db"))
+    v29.Store(g.db_file, logging.getLogger("test.acceptation")).close()
+    rows = {x["id"]: x for x in ac.evaluate(g, {}, params=bot.p)["rows"]}
+    assert {rows[k]["status"] for k in ("AC-004", "AC-019", "AC-031")} == {"UNKNOWN"}
+    donnees.Journal(g.db_file).close()
+    monkeypatch.setattr(donnees.Journal, "verify", lambda self: 1 / 0)
+    row = _row(ac.evaluate(g, {}, params=bot.p), "AC-004")
+    assert row["status"] == "FAIL" and row["detail"].startswith("illisible (ZeroDivisionError)")
+
 
 def test_verdict_needs_every_p0_the_score_and_the_observation(paper_run, monkeypatch):
     bot, close, volume = paper_run

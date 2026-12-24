@@ -2,7 +2,7 @@
 # contrôles GitHub et environnement propre du bot sur un PC (dossier .venv,
 # README ▸ Bibliothèques du bot). Le rapport quotidien les compare à celles
 # qui sont installées.
-ccxt==4.5.93
+ccxt==4.5.98
 numpy==2.5.3
 pandas==3.0.6
 pypdf==7.2.0

@@ -7,7 +7,8 @@ attend », et « C'est quoi un ETF ? » la compagnie aérienne ETF Airways.
 from __future__ import annotations
 
 import re
-from typing import List, Set, Tuple
+import unicodedata
+from typing import List, Optional, Set, Tuple
 
 from trendguard import documents
 
@@ -94,19 +95,29 @@ ITS_VERB = re.compile(r"\bcomment march(?:e|ent)\b|\b(?:[cç]a|cela) marche\b|(?
 DOES_MEAN = re.compile(r"\b(what do(?:es)?\b.*)\bmean\b", re.I | re.S)
 BOT = re.compile(r"\b(?:bot|rachelle|trendguard|tg|panneau|panel)\b")          # « tg » : un réglage, TG_UNIVERSE
 YOURS = re.compile(r"\b(?:mon|ma|mes|my|mine)\b(?: (\w+))?")                    # et ce qui est à vous : « mon argent »
-# Une question qui demande ce qu'est une chose, ou comment s'en servir.
+# Une question qui demande ce qu'est une chose…
+WHAT_IS = (r"c est quoi|c quoi|qu est ce|quest ce|definition|definis|definir|signifie|veut dire|explique\w*|parle moi|"
+           r"parlez moi|qui est|c est qui|en quoi consiste|what is|what s|what are|who is|define|what do(?:es)? .*mean|"
+           r"meaning|explain|tell me")
+DEFINE = re.compile(rf"\b(?:{WHAT_IS})\b")
+OTHERWISE = re.compile(r"\b(?:pourquoi|comment|why|how|qu est ce qui|what is happening|what s happening)\b")
+# … ou comment s'en servir, ce qu'elle vaut, d'où elle vient.
 ASKED = re.compile(
-    r"\b(?:c est quoi|c quoi|qu est ce|quest ce|definition|definis|definir|signifie|veut dire|explique\w*|parle moi|"
-    r"parlez moi|analyse\w*|qui est|c est qui|connais|sais tu|penses tu|pensez vous|a quoi (?:ca )?sert|que f(?:ait|ont)|"
-    r"en quoi consiste|comment|"
-    r"avantages?|inconvenients?|roles?|differences?|invente\w*|cree\w*|fonde\w*|what is|what s|what are|who is|define|"
-    r"what do(?:es)? .*(?:mean|do)|"
-    r"meaning|explain|tell me|think of|how|advantages?|drawbacks?|meilleure?s?|best|invented|created)\b")
+    rf"\b(?:{WHAT_IS}|analyse\w*|connais|sais tu|penses tu|pensez vous|a quoi (?:ca )?sert|que f(?:ait|ont)|comment|"
+    r"avantages?|inconvenients?|roles?|differences?|invente\w*|cree\w*|fonde\w*|what do(?:es)? .*do|think of|how|"
+    r"advantages?|drawbacks?|meilleure?s?|best|invented|created)\b")
 # Le mot de tous les jours pour une cryptomonnaie : « le marché crypto » se lit dans « Cryptomonnaie ».
 SAME = dict.fromkeys(("cryptomonnaie", "cryptoactif", "cryptodevise", "cryptocurrency", "cryptocurrencie"), "crypto")
 LISTS = re.compile(r"(?:listes?|lists?)\b")     # « Liste des pays par PIB » ne dit pas ce qu'est le PIB
 ARTICLES = frozenset("le la les l un une des du de d au aux the a an of".split())
 SEARCH_WORDS = 5               # mots cherchés sur le web pour une question, au plus
+# Ce que dit une phrase qui définit : « est un… », « désigne », « is, in finance, a… » ; et ce qui peut précéder la chose
+# définie : ses autres noms entre parenthèses, « En bourse, … », « Le terme… ».
+IS_A = re.compile(r"\b(?:(?:est|sont|is|are)(?:\s*,[^,]{1,60},)?\s+(?:(?:un|une|le|la|l|les|des|du|a|an|the|one|ce)\b|"
+                  r"(?:defini|considere|define|considered)\w*)|designe\w*|signifie\w*|consiste\w*|correspond\w*|"
+                  r"represente\w*|mesure\w*|means?|refers?|denotes?|describes?|consists?|measures?)\b")
+BEFORE_IT = re.compile(r"\([^)]*\)|^\W*(?:en|dans|in|on|sur)\b[^,]{0,60},|\b(?:terme|mot|sigle|acronyme|expression|notion|"
+                       r"term|word|acronym)\b")
 
 
 def content(text: str) -> List[str]:
@@ -127,10 +138,23 @@ def subject(question: str) -> List[str]:
     return [w for w in dict.fromkeys(words) if w not in NO_SUBJECT and not w.isdigit()]
 
 
-def _asked(text: str) -> bool:
-    """Demande-t-on ce qu'est la chose (« C'est quoi… ? », ou le mot seul) ?
-    `text` : la question ramenée à sa forme simple (`plain`)."""
-    return bool(ASKED.search(text)) or len([t for t in text.split() if t not in ARTICLES]) == 1
+def _alone(text: str) -> bool:
+    """Un mot seul (« Inflation ») : on demande ce qu'il est."""
+    return len([t for t in text.split() if t not in ARTICLES]) == 1
+
+
+def asks_about(question: str) -> bool:
+    """La question porte-t-elle sur une chose (ce qu'elle est, comment s'en
+    servir), et non sur ce qui se passe en ce moment ?"""
+    text = plain(question)
+    return bool(ASKED.search(text)) or _alone(text)
+
+
+def asks_what(question: str) -> bool:
+    """Attend-elle une définition (« C'est quoi… ? », ou le mot seul) ?
+    « Comment acheter une action ? » attend autre chose."""
+    text = plain(question)
+    return (bool(DEFINE.search(text)) or _alone(text)) and not OTHERWISE.search(text)
 
 
 def _side_by_side(text: str) -> Set[Tuple[str, str]]:
@@ -172,11 +196,48 @@ def to_search(question: str) -> str:
     si l'on demande ce qu'il est."""
     text = plain(question)
     names = set(subject(question)) - set(documents.words(" ".join(YOURS.findall(text))))
-    if not names or BOT.search(text) or (len(names) == 1 and not _asked(text)):
+    if not names or BOT.search(text) or (len(names) == 1 and not asks_about(text)):
         return ""
     wanted = _full_name(question)
     written = [t for t in re.findall(r"\w{3,}", _said(question)) if wanted & set(documents.words(t))]
     return " ".join(list(dict.fromkeys(written))[:SEARCH_WORDS])
+
+
+def _enough(names: Set[str], said: Set[str]) -> bool:
+    """Assez de mots du sujet : le sien, s'il n'en a qu'un, sinon la moitié,
+    deux au moins."""
+    return len(names & said) >= min(len(names), max(2, (len(names) + 1) // 2)) > 0
+
+
+def covered(question: str, text: str) -> Optional[float]:
+    """La part du sujet d'une question dont un texte parle ; None quand elle
+    n'en nomme aucun (« Pourquoi le bot n'achète pas ? ») : rien à mesurer."""
+    names = _roots(" ".join(subject(question)))
+    return len(names & _roots(text)) / len(names) if names else None
+
+
+def shared(question: str, text: str) -> int:
+    """Combien de mots de la question ce texte reprend."""
+    return len(_roots(" ".join(content(question))) & _roots(text))
+
+
+def speaks_of(question: str, text: str) -> bool:
+    """Ce texte nomme-t-il le sujet de la question ?"""
+    return _enough(_roots(" ".join(_full_name(question))), _roots(text))
+
+
+def defines(question: str, sentence: str) -> bool:
+    """Cette phrase dit-elle ce qu'est le sujet de la question ? « Un fonds
+    négocié en bourse (ETF) est un fonds… » pour « ETF », jamais
+    « L'inconvénient d'un ETF est le risque… »."""
+    names = _roots(" ".join(_full_name(question)))
+    flat = "".join(unicodedata.normalize("NFD", c)[0] for c in sentence).lower()       # même longueur, sans accents
+    verb = IS_A.search(flat)
+    if not names or verb is None:
+        return False
+    head = flat[:verb.start()]
+    said = documents.words(BEFORE_IT.sub(" ", head))
+    return names <= _roots(" ".join(re.findall(r"\((.*?)\)", head))) or _enough(names, _roots(" ".join(said[:len(names)])))
 
 
 def closeness(question: str, text: str, title: str = "") -> int:
@@ -211,10 +272,10 @@ def closeness(question: str, text: str, title: str = "") -> int:
         both = _names(question)
         enough = full <= said and (not both or bool(both & _side_by_side(f"{title} {text}")))
     else:
-        enough = len(names & said) >= max(2, (len(names) + 1) // 2)
+        enough = _enough(names, said)
     money = len((words & FINANCE) - set(subjects)) >= 2
     if exact and (money or len(full) > 1):                                       # « Win rate » : sans un mot de finance
         return 3
     if money and (enough or (named and named <= names and not alone)):
         return 2
-    return int(exact and _asked(asked) if alone else enough)
+    return int(exact and asks_about(asked) if alone else enough)

@@ -9,7 +9,7 @@ import time
 import pytest
 from commun_etude import DOC, FR, RECIPE, add_media, ffmpeg, local_model
 
-from trendguard import autonomy, etude, etude_agents
+from trendguard import autonomy, etude, etude_agents, modeles
 from trendguard import documents as doc
 from trendguard import etude_contradicteur as contradicteur
 from trendguard import etude_regles as regles
@@ -359,6 +359,9 @@ def test_no_study_starts_alone_while_the_local_model_rests(lib, desk, monkeypatc
     hour = time.strftime("%H:%M", time.localtime(1_800_000_000))
     assert an.view()["auto"]["why"] == (f"le modèle local se repose jusqu'à {hour} : ses dernières lectures, trop "
                                         "lentes, n'ont rien donné")
+    monkeypatch.setattr(etude, "resting", lambda env, now: 0.0)
+    monkeypatch.setattr(etude, "up", lambda env: False)
+    assert an.auto() is None and an.view()["auto"]["why"] == modeles.LOCAL_DOWN      # Ollama fermé : elle attend
     an._env = {}                                                               # sans modèle local, rien à attendre
     assert an._tired() == ""
 
