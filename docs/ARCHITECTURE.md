@@ -137,6 +137,7 @@ Internet, échoue (`tests/conftest.py`).
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
 | `youtube.py` | le seul client de YouTube (API officielle, votre clé) : liens, temps, moments écrits par l'auteur, compteur du jour partagé par la page, Rachelle et l'Atelier, données effacées après 30 jours |
 | `videos.py` | commande `videos` : saisie masquée de la clé, recherche, vos moments clés (data_videos/) |
+| `toile.py` | le seul client des autres sources publiques que le bot interroge pour répondre (moteurs, Google Actualités, forums, réseau social, revues) : compte du jour, écart et pauses de chaque site (data_toile/), des mots de recherche seulement ; commande `toile` |
 | `analyste_ia.py` | le prompt v1.2 (prompts/trendguard_v1_2.md) envoyé à l'IA activée : contexte rempli, outils contrôlés (autre IA, page de la liste blanche), mémoire écrite par l'IA vérifiée |
 | `bourses.py` | bourses du monde : 28 places (séances, indices, régulateurs, accès depuis votre pays), pages officielles du Nigeria, du Kenya, du Maroc et de la BVMAC lues après chaque séance (data_bourses/), règle mesurée sur chaque place |
 | `courtiers.py` | courtiers et plateformes : annuaire, cours des cryptos comparés entre plateformes (6 h), comptes de démonstration (MetaTrader 5, Alpaca papier, testnets CCXT ; réel refusé), plan miroir à blanc, adresses vérifiées à chaque requête |

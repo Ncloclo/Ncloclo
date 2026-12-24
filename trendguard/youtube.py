@@ -86,9 +86,11 @@ _LOCK = threading.RLock()           # un seul compteur pour la page, Rachelle et
 
 
 class Unavailable(ValueError):
-    """YouTube ne peut pas répondre : le message dit pourquoi et quoi faire.
-    `code` : « cle » (aucune), « refusee », « quota », « part » (la part du
-    jour de Rachelle ou de l'Atelier) ou « panne »."""
+    """Une source en ligne (YouTube, ou une de `toile.py`) ne peut pas
+    répondre : le message dit pourquoi et quoi faire. `code` : « cle »
+    (aucune), « refusee », « quota », « part » (la part du jour de Rachelle ou
+    de l'Atelier), « pause » (demandée par le site, ou lectures du jour
+    faites), « mots » (rien à lui demander) ou « panne »."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -257,9 +259,7 @@ class Client:
     def key(self) -> str:
         """Votre clé, ou "" : celle du fichier .env, relu (elle peut venir
         d'être saisie), sinon celle donnée au lancement."""
-        if self.env is not None:
-            return str(self.env.get(KEY) or "").strip()
-        return ((config.file_settings() or {}).get(KEY) or os.environ.get(KEY) or "").strip()
+        return config.setting_now(KEY, self.env)
 
     def country(self) -> str:
         return str(profil.profile(self.env)["country"])

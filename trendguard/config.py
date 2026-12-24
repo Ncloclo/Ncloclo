@@ -12,7 +12,7 @@ import re
 import time
 from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
-from typing import Dict, Optional, Set, Tuple
+from typing import Callable, Dict, Mapping, Optional, Set, Tuple
 
 import v29
 
@@ -372,6 +372,15 @@ def file_settings(path: Optional[str] = None) -> Optional[Dict[str, str]]:
         return None
 
 
+def setting_now(name: str, env: Optional[Mapping[str, str]] = None) -> str:
+    """Un réglage tel qu'il est écrit maintenant dans .env (une clé vient
+    peut-être d'y être saisie), sinon celui du lancement ; "" s'il manque.
+    `env` : des réglages donnés à part (essais), lus seuls."""
+    if env is not None:
+        return str(env.get(name) or "").strip()
+    return ((file_settings() or {}).get(name) or os.environ.get(name) or "").strip()
+
+
 # Empreintes SHA-256 (irréversibles) des clés Binance exposées, montrées dans
 # une conversation ou une capture : le bot refuse de les enregistrer, et le
 # centre de sécurité signale celle qui serait encore en service. Aucune clé
@@ -429,3 +438,26 @@ def set_env_vars(path: str, values: Dict[str, str]) -> None:
             out.append(f"{name}={left.pop(name)}")
     out += [f"{name}={value}" for name, value in left.items()]
     autonomy.write_text(path, "\n".join(out) + "\n", private=True)
+
+
+def enter_key(name: str, asked: str, site: str, check: Callable[[str], str], ask: Optional[Callable[[str], str]] = None,
+              env_path: str = "", say: Callable[[str], None] = print) -> bool:
+    """Saisie masquée de la clé d'un site : essayée auprès de lui, puis rangée
+    dans .env sous `name`. Refusée, rien n'est écrit. `check` rend "" si la clé
+    marche, sinon pourquoi. Rend True quand elle est rangée."""
+    import getpass
+    key = (ask or getpass.getpass)(asked).strip()
+    if not key:
+        say("Aucune clé saisie : rien n'a changé.")
+        return False
+    why = why_unsafe(key)
+    if why:
+        say(f"Clé refusée : {why}. Rien n'a été écrit.")
+        return False
+    say(f"Vérification auprès de {site}…")
+    why = check(key)
+    if why:
+        say(f"Clé non gardée : {why}")
+        return False
+    set_env_vars(env_path or os.path.join(v29.FILES_DIR, ".env"), {name: key})
+    return True
