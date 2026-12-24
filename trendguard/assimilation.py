@@ -51,7 +51,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import autonomy, cursus, documents, modeles
 from . import market_watch as mw
-from .modele_local import local_json, resting, up
+from .modele_local import gives_way, local_json, resting, unasked, up
 from .reglages import spending_limit
 from .texte import fr
 
@@ -198,9 +198,9 @@ class Learner:
     # ══════════════════════════════════════════════════════════════════
 
     def ready(self) -> bool:
-        """Le modèle local peut-il lire maintenant (configuré, ouvert, pas au
-        repos) ?"""
-        return not resting(self.env, self.clock()) and up(self.env)
+        """Le modèle local peut-il lire maintenant (configuré, ouvert, ni au
+        repos, ni en conversation) ?"""
+        return not gives_way() and not resting(self.env, self.clock()) and up(self.env)
 
     def to_read(self, st: Dict[str, Any], docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         """Le prochain document à comprendre, les vôtres avant les cours du
@@ -882,7 +882,8 @@ class Runner:
             return
         while True:
             try:
-                self.step()
+                with unasked():                             # une conversation en cours garde le modèle local
+                    self.step()
                 self.failure = ""
             except Exception as x:                          # le panneau ne s'arrête jamais pour ça
                 self.tell(x)

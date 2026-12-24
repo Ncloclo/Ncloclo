@@ -127,6 +127,35 @@ def test_breaker_opens_after_three_failures_and_closes_on_success():
             led.conn.execute(f"DELETE FROM {table}")                   # trace en ajout seulement
 
 
+def test_a_person_talking_to_the_local_model_is_not_kept_out_by_the_breaker():
+    """Trois lectures de fond trop longues l'écartent un quart d'heure : la
+    personne qui lui parle n'en est pas privée. Une IA en ligne, si."""
+    led = modeles.Ledger("")
+    env = {"MISTRAL_API_KEY": KEY, "TG_LLM_LOCAL_URL": LOCAL}
+    _approve(led, ("mistral", "mistral-medium-latest"), ("local", modeles.LOCAL_MODEL))
+    for _ in range(modeles.BREAKER_FAILS):
+        for p in ("local", "mistral"):
+            led.record("x", p, "m", ("p", "v"), "PUBLIC", False, 306_000, "délai dépassé")
+    assert modeles.route(modeles.registry(env), "PUBLIC", led, 1000).selected == []
+    r = modeles.route(modeles.registry(env), "PUBLIC", led, 1000, insist=True)
+    assert r.selected == ["local"] and "disjoncteur" in r.refused["mistral"]
+    ask = {"env": env, "ledger": led, "base_privacy": "LOCAL_ONLY"}
+    assert modeles.execute("x", ("p", "v"), "bonjour", _ok(), **ask).code == modeles.UNAVAILABLE
+    assert modeles.execute("x", ("p", "v"), "bonjour", _ok(), insist=True, **ask).ok
+
+
+def test_an_answer_stopped_by_the_person_is_not_a_failure_of_the_model():
+    led = modeles.Ledger("")
+    _approve(led, ("local", modeles.LOCAL_MODEL))
+
+    def stopped(m):
+        raise modeles.Stopped
+    before = led.health("local")
+    ex = modeles.execute("x", ("p", "v"), "bonjour", stopped, env={"TG_LLM_LOCAL_URL": LOCAL}, ledger=led)
+    assert (ex.ok, ex.code, ex.attempts[-1]) == (False, modeles.STOPPED, {"provider": "local", "stopped": True})
+    assert led.health("local") == before
+
+
 def test_ollama_closed_says_so_and_answers_as_soon_as_it_reopens(tmp_path):
     """Fermé, il passait pour une panne du réseau, puis du modèle : trois
     questions, et il était mis de côté un quart d'heure, rouvert ou non ; une

@@ -76,6 +76,7 @@ RACHELLE_CLAUDE_MODEL = "claude-sonnet-5-5"    # Rachelle répond vite (PANEL_AS
 CLAUDE_WEB_SEARCH = {"type": "web_search_20260318", "name": "web_search", "max_uses": 5}
 SEARCH_BY_TOOL = ("claude",)     # IA qui cherchent sur le web quand on le leur demande
 UNAVAILABLE = "MODEL_UNAVAILABLE"
+STOPPED = "STOPPED"              # arrêtée par la personne, avant la première phrase
 SECRET_LIKE = (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"),
                re.compile(r"\b(?=[A-Za-z0-9_\-+=]*\d)(?=[A-Za-z0-9_\-+=]*[A-Za-z])[A-Za-z0-9_\-+=]{32,}"),
                re.compile(r"(?i)\b(mot de passe|password|api[ _-]?key|secret)\s*[:=]\s*\S{6,}"))
@@ -569,11 +570,13 @@ class Route:
 
 def route(models: Sequence[ModelManifest], privacy: str, ledger: Ledger, budget_left: int,
           needs: Sequence[str] = ("texte",), prefer: Sequence[str] = ("claude",), policy: str = "defaut",
-          cost_left: Optional[Decimal] = None) -> Route:
+          cost_left: Optional[Decimal] = None, insist: bool = False) -> Route:
     """Modèles candidats, du meilleur au moins bon, et pourquoi les autres
     sont écartés (non configuré, non approuvé au banc, confidentialité,
     capacité, disjoncteur, budgets). Classement : note de la politique de
-    l'usage, puis préférence déclarée, puis ordre du registre."""
+    l'usage, puis préférence déclarée, puis ordre du registre. `insist` : une
+    personne parle au modèle de ce PC ; des lectures de fond trop longues
+    (disjoncteur ouvert un quart d'heure) ne la privent pas de réponse."""
     ok, refused, why = [], {}, {}
     for order, m in enumerate(models):
         h = ledger.health(m.provider)
@@ -584,7 +587,7 @@ def route(models: Sequence[ModelManifest], privacy: str, ledger: Ledger, budget_
             refused[m.provider] = f"confidentialité {privacy} : fournisseur extérieur interdit"
         elif not set(needs) <= set(m.capabilities):
             refused[m.provider] = "capacité absente"
-        elif h["breaker"] == "OPEN":
+        elif h["breaker"] == "OPEN" and not (insist and m.kind == "LOCAL"):
             refused[m.provider] = "disjoncteur ouvert (échecs répétés)"
         elif m.kind == "CLOUD" and budget_left <= 0:
             refused[m.provider] = "budget de jetons du jour épuisé"
@@ -613,6 +616,11 @@ class Rejected(Exception):
     """Réponse refusée par la vérification (montant inventé, sortie hors schéma…)."""
 
 
+class Stopped(Exception):
+    """La personne n'attend plus la réponse : ni une réussite, ni un échec du
+    modèle. Rien n'est inscrit, et le disjoncteur ne bouge pas."""
+
+
 @dataclass
 class Execution:
     """Résultat d'une demande : la réponse vérifiée, ou MODEL_UNAVAILABLE
@@ -638,14 +646,14 @@ def _tokens(raw: Any) -> Tuple[Optional[int], Optional[int]]:
 def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callable[[ModelManifest], Any],
             env: Optional[Dict[str, str]] = None, ledger: Optional[Ledger] = None,
             base_privacy: str = "PUBLIC", models: Optional[Sequence[ModelManifest]] = None,
-            verify: Optional[Callable[[str], str]] = None) -> Execution:
+            verify: Optional[Callable[[str], str]] = None, insist: bool = False) -> Execution:
     """Appelle le meilleur modèle permis ; une réponse est vérifiée
     (`verify` rend la raison d'un rejet, ou "") ; en cas d'échec ou de rejet,
     le suivant (repli tracé : modèle d'origine, raison, modèle de repli).
     `prompt` est (identifiant, texte fixe de l'invite) ; `call(manifest)`
     renvoie (texte, (jetons d'entrée, de sortie)). Aucun modèle :
     MODEL_UNAVAILABLE, l'appelant donne sa réponse intégrée (mode dégradé
-    sûr) ; jamais un modèle non permis à la place."""
+    sûr) ; jamais un modèle non permis à la place. `insist` : voir `route`."""
     env = os.environ if env is None else env
     own = ledger is None
     ledger = ledger or Ledger(env.get("TG_LLM_DB") or DEFAULT_DB)
@@ -661,7 +669,7 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
         cost_left = None if limit is None else limit - (ledger.cost_since(day0) or Decimal(0))
         known = {m.provider: m for m in (registry(env) if models is None else models)}
         r = route(list(known.values()), privacy, ledger, budget, policy=purpose if purpose in POLICIES else "defaut",
-                  cost_left=cost_left)
+                  cost_left=cost_left, insist=insist)
         attempts: List[Dict[str, Any]] = [{"provider": p, "refused": why} for p, why in r.refused.items()
                                           if "non configuré" not in why]
         digest = prompt_version(user_text)
@@ -681,6 +689,9 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
                 problem = verify(text) if verify else ""
                 if problem:
                     raise Rejected(problem)
+            except Stopped:
+                attempts.append({"provider": name, "stopped": True})
+                return Execution(False, attempts=attempts, request_id=request_id, code=STOPPED)
             except Exception as e:
                 why = (f"réponse rejetée : {e}" if isinstance(e, Rejected)
                        else local_error(e) if m.kind == "LOCAL" else mw.friendly_error(e))
