@@ -290,28 +290,28 @@ def sessions(close: pd.Series) -> pd.Series:
     return s[s.ne(s.shift())]
 
 
-def own_trend(close: pd.DataFrame, n: int = REGIME_N) -> Dict[str, np.ndarray]:
+def own_trend(close: pd.DataFrame, n: int = REGIME_N, limit: int = FILL_LIMIT) -> Dict[str, np.ndarray]:
     """Régime de chaque actif : clôture au-dessus de sa moyenne de `n`
     séances réelles (connue le jour même, à la clôture, comme le régime BTC),
-    reporté sur les jours où sa place est fermée."""
+    reporté sur les jours où sa place est fermée (`limit` lignes au plus)."""
     out = {}
     for a in close.columns:
         s = sessions(close[a])
         up = (s > s.rolling(n, min_periods=n).mean()).astype(float)
-        out[a] = up.reindex(close.index).ffill(limit=FILL_LIMIT).fillna(0.0).to_numpy() > 0.5
+        out[a] = up.reindex(close.index).ffill(limit=limit).fillna(0.0).to_numpy() > 0.5
     return out
 
 
-def features(close: pd.DataFrame, p: ts.TrendParams) -> Dict[str, Dict[str, np.ndarray]]:
+def features(close: pd.DataFrame, p: ts.TrendParams, limit: int = FILL_LIMIT) -> Dict[str, Dict[str, np.ndarray]]:
     """Indicateurs de la règle pour chaque actif, calculés sur ses seules
-    séances puis reportés sur le calendrier commun ; un jour où sa place est
-    fermée, aucune cassure n'est possible. Le filtre de liquidité est
-    toujours franchi (volume supposé LIQUID)."""
+    séances puis reportés sur le calendrier commun (`limit` lignes au plus) ;
+    un jour où sa place est fermée, aucune cassure n'est possible. Le filtre de
+    liquidité est toujours franchi (volume supposé LIQUID)."""
     out = {}
     for a in close.columns:
         s = sessions(close[a])
         f = ts.asset_features(s, p, pd.Series(LIQUID, index=s.index))
-        g = f.reindex(close.index).ffill(limit=FILL_LIMIT)
+        g = f.reindex(close.index).ffill(limit=limit)
         g.loc[~close.index.isin(s.index), "prior_high"] = np.inf
         out[a] = {k: g[k].to_numpy(dtype=float) for k in ("close", "vol", "prior_high", "mom", "age", "vol30")}
     return out
