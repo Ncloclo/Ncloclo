@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from trendguard import analyste, courtiers, paiements, profil, report_render
 from trendguard.commun import as_number
 from trendguard.devise import XOF_PER_EUR
+from trendguard.sauvegarde import KEEP
 from trendguard.texte import fr, fr_plain, jour, prix
 
 from .rachelle_commun import (
@@ -564,6 +565,21 @@ def a_report(ctx: Dict[str, Any]) -> str:
         lines.append(f"- À faire {k} : {reco}")
     lines.append("- Rapport complet : Réglages ▸ Rapport quotidien ▸ Rapport complet.")
     return "\n".join(lines)
+
+
+def a_sauvegardes(ctx: Dict[str, Any]) -> str:
+    """Les sauvegardes, et quoi faire le jour où la base s'abîme : cette
+    réponse ne lit rien, elle doit marcher ce jour-là."""
+    return (f"**Sauvegardes** : chaque nuit, le bot copie sa base (positions, trades, réglages) dans son dossier "
+            f"« sauvegardes », relit la copie et garde les {KEEP} dernières. Une copie abîmée ne remplace jamais une "
+            "bonne ; le rapport du jour dit si tout s'est bien passé.\n"
+            "**Si la base s'abîme**, le panneau le dit en haut de chaque page. Dans le dossier du bot :\n"
+            "- 1. Arrêtez le bot : python trendguard_bot.py stop\n"
+            "- 2. Remettez la dernière sauvegarde : python trendguard_bot.py restaurer-base (l'ancienne base est "
+            "gardée à côté)\n"
+            "- 3. Relancez-le avec le bouton AUTO.\n"
+            "Ne copiez pas une sauvegarde à la main : après une coupure de courant, les restes de l'ancienne base "
+            "l'abîmeraient à son tour.")
 
 
 def _px(v: Any) -> str:
@@ -1208,9 +1224,13 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("report", ("rapport", "rapport quotidien", "rapport de securite", "rapport du jour",
                 "rapport de cette nuit", "rapport de la nuit", "rapport de nuit", "rapport de ce matin",
                 "resume le rapport", "resume du rapport",
-                "analyse du jour", "diagnostic du jour", "analyse profonde", "sauvegarde",
-                "sauvegardes"),
+                "analyse du jour", "diagnostic du jour", "analyse profonde"),
      a_report, [{"label": "Réglages ▸ rapport", "href": "#settings"}]),
+    ("sauvegardes", ("sauvegarde", "sauvegardes", "sauvegardee", "sauvegardees", "sauvegarder", "restaurer",
+                     "restauration", "restaurer la base", "restaurer la sauvegarde", "base abimee",
+                     "base est abimee", "base du bot est abimee", "base illisible", "base est illisible",
+                     "base corrompue", "base est corrompue", "base du bot ne se lit pas", "etat illisible"),
+     a_sauvegardes, [{"label": "Réglages ▸ rapport", "href": "#settings"}]),
     ("learning", ("apprend", "apprendre de", "apprentissage", "apprentissage libre", "s adapter",
                   "s adapte", "adaptation", "experience", "lecons", "precision", "precis",
                   "rapide", "libre"),
@@ -1241,7 +1261,7 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("apprentissage", ("gouvernance des modeles", "apprentissage continu", "modeles", "derive", "challenger",
                        "champion", "fiche du modele", "ce que le bot apprend"), a_apprentissage, []),
     ("controle", ("plan de controle", "sante des services", "incident", "incidents", "procedure", "supervision",
-                  "superviseur", "sauvegardes", "budget d erreur"), a_controle, []),
+                  "superviseur", "budget d erreur"), a_controle, []),
     ("deploiement", ("paliers du reel", "palier", "paliers", "deploiement", "reel controle", "production limitee",
                      "promotion"), a_deploiement, []),
     ("porte", ("porte d execution", "validation finale", "execution gate", "juste avant l ordre",

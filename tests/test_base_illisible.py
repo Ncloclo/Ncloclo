@@ -14,7 +14,7 @@ from test_cognitif import NOW, _deps
 
 import trendguard_bot as tg
 import v29
-from panel import rachelle_en, rachelle_fr, rachelle_sujets
+from panel import orchestre, rachelle_en, rachelle_fr, rachelle_sujets
 from panel import server as ps
 from trendguard import (
     chantiers,
@@ -151,6 +151,23 @@ def test_every_datum_rachelle_reads_has_a_name(tmp_path, g):
         assert whole - engines == set(names) - {"state"}
     assert {k for keys in rachelle_sujets.NEEDS.values() for k in keys} <= set(rachelle_fr.DATA_NAMES)
     assert set(rachelle_sujets.NEEDS) <= set(rachelle_sujets.TOPIC_BY_ID)
+
+
+def test_rachelle_says_how_to_put_a_backup_back():
+    """La question du jour où la base s'abîme a sa réponse exacte, dans les
+    deux langues ; aucune IA n'improvise cette marche à suivre."""
+    asked = {"fr": ("Comment restaurer la sauvegarde ?", "La base du bot est abîmée, que faire ?",
+                    "Mes données sont-elles sauvegardées ?", "Où sont les sauvegardes ?",
+                    "Le panneau dit « État illisible »"),
+             "en": ("How do I restore the backup?", "The bot's database is damaged, what should I do?",
+                    "Is my data backed up?")}
+    for lang, questions in asked.items():
+        for q in questions:
+            r = rachelle_sujets.local_answer(q, {}, lang)
+            assert r["topics"][0] == "sauvegardes", q
+            assert "trendguard_bot.py stop" in r["answer"] and "trendguard_bot.py restaurer-base" in r["answer"], q
+            assert orchestre.wanted(q, r) == (False, ""), q
+    assert rachelle_sujets.local_answer("Le rapport de cette nuit", {})["topics"][0] == "report"
 
 
 # ---------- Commandes, rapport, diagnostic ----------

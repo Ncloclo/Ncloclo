@@ -13,6 +13,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from trendguard import analyste, paiements, report_render
 from trendguard.devise import XOF_PER_EUR
+from trendguard.sauvegarde import KEEP
 from trendguard.texte import decimales_prix, jour
 
 from .rachelle_commun import (
@@ -448,6 +449,18 @@ def a_autonomy(ctx: Dict[str, Any]) -> str:
     return ("**Autonomy**: AUTO starts a supervisor that restarts the bot if it crashes or freezes. "
             f"{auto}The PC does not go to sleep by itself while the bot "
             "runs. STOP is respected: no restart, even after a reboot, until the next AUTO.")
+
+
+def a_sauvegardes(ctx: Dict[str, Any]) -> str:
+    return (f"**Backups**: every night, the bot copies its database (positions, trades, settings) to its “sauvegardes” "
+            f"folder, reads the copy back and keeps the last {KEEP}. A damaged copy never replaces a good one; the daily "
+            "report says whether all went well.\n"
+            "**If the database gets damaged**, the panel says so at the top of every page. In the bot's folder:\n"
+            "- 1. Stop the bot: python trendguard_bot.py stop\n"
+            "- 2. Put the latest backup back: python trendguard_bot.py restaurer-base (the old database is kept beside "
+            "it)\n"
+            "- 3. Start it again with the AUTO button.\n"
+            "Do not copy a backup by hand: after a power cut, what is left of the old database would damage it too.")
 
 
 def a_report(ctx: Dict[str, Any]) -> str:
@@ -929,7 +942,7 @@ EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "anticipation": a_anticipation, "status": a_status, "crypto_market": a_crypto_market, "finance": a_finance,
     "news": a_news, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
-    "report": a_report, "advice": a_advice, "sell": a_sell, "selection": a_selection, "watch": a_watch,
+    "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection, "watch": a_watch,
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
     "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,
@@ -996,7 +1009,10 @@ KEYS: Dict[str, Tuple[str, ...]] = {
                "sms"),
     "autonomy": ("autonomous", "autonomy", "restart", "reboot", "computer", "start with the computer", "crash",
                  "supervisor"),
-    "report": ("report", "daily report", "security report", "backup", "backups", "last night s report",
+    "sauvegardes": ("backup", "backups", "backed up", "back up", "restore", "restore the backup",
+                    "restore the database", "damaged database", "database is damaged", "corrupted database",
+                    "database is corrupted", "state unreadable"),
+    "report": ("report", "daily report", "security report", "last night s report",
                "report from last night", "tonight s report", "nightly report", "summarize the report"),
     "advice": ("should i", "advice", "prediction", "forecast", "will it go up", "will it go down", "best crypto",
                "what to buy", "invest"),
