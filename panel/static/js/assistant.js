@@ -2,9 +2,11 @@
 // navigateur : un secret collé ne quitte jamais la page. La réponse immédiate
 // arrive d'abord ; quand la question le mérite, l'orchestre de Rachelle
 // (panel/orchestre.py) l'approfondit : l'itinéraire de ses agents s'affiche
-// sous la réponse, puis la réponse approfondie, vérifiée et sourcée.
+// sous la réponse, puis la réponse approfondie, vérifiée et sourcée. La
+// conversation continue avec le modèle local de ce PC est dans dialogue.js.
 
 import { $, api, el, lang, nf, reduceMotion, sleep, t, verbatim, waitBase } from "./core.js";
+import { followTurn, forget, setTalk, talking, warm } from "./dialogue.js";
 import { currentCountry } from "./geo.js";
 import { toEnglish } from "./i18n.js";
 
@@ -121,7 +123,7 @@ function chatMessage(role, text, extra = {}) {
     extra.actions.forEach((a) => {
       const b = el("button", "chip watch");
       b.type = "button";
-      b.append(el("span", "", a.label + " ›"));
+      b.append(el("span", "", a.label), " ›");
       b.addEventListener("click", () => {
         location.hash = a.href;
         if (matchMedia("(max-width: 860px)").matches) closeChat();
@@ -158,6 +160,27 @@ function chatMessage(role, text, extra = {}) {
   $("#chat-log").append(li);
   chatScroll();
   return li;
+}
+function remember(role, text) {
+  CHAT.history.push({ role, text });
+  CHAT.history = CHAT.history.slice(-12);
+}
+// Le modèle local répond à son tour, sous le message `li` (dialogue.js).
+async function converse(li, turn) {
+  const end = await followTurn(li, turn, richText, chatScroll);
+  if (end) remember("assistant", end.text || end.facts);
+}
+// La conversation en cours, retrouvée en rechargeant la page ou sur le téléphone.
+function restore(turns) {
+  turns.forEach((turn) => {
+    chatMessage("user", turn.message);
+    remember("user", turn.message);
+    if (turn.by === "modele") converse(chatMessage("bot", "", { lang: turn.lang, question: turn.message }), turn);
+    else {
+      chatMessage("bot", turn.text, { lang: turn.lang });
+      remember("assistant", turn.text);
+    }
+  });
 }
 function chatSuggestions(list) {
   $("#chat-sugg").replaceChildren(...(list || []).map((q) => {
@@ -229,7 +252,7 @@ async function followJob(li, job, question) {
 async function deepen(li, btn, question) {
   btn.disabled = true;
   try {
-    const body = { message: question, history: recent(), lang: lang(), country: currentCountry(), deep: true };
+    const body = { message: question, history: recent(), lang: lang(), country: currentCountry(), deep: true, talk: talking() };
     const en = await toEnglish(question);
     if (en) body.message_en = en;
     const r = await api("/api/assistant", { body });
@@ -310,6 +333,8 @@ async function openChat() {
       attachBtn.hidden = !info.attach;
       chatMessage("bot", `${t(greeting())} ! ${info.welcome}`, { lang: info.lang });
       chatSuggestions(info.suggestions);
+      setTalk(info.talk);
+      if (info.talk) restore(info.talk.turns || []);
     } catch (e) {
       CHAT.loaded = false;
       chatMessage("bot", `Je suis désolée, je ne peux pas vous répondre pour le moment (${e.message}). Réessayez dans un instant.`);
@@ -352,24 +377,25 @@ async function sendChat(text) {
     return;
   }
   try {
-    const body = { message: text, history: recent(), lang: lang(), country: currentCountry() };
+    const body = { message: text, history: recent(), lang: lang(), country: currentCountry(), talk: talking() };
     if (files.length) body.files = files.map((f) => f.id);
     const en = text ? await toEnglish(text) : "";    // l'appareil traduit la question, s'il sait le faire
     if (en) body.message_en = en;
     const r = await api("/api/assistant", { body });
-    await think(r.answer);
+    if (!r.turn) await think(r.answer);              // le modèle local réfléchit pour de vrai
     typing.remove();
     if (files.length) { CHAT.files = CHAT.files.filter((f) => !files.includes(f)); renderFiles(); }
     if (r.masked) {
       userLi.classList.add("refused");
       userLi.querySelector(".bubble").replaceChildren(el("p", "", "🔒 •••••• (message masqué)"));
     }
-    const li = chatMessage("bot", r.answer, { refused: r.refused, actions: r.actions, source: r.source, why: r.why,
+    const li = chatMessage("bot", r.turn ? "" : r.answer, { refused: r.refused, actions: r.actions, source: r.source, why: r.why,
       lang: r.lang, question: text || null, job: r.job });
     if (!r.refused) {
-      CHAT.history.push({ role: "user", text: shown }, { role: "assistant", text: r.answer });
-      CHAT.history = CHAT.history.slice(-12);
+      remember("user", shown);
+      if (!r.turn) remember("assistant", r.answer);
     }
+    if (r.turn) converse(li, r.turn);
     if (r.suggestions && r.suggestions.length) chatSuggestions(r.suggestions);
     if (r.job) followJob(li, r.job, shown);        // les agents approfondissent : itinéraire sous la réponse
   } catch (e) {
@@ -389,6 +415,7 @@ $("#chat-clear").addEventListener("click", () => {
   CHAT.files = [];
   renderFiles();
   $("#chat-log").replaceChildren();
+  forget();
   if (CHAT.info) {
     chatMessage("bot", `${t(greeting())} ! ${CHAT.info.welcome}`, { lang: CHAT.info.lang });
     chatSuggestions(CHAT.info.suggestions);
@@ -402,4 +429,5 @@ $("#chat-input").addEventListener("input", (e) => {
   const t = e.currentTarget;
   t.style.height = "";
   t.style.height = Math.min(t.scrollHeight, 120) + "px";
+  if (t.value.trim()) warm(lang(), recent());          // le modèle local se prépare pendant que vous écrivez
 });

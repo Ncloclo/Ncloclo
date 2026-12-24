@@ -15,9 +15,11 @@ Code :
 - `panel/orchestre.py` : les agents ;
 - `AIHelper.consult` dans `panel/assistant.py` : l'appel aux IA, par le socle
   multi-modèles ;
-- `panel/static/js/assistant.js` : la fenêtre du chat.
+- `panel/dialogue.py` : la conversation continue avec le modèle local ;
+- `panel/static/js/assistant.js` et `dialogue.js` : la fenêtre du chat.
 
-Tests : `tests/test_orchestre.py` et `tests/web/panel.spec.js`.
+Tests : `tests/test_orchestre.py`, `tests/test_dialogue.py`,
+`tests/test_dialogue_calculs.py` et `tests/web/panel.spec.js`.
 
 ## Ce qui n'allait pas (mesuré le 22/12/2026)
 
@@ -189,6 +191,35 @@ Rien n'est appris dans ces cas :
   que pour le moment ;
 - une réponse tirée de vos documents ;
 - une réponse à une pièce jointe.
+
+## Parler avec le modèle local (24/12/2026)
+
+Demande du propriétaire : relier le modèle local au bot pour des échanges
+continus. L'interrupteur « Modèle local », en haut du chat, met la conversation
+en marche ; il l'est d'office quand un modèle est réglé dans `.env`.
+
+- Vous écrivez : Ollama s'ouvre s'il est fermé, sans fenêtre, et le modèle se
+  charge (40 secondes mesurées). Il se prépare dès la première lettre tapée.
+- La réponse écrite de Rachelle, exacte, s'affiche tout de suite. Le modèle la
+  lit avec l'état du bot et les calculs déjà faits par le code
+  (`panel/dialogue_calculs.py`), car il calcule mal.
+- Ses phrases s'affichent une à une, chacune vérifiée avant : chiffre inventé,
+  promesse de gain, conseil ou promesse d'agir sont retirés, et c'est dit.
+- « Arrêter » garde ses phrases entières. Vous pouvez lui répondre : il suit le
+  fil. « Effacer » le lui fait oublier.
+- La conversation reste dans la mémoire du panneau : on la retrouve en
+  rechargeant la page, elle n'est écrite nulle part.
+- Pendant la conversation, et un quart d'heure après, l'apprentissage de fond
+  attend. Il n'ouvre jamais Ollama lui-même.
+- « Approfondir » appelle les agents, comme avant.
+
+Mesuré sur ce PC : 13 à 30 secondes par réponse une fois le modèle chargé, plus
+d'une minute quand la mémoire est pleine. Il peut se tromper : la réponse
+écrite, dépliable sous chaque message, fait foi. Il ne passe aucun ordre et ne
+change aucun réglage.
+
+Routes : `GET` et `POST /api/assistant/talk` (où il en est ; arrêter, effacer,
+préparer). Invite enregistrée : `rachelle_dialogue` 1.0.0.
 
 ## Vos données
 

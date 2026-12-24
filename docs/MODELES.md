@@ -75,6 +75,10 @@ avaient échoué, presque toutes au bout du délai, et ce que le modèle avait d
   n'est ni un échec du modèle, ni une lecture perdue : les lectures de fond
   attendent qu'il rouvre, et il sert de nouveau dès la question suivante.
   Avant, trois essais le mettaient à l'écart un quart d'heure, même rouvert.
+- Dans une conversation (`panel/dialogue.py`), il ne relit pas ce qu'il a déjà
+  lu, et Ollama s'ouvre seul (`trendguard/ollama.py`). Ses phrases sont plus
+  posées que dans ses réglages d'origine (`modeles.LOCAL_STEADY`) : même
+  justesse au banc (88 %), et des mots plus simples.
 - Chaque appel passe par le socle : trace, disjoncteur, confidentialité
   LOCAL_ONLY (aucune IA en ligne ne peut recevoir ce texte).
 

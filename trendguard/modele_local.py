@@ -13,6 +13,7 @@ avait déjà écrit était perdu. Ici :
 - sa longueur est vraiment bornée : le modèle ne peut pas tourner en rond ;
 - une demande à la fois : la suivante attend son tour ici, hors du délai de sa
   réponse, et non dans la file d'Ollama ;
+- ce qu'il lira sûrement se lit d'avance (`glance`), pendant que vous écrivez ;
 - la conversation passe d'abord : une lecture de fond (étude, apprentissage)
   s'arrête quand Rachelle a besoin de lui, puis reprend ; celle que personne
   n'a demandée (`unasked`) attend même la fin d'une conversation continue
@@ -57,6 +58,7 @@ _TURN = threading.Condition()
 _TALKS = [0]                         # conversations qui attendent le modèle local, ou qui l'occupent
 _SPOKE = [0.0]                       # dernier signe de vie d'une conversation continue (0 : aucune)
 _MODEL = threading.Lock()            # une demande à la fois : attendre n'use pas son délai
+_READS = [0]                         # demandes faites au modèle depuis que ce programme tourne
 _MINE = threading.local()            # lectures que personne n'a demandées, dans ce fil (`unasked`)
 
 
@@ -120,6 +122,12 @@ def engaged() -> float:
     """Les secondes avant qu'une conversation continue soit tenue pour finie ;
     0 s'il n'y en a pas."""
     return max(0.0, _SPOKE[0] + TALK_LASTS - time.monotonic()) if _SPOKE[0] else 0.0
+
+
+def reads() -> int:
+    """Combien de demandes ce programme a faites au modèle local : un nombre
+    qui a changé dit qu'il a lu autre chose, et perdu le fil d'avant."""
+    return _READS[0]
 
 
 def gives_way() -> bool:
@@ -215,6 +223,7 @@ def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOU
     out: List[str] = []
     usage: Dict[str, Any] = {}
     whole = late = ended = False
+    _READS[0] += 1
     end = clock() + timeout
     try:
         with (opener(req, timeout=timeout) if opener else _dial(req, timeout, leave)) as answer:
@@ -247,7 +256,7 @@ def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOU
     if leave() and not ended:                          # la ligne vient d'être coupée ici : ce n'est pas une panne
         raise Interrupted
     text = "".join(out)
-    if not text and not whole:                         # fermé après 76 s sans un mot, il passait pour trop lent (23/12/2026)
+    if not text and not whole and not ended:           # fermé après 76 s sans un mot, il passait pour trop lent (23/12/2026)
         raise TimeoutError("timed out") if late else ConnectionError("connexion fermée sans réponse")
     return text, (usage.get("prompt_tokens"), usage.get("completion_tokens")), whole
 
@@ -322,6 +331,14 @@ def post(url: str, payload: Dict[str, Any], _headers: Dict[str, str], timeout: f
     if not text and not whole:
         raise TimeoutError("timed out")
     return {"choices": [{"message": {"content": text}}], "usage": {"prompt_tokens": read, "completion_tokens": written}}
+
+
+def glance(url: str, payload: Dict[str, Any], _headers: Dict[str, str], timeout: float = modeles.LOCAL_TIMEOUT,
+           leave: Callable[[], bool] = _never) -> Dict[str, Any]:
+    """Une lecture d'avance : le modèle lit la demande et la garde en
+    mémoire ; le jeton qu'il écrit pour finir n'est pas une réponse."""
+    _word, (read, written), _whole = listen(url, payload, timeout, leave=leave)
+    return {"choices": [{"message": {"content": ""}}], "usage": {"prompt_tokens": read, "completion_tokens": written}}
 
 
 def mended(text: str) -> Tuple[Optional[Dict[str, Any]], bool]:

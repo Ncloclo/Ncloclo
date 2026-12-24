@@ -20,6 +20,7 @@ from panel import assistant as asst
 from panel import interface, rachelle_garde, rachelle_sujets
 from panel import orchestre as orc
 from panel import server as ps
+from panel import verificateur as ver
 from trendguard import assimilation as asm
 from trendguard import modele_local, modeles
 
@@ -130,7 +131,7 @@ def test_checker_removes_unverified_claims_sentence_by_sentence():
     sources = ("QUESTION : Qu'est-ce que le RSI ?\nLe RSI varie entre 0 et 100, sur 14 périodes. "
                "Le bot a 10 120 USDT.")
     wiki = "https://fr.wikipedia.org/wiki/Relative_strength_index"
-    known, urls = orc._numbers(sources), {orc._url_key(wiki)}
+    known, urls = ver.numbers(sources), {ver._url_key(wiki)}
     cases = {
         "Votre capital atteint 10 120 USDT.": "",
         "Votre gain atteindra 4 321 USDT.": "amount",
@@ -145,22 +146,25 @@ def test_checker_removes_unverified_claims_sentence_by_sentence():
         "Personne ne sait si le bitcoin va monter.": "",
     }
     for sentence, code in cases.items():
-        assert orc.problem(sentence, known, urls)[0] == code, sentence
-    r = orc.check("**Le RSI**\n- Le RSI varie entre 0 et 100 [1].\n- Il se calcule sur 14 périodes [1].\n"
+        assert ver.problem(sentence, known, urls)[0] == code, sentence
+    for space in (" ", "\u00a0", "\u202f"):                                  # insécable : « 10 120 » se lisait 120
+        assert ver.problem(f"Le capital est de 10{space}120 USDT.", [10120.0], ()) == ("", "")
+        assert ver.numbers(f"10{space}120,5 USDT") == [10120.5]
+    r = ver.check("**Le RSI**\n- Le RSI varie entre 0 et 100 [1].\n- Il se calcule sur 14 périodes [1].\n"
                   "- Achetez quand le RSI passe sous 30.", sources, [wiki], "fr")
     assert r["ok"] and "Achetez" not in r["text"] and "- Il se calcule sur 14 périodes [1]." in r["text"]
     assert [x["code"] for x in r["removed"]] == ["advice"] and r["sentences"] == 4
-    assert orc.check("Trop court.", sources)["reason"] == "short"
-    assert orc.check("🔒 Je suis désolée, je ne peux pas répondre à cette demande-là.", sources)["reason"] == "refusal"
+    assert ver.check("Trop court.", sources)["reason"] == "short"
+    assert ver.check("🔒 Je suis désolée, je ne peux pas répondre à cette demande-là.", sources)["reason"] == "refusal"
     english = ("The RSI is a momentum indicator and it is one of the tools that you can use to see the trend "
                "of the market.")
-    assert orc.check(english, sources, speak="fr")["reason"] == "language"
+    assert ver.check(english, sources, speak="fr")["reason"] == "language"
     liar = "Votre gain atteindra 4 321 USDT. Il donne 87 % de réussite. Le RSI varie entre 0 et 100."
-    assert orc.check(liar, sources)["reason"] == "too_many"
-    masked = orc.check("Le RSI varie entre 0 et 100. Votre clé sk-ant-abcdefghijklmnopqrstu fonctionne.", sources)
+    assert ver.check(liar, sources)["reason"] == "too_many"
+    masked = ver.check("Le RSI varie entre 0 et 100. Votre clé sk-ant-abcdefghijklmnopqrstu fonctionne.", sources)
     assert masked["ok"] and "sk-ant" not in masked["text"]
-    assert orc.needs_btc("Le backtest donne +41 % par an.")
-    assert not orc.needs_btc("Le backtest donne +41 % par an, contre +24 % pour le bitcoin conservé.")
+    assert ver.needs_btc("Le backtest donne +41 % par an.")
+    assert not ver.needs_btc("Le backtest donne +41 % par an, contre +24 % pour le bitcoin conservé.")
 
 
 # ---------- Agents et IA ----------
@@ -374,7 +378,7 @@ def test_the_local_ai_serves_one_question_at_a_time(tmp_path):
     asked = [{"role": "user", "content": "Bonjour"}]
     with modele_local.conversation():                                          # son tour ne vient pas : c'est dit…
         ex = ai.consult(["local"], prompt, orc.EXPERT_SYSTEM, asked, patience=0)
-        assert orc._why_not(ex) == ("saute", "le modèle local répond à d'autres questions")
+        assert orc.why_not(ex) == ("saute", "le modèle local répond à d'autres questions")
         assert ai.consult(["mistral"], prompt, orc.EXPERT_SYSTEM, asked, patience=0).ok     # une IA en ligne n'attend pas
     led = modeles.Ledger(path)
     assert led.conn.execute("SELECT count(*), sum(ok) FROM llm_executions WHERE provider='local'").fetchone() == (2, 2)

@@ -152,9 +152,11 @@ PROMPTS: Tuple[PromptVersion, ...] = (
     PromptVersion("rachelle", "1.0.0", "9f29d5a69fae", "DEPRECATED", "panel/assistant.py",
                   "texte, montants vérifiés (remplacée le 22/12/2026 par l'orchestre)"),
     PromptVersion("rachelle", "2.0.0", "314caea1810e", "ACTIVE", "panel/orchestre.py",
-                  "texte sourcé [n], vérifié phrase par phrase (orchestre.check)"),
+                  "texte sourcé [n], vérifié phrase par phrase (verificateur.check)"),
     PromptVersion("rachelle_fusion", "1.0.0", "492a4534eda3", "ACTIVE", "panel/orchestre.py",
-                  "texte fusionné, vérifié phrase par phrase (orchestre.check)"),
+                  "texte fusionné, vérifié phrase par phrase (verificateur.check)"),
+    PromptVersion("rachelle_dialogue", "1.0.0", "594de37f69a4", "ACTIVE", "panel/dialogue.py",
+                  "deux à quatre phrases, chacune vérifiée avant d'être montrée (verificateur.sift, dialogue.unsaid)"),
     PromptVersion("banc", "2.0.0", "ba4b78a4e40b", "ACTIVE", "trendguard/modeles.py", "un mot ou un nombre"),
     PromptVersion("analyste", "1.2.0", "8674f9a6ba11", "ACTIVE", "trendguard/prompts/trendguard_v1_2.md",
                   "JSON (§9.1), demandes d'outils et bloc mémoire, contrôlés par trendguard/analyste_ia.py"),
@@ -721,6 +723,11 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
 # calcul simple (116 s contre 2 s mesurés le 20/12/2026). Ollama ignore
 # l'option pour un modèle qui ne réfléchit pas.
 LOCAL_NO_THINKING = {"reasoning_effort": "none"}
+# Ses phrases, plus posées que dans ses réglages d'origine (température 1,
+# mots déjà dits pénalisés de 1,5), qui lui faisaient fuir les mots simples :
+# « L'attendu est simplement que cette condition change ». Même justesse au
+# banc (88 %), un peu plus vite (24/12/2026).
+LOCAL_STEADY = {"temperature": 0.4, "presence_penalty": 0.0}
 # Un résumé en JSON d'un modèle de 9 milliards de paramètres sur ce processeur
 # prend plus d'une minute : le modèle local a 5 minutes (apprentissage en fond).
 LOCAL_TIMEOUT = 300.0
@@ -799,7 +806,7 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
         return text, tokens
     body: Dict[str, Any] = {"model": model, "messages": [{"role": "system", "content": system}] + messages}
     if provider.name == "local":
-        body.update(LOCAL_NO_THINKING)
+        body.update(LOCAL_NO_THINKING, **LOCAL_STEADY)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     if limit:
