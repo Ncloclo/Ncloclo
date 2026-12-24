@@ -9,11 +9,13 @@ import time
 import pytest
 from commun_etude import DOC, FR, RECIPE, add_media, ffmpeg, local_model
 
+import v29
 from trendguard import autonomy, etude, etude_agents, modeles
 from trendguard import documents as doc
 from trendguard import etude_contradicteur as contradicteur
 from trendguard import etude_regles as regles
 from trendguard import etude_rejeu as rejeu
+from trendguard.config import LIVE_UNIVERSE_DEFAULT
 
 AGENTS = [s for s, _label in etude_agents.STEPS]
 BOTH = [{"type": "cassure", "params": {"jours": 20}, "citation": "casse le plus haut des 20 derniers jours"},
@@ -377,6 +379,21 @@ def test_an_idea_that_passes_is_followed_once_a_day(lib, desk, market, monkeypat
     rows = an.follow()
     assert len(rows) == 1 and rows[0]["jours"] == 59 and an.follow() == rows and read == [1]
     assert an.view()["follow"] == rows
+
+
+def test_the_daily_follow_up_never_downloads(monkeypatch, tmp_path):
+    """Historique du bot absent ou incomplet (installation neuve, évolution
+    éteinte) : le suivi attend, il ne télécharge pas 21 cryptos."""
+    asked = []
+    monkeypatch.setattr(v29, "FILES_DIR", str(tmp_path))
+    monkeypatch.setattr(etude, "load_market", lambda cache=None: asked.append(cache) or ("cours", "volumes"))
+    assert etude.load_recent() == (None, None)
+    cache = tmp_path / "data_evolution"
+    cache.mkdir()
+    for a in LIVE_UNIVERSE_DEFAULT:
+        assert etude.load_recent() == (None, None) and not asked
+        (cache / f"{a.lower()}.csv").touch()
+    assert etude.load_recent() == ("cours", "volumes") and asked == [str(cache)]
 
 
 # ---------- Le terminal ----------

@@ -247,8 +247,8 @@ def a_gouvernance(ctx: Dict[str, Any]) -> str:
         "seul endroit du code peut acheter, après la porte et la validation finale. Armer le réel, changer le "
         "risque, lever le mode sûr : vous seul.",
         "Dix portes de qualité (fonctionnel, contrats, sécurité, performance, fiabilité, intégrité des données, "
-        "observabilité, reprise après panne, reproductibilité, gouvernance) : PASS, FAIL ou WAIVED ; un échec sur "
-        "une porte critique bloque.",
+        "observabilité, reprise après panne, reproductibilité, gouvernance) : conforme, non conforme ou non jugée ; "
+        "un échec sur une porte critique bloque.",
         _today(ctx, view, view.get("text") or "non mesuré"),
         "Détail : python trendguard_bot.py gouvernance. Je lis et j'explique, je n'agis pas."])
 
@@ -341,7 +341,7 @@ def a_recherche(ctx: Dict[str, Any]) -> str:
     return "\n".join([
         "**Recherche et connaissances** : une information lue sur Internet n'est jamais tenue pour vraie d'office. "
         "Chaque source a son rang (officielle : Binance ; professionnelle : calendrier, Fear & Greed, CoinGecko ; "
-        "presse ; communauté : Reddit, Hacker News, StockTwits, les IA), sa confiance (rang, fiabilité mesurée "
+        "presse ; communauté : Hacker News, StockTwits, les IA), sa confiance (rang, fiabilité mesurée "
         "sur les vrais cours, fraîcheur) et sa durée de validité. Un agrégateur qui reprend la presse n'est pas une "
         "confirmation de plus.",
         "Seule une annonce officielle de Binance peut empêcher un achat ; le savoir ne peut que reporter un achat, "

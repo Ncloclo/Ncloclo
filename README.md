@@ -505,10 +505,10 @@ mots-clés. Chaque IA facture ses appels, à raison d'un rapport par jour.
 
 Toutes les 15 minutes, dans un processus à part, le bot lit la presse
 spécialisée, Investing.com (ses flux RSS publics seulement), Google et Bing
-Actualités, les forums (Reddit, Hacker News), le réseau social StockTwits, les
-tendances de CoinGecko, l'indice Fear & Greed (avec tout son historique depuis
-2018) et, si des clés sont enregistrées, l'avis des IA. Chaque texte devient
-une connaissance datée ; le noyau grandit à chaque lecture.
+Actualités, le forum Hacker News, le réseau social StockTwits, les tendances de
+CoinGecko, l'indice Fear & Greed (avec tout son historique depuis 2018) et, si
+des clés sont enregistrées, l'avis des IA. Chaque texte devient une
+connaissance datée ; le noyau grandit à chaque lecture.
 
 Chaque source est jugée sur les cours réels, 7 jours après chacun de ses avis :
 « fiable » ou « trompeuse » seulement après 20 semaines et avec 99 % de
@@ -773,7 +773,10 @@ python trendguard_bot.py alerts configurer                      # alertes e-mail
 3. Copiez `.env.example` en `.env`. Les réglages par défaut conviennent pour le
    mode paper. Un nombre s'y écrit avec un point ou une virgule, un choix par
    `oui`/`non` ou `true`/`false` ; une limite d'argent que le bot ne peut pas
-   lire l'empêche de démarrer, et il dit laquelle.
+   lire l'empêche de démarrer, et il dit laquelle. Le bot ne lit ce fichier
+   qu'à son démarrage : après un changement, cliquez sur **ARRÊTER**, puis sur
+   **AUTO**. Le centre de sécurité (« Réglages appliqués ») nomme ceux qui
+   attendent encore.
 4. Ouvrez `Exécuter et déboguer`, choisissez une configuration, puis appuyez sur
    **F5** :
    - **TrendGuard — paper (prix réels Binance)** : le bot en continu, lancé

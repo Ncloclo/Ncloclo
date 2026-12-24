@@ -69,8 +69,8 @@ choix du panneau) restent à la racine, à côté de `trendguard_bot.py`, et ne
 sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 (`.vscode/settings.json`). Dans le code, ce dossier s'appelle `v29.FILES_DIR` ;
 `v29.APP_DIR` est celui du programme. C'est le même en service, pas pendant les
-tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
-(`tests/conftest.py`).
+tests, qui ont le leur : un test qui ouvre un fichier du bot, ou va sur
+Internet, échoue (`tests/conftest.py`).
 
 ## Le paquet `trendguard/`
 
@@ -79,7 +79,7 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `trend_strategy.py` | la règle gelée, et elle seule : indicateurs, achats, ventes, taille des positions, boucle de backtest, sélection des cryptos |
 | `rapport_recherche.py` | le rapport de recherche de la règle (`docs/TRENDGUARD_REPORT.md`) et sa commande `strategy` |
 | `config.py` | configuration du bot (`GuardConfig`) lue dans `.env`, limites d'argent strictes (`BadSettings`), journal |
-| `reglages.py` | tous les réglages du fichier `.env` en une table (défaut, rôle, choix) ; ce que le bot ne lit pas comme vous l'avez écrit ; plafonds des IA ; commande `docs` |
+| `reglages.py` | tous les réglages du fichier `.env` en une table (défaut, rôle, choix) ; ce que le bot ne lit pas comme vous l'avez écrit, ou n'applique pas encore ; plafonds des IA ; commande `docs` |
 | `bot.py` | `TrendGuardBot` : démarrage, cycle, décision quotidienne, sélection, boucle |
 | `realisme.py` | exécution paper au plus près du réel : vrai carnet d'ordres de Binance, vrais frais, quantités aux règles de la paire, stops surveillés à la minute |
 | `bot_routines.py` | routines du cycle : disponibilité, veille, horloge, évolution et rapport lancés, anticipation, apprentissage, heartbeat |
@@ -192,7 +192,7 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `comite.py` | comité de quinze agents financiers (quatre informent sans voter), consultatif : avis motivé sur chaque crypto que la règle propose d'acheter, banc d'essai |
 | `donnees.py` | socle de données : journal financier (décisions, signaux, contrôles du risque, ordres, exécutions, trades) dans la base du bot, migrations, lignée de chaque trade |
 | `libre.py` | bot libre : second portefeuille fictif qui apprend de chaque source, se fait son avis, agit seul et révise ses propres règles chaque semaine, à côté du bot principal |
-| `savoir.py` | noyau de savoir : textes de la presse, des moteurs de recherche, des forums, du réseau social et avis des IA, chaque source jugée sur les cours réels ; l'avis des sources prouvées peut seulement reporter un achat |
+| `savoir.py` | noyau de savoir : textes de la presse, des moteurs de recherche, d'un forum, d'un réseau social et avis des IA, chaque source jugée sur les cours réels ; l'avis des sources prouvées peut seulement reporter un achat |
 | `collecte.py` | une lecture d'Internet, toutes les 15 minutes, dans un processus à part : les textes, puis chaque carnet d'information à son rythme (bibliothèque, bourses, COT, climat…) ; une source en panne n'arrête pas les suivantes ; commande `savoir` |
 | `watch_claude.py` | avis de Claude pour la veille |
 | `diagnostics.py` | auto-diagnostic hebdomadaire (lecture seule) |
@@ -422,7 +422,9 @@ trendguard_bot.py ─► trendguard
   illisible empêche le démarrage, un plafond
   des IA illisible vaut 0, un accord illisible n'est pas donné, et le verrou
   de l'argent réel ne s'ouvre qu'avec ses mots d'origine. Un message nomme le
-  réglage, jamais sa valeur : ce peut être un secret.
+  réglage, jamais sa valeur : ce peut être un secret. Le bot garde dans son
+  état ceux qu'il applique (`reglages.applied`, sans aucune clé) : comparés au
+  fichier `.env`, ils disent ce qui attend un redémarrage.
 - **Secrets** : jamais écrits dans un journal ni affichés ; saisie masquée
   seulement (`set-keys`, `set-panel-password`, `alerts configurer`,
   `watch set-key`).

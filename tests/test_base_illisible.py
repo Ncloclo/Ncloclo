@@ -47,7 +47,8 @@ def panel(g, monkeypatch):
     """Le vrai panneau devant une base abîmée, sans Internet ni agents."""
     def cut(*_a, **_k):
         raise OSError("réseau coupé pour l'essai")
-    monkeypatch.setattr(socket, "create_connection", cut)
+    for name in ("create_connection", "getaddrinfo"):               # l'adresse d'un site se demande aussi à Internet
+        monkeypatch.setattr(socket, name, cut)
     monkeypatch.setattr(socket.socket, "connect", cut)
     _base(g, DAMAGED)
     app = ps.build_app(g)
@@ -113,7 +114,7 @@ def test_the_panel_says_the_failure_instead_of_an_empty_bot(panel):
         assert panel.api("GET", f"/api/{route}", {}, {}) == (503, {"error": TOLD}), route
     rows = {c["label"]: c for c in panel.api("GET", "/api/security", {}, {})[1]["checks"]}
     assert rows["État du bot"]["ok"] is False and "restaurer-base" in rows["État du bot"]["detail"]
-    for label in ("Arrêt d'urgence", "Disponibilité du bot (7 j)", "Garde avant achat", "Alertes"):
+    for label in ("Arrêt d'urgence", "Disponibilité du bot (7 j)", "Garde avant achat", "Alertes", "Réglages appliqués"):
         assert (rows[label]["ok"], rows[label]["detail"]) == (None, report_health.NOT_CHECKED), label
 
 
@@ -205,7 +206,7 @@ def test_the_report_tells_the_same_failure(g, tmp_path):
     assert {c["label"]: c["ok"] for c in report_health.bot_checks(g, None, None, NOW)}["Arrêt d'urgence"] is None
     for checks in (report_health.analysis_checks(g, None), report_health.skills_checks(g, None)):
         assert [(c["ok"], c["detail"]) for c in checks] == [(None, report_health.NOT_CHECKED)]
-    assert "État du bot" in report.PANEL_DUPLICATES                                # dit une fois dans le rapport
+    assert {"État du bot", "Réglages appliqués"} <= report.PANEL_DUPLICATES        # dits une fois dans le rapport
 
 
 def test_the_door_to_real_money_stays_shut_on_it(g):

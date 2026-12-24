@@ -33,7 +33,7 @@ from typing import Any, Dict, List, Optional, Sequence
 import v29
 
 from . import chantiers, cyber, perception, porte_examen, systeme
-from .contrats_base import readiness_band
+from .contrats_base import READINESS_FR, readiness_band
 from .contrats_rapports import EngineeringReport
 from .markdown import show_report
 from .texte import fr, jour
@@ -277,8 +277,8 @@ def render(r: Dict[str, Any]) -> str:
     lines = ["# Ingénierie et exploitation", "",
              f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py ingenierie` (étapes 30 et 31 du prompt "
              "maître, [`INGENIERIE.md`](INGENIERIE.md)).", "",
-             f"- **{q['status']}** ; note {fr(q['score'], '.0f')}/100" + (f" ; P0 en échec : {', '.join(q['p0'])}"
-                                                                         if q["p0"] else "") + ".",
+             f"- **{READINESS_FR[q['status']]}** ({q['status']}) ; note {fr(q['score'], '.0f')}/100"
+             + (f" ; P0 en échec : {', '.join(q['p0'])}" if q["p0"] else "") + ".",
              f"- {describe(r)}."]
     lines += ["", "## Les derniers changements du code", ""]
     if ch.get("commits"):

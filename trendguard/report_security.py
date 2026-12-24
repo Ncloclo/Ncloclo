@@ -324,23 +324,7 @@ def check_windows(deps: Deps) -> List[Check]:
         out.append(chk("Pare-feu Windows", not off, "actif sur tous les réseaux" if not off else
                        "désactivé sur : " + ", ".join(off),
                        "" if not off else "Réactivez le pare-feu (Sécurité Windows ▸ Pare-feu)."))
-    av = _ps_lines(deps, "$s=Get-MpComputerStatus; [string]$s.RealTimeProtectionEnabled + '|' + "
-                         "[string]$s.AntivirusSignatureAge")
-    if not av or "|" not in av[0]:
-        out.append(chk("Antivirus", None, "état de Microsoft Defender inconnu (autre antivirus ?)"))
-    else:
-        rt, age = av[0].split("|", 1)
-        # 65535 (et au-delà) : valeur sentinelle de Defender quand il ne
-        # tient plus ses signatures (souvent un autre antivirus a pris le
-        # relais) ; ce n'est pas un nombre de jours.
-        age_d = int(age) if age.strip().isdigit() and int(age) < 65535 else None
-        good = rt.strip().lower() == "true" and (age_d is None or age_d <= 7)
-        out.append(chk("Antivirus", good,
-                       f"Microsoft Defender {'actif' if rt.strip().lower() == 'true' else 'INACTIF'}"
-                       + (f", signatures de {age_d} jour(s)" if age_d is not None else
-                          ", âge des signatures inconnu" if age.strip() else ""),
-                       "" if good else "Activez la protection en temps réel et mettez à jour "
-                                       "Microsoft Defender."))
+    out.append(check_antivirus(deps))
     out.append(_power_check(deps))
     source = _source_check(deps)
     if source:
@@ -348,6 +332,35 @@ def check_windows(deps: Deps) -> List[Check]:
     out.append(check_encryption(deps))
     out.append(check_windows_updates(deps))
     return out
+
+
+def check_antivirus(deps: Deps) -> Check:
+    """L'antivirus en service. Microsoft Defender s'éteint quand un autre prend
+    sa place : à ne regarder que lui, le rapport demandait chaque nuit de le
+    réactiver sur un PC déjà protégé (24/12/2026)."""
+    label = "Antivirus"
+    found = _ps_lines(deps, "$s=Get-MpComputerStatus; [string]$s.RealTimeProtectionEnabled + '|' + "
+                            "[string]$s.AntivirusSignatureAge") or [""]
+    on, known, age = found[0].partition("|")
+    if on.strip().lower() == "true":
+        # 65535 (et au-delà) : Defender ne connaît pas l'âge de ses signatures.
+        days = int(age) if age.strip().isdigit() and int(age) < 65535 else None
+        good = days is None or days <= 7
+        return chk(label, good, "Microsoft Defender actif, " + ("âge des signatures inconnu" if days is None else
+                                                                f"signatures de {days} jour(s)"),
+                   "" if good else "Mettez à jour Microsoft Defender (Sécurité Windows ▸ Protection contre les virus).")
+    for line in _ps_lines(deps, "Get-CimInstance -Namespace root/SecurityCenter2 -ClassName AntiVirusProduct | "
+                                "ForEach-Object { $_.displayName + '|' + $_.productState }") or []:
+        name, _sep, code = line.strip().rpartition("|")
+        state = int(code) if code.isdigit() else 0
+        if state & 0xF000 == 0x1000 and "Defender" not in name:      # 0x1000 : actif ; 0x10 : signatures périmées
+            late = bool(state & 0xF0)
+            return chk(label, not late, f"{name} actif, signatures {'périmées' if late else 'à jour'}",
+                       f"Mettez à jour {name}." if late else "")
+    if not known:
+        return chk(label, None, "état inconnu")
+    return chk(label, False, "Microsoft Defender INACTIF, aucun autre antivirus actif",
+               "Activez la protection en temps réel (Sécurité Windows ▸ Protection contre les virus).")
 
 
 def check_encryption(deps: Deps) -> Check:

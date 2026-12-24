@@ -33,7 +33,7 @@ import pandas as pd
 
 import v29
 
-from .contrats_base import ContractError, readiness_band
+from .contrats_base import READINESS_FR, ContractError, readiness_band
 from .contrats_rapports import Observation, PerceptionReport
 from .markdown import show_report
 from .texte import fr, fr_plain, jour
@@ -413,7 +413,8 @@ def render(r: Dict[str, Any]) -> str:
     lines = ["# Perception et observations", "",
              f"Mesuré le {jour(r['now'])} par `python trendguard_bot.py perception` (étape 29 du prompt maître, "
              "[`PERCEPTION.md`](PERCEPTION.md)). La perception observe ; elle ne décide pas.", "",
-             f"- **{q['status']}** ; note {fr(q['score'], '.0f')}/100.", f"- {describe(r)}."]
+             f"- **{READINESS_FR[q['status']]}** ({q['status']}) ; note {fr(q['score'], '.0f')}/100.",
+             f"- {describe(r)}."]
     lines += ["", "## Les sources", "", "| Source | rang | modalité | observations | d'où |", "| --- | --- | --- | --- | --- |"]
     for s, (rank, mod, what) in SOURCES.items():
         lines.append(f"| {s} | {rank} | {MODALITY_FR[mod]} | {r['sources'][s]} | {what} |")

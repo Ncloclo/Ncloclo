@@ -69,8 +69,23 @@ def test_predictions_stay_predictions():
     disk = next(p for p in pr if p["failure"].startswith("disque plein"))
     assert disk["horizon_days"] == 16 and disk["kind"] == "PREDICTION"   # (10 − 2) / 0,5 jour
     stop = next(p for p in pr if p["failure"].startswith("arrêt imprévu"))
-    assert 0 < stop["probability"] <= 1 and stop["kind"] == "PREDICTION"
+    assert stop["probability"] == round(6 / 16, 2) and stop["kind"] == "PREDICTION"
     assert sre.predictions(rows[:2], sre.stops(_state(), NOW)) == []      # trop peu de mesures : aucune prévision
+    calm = [dict(r, disk_free_gb=50.0) for r in rows]
+    assert [p["probability"] for p in sre.predictions(calm, sre.stops(_state(), NOW))] == [None]
+
+
+def test_the_forecast_says_what_it_counts(tmp_path):
+    """Le 24/12/2026, le rapport annonçait « arrêt imprévu vers 18 h UTC
+    (probabilité 100 %) » : il comptait les jours avec un arrêt à n'importe
+    quelle heure, et 14 jours sur 14 ne font pas une certitude."""
+    hours = [18] * 5 + [9, 11, 13, 7, 21, 3, 15, 1, 22]
+    events = [e for k, h in enumerate(hours, 1) for e in _stops(1, hour=h, days_back=k)]
+    st = sre.stops(_state(uptime={"events": events}), NOW)
+    assert (st["days_with_stop"], st["top_hour"], st["top_count"]) == (14, 18, 5)
+    said = sre.describe(sre.evaluate(_g(tmp_path), _state(uptime={"events": events}), NOW, _deps()))
+    assert "arrêt imprévu dans les 24 heures, le plus souvent vers 18 h UTC (probabilité 94 %)" in said
+    assert "14 jour(s) avec un arrêt sur 14 ; 5 arrêt(s) commencé(s) vers cette heure" in str(sre.predictions([], st))
 
 
 def test_remediations_never_self_authorize_beyond_low(tmp_path):

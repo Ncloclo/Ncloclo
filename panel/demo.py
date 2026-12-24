@@ -526,7 +526,7 @@ class DemoData:
                    "t": 1.96, "verdict": "hasard"},
                   {"source": "StockTwits", "weeks": 6, "rate": 0.58, "chance": 0.5, "edge": 0.08,
                    "t": 1.1, "verdict": "observation"},
-                  {"source": "Reddit", "weeks": 6, "rate": 0.47, "chance": 0.5, "edge": -0.03,
+                  {"source": "Hacker News", "weeks": 6, "rate": 0.47, "chance": 0.5, "edge": -0.03,
                    "t": -0.5, "verdict": "observation"}]
         return {"counts": {"docs": 1840, "today": 312, "views": 4210, "sources": 9, "mb": 1.4,
                            "kinds": {"presse": 96, "recherche": 118, "forum": 74, "social": 16, "tendance": 8}},
@@ -535,7 +535,7 @@ class DemoData:
                 "kinds": {"articles de presse": 96, "résultats de moteurs de recherche": 118,
                           "messages de forums": 74, "relevés de réseau social": 16, "tendances": 8},
                 "last_run": {"at": at, "read": {"Presse spécialisée": 75, "Google Actualités": 100,
-                                                "Bing Actualités": 12, "Reddit": 75, "Hacker News": 40,
+                                                "Bing Actualités": 12, "Investing.com": 50, "Hacker News": 40,
                                                 "StockTwits": 8, "Tendances CoinGecko": 2, "Fear & Greed": 1},
                              "errors": {}},
                 "bilan": {"scores": scores, "opinion": {}, "holds": {}, "influence": True,
@@ -544,7 +544,7 @@ class DemoData:
                 "libre": {"equity": 103.4, "pct": 3.4, "main_pct": 1.2, "positions": ["sol", "xrp"],
                           "rules": {"buy": 0.3, "sell": -0.2, "stop": 0.08},
                           "notes": ["achète XRP (avis +0,42)"], "trades": 4,
-                          "top_sources": [["StockTwits", 1.8], ["Google Actualités", 1.2], ["Reddit", 0.7]],
+                          "top_sources": [["StockTwits", 1.8], ["Google Actualités", 1.2], ["Hacker News", 0.7]],
                           "curve": [], "text": "Bot libre (argent fictif) : 103,40 USDT (+3,4 % depuis le "
                                               "06/10/2026), 2 position(s) ; bot principal : +1,2 %"}}
 

@@ -52,14 +52,13 @@ SOURCES: Dict[str, Tuple[int, str, Tuple[str, ...], float]] = {
     "Calendrier économique": (2, "information (prudence avant une annonce)", (), 7 * 24),
     "Fear & Greed": (2, "avis du savoir (jugé sur les vrais cours)", (), 24),
     "Tendances CoinGecko": (2, "avis du savoir", (), 6),
-    "Presse spécialisée": (3, "avis du savoir", (), 24),
-    "Google Actualités": (3, "avis du savoir", ("Presse spécialisée",), 24),
-    "Bing Actualités": (3, "avis du savoir", ("Presse spécialisée",), 24),
-    "Reddit": (4, "avis du savoir", (), 24), "Hacker News": (4, "avis du savoir", (), 48),
+    "Presse spécialisée": (3, "avis du savoir", (), 24), "Investing.com": (3, "avis du savoir", (), 24),
+    "Google Actualités": (3, "avis du savoir", ("Presse spécialisée", "Investing.com"), 24),
+    "Bing Actualités": (3, "avis du savoir", ("Presse spécialisée", "Investing.com"), 24),
+    "Hacker News": (4, "avis du savoir", (), 48),
     "StockTwits": (4, "avis du savoir", (), 6), "IA de la veille": (4, "conseil seulement, jamais une action", (), 24),
 }
-SAVOIR_FAMILIES = ("Fear & Greed", "Tendances CoinGecko", "Presse spécialisée", "Google Actualités",
-                   "Bing Actualités", "Reddit", "Hacker News", "StockTwits")
+SAVOIR_FAMILIES = tuple(name for name, _read in savoir.READERS)
 
 
 def _savoir_rows(path: str) -> Dict[str, Any]:

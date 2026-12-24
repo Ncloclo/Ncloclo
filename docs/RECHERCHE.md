@@ -26,17 +26,17 @@ Dernier état : [`CONNAISSANCES.md`](CONNAISSANCES.md).
 | --- | --- | --- |
 | 1 — officielle | annonces de Binance, bougies de Binance | empêcher un achat (retrait de la cote) ; décider (la règle) |
 | 2 — professionnelle | calendrier économique, Fear & Greed, tendances CoinGecko | informer ; avis du savoir |
-| 3 — presse | presse spécialisée, Google Actualités, Bing Actualités | avis du savoir |
-| 4 — communauté | Reddit, Hacker News, StockTwits, IA de la veille | avis du savoir ; les IA conseillent seulement |
+| 3 — presse | presse spécialisée, Investing.com, Google Actualités, Bing Actualités | avis du savoir |
+| 4 — communauté | Hacker News, StockTwits, IA de la veille | avis du savoir ; les IA conseillent seulement |
 
-**Confiance**, de 0 à 100 : 40 % le rang, 40 % la fiabilité mesurée sur les
-vrais
-cours (fiable 100, en observation 50, hasard 30, trompeuse 10), 20 % la
-fraîcheur.
-**Validité** : de 6 heures (tendances, StockTwits) à 30 jours (annonce de
-retrait) ; une source au-delà de sa validité est signalée. **Dépendances** :
-Google et Bing Actualités reprennent la presse ; quand ils disent la même chose
-qu'elle, ce n'est pas une confirmation de plus.
+- **Confiance**, de 0 à 100 : 40 % le rang, 40 % la fiabilité mesurée sur les
+  vrais cours (fiable 100, en observation 50, hasard 30, trompeuse 10), 20 % la
+  fraîcheur.
+- **Validité** : de 6 heures (tendances, StockTwits) à 30 jours (annonce de
+  retrait) ; une source au-delà de sa validité est signalée.
+- **Dépendances** : Google et Bing Actualités reprennent la presse et
+  Investing.com ; dire la même chose que l'un d'eux n'est pas une confirmation
+  de plus.
 
 ## Les affirmations et leur verdict
 

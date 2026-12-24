@@ -4,9 +4,11 @@ Noyau de savoir de TrendGuard : le bot lit Internet, garde tout ce qu'il
 apprend et mesure qui a raison (docs/SAVOIR.md).
 
 Toutes les 15 minutes (TG_SAVOIR_MINUTES), dans un processus séparé :
-  - presse spécialisée : CoinDesk, Cointelegraph, Decrypt ;
+  - presse spécialisée : CoinDesk, Cointelegraph, Decrypt ; Investing.com
+    (ses flux RSS publics) ;
   - moteurs de recherche : Google Actualités, Bing Actualités ;
-  - forums : Reddit (r/CryptoCurrency, r/Bitcoin, r/ethereum), Hacker News ;
+  - forum : Hacker News (Reddit interdit toute lecture automatique et n'a
+    jamais répondu en un mois : retiré le 24/12/2026) ;
   - réseau social : StockTwits (messages marqués « haussier » ou « baissier »
     par leurs auteurs) ;
   - tendances : recherches les plus fréquentes sur CoinGecko, indice Fear &
@@ -54,8 +56,7 @@ import re
 import sqlite3
 import statistics
 import urllib.parse
-import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -79,14 +80,11 @@ MAX_SOCIAL = 6            # cryptos lues sur StockTwits à chaque lecture (à to
 
 GOOGLE_QUERY = "crypto OR bitcoin OR ethereum"
 BING_URL = "https://www.bing.com/news/search?q={q}&format=rss"
-SUBREDDITS = ("CryptoCurrency", "Bitcoin", "ethereum")
-REDDIT_URL = "https://www.reddit.com/r/{sub}/hot/.rss?limit=25"
 HN_URL = ("https://hn.algolia.com/api/v1/search_by_date?query={q}&tags=story&hitsPerPage=30"
           "&attributesToRetrieve=title,created_at_i&attributesToHighlight=")
 STOCKTWITS_URL = "https://api.stocktwits.com/api/2/streams/symbol/{sym}.X.json"
 TRENDING_URL = "https://api.coingecko.com/api/v3/search/trending"
 FNG_URL = "https://api.alternative.me/fng/?limit={n}&format=json"
-ATOM = "{http://www.w3.org/2005/Atom}"
 
 # Ton d'un titre : mots de la hausse contre mots de la baisse (anglais, la
 # langue de presque toutes les sources).
@@ -122,9 +120,9 @@ def _read_only(path: str) -> sqlite3.Connection:
 class Doc:
     """Une connaissance : un texte lu (ou un relevé), sa famille de sources,
     les cryptos qu'il cite et son ton."""
-    family: str                 # source jugée (« Reddit », « StockTwits »…)
+    family: str                 # source jugée (« Hacker News », « StockTwits »…)
     kind: str                   # presse | recherche | forum | social | tendance
-    source: str                 # origine précise (« Reddit r/Bitcoin »)
+    source: str                 # origine précise (« CoinDesk »)
     title: str
     url: str
     ts: float
@@ -278,6 +276,7 @@ class Context:
     held: List[str]
     now: datetime
     rotation: int = 0
+    missed: List[Exception] = field(default_factory=list)     # refus de la source en cours, qui a répondu pour le reste
 
 
 def source_command(argv: Optional[Sequence[str]], description: str, key: str, refresh: Callable[..., Any],
@@ -316,19 +315,28 @@ def _from_items(items: Sequence[mw.Item], ctx: Context, family: str, kind: str) 
     return out
 
 
-def read_press(ctx: Context) -> List[Doc]:
-    """Presse crypto spécialisée. Un flux en panne (CoinDesk répond parfois
-    429) n'empêche pas les autres : la source ne tombe que si tous échouent."""
-    items: List[mw.Item] = []
-    failed: List[Exception] = []
-    for name, url in mw.FEEDS:
+def _each(ctx: Context, parts: Iterable[Any], read: Callable[[Any], List[Any]]) -> List[Any]:
+    """Une source lue en plusieurs fois (un flux, une crypto à la fois) : un
+    refus ne coûte que sa part (CoinDesk répond parfois 429, StockTwits refuse
+    une requête de temps en temps), et la source n'est en panne que si rien n'a
+    répondu."""
+    out: List[Any] = []
+    answered = False
+    for part in parts:
         try:
-            items += mw.parse_rss(ctx.fetch(url), name)
-        except Exception as e:           # un flux à la fois
-            failed.append(e)
-    if failed and not items:
-        raise failed[0]
-    return _from_items(items, ctx, "Presse spécialisée", "presse")
+            out += read(part)
+            answered = True
+        except Exception as e:           # une part à la fois ; le refus est dit dans le journal
+            ctx.missed.append(e)
+    if ctx.missed and not answered:
+        raise ctx.missed[0]
+    return out
+
+
+def read_press(ctx: Context) -> List[Doc]:
+    """Presse crypto spécialisée."""
+    return _from_items(_each(ctx, mw.FEEDS, lambda feed: mw.parse_rss(ctx.fetch(feed[1]), feed[0])), ctx,
+                       "Presse spécialisée", "presse")
 
 
 # Investing.com : ses flux RSS publics, faits pour les lecteurs de flux
@@ -346,17 +354,9 @@ INVESTING_FEEDS: Tuple[Tuple[str, str], ...] = (
 def read_investing(ctx: Context) -> List[Doc]:
     """Actualités d'Investing.com, une source à part : le noyau la juge sur les
     cours comme les autres, et elle ne pèse sur une décision que si elle fait
-    ses preuves. Un flux en panne n'empêche pas les autres."""
-    items: List[mw.Item] = []
-    failed: List[Exception] = []
-    for name, url in INVESTING_FEEDS:
-        try:
-            items += mw.parse_rss(ctx.fetch(url), name)
-        except Exception as e:           # un flux à la fois
-            failed.append(e)
-    if failed and not items:
-        raise failed[0]
-    return _from_items(items, ctx, "Investing.com", "presse")
+    ses preuves."""
+    return _from_items(_each(ctx, INVESTING_FEEDS, lambda feed: mw.parse_rss(ctx.fetch(feed[1]), feed[0])), ctx,
+                       "Investing.com", "presse")
 
 
 def read_google(ctx: Context) -> List[Doc]:
@@ -369,35 +369,9 @@ def read_bing(ctx: Context) -> List[Doc]:
     return _from_items(mw.parse_rss(ctx.fetch(url), "Bing Actualités"), ctx, "Bing Actualités", "recherche")
 
 
-def parse_atom(xml_bytes: bytes, source: str) -> List[mw.Item]:
-    """Flux Atom (Reddit) : titre, lien, date."""
-    root = ET.fromstring(xml_bytes)
-    out = []
-    for e in root.iter(ATOM + "entry"):
-        title = (e.findtext(ATOM + "title") or "").strip()
-        link = e.find(ATOM + "link")
-        url = (link.get("href") if link is not None else "") or ""
-        when = (e.findtext(ATOM + "updated") or e.findtext(ATOM + "published") or "").strip()
-        try:
-            pub = datetime.fromisoformat(when.replace("Z", "+00:00")).astimezone(timezone.utc).isoformat()
-        except ValueError:
-            pub = ""
-        if title and url:
-            out.append(mw.Item(title, url, source, pub))
-    return out
-
-
-def read_reddit(ctx: Context) -> List[Doc]:
-    """Un forum Reddit par lecture, à tour de rôle : Reddit limite fortement
-    les lectures sans compte."""
-    sub = SUBREDDITS[ctx.rotation % len(SUBREDDITS)]
-    return _from_items(parse_atom(ctx.fetch(REDDIT_URL.format(sub=sub)), f"Reddit r/{sub}"),
-                       ctx, "Reddit", "forum")
-
-
 def read_hacker_news(ctx: Context) -> List[Doc]:
-    items = []
-    for q in ("crypto", "bitcoin"):
+    def found(q: str) -> List[mw.Item]:
+        items = []
         for h in json.loads(ctx.fetch(HN_URL.format(q=q))).get("hits", []):
             title = (h.get("title") or "").strip()
             if not title or not h.get("objectID"):
@@ -405,7 +379,8 @@ def read_hacker_news(ctx: Context) -> List[Doc]:
             ts = float(h.get("created_at_i") or ctx.now.timestamp())
             items.append(mw.Item(title, f"https://news.ycombinator.com/item?id={h['objectID']}",
                                  "Hacker News", datetime.fromtimestamp(ts, timezone.utc).isoformat()))
-    return _from_items(items, ctx, "Hacker News", "forum")
+        return items
+    return _from_items(_each(ctx, ("crypto", "bitcoin"), found), ctx, "Hacker News", "forum")
 
 
 def social_targets(universe: Sequence[str], held: Iterable[str], rotation: int,
@@ -423,20 +398,19 @@ def social_targets(universe: Sequence[str], held: Iterable[str], rotation: int,
 def read_stocktwits(ctx: Context) -> List[Doc]:
     """Messages marqués haussier/baissier par leurs auteurs : un relevé par
     crypto et par heure, ton = (haussiers − baissiers) / marqués."""
-    out = []
     hour = ctx.now.strftime("%Y-%m-%dT%H")
-    for a in social_targets(ctx.universe, ctx.held, ctx.rotation):
-        data = json.loads(ctx.fetch(STOCKTWITS_URL.format(sym=a.upper())))
-        msgs = data.get("messages") or []
+
+    def survey(a: str) -> List[Doc]:
+        msgs = json.loads(ctx.fetch(STOCKTWITS_URL.format(sym=a.upper()))).get("messages") or []
         tags = [((m.get("entities") or {}).get("sentiment") or {}).get("basic") for m in msgs]
         bull, bear = tags.count("Bullish"), tags.count("Bearish")
         if bull + bear < 5:
-            continue
-        out.append(Doc("StockTwits", "social", "StockTwits",
-                       f"StockTwits {a.upper()} : {bull} message(s) haussier(s), {bear} baissier(s) "
-                       f"sur {len(msgs)}", f"https://stocktwits.com/symbol/{a.upper()}.X",
-                       ctx.now.timestamp(), (a,), (bull - bear) / (bull + bear), key=f"{a}-{hour}"))
-    return out
+            return []
+        return [Doc("StockTwits", "social", "StockTwits",
+                    f"StockTwits {a.upper()} : {bull} message(s) haussier(s), {bear} baissier(s) sur {len(msgs)}",
+                    f"https://stocktwits.com/symbol/{a.upper()}.X", ctx.now.timestamp(), (a,),
+                    (bull - bear) / (bull + bear), key=f"{a}-{hour}")]
+    return _each(ctx, social_targets(ctx.universe, ctx.held, ctx.rotation), survey)
 
 
 def read_trending(ctx: Context) -> List[Doc]:
@@ -477,9 +451,8 @@ def fear_greed_history(fetch: Fetch) -> List[Tuple[str, str, str, float]]:
 
 READERS: Tuple[Tuple[str, Callable[[Context], List[Doc]]], ...] = (
     ("Presse spécialisée", read_press), ("Investing.com", read_investing), ("Google Actualités", read_google),
-    ("Bing Actualités", read_bing), ("Reddit", read_reddit), ("Hacker News", read_hacker_news),
-    ("StockTwits", read_stocktwits), ("Tendances CoinGecko", read_trending),
-    ("Fear & Greed", read_fear_greed))
+    ("Bing Actualités", read_bing), ("Hacker News", read_hacker_news), ("StockTwits", read_stocktwits),
+    ("Tendances CoinGecko", read_trending), ("Fear & Greed", read_fear_greed))
 
 
 def ai_views(watch_db: str) -> List[Tuple[str, str, str, float]]:
@@ -500,18 +473,23 @@ def collect(memory: Memory, universe: Sequence[str], held: Iterable[str], now: d
             fetch: Fetch = http_get, watch_db: str = "") -> Dict[str, Any]:
     """Une lecture d'Internet : chaque famille de sources, les avis des IA,
     l'historique de Fear & Greed la première fois ; avis du jour recalculés,
-    vieux textes effacés. Une source en panne n'arrête pas les autres."""
+    vieux textes effacés. Une source en panne (`errors`) ou lue en partie
+    seulement (`partial`) n'arrête pas les autres."""
     rotation = int(memory.get("rotation", 0))
     ctx = Context(fetch, [a.lower() for a in universe], [a.lower() for a in held], now, rotation)
     docs: List[Doc] = []
     errors: Dict[str, str] = {}
+    partial: Dict[str, str] = {}
     read: Dict[str, int] = {}
     for name, reader in READERS:
+        ctx.missed.clear()
         try:
             got = reader(ctx)
         except Exception as e:
             errors[name] = mw.site_error(e)
             continue
+        if ctx.missed:
+            partial[name] = mw.site_error(ctx.missed[0])
         read[name] = len(got)
         docs += got
     days = memory.add_docs(docs)
@@ -525,7 +503,7 @@ def collect(memory: Memory, universe: Sequence[str], held: Iterable[str], now: d
         except Exception as e:
             errors["Fear & Greed (historique)"] = mw.site_error(e)
     pruned = memory.prune(now)
-    run = {"at": now.isoformat(timespec="seconds"), "read": read, "errors": errors,
+    run = {"at": now.isoformat(timespec="seconds"), "read": read, "errors": errors, "partial": partial,
            "new_days": sorted(days), "pruned": pruned}
     memory.put("rotation", rotation + 1)
     memory.put("last_run", run)

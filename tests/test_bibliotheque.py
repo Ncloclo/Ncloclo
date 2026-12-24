@@ -109,7 +109,7 @@ def test_the_library_is_a_bot_tool_and_its_host_is_declared():
 
 
 def test_a_refused_feed_is_described_honestly():
-    """Un flux qui répond 404 (Reddit sans compte) n'est pas présenté comme
+    """Un flux qui répond 404 (réservé aux comptes) n'est pas présenté comme
     une erreur de modèle d'IA."""
     from trendguard import market_watch as mw
     assert "refuse les lectures sans compte" in mw.site_error(mw.HttpError(404, ""))

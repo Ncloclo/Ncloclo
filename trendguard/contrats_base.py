@@ -263,6 +263,12 @@ def readiness_band(score: float, almost: str = "RELEASE_CANDIDATE") -> str:
             else "DEVELOPMENT" if score >= 70 else "REJECTED")
 
 
+# Les mêmes bandes, et leurs deux blocages, telles qu'on les écrit à l'écran.
+READINESS_FR = {"READY": "prête", "RELEASE_CANDIDATE": "presque prête", "CANDIDATE": "presque prête",
+                "VALIDATING": "en validation", "DEVELOPMENT": "en développement", "REJECTED": "rejetée",
+                "NOT_READY": "pas prête", "BLOCKED": "bloquée"}
+
+
 def check_day(name: str, v: Any) -> None:
     if not isinstance(v, str) or not DAY_RE.match(v):
         raise ContractError("INVALID_FIELD", f"{name} : date AAAA-MM-JJ attendue ({v!r})")
