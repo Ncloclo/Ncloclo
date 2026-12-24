@@ -414,7 +414,11 @@ le risque ou les verrous du réel.
   **Rachelle** : `rachelle_*.py`, un fichier par rôle ; `assistant.py` ne fait que
   les relier.
 - **Ordres** : seul `bot.py` importe `bot_execution` ; `gouvernance.reach` lit tout
-  le code pour le vérifier.
+  le code pour le vérifier. Toucher à `v29/` ou à `bot_execution` : faire passer
+  `tests/test_connecteur.py` (vrai ccxt, réseau remplacé) et
+  `tests/test_coupures.py` (courant ou réseau coupé à chaque requête). Des jetons
+  absents du solde libre ne sont vendus qu'une fois les ordres ouverts lus : un
+  stop du bot peut les bloquer.
 - **Fonctions communes** : `commun.py`, `texte.py`, `markdown.py`,
   `market_watch.http_get` (taille bornée). Ne pas en recopier.
 - Une panne ne s'avale pas sans un mot : elle va dans le journal, et un contrôle

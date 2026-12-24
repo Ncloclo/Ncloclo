@@ -246,6 +246,29 @@ La règle, désormais (`trendguard/reglages.py`) :
 - **L'interrupteur de l'argent réel** garde ses mots d'origine : « oui » ne
   l'ouvre pas.
 
+### Ordres réels : une coupure pouvait faire oublier une position
+
+Le bot n'a jamais traité d'argent réel : rien de ceci n'est arrivé. Les essais
+ne pouvaient pas le voir, car leur faux Binance répondait autrement que le vrai
+connecteur. Les ordres ont été rejoués avec ccxt lui-même (réseau remplacé),
+puis coupés, courant ou réseau, à chacune de leurs requêtes.
+
+| En argent réel | Avant | Maintenant |
+| --- | --- | --- |
+| Base du bot perdue, son stop resté chez Binance | stop non reconnu, position oubliée | position reprise, avec le vrai prix du stop |
+| Réponse perdue après la pose ou le relèvement d'un stop | jetons bloqués par ce stop, crus vendus : position oubliée | stop retrouvé, position gardée |
+| Réseau coupé pendant qu'il cherche ce stop | vente d'urgence, achats de la paire arrêtés sans le dire | relu au cycle suivant |
+| Position reprise chez Binance | vendue sur un objectif de gain que TrendGuard n'a pas | seul le stop suiveur la vend |
+| Achat confirmé après une coupure, vente faite bot éteint | absents de l'historique | notés |
+
+- **1 020 coupures essayées** : avec l'ancien code, 22 faisaient oublier la
+  position et 36 arrêtaient la paire pour de bon. Avec le nouveau, aucune, et
+  l'argent noté est celui du compte.
+- **Une paire arrêtée** se lit dans `status` et dans la décision du jour ; la
+  commande `resume` la relance.
+- **51 essais** le vérifient à chaque envoi (`tests/test_connecteur.py`,
+  `tests/test_coupures.py`) ; 11 échouent sur l'ancien code.
+
 ### Fichiers d'état : une lecture ratée n'efface plus rien
 
 Quinze modules lisaient leur fichier d'état en tolérant l'échec (illisible :
@@ -280,6 +303,10 @@ l'Atelier…).
   certaines de ses bases : leur résultat pouvait dépendre de vos réglages. Ils
   ont leurs réglages et leur dossier (`v29.FILES_DIR`, posé par
   `tests/conftest.py`), et un essai qui ouvre un fichier du bot échoue.
+- Une faille sans correction publiée restait « à surveiller » pour toujours. Le
+  rapport regarde maintenant si la bibliothèque qui exige la fautive peut s'en
+  passer. C'était le cas d'`orjson` (quatre failles connues le 24 décembre) :
+  ccxt 4.5.98, désormais la version testée, n'en a plus besoin.
 
 ### Une base illisible passait pour un bot sans position
 
@@ -385,7 +412,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Mesure | Avant | Après |
 | --- | --- | --- |
 | Modules Python | 178 | 197 |
-| Lignes (hors tests) | 74 522 | 77 190 |
+| Lignes (hors tests) | 74 522 | 77 373 |
 | Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 578 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
@@ -393,7 +420,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 312 |
+| Fonctions de test | 1 208 | 1 331 |
 
 | Avant | Maintenant |
 | --- | --- |
@@ -423,12 +450,12 @@ donne le même résultat qu'avant : Calmar 1,62 sur 2018-2022, puis 0,95 depuis
 
 ## Laissé volontairement
 
-- **Le moteur `v29/`** : ses six zones répétées, une septième partagée avec
+- **Le moteur `v29/`** : ses cinq zones répétées, une sixième partagée avec
   `alerts.py` (la fermeture des envois) et ses fonctions longues. Il est stable
-  et porte les ordres réels. Le 23 décembre, y ont changé la lecture des
-  réglages, la trace des pannes, la santé de la base (de nouveau bonne après
-  une écriture réussie) et des noms que rien n'utilisait ; jamais la logique
-  des ordres.
+  et porte les ordres réels. Y ont changé la lecture des réglages, la trace des
+  pannes, la santé de la base (de nouveau bonne après une écriture réussie),
+  des noms que rien n'utilisait et, dans les ordres, la seule reprise après une
+  coupure (voir plus haut).
 - **L'envoi de jetons de l'ancien bot** (`v29/intraday/blockchain.py`,
   `send_token`) : rien ne l'appelle, et TrendGuard n'utilise pas ce fichier.
 - **Trois fonctions de plus de 100 lignes** hors `v29/` : le backtest, la
