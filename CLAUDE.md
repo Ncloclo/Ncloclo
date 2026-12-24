@@ -450,8 +450,8 @@ distinguée », ainsi que toutes les pages.
 
 - Menu en cinq groupes titrés, chacun détaché par un trait : Mon bot
   (tableau de bord, sections, positions, cryptos, graphiques, journal) ;
-  Veille et analyses (actualités, veille, analyste) ; Marchés mondiaux (les cinq
-  classes d'actifs, pays du monde) ; Bourses et courtiers (bourses du monde,
+  Veille et analyses (actualités, veille, analyste, vidéos) ; Marchés mondiaux
+  (les cinq classes d'actifs, pays du monde) ; Bourses et courtiers (bourses du monde,
   BRVM, courtiers) ; Réglages et outils (Réglages, Paiement juste dessous
   comme demandé le 25/11, Atelier). Au téléphone, les quatre raccourcis
   restent ceux de Mon bot.
@@ -461,6 +461,24 @@ distinguée », ainsi que toutes les pages.
   du bot), Réglages en deux (santé du bot ; préférences) : `.page-part` et
   `.page-section` ; une partie sans carte affichée disparaît avec son titre.
   Paiement : les moyens de payer d'abord, la langue en dernier.
+
+### Vidéos YouTube (24/12/2026)
+
+Demande de l'utilisateur : chercher des vidéos YouTube par mots ou moments précis
+et les lire dans le panneau, avec sa clé (`docs/VIDEOS.md`).
+
+- `trendguard/youtube.py` est le seul client de l'API : la page, Rachelle (30
+  recherches par jour) et l'Atelier (40) partagent les 100 de YouTube. Ne pas
+  appeler l'API ailleurs.
+- La clé se saisit par `videos cle` (masquée, vérifiée avant d'être écrite) ; elle
+  part dans un en-tête, jamais dans une adresse, et la page ne la reçoit jamais.
+- Règles de YouTube : aucun téléchargement ; ses données effacées après 30 jours
+  (`KEPT`, `tidy`, `Learner.expire`) ; lecteur officiel, au clic seulement, sans
+  rien par-dessus. Pas de programme de Google dans le panneau (`script-src
+  'self'`).
+- Le texte parlé n'est donné qu'à l'auteur : on cherche dans les titres, les
+  descriptions et les moments écrits. Ne pas promettre plus.
+- `referrerPolicy` du lecteur : sans elle, YouTube refuse de lire (erreur 153).
 
 ### Vos sections (24/12/2026)
 

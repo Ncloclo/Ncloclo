@@ -917,3 +917,35 @@ td.muted { color: var(--muted); }
 @media (max-width: 860px) {
   .sx-bar { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); padding-right: 68px; }
 }
+
+/* ---------- Page « Vidéos » ---------- */
+.vid-form { margin-bottom: 12px; }
+.vid-form input[type="search"] { flex: 1 1 260px; }
+.vid-left, .vid-channel { margin: 10px 0 0; }
+.vid-setup { margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--ctl-r); background: var(--surface-2); }
+.vid-setup p, .vid-steps { margin: 0 0 10px; }
+.vid-steps { padding-left: 20px; }
+.vid-setup code { display: block; overflow-x: auto; padding: 8px 10px; border-radius: 8px; background: var(--surface); font: 13px var(--mono); user-select: all; }
+.vid-player { scroll-margin-top: 128px; }
+.vid-frame { aspect-ratio: 16 / 9; width: 100%; max-width: 960px; min-height: 200px; margin: 10px 0; border-radius: var(--ctl-r); overflow: hidden; background: #000; }
+.vid-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+.vid-closed { display: grid; place-items: center; height: 100%; margin: 0; padding: 20px; color: #fff; text-align: center; }
+.vid-marks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.vid-mark { max-width: 100%; text-align: left; }
+.vid-mark .num { color: var(--accent); font-weight: 600; }
+.vid-keep { align-items: flex-end; margin-top: 14px; }
+.vid-field { display: grid; gap: 4px; min-width: 0; }
+.vid-field:nth-child(2) { flex: 1 1 220px; }
+.vid-field input { width: 100%; height: var(--ctl-h); padding: 0 12px; font: 14px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: var(--ctl-r); }
+.vid-field:first-child input { width: 100px; }
+.vid-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 18px; }
+.vid-card { min-width: 0; }
+.vid-card h3 { margin: 8px 0 4px; font-size: 14.5px; line-height: 1.35; overflow-wrap: anywhere; }
+.vid-card .sub { margin: 0; }
+.vid-thumb { display: block; width: 100%; aspect-ratio: 16 / 9; padding: 0; border: 1px solid var(--border); border-radius: var(--ctl-r); overflow: hidden; background: var(--surface-2); cursor: pointer; }
+.vid-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.vid-by { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+.vid-by:hover { text-decoration: underline; }
+.vid-moments { margin: 8px 0 0; padding: 0; list-style: none; }
+.vid-moments li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
+.vid-moments li .btn { margin-left: auto; }

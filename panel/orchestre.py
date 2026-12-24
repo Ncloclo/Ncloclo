@@ -41,7 +41,6 @@ Sécurité :
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import threading
@@ -55,7 +54,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
 from trendguard import assimilation as asm
-from trendguard import cursus, documents, modeles, profil
+from trendguard import cursus, documents, modeles, profil, youtube
 from trendguard import market_watch as mw
 from trendguard.texte import fr, jour_heure
 
@@ -86,7 +85,6 @@ WEB_TIMEOUT = 8.0              # secondes par lecture du web
 WEB_CALLS_QUESTION = 6         # lectures du web par question, au plus
 WEB_CALLS_DAY = 300            # lectures du web par jour (Wikipédia, arXiv), au plus
 WIKI_READ = 5                  # pages de Wikipédia comparées (« ETF », « Bitcoin » en anglais : la 3e est la bonne)
-YOUTUBE_DAY = 50               # recherches YouTube par jour (quota gratuit de 100, partagé avec l'Atelier)
 ATTACH_WAIT = 600              # attente de la lecture d'une pièce jointe (audio, vidéo : Whisper)
 LOCAL_OUT_TOKENS = 600         # longueur de la réponse du modèle local (1 à 4 minutes sur ce PC)
 CLOUD_OUT_TOKENS = 1500        # longueur de la réponse d'une IA en ligne
@@ -176,8 +174,8 @@ L: Dict[str, Tuple[str, str]] = {
     "web_fail": ("Wikipédia ou arXiv ne répond pas : rien lu sur le web",
                  "Wikipedia or arXiv does not answer: nothing read from the web"),
     "web_ok": ("{n} source(s) : {titles} ({calls} lecture(s))", "{n} source(s): {titles} ({calls} read(s))"),
-    "yt_nokey": ("pas de clé YouTube (YOUTUBE_API_KEY dans .env)", "no YouTube key (YOUTUBE_API_KEY in .env)"),
-    "yt_cap": ("quota YouTube du jour atteint", "today's YouTube quota reached"),
+    "yt_nokey": ("pas de clé YouTube (page « Vidéos »)", "no YouTube key (Videos page)"),
+    "yt_cap": ("part du jour atteinte, le reste vous est gardé", "today's share is used up, the rest is kept for you"),
     "yt_fail": ("YouTube injoignable ou clé refusée", "YouTube unreachable or key refused"),
     "yt_none": ("aucune vidéo pertinente", "no relevant video"),
     "yt_ok": ("{n} vidéo(s) : {titles}", "{n} video(s): {titles}"),
@@ -557,11 +555,15 @@ class Orchestra:
 
     def __init__(self, ai: Any = None, library: Any = None, env: Optional[Dict[str, str]] = None,
                  fetch: Optional[Callable[[str, float], Any]] = None, demo: bool = False, sync: bool = False,
-                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time):
+                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.time,
+                 videos: Optional[youtube.Client] = None):
         self.ai = ai
         self.library = library
         self.env = env if env is not None else (getattr(ai, "env", None) or os.environ)
         self.fetch = fetch or _http_get
+        # Un seul compteur YouTube pour tout le bot ; des réglages donnés à part (essais) ont le leur.
+        own = self.env is not os.environ
+        self.videos = videos or youtube.Client("" if own else None, self.env if own else None)
         self.demo = demo
         self.sync = sync
         self.sleep = sleep
@@ -569,7 +571,7 @@ class Orchestra:
         self.jobs: Dict[str, Job] = {}
         self.lock = threading.Lock()
         self.slots = threading.BoundedSemaphore(RUNNING_MAX)
-        self._usage: Dict[str, Any] = {"day": "", "web": 0, "youtube": 0}
+        self._usage: Dict[str, Any] = {"day": "", "web": 0}
         self._tools: Tuple[float, Dict[str, bool]] = (0.0, {})
 
     # ---------- Demandes ----------
@@ -656,7 +658,7 @@ class Orchestra:
                 count = 0
         return {"demo": False, "ai_enabled": bool(self.ai is not None and getattr(self.ai, "enabled", False)),
                 "local": local, "cloud": cloud, "web": self._web_on(),
-                "youtube": bool((self.env.get("YOUTUBE_API_KEY") or "").strip()), "library": count,
+                "youtube": bool(self.videos.key()), "library": count,
                 "attach": self.library is not None, "tools": self._read_tools()}
 
     def _read_tools(self) -> Dict[str, bool]:
@@ -941,16 +943,15 @@ class Orchestra:
         return lambda title, text: (2 + max(closeness(aim, text, title) for aim in aims)
                                     if asm.relevant(f"{title} {text}", kw, 1) else 0)
 
-    def _take(self, kind: str, n: int, calls: List[int]) -> bool:
+    def _take(self, n: int, calls: List[int]) -> bool:
         """Réserve `n` lectures du web (plafonds de la question et du jour)."""
         day = datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%d")
         with self.lock:
             if self._usage["day"] != day:
-                self._usage = {"day": day, "web": 0, "youtube": 0}
-            cap = WEB_CALLS_DAY if kind == "web" else YOUTUBE_DAY
-            if calls[0] + n > WEB_CALLS_QUESTION or self._usage[kind] + n > cap:
+                self._usage = {"day": day, "web": 0}
+            if calls[0] + n > WEB_CALLS_QUESTION or self._usage["web"] + n > WEB_CALLS_DAY:
                 return False
-            self._usage[kind] += n
+            self._usage["web"] += n
             calls[0] += n
             return True
 
@@ -1003,12 +1004,12 @@ class Orchestra:
         sujet, dans son ordre, chacune avec sa note : la meilleure de son
         titre et de son titre anglais (« day trading » est « Spéculation sur
         séance »). None si Wikipédia n'a pas répondu."""
-        if not self._take("web", 2, calls):
+        if not self._take(2, calls):
             return []
         booked = iter((True, True))
 
         def read(url: str) -> Any:                    # une troisième lecture, si Wikipédia était trop occupée, se compte aussi
-            if not next(booked, False) and not self._take("web", 1, calls):
+            if not next(booked, False) and not self._take(1, calls):
                 raise RuntimeError("plafond de lectures du web atteint")
             return self.fetch(url, WEB_TIMEOUT)
         try:
@@ -1026,7 +1027,7 @@ class Orchestra:
         sujet ; None si arXiv n'a pas répondu."""
         from trendguard.bibliotheque import parse
         words = re.findall(r"[A-Za-z]{3,}", query)[:3]
-        if not words or not self._take("web", 1, calls):
+        if not words or not self._take(1, calls):
             return []
         try:
             papers = parse(self.fetch(asm.ARXIV + urllib.parse.urlencode(
@@ -1042,10 +1043,10 @@ class Orchestra:
 
     def _videos(self, job: Job) -> Tuple[List[Dict[str, Any]], str, str]:
         """Des vidéos YouTube sur le sujet (API officielle, avec votre clé) :
-        titre, chaîne et description seulement, aucune vidéo téléchargée."""
+        titre, chaîne et description seulement, aucune vidéo téléchargée ; le
+        lien mène au moment qui répond, si l'auteur l'a écrit."""
         sp = job.speak
-        key = (self.env.get("YOUTUBE_API_KEY") or "").strip()
-        if not key:
+        if not self.videos.key():
             return [], "saute", _l(sp, "yt_nokey")
         if not self._web_on():
             return [], "saute", _l(sp, "web_off")
@@ -1053,24 +1054,19 @@ class Orchestra:
         if not queries:
             return [], "vide", _l(sp, "no_terms")
         query, judge = queries[0][1 if sp == "en" else 0], self._judge(job, *queries[0])
-        if not self._take("youtube", 1, [0]):
-            return [], "saute", _l(sp, "yt_cap")
         try:
-            got = json.loads(self.fetch(asm.YOUTUBE + urllib.parse.urlencode(
-                {"part": "snippet", "type": "video", "maxResults": 3, "safeSearch": "strict",
-                 "relevanceLanguage": sp, "q": query, "key": key}), WEB_TIMEOUT))
-        except Exception:                             # jamais l'adresse ni l'erreur brute : elles portent la clé
-            return [], "echec", _l(sp, "yt_fail")
+            sheets = self.videos.search(query, who="rachelle", lang=sp, n=3)
+        except youtube.Unavailable as e:
+            return ([], "saute", _l(sp, "yt_cap")) if e.code == "part" else ([], "echec", _l(sp, "yt_fail"))
         pieces = []
-        for item in got.get("items") or []:
-            vid = str((item.get("id") or {}).get("videoId") or "")
-            sn = item.get("snippet") or {}
-            title = str(sn.get("title") or "")
-            if not asm.VIDEO_ID.fullmatch(vid) or not title or not judge(title, str(sn.get("description") or "")):
+        for v in sheets:
+            if not v["title"] or not judge(v["title"], v["text"]):
                 continue
-            pieces.append(_piece("video", "videos", f"YouTube : {title[:140]}",
-                                 f"{title} — {sn.get('channelTitle', '')} : {excerpt(sn.get('description', ''), 300)}",
-                                 "https://www.youtube.com/watch?v=" + vid))
+            mark = next(iter(youtube.matching(v["chapters"], query, 1)), None)
+            at = f" À {youtube.clock(mark['t'])} : {mark['label']}." if mark else ""
+            pieces.append(_piece("video", "videos", f"YouTube : {v['title'][:140]}",
+                                 f"{v['title']} — {v['channel']} : {excerpt(v['text'], 300)}{at}",
+                                 youtube.url(v["id"], mark["t"] if mark else 0)))
         if not pieces:
             return [], "vide", _l(sp, "yt_none")
         return pieces, "ok", _l(sp, "yt_ok", n=len(pieces), titles=", ".join(p["title"][10:60] for p in pieces))

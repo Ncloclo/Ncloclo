@@ -130,6 +130,8 @@ Internet, échoue (`tests/conftest.py`).
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
+| `youtube.py` | le seul client de YouTube (API officielle, votre clé) : liens, temps, moments écrits par l'auteur, compteur du jour partagé par la page, Rachelle et l'Atelier, données effacées après 30 jours |
+| `videos.py` | commande `videos` : saisie masquée de la clé, recherche, vos moments clés (data_videos/) |
 | `analyste_ia.py` | le prompt v1.2 (prompts/trendguard_v1_2.md) envoyé à l'IA activée : contexte rempli, outils contrôlés (autre IA, page de la liste blanche), mémoire écrite par l'IA vérifiée |
 | `bourses.py` | bourses du monde : 28 places (séances, indices, régulateurs, accès depuis votre pays), pages officielles du Nigeria, du Kenya, du Maroc et de la BVMAC lues après chaque séance (data_bourses/), règle mesurée sur chaque place |
 | `courtiers.py` | courtiers et plateformes : annuaire, cours des cryptos comparés entre plateformes (6 h), comptes de démonstration (MetaTrader 5, Alpaca papier, testnets CCXT ; réel refusé), plan miroir à blanc, adresses vérifiées à chaque requête |
@@ -233,6 +235,7 @@ Internet, échoue (`tests/conftest.py`).
 | `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
 | `dialogue.py` | conversation continue avec le modèle local : ce qu'il lit de chaque message, ses phrases vérifiées avant d'être montrées, l'arrêt, l'oubli |
 | `dialogue_calculs.py` | les calculs d'un message, faits par le code pour le modèle local |
+| `videos.py` | page Vidéos : recherche ou lien collé, moments, état ; la clé n'y est jamais envoyée ; la même page en démonstration |
 | `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |

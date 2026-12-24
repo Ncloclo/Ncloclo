@@ -76,6 +76,7 @@ from .market import INTERVALS, Market
 from .news import NewsHub
 from .orchestre import Orchestra
 from .security import SecurityCenter
+from .videos import VideoDesk, demo_desk
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
@@ -90,7 +91,7 @@ MAX_BODY = 32_000           # octets acceptés dans le corps d'une requête
 MAX_DISCARD = 1_000_000     # corps démesuré : lu sans être gardé jusqu'à 1 Mo, puis refusé
 STRATEGY_DAYS = 500         # bougies journalières de la règle du bot (graphique détaillé)
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-       "img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
+       "img-src 'self' data: https://i.ytimg.com; frame-src https://www.youtube-nocookie.com; connect-src 'self'; manifest-src 'self'; worker-src 'self'; "
        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 TYPES = {".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".html": "text/html; charset=utf-8", ".svg": "image/svg+xml",
@@ -142,7 +143,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                  demo: bool = False, password: str = "", loopback: bool = True,
                  lan_urls: Optional[List[str]] = None, news: Any = None,
                  assistant: Any = None, library: Any = None, editor: Any = None, runner: Any = None,
-                 advisor: Any = None, studies: Any = None):
+                 advisor: Any = None, studies: Any = None, videos: Any = None):
         self.g = gcfg
         self.data, self.market, self.control, self.hub = data, market, control, hub
         self.news = news
@@ -151,6 +152,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         self.runner = runner                                  # apprentissage continu, lancé par main()
         self.advisor = advisor                                # conseiller de l'Atelier
         self.studies = studies                                # agents d'étude de l'Atelier (trendguard/etude.py)
+        self.videos = videos or (demo_desk() if demo else VideoDesk())      # page « Vidéos » (YouTube, avec votre clé)
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -708,6 +710,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/exchanges": self.data.exchanges,
             "/api/analyste": self.data.analyste,
             "/api/sections": self.data.sections,
+            "/api/videos": self.videos.view,
             "/api/geo": self.data.geo,
             "/api/geo/locate": lambda: self.data.locate(q("lat"), q("lon")),
             "/api/payments": lambda: self.data.payments(q("country", "")),
@@ -739,6 +742,8 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/assistant/talk": lambda: self.assistant.steer(body),
             "/api/report/run": self._run_report,
             "/api/report/send": self._send_report,
+            "/api/videos/search": lambda: self.videos.search(body),
+            "/api/videos/moment": lambda: self.videos.moment(body),
             "/api/atelier/upload": lambda: self.atelier_upload(body),
             "/api/atelier/note": lambda: self.atelier_note(body),
             "/api/atelier/lesson": lambda: self.atelier_lesson(body),
@@ -783,6 +788,7 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/autostart": "START_STOP_BOT",
                 "/api/alerts/test": "TEST_ALERTS", "/api/report/run": "RUN_REPORT", "/api/report/send": "RUN_REPORT",
                 "/api/assistant/talk": "ANALYZE",
+                "/api/videos/search": "ANALYZE", "/api/videos/moment": "TEACH_BOT",
                 "/api/atelier/upload": "TEACH_BOT", "/api/atelier/note": "TEACH_BOT",
                 "/api/atelier/lesson": "TEACH_BOT", "/api/atelier/remove": "TEACH_BOT",
                 "/api/atelier/retry": "TEACH_BOT", "/api/atelier/cycle": "TEACH_BOT",

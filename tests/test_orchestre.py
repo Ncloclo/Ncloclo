@@ -22,7 +22,7 @@ from panel import orchestre as orc
 from panel import server as ps
 from panel import verificateur as ver
 from trendguard import assimilation as asm
-from trendguard import modele_local, modeles
+from trendguard import modele_local, modeles, youtube
 
 KEY = "k" * 20
 LOCAL_URL = "http://127.0.0.1:11434/v1/chat/completions"
@@ -605,3 +605,22 @@ def test_the_panel_follows_a_deep_answer(demo_server):
     assert code == 400 and "inconnue" in err["error"]
     assert "job" not in _send(demo_server + "/api/assistant", {"message": "Comment va le bot ?", "lang": "fr"})
     assert interface.command_class("GET", "/api/assistant/job") == "READ"
+
+
+def test_a_video_is_cited_at_the_moment_that_answers():
+    """Le lien mène au moment écrit par l'auteur ; la part du jour faite, le
+    reste des recherches est gardé au propriétaire."""
+    def get(url, _timeout, _headers):
+        if "/search?" in url:
+            return json.dumps({"items": [{"id": {"videoId": "dQw4w9WgXcQ"}}]}).encode()
+        return json.dumps({"items": [{"id": "dQw4w9WgXcQ", "snippet": {
+            "title": "Le stop suiveur en bourse", "channelTitle": "Cours",
+            "description": "Le stop suiveur expliqué.\n0:00 Début\n2:10 Le stop suiveur\n5:00 Fin"}}]}).encode()
+    videos = youtube.Client("", {youtube.KEY: "cle-d-essai"}, get)
+    orch = orc.Orchestra(env={}, fetch=Wiki({}), sync=True, videos=videos)
+    snap = _run(orch, "C'est quoi un stop suiveur ?", deep=True)
+    assert _steps(snap)["videos"]["state"] == "ok" and videos.left("rachelle") == 29
+    assert "watch?v=dQw4w9WgXcQ&t=130s" in json.dumps(snap)
+    videos._memory["quota"]["rachelle"] = youtube.SHARES["rachelle"]
+    snap = _run(orch, "C'est quoi un ETF ?", deep=True)
+    assert _steps(snap)["videos"]["state"] == "saute" and videos.left() == 70

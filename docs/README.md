@@ -75,6 +75,7 @@ d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat, 24/11/2026).
 | Document | Ce qu'on y trouve |
 | --- | --- |
 | [`SECTIONS.md`](SECTIONS.md) | vos sections : tous les marchés au même titre, votre choix, la somme minimale selon le nombre de marchés, où acheter chacun |
+| [`VIDEOS.md`](VIDEOS.md) | vidéos YouTube dans le panneau : votre clé, chercher, lire au bon moment, vos moments clés, les limites de YouTube |
 | [`ANALYSTE.md`](ANALYSTE.md) | l'analyste des matières premières : le prompt système v1.2, sans IA puis avec une IA |
 | [`BOURSES.md`](BOURSES.md) | bourses du monde : séances, indices, régulateurs, pages officielles lues, règle mesurée sur chaque place |
 | [`BRVM.md`](BRVM.md) | la BRVM (Abidjan) : ce que le bot lit, garde et en fait |

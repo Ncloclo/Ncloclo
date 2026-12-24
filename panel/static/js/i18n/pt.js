@@ -190,6 +190,7 @@ export default {
   "Vérifiez le nom du bénéficiaire avant de confirmer un envoi : un paiement mobile envoyé ne se rattrape pas.": "Verifique o nome do destinatário antes de confirmar um envio: um pagamento móvel enviado não pode ser recuperado.",
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "Prefira os serviços autorizados no seu país e os seus aplicativos oficiais; compare as taxas (câmbio, saque, envio) antes de enviar.",
   "Analyste": "Analista",
+  "Vidéos": "Vídeos",
   "Analyste des matières premières": "Analista de matérias-primas",
   "Atelier": "Oficina",
 };

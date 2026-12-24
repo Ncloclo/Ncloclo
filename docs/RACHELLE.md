@@ -72,7 +72,7 @@ Le **répartiteur** décide s'il faut approfondir :
 | Votre bibliothèque | les passages de l'Atelier (vos documents, et ce que le bot a appris) qui parlent du sujet de la question |
 | Actualités | les articles chargés par le panneau qui parlent du sujet |
 | Web | Wikipédia en français, puis en anglais si aucune page française n'est celle du sujet ; arXiv pour une notion de finance quantitative. Un site qui ne répond pas est nommé, jamais présenté comme « rien de pertinent » |
-| Vidéos | YouTube : titre, chaîne et description, avec votre clé `YOUTUBE_API_KEY` ; aucune vidéo téléchargée |
+| Vidéos | YouTube : titre, chaîne et description, avec votre clé `YOUTUBE_API_KEY` ([VIDEOS.md](VIDEOS.md)) ; le lien mène au moment qui répond, si l'auteur l'a écrit ; 30 recherches par jour au plus, aucune vidéo téléchargée |
 | Pièces jointes | vos fichiers (📎), lus sur ce PC : texte, PDF, OCR, vision locale, Whisper pour l'audio et la vidéo |
 | IA locale et IA en ligne | chacune reçoit le même dossier (question, conversation récente, faits du bot, sources numérotées [n]) |
 | Vérificateur | relit chaque phrase de chaque IA |

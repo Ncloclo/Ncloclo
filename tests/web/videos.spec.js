@@ -16,7 +16,7 @@ async function visit(page) {
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route((u) => !LOCAL.test(u.href), (route) => {
-    seen.push(route.request().url());
+    if (/google|youtu|ytimg/.test(route.request().url())) seen.push(route.request().url());   // un antivirus peut ajouter les siennes
     return route.request().resourceType() === "document" ? route.fulfill({ contentType: "text/html", body: "<p>lecteur</p>" }) : route.abort();
   });
   await page.goto(BASE + "/#videos");
@@ -72,8 +72,9 @@ test("Vidéos : lien collé, vidéo que YouTube garde chez lui, rien trouvé", a
   await expect(page.locator(".vid-status")).toContainText("Aucune vidéo trouvée");
 });
 
+test.describe("appareil au Ghana", () => {
+test.use({ locale: "en-GH", timezoneId: "Africa/Accra" });
 test("Vidéos : téléphone et anglais", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("tg:lang", "en"));
   await page.setViewportSize({ width: 360, height: 740 });
   await visit(page);
   await search(page, "stop");
@@ -93,4 +94,5 @@ test("Vidéos : téléphone et anglais", async ({ page }) => {
     return out;
   });
   expect(french).toEqual([]);
+});
 });
