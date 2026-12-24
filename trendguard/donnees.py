@@ -747,7 +747,10 @@ class _Tx:
 
 
 def describe(v: Dict[str, Any]) -> str:
-    """Le bilan de `verify`, en clair."""
+    """Le bilan de `verify`, en clair ; sans schéma (journal illisible, ou
+    pas encore créé), rien n'a été compté ni vérifié."""
+    if not v["schema"]:
+        return " ; ".join(v["problems"]) or "aucun journal encore"
     c = v["counts"]
     text = (f"schéma v{v['schema']} ; {c['fin_decisions']} décision(s), {c['fin_risk_checks']} contrôle(s) du "
             f"risque, {c['fin_orders']} ordre(s), {c['fin_trades']} trade(s)")

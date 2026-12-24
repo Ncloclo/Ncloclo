@@ -43,7 +43,7 @@ from .cognitif import (
     trace,
     uncertainty,
 )
-from .systeme import Deps, power_source, read_state
+from .systeme import RESTORE, Deps, power_source, read_state
 from .texte import fr, jour, jour_heure
 
 GOAL = "analyse et diagnostic expert du bot, de sa stratégie et de son PC"
@@ -58,6 +58,7 @@ def path_for(gcfg: Any) -> str:
 # ---------- Outils (lecture seule) ----------
 
 def t_state(ctx: Dict[str, Any]) -> Dict[str, Any]:
+    """L'état du bot ; illisible, la tâche échoue et le diagnostic le dit."""
     return read_state(ctx["gcfg"].db_file)
 
 
@@ -235,6 +236,9 @@ def findings(runs: Dict[str, TaskRun], checks: List[Check], gcfg: Any) -> Tuple[
     out: List[Finding] = []
     block: List[Proposal] = []
     st = r.get("etat") or {}
+    lost = runs.get("etat")
+    if lost is not None and lost.state.state == "FAILED":
+        out.append(Finding("État du bot", "critique", lost.error, "etat", RESTORE))
     if st:
         eq, start = st.get("last_equity"), st.get("start_equity")
         perf = f" ({fr((float(eq) / float(start) - 1) * 100, '+.1f')} % depuis le départ)" if eq and start else ""

@@ -28,7 +28,7 @@ import time
 import webbrowser
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
@@ -59,6 +59,7 @@ from trendguard import market_watch as mw
 from trendguard import trend_strategy as ts
 from trendguard.commun import strict_json
 from trendguard.config import BadSettings
+from trendguard.systeme import UnreadableState, known_state
 from trendguard.texte import fr
 
 from . import interface
@@ -206,10 +207,25 @@ class PanelApp(SecurityCenter, AtelierRoutes):
 
     # ---------- Données ----------
 
+    def settings_view(self) -> Dict[str, Any]:
+        """Ce que les réglages disent du bot (mode, univers, limites, règle en
+        vigueur, autonomie) : connu même quand son état ne se lit pas."""
+        p, in_force = self.g.params, evolution.params_for(self.g)
+        return {
+            "mode": self.g.run_mode, "demo": self.demo,
+            "testnet": bool(self.g.binance_testnet and self.g.run_mode == "live"),
+            "kill_resume_days": getattr(self.g, "kill_resume_days", 0), "max_positions": p.max_positions,
+            "risk_pct": p.risk_pct * 100, "max_total_risk_pct": p.max_total_risk * 100,
+            "dd_throttle": [list(x) for x in p.dd_throttle], "kill_drawdown_pct": self.g.kill_drawdown * 100,
+            "universe": [b.lower() for b in self.g.universe],
+            # Réglages de la stratégie en vigueur (l'évolution a pu les changer).
+            "rules": {k: getattr(in_force, k) for k in evolution.SPACE},
+            "autonomy": self.control.autonomy(), "lan_urls": self.lan_urls, "password": bool(self.password)}
+
     def status(self) -> Dict[str, Any]:
-        """État du bot pour le panneau (relu toutes les 5 s) : capital et baisse,
-        régime, prochaine décision, risque, positions, vetos, alertes,
-        disponibilité, évolution, apprentissage et autonomie."""
+        """État du bot pour le panneau (relu toutes les 5 s) : ses réglages,
+        capital et baisse, régime, prochaine décision, risque, positions,
+        vetos, alertes, disponibilité, évolution et apprentissage."""
         st = self.data.state()
         now = datetime.now(timezone.utc)
         nxt = datetime.combine(now.date(), datetime.min.time(), tzinfo=timezone.utc) \
@@ -221,18 +237,14 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         if pts:
             eq = pts[-1]["v"]
         last_cycle = st.get("last_cycle_ts")
-        p, in_force = self.g.params, evolution.params_for(self.g)
         return {
-            "mode": self.g.run_mode, "demo": self.demo,
-            "testnet": bool(self.g.binance_testnet and self.g.run_mode == "live"),
-            "state": self.control.state(),
+            **self.settings_view(), "state": self.control.state(),
             "equity": eq, "start_equity": start, "peak": shown_peak(eq, peak), "started_at": st.get("started_at"),
             # Capital dans votre monnaie et retrait complet (trendguard/devise.py).
             "devise": st.get("devise"),
             "drawdown_pct": drawdown_pct(eq, peak),
             "halted": bool(st.get("halted")), "halt_reason": st.get("halt_reason"),
             "resume_note": st.get("resume_note") if st.get("halted") else None,
-            "kill_resume_days": getattr(self.g, "kill_resume_days", 0),
             "regime_bull": st.get("last_regime_bull"), "risk_mult": st.get("risk_mult", 1.0),
             "regime_detail": st.get("regime_detail") or {}, "garde": st.get("garde") or {},
             "risque_jour": st.get("risque_jour") or {},
@@ -245,24 +257,16 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                           if k in ("mode", "active", "universe")},
             "next_decision_s": int((nxt - now).total_seconds()),
             "last_cycle_age_s": int(time.time() - float(last_cycle)) if last_cycle else None,
-            "positions": len(self.data.holdings(st)), "max_positions": p.max_positions,
-            "risk_pct": p.risk_pct * 100, "max_total_risk_pct": p.max_total_risk * 100,
+            "positions": len(self.data.holdings(st)),
             # Risque par achat de la dernière décision : palier de risque,
             # profil prudent et reprise en douceur compris.
-            "risk_now_pct": p.risk_pct * float(st.get("risk_mult", 1.0) or 1.0) * 100,
-            "dd_throttle": [list(x) for x in p.dd_throttle],
-            "kill_drawdown_pct": self.g.kill_drawdown * 100,
-            "universe": [b.lower() for b in self.g.universe],
+            "risk_now_pct": self.g.params.risk_pct * float(st.get("risk_mult", 1.0) or 1.0) * 100,
             "vetoes": [dict(v, asset=a) for a, v in sorted((st.get("vetoes") or {}).items())],
             "watch": st.get("last_watch"),
             "alerts": self._alert_channels(st),
             "uptime": uptime.summary(st.get("uptime"), last_cycle, st.get("stopped_at")),
             "evolution": evolution.summary(self.g),
             "learning": learning.summary(st.get("learning")),
-            # Réglages de la stratégie en vigueur (l'évolution a pu les changer).
-            "rules": {k: getattr(in_force, k) for k in evolution.SPACE},
-            "autonomy": self.control.autonomy(),
-            "lan_urls": self.lan_urls, "password": bool(self.password),
             "server_time": now.isoformat(),
         }
 
@@ -338,8 +342,8 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         du jour, détenues) pour relier chaque article au portefeuille."""
         snap = self.news.snapshot() if self.news is not None else {
             "items": [], "sources": [], "markets": {}, "loading": False, "updated": None}
-        st = self.data.state()
-        held = sorted(h["asset"] for h in self.data.holdings(st))
+        st, _lost = known_state(self.data.state)       # les actualités se lisent aussi sans lui
+        held = sorted(h["asset"] for h in self.data.holdings(st)) if st is not None else []
         universe = [b.lower() for b in self.g.universe]
         try:
             tick, _stale = self.market.tickers(universe)
@@ -356,30 +360,46 @@ class PanelApp(SecurityCenter, AtelierRoutes):
     def assistant_context(self) -> Dict[str, Any]:
         """Données PUBLIQUES transmises à l'assistant : aucune clé, aucun
         mot de passe, rien du fichier .env. `rachelle` : les IA que son
-        orchestre peut consulter, avec leur état mesuré."""
-        brokers, st, rep = self.data.brokers(), self.data.state(), self.report_view()
-        models = modeles.status(path=modeles.ledger_path(getattr(self.g, "watch_db", "")))
+        orchestre peut consulter, avec leur état mesuré. Une donnée qui ne se
+        lit pas manque seule, avec sa cause (`illisible` ; « state » : l'état
+        du bot, dont FROM_STATE dépend) ; elle rendait Rachelle muette sur
+        tout (23/12/2026)."""
+        known, lost = known_state(self.data.state)
+        st, unread = known or {}, {"state": lost.told} if lost else {}
         orchestra = getattr(self.assistant, "orchestra", None)
-        return {"status": self.status(), "news": self.news_view(), "bourses": self.data.exchanges(),
-                "assets": self.assets()["assets"], "trades": self.data.trades(st)[:200],
-                "btc_since": self.btc_since(st),
-                "rachelle": orchestra.describe(models) if orchestra is not None else {},
-                "analyste": self.data.analyste(),
-                "courtiers": {"accounts": brokers.get("accounts"), "prices": brokers.get("prices")},
-                "reasoning": self.data.reasoning(), "positions": self.data.positions(),
-                "anticipation": self.anticipation_view(), "security": self.security_view(),
-                "report": rep,
-                "expert": autonomy.read_json(expert.path_for(self.g)) if expert.path_for(self.g) else {},
-                "modeles": models,
-                "chantiers": chantiers.summary(self.g, st),
-                "acceptation": acceptation.evaluate(self.g, st),
-                **{k: st.get(k) or {} for k in self.TOLD_AS_IS},
-                "porte": {k: v for k, v in (st.get("porte") or {}).items() if k != "keys"},
-                **self.sentences(st),
-                **{key: self.report_line(label, rep) for key, label in self.TOLD_BY_REPORT.items()},
-                "deploiement": {"text": deploiement.describe(self.g), "stage": deploiement.current(self.g),
-                                "quality": deploiement.describe_quality(st.get("qualite_execution"))}}
+        out: Dict[str, Any] = {k: st.get(k) or {} for k in self.TOLD_AS_IS}
+        out["porte"] = {k: v for k, v in (st.get("porte") or {}).items() if k != "keys"}
+        if known is not None:
+            out.update(self.sentences(st))
+        reads: Dict[str, Callable[[], Any]] = {
+            "status": self.status if known is not None else self.settings_view,
+            "news": self.news_view, "bourses": self.data.exchanges,
+            "assets": lambda: self.assets()["assets"], "trades": lambda: self.data.trades(st)[:200],
+            "btc_since": lambda: self.btc_since(st), "analyste": self.data.analyste,
+            "courtiers": lambda: {k: v for k, v in self.data.brokers().items() if k in ("accounts", "prices")},
+            "reasoning": self.data.reasoning, "positions": self.data.positions,
+            "anticipation": self.anticipation_view, "security": self.security_view, "report": self.report_view,
+            "expert": lambda: autonomy.read_json(expert.path_for(self.g)) if expert.path_for(self.g) else {},
+            "modeles": lambda: modeles.status(path=modeles.ledger_path(getattr(self.g, "watch_db", ""))),
+            "rachelle": lambda: orchestra.describe(out.get("modeles") or []) if orchestra is not None else {},
+            "chantiers": lambda: chantiers.summary(self.g, st),
+            "acceptation": lambda: acceptation.evaluate(self.g, st),
+            "deploiement": lambda: {"text": deploiement.describe(self.g), "stage": deploiement.current(self.g),
+                                    "quality": deploiement.describe_quality(st.get("qualite_execution"))}}
+        for key, read in reads.items():
+            if known is None and key in self.FROM_STATE:
+                continue
+            try:
+                out[key] = read()
+            except Exception as e:                    # Rachelle le dit dans sa réponse
+                unread[key] = mw.site_error(e)
+        rep = out.get("report") or {}
+        out.update({key: self.report_line(label, rep) for key, label in self.TOLD_BY_REPORT.items()})
+        return dict(out, illisible=unread)
 
+    # Ce qui se tire de l'état du bot : illisible, rien de cela n'est donné.
+    FROM_STATE = {"assets", "trades", "btc_since", "reasoning", "positions", "anticipation", "chantiers",
+                  "acceptation", "deploiement"}
     # Ce que l'assistante reçoit de l'état du bot tel quel, puis ce qu'elle
     # lit dans le dernier rapport (le panneau ne relance ni simulation ni
     # lecture des caches).
@@ -510,7 +530,8 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                                  message_en=body.get("message_en"), files=[str(f)[:40] for f in files[:5]],
                                  deep=body.get("deep") is True)
         if isinstance(r, dict) and r.get("answer") and not r.get("refused"):
-            r["why"] = interface.why(r, self.data.state(), lang=lang)   # « Pourquoi ? » : d'où vient la réponse
+            st, _lost = known_state(self.data.state)
+            r["why"] = interface.why(r, st or {}, lang=lang)   # « Pourquoi ? » : d'où vient la réponse
         return 200, r
 
     def candles(self, asset: str, interval: str, limit: int, levels: bool = False) -> Dict[str, Any]:
@@ -735,10 +756,12 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                 if not d.allowed:
                     return 403, {"error": "action refusée : " + " ; ".join(d.reasons)}
             return 200, route()
+        except UnreadableState as e:                     # la base du bot : la panne, et quoi faire
+            return 503, {"error": e.told}
         except ValueError as e:
             return 400, {"error": str(e)}
         except Exception as e:
-            return 502, {"error": f"{type(e).__name__} : {str(e)[:200]}"}
+            return 502, {"error": mw.site_error(e)}
 
 
 # Chaque action du panneau et son droit (autorisation.py) : une route sans

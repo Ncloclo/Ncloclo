@@ -5,6 +5,7 @@ Partie du bot TrendGuard (paquet trendguard, point d'entrée : trendguard_bot.py
 from __future__ import annotations
 
 import argparse
+import contextlib
 import ctypes
 import dataclasses
 import importlib
@@ -21,7 +22,7 @@ import ccxt
 
 import v29
 
-from . import alerts, autonomy, chantiers, devise, evolution, porte, reglages, suivi
+from . import alerts, autonomy, chantiers, devise, evolution, porte, reglages, sauvegarde, suivi
 from . import bot as _bot
 from . import diagnostics as dg
 from . import trend_strategy as ts
@@ -40,6 +41,7 @@ from .config import (
 from .journal import silent_logger
 from .replay import replay
 from .report_security import KEY_RENEW_DAYS, key_rights
+from .systeme import UnreadableState, own_base
 from .texte import fr, fr_plain, jour, prix, quantite
 
 
@@ -591,13 +593,10 @@ def health_check(gcfg: GuardConfig, max_age_sec: int) -> int:
     """0 si le dernier cycle réussi date de moins de `max_age_sec` et que
     l'arrêt d'urgence n'est pas déclenché ; 1 sinon (contrôle de santé Docker)."""
     try:
-        store = v29.Store(gcfg.db_file, logging.getLogger("trendguard.health"))
-        try:
+        with own_base(), contextlib.closing(v29.Store(gcfg.db_file, logging.getLogger("trendguard.health"))) as store:
             state = store.get_kv(TrendGuardBot.STATE_KEY) or {}
-        finally:
-            store.close()
     except Exception as e:
-        print(f"KO : base illisible ({e})")
+        print(f"KO : base illisible ({e.why if isinstance(e, UnreadableState) else e})")
         return 1
     last = state.get("last_cycle_ts")
     if not last:
@@ -646,8 +645,7 @@ def diagnose_findings(gcfg: GuardConfig, exchange: Any = None, now: Optional[dat
     state: Dict[str, Any] = {}
     holdings: List[Dict[str, Any]] = []
     if gcfg.db_file != ":memory:" and os.path.exists(gcfg.db_file):
-        store = v29.Store(gcfg.db_file, quiet)
-        try:
+        with own_base(), contextlib.closing(v29.Store(gcfg.db_file, quiet)) as store:
             state = store.get_kv(TrendGuardBot.STATE_KEY) or {}
             if gcfg.run_mode == "live":
                 for base in gcfg.universe:
@@ -658,8 +656,6 @@ def diagnose_findings(gcfg: GuardConfig, exchange: Any = None, now: Optional[dat
                                          "entry": p.buy_price,
                                          "stop": p.soft_stop or p.sl_price,
                                          "risk_quote": p.risk_quote_initial})
-        finally:
-            store.close()
     if gcfg.run_mode == "paper" and "paper" in state:
         holdings = [{"asset": a, "qty": h["qty"], "entry": h["entry"],
                      "stop": h["stop"], "risk_quote": h["risk_quote"]}
@@ -765,7 +761,8 @@ def _parser() -> argparse.ArgumentParser:
                                     "health", "replay", "set-secret",
                                     "set-keys", "verify", "diagnose", "panel",
                                     "supervise", "stop", "autostart",
-                                    "set-panel-password", "mode-sur", "journal"])
+                                    "set-panel-password", "mode-sur", "journal",
+                                    "restaurer-base"])
     ap.add_argument("action", nargs="?", default="status", choices=["on", "off", "status"],
                     help="(autostart, mode-sur) on = activer, off = désactiver, status = état")
     ap.add_argument("--out", default=None, help="(diagnose) fichier du rapport")
@@ -836,8 +833,9 @@ def _status(gcfg: GuardConfig, resume: bool) -> int:
                   f"(Docker : docker compose stop && docker compose run --rm "
                   f"trendguard resume && docker compose start).")
             return 1
-    store = v29.Store(gcfg.db_file, logging.getLogger("trendguard.cli"))
-    state = store.get_kv(TrendGuardBot.STATE_KEY) or {}
+    with own_base():
+        store = v29.Store(gcfg.db_file, logging.getLogger("trendguard.cli"))
+        state = store.get_kv(TrendGuardBot.STATE_KEY) or {}
     if resume:
         state["halted"] = False
         state["halt_reason"] = None
@@ -878,7 +876,8 @@ def _run(gcfg: GuardConfig, once: bool) -> int:
             raise
         print(f"{e}\n")
         return suivi.show(gcfg.log_file)
-    bot = _build(gcfg)
+    with own_base():
+        bot = _build(gcfg)
     awake: Optional[autonomy.KeepAwake] = None
     try:
         bot.logger.info(f"TrendGuard — {gcfg.run_mode.upper()}"
@@ -889,8 +888,19 @@ def _run(gcfg: GuardConfig, once: bool) -> int:
             bot.logger.warning(f"[RÉGLAGES] {p}")
         signal.signal(signal.SIGINT, _bot._stop)
         signal.signal(signal.SIGTERM, _bot._stop)
+
+        def boot() -> bool:
+            """Démarrage du bot ; une base qui ne se lit pas est dite dans son
+            journal, et rien ne démarre."""
+            try:
+                with own_base():
+                    return bot.boot()
+            except UnreadableState as e:
+                bot.logger.critical(f"[BASE] {e.told}")
+                raise
+
         if once:
-            if not bot.boot():
+            if not boot():
                 print("❌ Démarrage impossible (réseau / exchange) : voir le log.",
                       file=sys.stderr)
                 return 1
@@ -905,7 +915,7 @@ def _run(gcfg: GuardConfig, once: bool) -> int:
             awake.start()
         bot._touch_alive(force=True)
         delay = 30
-        while _bot._running and not bot.stop_requested() and not bot.boot():
+        while _bot._running and not bot.stop_requested() and not boot():
             bot.logger.warning(f"[BOOT] nouvelle tentative dans {delay} s")
             _bot._sleep(delay, bot.waiting)
             delay = min(delay * 2, 600)
@@ -921,23 +931,22 @@ def _run(gcfg: GuardConfig, once: bool) -> int:
         v29.release_locks(locks)
 
 
-def _refuse(problem: str, command: str) -> int:
-    """Un réglage illisible ou interdit : rien ne démarre, et c'est dit. Dans
-    la console ; sans console (lancé avec Windows), dans le journal du bot et,
-    pour le panneau que l'on vient d'ouvrir, dans une fenêtre."""
-    text = f"Configuration invalide : {problem}"
+def _refuse(text: str, command: str, tag: str, advice: str) -> int:
+    """Un réglage illisible ou interdit, une base que le bot ne peut pas lire :
+    rien ne démarre, et c'est dit. Dans la console ; sans console (lancé avec
+    Windows), dans le journal du bot et, pour le panneau que l'on vient
+    d'ouvrir, dans une fenêtre."""
     if sys.stderr is not None:
         print(text, file=sys.stderr)
         return 2
     mode = "live" if v29._env_s("RUN_MODE", "").lower() == "live" else "paper"
     try:
         with open(os.path.join(v29.FILES_DIR, f"trendguard_{mode}.log"), "a", encoding="utf-8") as fh:
-            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},000 [CRITICAL] [RÉGLAGES] {text}\n")
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},000 [CRITICAL] [{tag}] {text}\n")
     except OSError:                          # journal illisible : reste la fenêtre
         pass
     if command == "panel" and os.name == "nt":
-        ctypes.windll.user32.MessageBoxW(None, f"{text}\n\nCorrigez-le dans le fichier .env, puis rouvrez le panneau.",
-                                         "TrendGuard", 0x30)
+        ctypes.windll.user32.MessageBoxW(None, f"{text}\n\n{advice}", "TrendGuard", 0x30)
     return 2
 
 
@@ -945,10 +954,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     """Point d'entrée de `python trendguard_bot.py <commande>`."""
     v29.ensure_utf8_stdio()
     argv = sys.argv[1:] if argv is None else list(argv)
+    command = argv[0] if argv else "run"
     try:
         return _command(argv)
     except BadSettings as e:
-        return _refuse(str(e), argv[0] if argv else "run")
+        return _refuse(f"Configuration invalide : {e}", command, "RÉGLAGES",
+                       "Corrigez-le dans le fichier .env, puis rouvrez le panneau.")
+    except UnreadableState as e:
+        return _refuse(e.told, command, "BASE", "")
 
 
 def _command(argv: List[str]) -> int:
@@ -980,6 +993,7 @@ def _command(argv: List[str]) -> int:
         "resume": lambda: _status(gcfg, resume=True),
         "mode-sur": lambda: porte.cmd_safe_mode(gcfg, args.action, v29._utcnow()),
         "journal": lambda: suivi.show(gcfg.log_file, args.lignes),
+        "restaurer-base": lambda: sauvegarde.restore(gcfg, v29._utcnow()),
     }
     if args.cmd in commands:
         return commands[args.cmd]()

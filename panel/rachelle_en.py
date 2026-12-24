@@ -40,6 +40,15 @@ SCOPE = ("I can help you with the bot's goals, crypto and financial markets, tra
          "your phone, payments in your country, using the panel and your access.")
 NOT_UNDERSTOOD = "I'm sorry, I didn't quite understand your question. " + SCOPE + " Here are a few ideas:"
 LISTENING = "I'm listening: what would you like to know?"
+UNREAD = "⚠️ Part of my data cannot be read right now ({what}): my answer may be incomplete."
+LOST = ("I can't tell you right now: part of my data cannot be read ({what}), and I would rather say so than give you "
+        "a wrong figure.")
+DATA_NAMES = {
+    "state": "bot state", "status": "bot state", "news": "news and markets", "bourses": "world stock exchanges",
+    "assets": "crypto prices", "trades": "closed trades", "btc_since": "bitcoin price", "analyste": "commodities analyst",
+    "courtiers": "brokers", "reasoning": "reasoning of the day", "positions": "positions", "anticipation": "anticipation",
+    "security": "security centre", "report": "daily report", "expert": "expert diagnosis", "modeles": "AI models",
+    "rachelle": "my agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
 FRENCH_ONLY = "(I can only explain this topic in French for now.)"
 OPENERS = ("With pleasure!", "Of course!", "Very good question!", "Gladly!")
 CLOSERS = ("Don't hesitate if you have another question.", "I remain at your disposal.",
@@ -434,9 +443,10 @@ def a_alerts(ctx: Dict[str, Any]) -> str:
 
 def a_autonomy(ctx: Dict[str, Any]) -> str:
     au = (ctx.get("status") or {}).get("autonomy") or {}
-    auto = "on" if au.get("autostart") else "off"
-    return ("**Autonomy**: AUTO starts a supervisor that restarts the bot if it crashes or freezes. Starting with "
-            f"the computer is {auto} (Settings ▸ Autonomy). The PC does not go to sleep by itself while the bot "
+    auto = (f"Starting with the computer is {'on' if au['autostart'] else 'off'} (Settings ▸ Autonomy). "
+            if "autostart" in au else "")
+    return ("**Autonomy**: AUTO starts a supervisor that restarts the bot if it crashes or freezes. "
+            f"{auto}The PC does not go to sleep by itself while the bot "
             "runs. STOP is respected: no restart, even after a reboot, until the next AUTO.")
 
 
@@ -482,8 +492,8 @@ def a_selection(ctx: Dict[str, Any]) -> str:
             "a bull market. It is the default, recommended setting.\n"
             "- Manual selection: at first, the 10 most profitable cryptos over 2 years are ticked; tick or untick "
             "the others (as long as none is ticked, the bot buys nothing).\n"
-            "- A held crypto that leaves the selection stays managed until it is sold.\n"
-            f"Currently: {mode}, {n} buyable crypto(s) out of {total}.")
+            "- A held crypto that leaves the selection stays managed until it is sold."
+            + (f"\nCurrently: {mode}, {n} buyable crypto(s) out of {total}." if sel else ""))
 
 
 def a_watch(ctx: Dict[str, Any]) -> str:

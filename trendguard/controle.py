@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import glob
 import hashlib
 import os
 import pathlib
@@ -46,7 +45,7 @@ from . import (
     politique,
     porte,
     porte_examen,
-    report_security,
+    sauvegarde,
     systeme,
     uptime,
 )
@@ -131,9 +130,14 @@ RUNBOOKS: Dict[str, Dict[str, Any]] = {
         "Gardez le fichier tel quel et signalez-le ; la sauvegarde de la nuit garde la version précédente."),
         "reversible": True},
     "RB-SAUVEGARDE": {"title": "Sauvegarde manquante ou abîmée", "service": "sauvegarde", "steps": (
-        "Vérifiez la place sur le disque.", "Relancez le rapport : python trendguard_bot.py rapport maintenant.",
-        "Restauration : arrêtez le bot, copiez la dernière sauvegarde saine du dossier sauvegardes à la place "
-        "de la base, relancez."), "reversible": True},
+        "Vérifiez la place sur le disque.", "Relancez le rapport : python trendguard_bot.py rapport maintenant."),
+        "reversible": True},
+    "RB-BASE": {"title": "Base du bot abîmée", "service": "base", "steps": (
+        "Arrêtez le bot : python trendguard_bot.py stop.",
+        "Remettez la dernière sauvegarde : python trendguard_bot.py restaurer-base (l'ancienne base est gardée "
+        "à côté ; ne copiez jamais un fichier à sa place à la main).",
+        "Relancez le bot (bouton AUTO du panneau) : ce qu'il a fait depuis la sauvegarde n'y est plus."),
+        "reversible": True},
     "RB-BINANCE": {"title": "Binance ou Internet indisponible", "service": "binance", "steps": (
         "Les achats sont différés, les protections restent posées chez Binance.",
         "Rien à faire : le bot réessaie seul ; vérifiez la connexion si cela dure plus d'une heure."),
@@ -175,7 +179,7 @@ RUNBOOKS: Dict[str, Dict[str, Any]] = {
         "reversible": True},
 }
 SERVICE_RUNBOOK = {"bot": "RB-BOT-ARRETE", "superviseur": "RB-BOT-ARRETE", "urgence": "RB-ARRET-URGENCE",
-                   "audit": "RB-AUDIT-ABIME", "journal": "RB-AUDIT-ABIME", "base": "RB-AUDIT-ABIME",
+                   "audit": "RB-AUDIT-ABIME", "journal": "RB-AUDIT-ABIME", "base": "RB-BASE",
                    "sauvegarde": "RB-SAUVEGARDE", "binance": "RB-BINANCE", "internet": "RB-BINANCE",
                    "donnees": "RB-DONNEES", "alertes": "RB-ALERTES", "pc": "RB-DISQUE", "porte": "RB-PORTE",
                    "risque": "RB-RISQUE", "panneau": "RB-PANNEAU", "rapport": "RB-RAPPORT",
@@ -216,23 +220,13 @@ def _panel_up(port: int) -> bool:
         return False
 
 
-def backups(gcfg: Any) -> List[str]:
-    """Sauvegardes de la base du bot, de la plus ancienne à la plus récente."""
-    lock = getattr(gcfg, "lock_file", "") or ""
-    base = autonomy.sidecar(lock, "") if lock else ""
-    folder = os.path.join(os.path.dirname(base) if base else v29.FILES_DIR, "sauvegardes")
-    db = getattr(gcfg, "db_file", "") or ""
-    stem = os.path.splitext(os.path.basename(db))[0] if db and db != ":memory:" else ""
-    return sorted(glob.glob(os.path.join(folder, f"{stem}-????-??-??.db"))) if stem else []
-
-
 def recovery(gcfg: Any, now: float,
-             restore: Optional[Callable[[str], str]] = report_security.restore_test) -> Dict[str, Any]:
+             restore: Optional[Callable[[str], str]] = sauvegarde.restore_test) -> Dict[str, Any]:
     """Reprise après sinistre (§25-26) : RPO (âge de la dernière sauvegarde)
     et RTO mesuré (temps pour rouvrir la dernière sauvegarde, relire l'état et
     vérifier son journal financier, en lecture seule ; sans `restore`, l'âge
     seulement)."""
-    files = backups(gcfg)
+    files = sauvegarde.backups(gcfg)
     if not files:
         return {"count": 0, "rpo_h": None, "rto_s": None, "restore": "aucune sauvegarde", "ok": None}
     last = files[-1]
@@ -356,10 +350,11 @@ def _health_journal(gcfg: Any) -> Tuple[Dict[str, Any], Dict[str, Any]]:
             v = j.verify()
         finally:
             j.close()
-        journal = _h("HEALTHY" if v["ok"] else "DOWN", donnees.describe(v), True, v["ok"], v["ok"])
+        journal = (_h("HEALTHY" if v["ok"] else "DOWN", donnees.describe(v), True, v["ok"], v["ok"]) if v["schema"]
+                   else _h("UNKNOWN", "journal financier absent"))
     except Exception as e:               # illisible : jamais une réussite
         journal = _h("DOWN", f"illisible ({type(e).__name__})", False, False, False)
-    db = report_security.check_database(path)
+    db = sauvegarde.check_database(path)
     return journal, _h({True: "HEALTHY", False: "DOWN"}.get(db["ok"], "UNKNOWN"), db["detail"], True, db["ok"], db["ok"])
 
 
@@ -741,7 +736,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None,
     ou NOT_READY ; jamais une exploitation autonome sans limite). Lecture
     légère (rapport, panneau) : sans restauration d'essai ni git."""
     now = now or datetime.now(timezone.utc)
-    d = dr if dr is not None else recovery(gcfg, now.timestamp(), None if light else report_security.restore_test)
+    d = dr if dr is not None else recovery(gcfg, now.timestamp(), None if light else sauvegarde.restore_test)
     h = health(gcfg, state, now, deps, d)
     g = graph()
     slo = slos(gcfg, state, h, now)

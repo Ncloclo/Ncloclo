@@ -41,6 +41,7 @@ from . import (
     risque,
     savoir,
     stress,
+    systeme,
 )
 from . import trend_strategy as ts
 from .bot_execution import ExecutionMixin
@@ -56,7 +57,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
     """Le bot : démarrage, cycle, décision quotidienne, sélection et
     boucle. Routines (bot_routines.py) et exécution (bot_execution.py)
     en sont les deux autres parties."""
-    STATE_KEY = "trendguard"
+    STATE_KEY = systeme.STATE_KEY
 
     def __init__(self, gcfg: GuardConfig, logger: logging.Logger,
                  exchange: Any, store: v29.Store, notifier: v29.Notifier):

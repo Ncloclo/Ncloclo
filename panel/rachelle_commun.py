@@ -56,8 +56,8 @@ def nombre(v: Any, d: int = 2) -> str:
 def universe_size(ctx: Dict[str, Any]) -> int:
     """Nombre de cryptos suivies par le bot : 21 par défaut, plus si
     TG_UNIVERSE en ajoute (jamais un « 21 » écrit en dur dans une réponse)."""
-    sel = (ctx.get("status") or {}).get("selection") or {}
-    return int(sel.get("universe") or 21)
+    st = ctx.get("status") or {}
+    return int((st.get("selection") or {}).get("universe") or len(st.get("universe") or ()) or 21)
 
 
 # Famille d'actualités que nomme la question (« actualités crypto », "crypto

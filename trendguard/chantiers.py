@@ -21,7 +21,6 @@ Règles :
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import pathlib
 import re
@@ -33,6 +32,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import v29
 
 from . import autonomy, contrats, contrats_base
+from .systeme import UnreadableState, read_state
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -459,20 +459,6 @@ def _paper_sibling(path: str) -> str:
     return os.path.join(head, tail.replace("_live", "_paper")) if "_live" in tail else path
 
 
-def _read_state(db_file: str) -> Dict[str, Any]:
-    if not db_file or db_file == ":memory:" or not os.path.exists(db_file):
-        return {}
-    try:
-        con = sqlite3.connect(pathlib.Path(os.path.abspath(db_file)).as_uri() + "?mode=ro", uri=True, timeout=10)
-        try:
-            row = con.execute("SELECT value FROM kv WHERE key='trendguard'").fetchone()
-        finally:
-            con.close()
-        return json.loads(row[0]) if row else {}
-    except (sqlite3.Error, ValueError):
-        return {}
-
-
 def verification_path(gcfg: Any) -> str:
     """Résultat de la dernière vérification sans ordre (`verify`), à côté du
     verrou du paper (commun au paper et au réel)."""
@@ -502,7 +488,8 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     (60 jours, 10 trades clos), stratégie sans réglage à l'essai, arrêt
     d'urgence et mode sûr, journaux intacts, alertes, sécurité du dernier
     rapport, vérification sans ordre récente sur Binance réel. Ouverte
-    seulement si tout est conforme ; une mesure impossible la ferme."""
+    seulement si tout est conforme ; une mesure impossible la ferme (un état
+    illisible lève `UnreadableState` : jamais « prêts » sans l'avoir lu)."""
     from . import alerts, audit, donnees, evolution, porte, uptime
     now = now or datetime.now(timezone.utc)
     env = os.environ if env is None else env
@@ -511,8 +498,8 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     closed = [g for g in GATES if not gate_status(g)["ok"]]
     items.append(("Portes 1 à 7", not closed, "franchies" if not closed else
                   "fermées : " + ", ".join(f"{g[0]} ({g[1]})" for g in closed)))
-    paper = _read_state(_paper_sibling(gcfg.db_file)) if live else (state if state is not None
-                                                                     else _read_state(gcfg.db_file))
+    st = state if state is not None else read_state(gcfg.db_file)
+    paper = read_state(_paper_sibling(gcfg.db_file)) if live else st
     days = _age_days(paper.get("started_at"), now)
     items.append(("Essai paper : durée", days is not None and days >= PAPER_DAYS_MIN,
                   f"{fr(days or 0, '.0f')} jour(s) sur {PAPER_DAYS_MIN} au moins"))
@@ -531,7 +518,6 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     ev = evolution.summary(gcfg)
     trial = bool(ev.get("enabled") and (ev.get("probation") or (ev.get("risk") or {}).get("probation")))
     items.append(("Stratégie validée", not trial, "un réglage est à l'essai" if trial else "aucun réglage à l'essai"))
-    st = state if state is not None else _read_state(gcfg.db_file)
     safe = porte.safe_mode(gcfg)
     items.append(("Arrêt d'urgence et mode sûr", not st.get("halted") and not safe.active,
                   "arrêt d'urgence déclenché" if st.get("halted") else "mode sûr actif" if safe.active else "prêts"))
@@ -579,7 +565,9 @@ def summary(gcfg: Any, state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]
     gates = [gate_status(g) for g in GATES]
     try:
         g8 = live_gate(gcfg, state)
-    except Exception as e:                  # une mesure impossible ferme la porte
+    except UnreadableState as e:            # une mesure impossible ferme la porte
+        g8 = {"open": False, "items": [], "missing": [f"évaluation impossible : {e}"]}
+    except Exception as e:
         g8 = {"open": False, "items": [], "missing": [f"évaluation impossible ({type(e).__name__})"]}
     return {"gates": [{"gate": g["gate"], "name": g["name"], "ok": g["ok"]} for g in gates], "live": g8,
             "components": len(COMPONENTS), "problems": problems()}

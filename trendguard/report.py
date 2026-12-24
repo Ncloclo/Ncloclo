@@ -47,6 +47,7 @@ from .report_health import (
     resource_checks,
     settings_check,
     skills_checks,
+    state_check,
     strategy_checks,
     wifi_check,
 )
@@ -54,9 +55,7 @@ from .report_render import judged, render_html, render_short, render_text
 from .report_security import (
     PINS_FILE,
     audit_check,
-    backup_database,
     binance_key_check,
-    check_database,
     check_env_permissions,
     check_env_published,
     check_secret_leaks,
@@ -64,7 +63,17 @@ from .report_security import (
     check_windows,
     library_checks,
 )
-from .systeme import Check, Deps, chk, github_json, pc_resources, read_state
+from .sauvegarde import backup_database, check_database, folder
+from .systeme import (
+    Check,
+    Deps,
+    UnreadableState,
+    chk,
+    github_json,
+    known_state,
+    pc_resources,
+    read_state,
+)
 from .texte import jour
 
 REPORT_MINUTE = 30              # 00:30 UTC
@@ -78,8 +87,7 @@ def paths(gcfg: Any) -> Dict[str, str]:
     return {"json": base + ".rapport.json" if base else "",
             "lock": base + ".rapport.lock" if base else "",
             "log": base + ".rapport.log" if base else os.devnull,
-            "archive": os.path.join(root, "rapports"), "backups": os.path.join(root, "sauvegardes"),
-            "root": v29.APP_DIR}
+            "archive": os.path.join(root, "rapports"), "root": v29.APP_DIR}
 
 
 def load_latest(gcfg: Any) -> Optional[Dict[str, Any]]:
@@ -97,7 +105,7 @@ def is_running(gcfg: Any) -> bool:
 # Sections de la sécurité (rapport de sécurité du panneau, score à part).
 SECURITY_TITLES = ("Sécurité", "Centre de sécurité du panneau")
 # Lignes du centre de sécurité déjà vérifiées par le rapport lui-même.
-PANEL_DUPLICATES = {"Disponibilité du bot (7 j)", "Relance automatique", "Arrêt d'urgence", "Mode",
+PANEL_DUPLICATES = {"État du bot", "Disponibilité du bot (7 j)", "Relance automatique", "Arrêt d'urgence", "Mode",
                     "Clés API Binance", "Fichier des secrets (.env)", "Rapport quotidien",
                     "Évolution encadrée", "Alimentation du PC", "Espace disque", "Mémoire du PC",
                     "Plantages de Windows"}
@@ -116,10 +124,11 @@ def security_checks(gcfg: Any, env: Dict[str, str], deps: Deps, root: str, day: 
     sec.append(key_check(env, bool(gcfg.binance_testnet)))
     if backups:
         try:
-            sec.append(backup_database(gcfg.db_file, paths(gcfg)["backups"], day))
+            sec.append(backup_database(gcfg.db_file, folder(gcfg), day))
+        except UnreadableState as e:
+            sec.append(chk("Sauvegarde de la base", False, f"impossible : {e}", e.advice))
         except (OSError, sqlite3.Error) as e:
-            sec.append(chk("Sauvegarde de la base", False, f"impossible ({type(e).__name__})",
-                           "Vérifiez l'espace disque."))
+            sec.append(chk("Sauvegarde de la base", False, f"impossible ({e})", "Vérifiez l'espace disque."))
     sec.append(check_database(gcfg.db_file))
     return sec + check_windows(deps) + library_checks(root, deps)
 
@@ -163,7 +172,7 @@ def build(gcfg: Any, env: Dict[str, str], deps: Optional[Deps] = None,
     now = deps.now or datetime.now(timezone.utc)
     day = now.date().isoformat()
     root = v29.APP_DIR if deps.extra.get("root") is None else deps.extra["root"]
-    st = read_state(gcfg.db_file)
+    st, lost = known_state(lambda: read_state(gcfg.db_file))
     pnl = (deps.panel or panel_fetch)(v29._env_i("PANEL_PORT", 8765, env), env.get("PANEL_PASSWORD", ""))
     status, security = pnl.get("status"), pnl.get("security")
     gh = deps.http_json or github_json
@@ -174,7 +183,7 @@ def build(gcfg: Any, env: Dict[str, str], deps: Optional[Deps] = None,
                  if c.get("label") not in PANEL_DUPLICATES]
     prev = load_latest(gcfg) or {}
     res = pc_resources(deps, root)
-    health = bot_checks(gcfg, st, status, now) + [settings_check(env)] + resource_checks(
+    health = state_check(lost) + bot_checks(gcfg, st, status, now) + [settings_check(env)] + resource_checks(
         deps, root, detail=True, prev_free=(prev.get("resources") or {}).get("disk_free"), r=res) + wifi_check(deps, now) + crash_check(deps, now)
     health.insert(0, chk("Panneau de contrôle", "ms" in pnl,
                          f"en marche, répond en {pnl['ms']} ms" if "ms" in pnl else "injoignable",

@@ -1131,19 +1131,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.cmd == "set-key":
         return cmd_set_key(args.provider or "", evaluate=True)
     from . import config as tgc
+    from .systeme import UnreadableState, read_state
     g = tgc.load_guard_config_from_env()
     held: List[str] = []
-    paper_db = g.db_file
-    if os.path.exists(paper_db):
-        con = sqlite3.connect(f"file:{paper_db}?mode=ro", uri=True)
-        try:
-            row = con.execute("SELECT value FROM kv WHERE key='trendguard'").fetchone()
-            if row:
-                held = sorted((json.loads(row[0]).get("paper") or {}).get("holdings", {}))
-        except sqlite3.Error:
-            pass
-        finally:
-            con.close()
+    try:
+        held = sorted((read_state(g.db_file).get("paper") or {}).get("holdings", {}))
+    except UnreadableState as e:             # la veille se lit aussi sans les positions
+        print(f"⚠️ Positions du bot inconnues. {e.told}", file=sys.stderr)
     v29.sync_exchange_clock(v29.PublicKlines(), samples=2)
     from . import modeles
     memory = WatchMemory(args.db)

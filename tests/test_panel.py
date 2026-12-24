@@ -112,6 +112,26 @@ def test_assistant_endpoint_guard_and_rate_limit(demo_server):
     assert codes[-1] == 429                              # 20 questions par minute au plus
 
 
+def test_unreadable_data_does_not_silence_rachelle(demo_server, monkeypatch):
+    """Un seul contrôle en échec, et plus aucune question n'avait de réponse
+    (« KeyError : 'fin_decisions' », 23/12/2026)."""
+    base, app = demo_server
+    whole = app.assistant_context()
+    assert whole["illisible"] == {} and whole["acceptation"]["rows"]
+    monkeypatch.setattr(ps.acceptation, "evaluate", lambda *a, **k: {}["fin_decisions"])
+    monkeypatch.setattr(app.data, "exchanges", lambda: 1 / 0)
+    left = app.assistant_context()
+    assert left["illisible"] == {"bourses": "ZeroDivisionError : division by zero",
+                                 "acceptation": "KeyError : 'fin_decisions'"}
+    assert set(whole) - set(left) == {"bourses", "acceptation"}
+    for lang, says, note in (
+            ("fr", "Peur & Avidité : 74/100", "ne se lit pas pour l'instant (bourses du monde, acceptation du paper)"),
+            ("en", "Fear & Greed", "cannot be read right now (world stock exchanges, paper acceptance)")):
+        r = _json(base + "/api/assistant", method="POST",
+                  body={"message": "Comment va le marché crypto ?", "lang": lang})[1]
+        assert says in r["answer"] and note in r["answer"] and "Error" not in r["answer"]
+
+
 def test_bot_purchases_are_on_the_charts(demo_server):
     base, _ = demo_server
     c = _json(base + "/api/candles?asset=aave&interval=4h&limit=100")[1]

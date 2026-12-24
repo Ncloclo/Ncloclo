@@ -1,14 +1,13 @@
 """Rapport quotidien, contrôles de sécurité (docs/RAPPORT.md) : secrets
 hors de GitHub, des journaux et de l'historique des commandes, droits du
-fichier des secrets, dossier hors du nuage, sauvegarde et intégrité de la
-base, clé Binance (droits, âge, adresse autorisée), pare-feu, antivirus,
-chiffrement du disque, mises à jour de Windows, veille et alimentation du PC,
-bibliothèques du bot.
+fichier des secrets, dossier hors du nuage, clé Binance (droits, âge, adresse
+autorisée), pare-feu, antivirus, chiffrement du disque, mises à jour de
+Windows, veille et alimentation du PC, bibliothèques du bot. La base du bot et
+ses sauvegardes : sauvegarde.py.
 
-Seules protections appliquées ici, sûres et réversibles : la sauvegarde de
-la base, les droits du fichier des secrets resserrés, un secret masqué dans
-un journal ou dans l'historique des commandes. Tout le reste est un constat
-ou une recommandation.
+Seules protections appliquées ici, sûres et réversibles : les droits du fichier
+des secrets resserrés, un secret masqué dans un journal ou dans l'historique
+des commandes. Tout le reste est un constat ou une recommandation.
 """
 
 from __future__ import annotations
@@ -16,10 +15,7 @@ from __future__ import annotations
 import glob
 import json
 import os
-import pathlib
 import re
-import shutil
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -40,7 +36,6 @@ from .systeme import pypi_json as _pypi_json
 from .systeme import requirements_of as _requirements_of
 from .systeme import run as _run
 
-KEEP_BACKUPS = 14
 SECRET_SUFFIXES = ("_KEY", "_SECRET", "_TOKEN", "_PASSWORD", "_APIKEY")
 SECRET_MIN_LEN = 8
 BROAD_SIDS = {"S-1-1-0": "Tout le monde", "S-1-5-32-545": "Utilisateurs",
@@ -268,92 +263,6 @@ def key_rights(r: Dict[str, Any], now: Optional[float] = None) -> Tuple[List[str
     if isinstance(created, (int, float)) and not isinstance(created, bool) and created > 0:
         age = max(0, int(((now or time.time()) - created / 1000) // 86400))
     return extra, age
-
-
-def backup_database(db_file: str, dest: str, day: str, keep: int = KEEP_BACKUPS) -> Check:
-    """Sauvegarde du jour de la base du bot (et de ses réglages), vérifiée,
-    en gardant les 14 dernières."""
-    label = "Sauvegarde de la base"
-    if not db_file or db_file == ":memory:" or not os.path.exists(db_file):
-        return chk(label, None, "aucune base à sauvegarder")
-    os.makedirs(dest, exist_ok=True)
-    stem = os.path.splitext(os.path.basename(db_file))[0]
-    target = os.path.join(dest, f"{stem}-{day}.db")
-    src = sqlite3.connect(pathlib.Path(os.path.abspath(db_file)).as_uri() + "?mode=ro", uri=True,
-                          timeout=10)
-    out = sqlite3.connect(target)
-    try:
-        src.backup(out)
-    finally:
-        out.close()
-        src.close()
-    con = sqlite3.connect(target)
-    try:
-        ok = con.execute("PRAGMA quick_check").fetchone()[0] == "ok"
-    finally:
-        con.close()
-    restored = restore_test(target) if ok else ""
-    ok = ok and not restored.startswith("ÉCHEC")
-    base = os.path.splitext(db_file)[0]
-    for ext in (".selection.json", ".evolution.json", ".registre.json", ".audit.jsonl", ".modesur.json"):
-        if os.path.exists(base + ext):
-            shutil.copy2(base + ext, os.path.join(dest, f"{stem}-{day}{ext}"))
-    kept = sorted(glob.glob(os.path.join(dest, f"{stem}-????-??-??.db")))
-    for old in kept[:-keep]:
-        for p in glob.glob(old[:-3] + "*"):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
-    size = os.path.getsize(target) // 1024
-    return chk(label, ok, f"faite ({size} Ko, intégrité vérifiée ; {restored}), {min(len(kept), keep)} jour(s) "
-               "gardé(s)" if ok else f"sauvegarde abîmée : celle d'hier est gardée ({restored or 'intégrité'})",
-               "" if ok else "Vérifiez l'espace disque et relancez le rapport.",
-               action=f"base sauvegardée ({os.path.basename(target)})" if ok else "")
-
-
-def restore_test(path: str) -> str:
-    """Essai de restauration (étape 3, §59) : la sauvegarde est rouverte
-    comme le ferait le bot, son état relu et son journal financier vérifié.
-    Une sauvegarde jamais relue ne compte pas."""
-    from . import donnees
-    try:
-        con = sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True, timeout=10)
-        try:
-            row = con.execute("SELECT value FROM kv WHERE key='trendguard'").fetchone()
-        finally:
-            con.close()
-        st = json.loads(row[0]) if row else {}
-        held = len(((st.get("paper") or {}).get("holdings")) or {})
-        j = donnees.Journal(path, readonly=True)
-        try:
-            v = j.verify()
-        finally:
-            j.close()
-    except (sqlite3.Error, ValueError, OSError) as e:
-        return f"ÉCHEC de la restauration d'essai : {e}"
-    if not v["ok"]:
-        return "ÉCHEC de la restauration d'essai : " + " ; ".join(v["problems"])
-    return (f"restauration essayée : état du bot relu ({held} position(s) paper, "
-            f"{len(st.get('trades') or [])} trade(s)), journal financier intact ({donnees.describe(v)})")
-
-
-def check_database(db_file: str) -> Check:
-    label = "Intégrité de la base"
-    if not db_file or db_file == ":memory:" or not os.path.exists(db_file):
-        return chk(label, None, "aucune base")
-    try:
-        con = sqlite3.connect(pathlib.Path(os.path.abspath(db_file)).as_uri() + "?mode=ro",
-                              uri=True, timeout=10)
-        try:
-            res = con.execute("PRAGMA quick_check").fetchone()[0]
-        finally:
-            con.close()
-    except sqlite3.Error as e:
-        return chk(label, None, f"vérification impossible ({type(e).__name__})")
-    return chk(label, res == "ok", "base saine" if res == "ok" else f"base abîmée : {res[:120]}",
-               "" if res == "ok" else "Arrêtez le bot et restaurez la dernière sauvegarde "
-                                      "(dossier sauvegardes).")
 
 
 def binance_key_check(env: Dict[str, str], testnet: bool = False,

@@ -476,8 +476,9 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, c
         try:
             j = donnees.Journal(path, readonly=True)
             try:
-                ctx["journal"] = j.verify()
-                ctx["lineage"] = _lineage(j, state)
+                v = j.verify()
+                if v["schema"]:          # base sans journal (le bot n'a jamais tourné) : rien à vérifier
+                    ctx["journal"], ctx["lineage"] = v, _lineage(j, state)
             finally:
                 j.close()
         except Exception as e:           # journal illisible : mesure impossible, jamais une réussite

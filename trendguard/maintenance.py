@@ -34,7 +34,18 @@ import urllib.request
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import autonomy
-from .systeme import Check, Deps, chk, ci_status, git, github_json, power_ac, read_state, repo_slug
+from .systeme import (
+    Check,
+    Deps,
+    UnreadableState,
+    chk,
+    ci_status,
+    git,
+    github_json,
+    power_ac,
+    read_state,
+    repo_slug,
+)
 
 # (sous-groupe, réglage, option de powercfg /change, nom) : sur secteur seulement.
 POWER = (("SUB_SLEEP", "STANDBYIDLE", "standby-timeout-ac", "mise en veille"),
@@ -189,7 +200,10 @@ def running_again(gcfg: Any, since: float, port: int) -> Tuple[bool, str]:
     end = time.time() + HEALTH_WAIT_SEC
     bot_ok = panel_ok = False
     while time.time() < end:
-        bot_ok = float(read_state(gcfg.db_file).get("last_cycle_ts") or 0) > since
+        try:
+            bot_ok = float(read_state(gcfg.db_file).get("last_cycle_ts") or 0) > since
+        except UnreadableState:              # base occupée ou abîmée : le bot n'est pas encore revenu
+            bot_ok = False
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:
                 panel_ok = r.status == 200

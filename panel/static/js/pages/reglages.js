@@ -60,7 +60,8 @@ async function renderSettings() {
   if (!S) await refreshStatus();
   renderLanguage().catch(() => { /* réessai au prochain rafraîchissement */ });
   renderSecurity().catch(() => { /* réessai au prochain rafraîchissement */ });
-  renderReport(S.alerts).catch(() => { /* réessai au prochain rafraîchissement */ });
+  renderReport(S && S.alerts).catch(() => { /* réessai au prochain rafraîchissement */ });
+  if (!S) return;                       // état illisible : dit en haut de la page
   const au = S.autonomy || {}, sup = au.supervisor || {}, le = sup.last_exit;
   const ut = S.uptime || {}, gap = (ut.events || []).find((e) => !e.requested);
   const pct = (v) => (v == null ? "–" : nf(0).format(v) + " %");

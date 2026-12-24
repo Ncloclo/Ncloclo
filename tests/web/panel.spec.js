@@ -182,6 +182,32 @@ test("Rachelle : ses agents approfondissent, avec leur itinéraire", async ({ pa
   expect(errors).toEqual([]);
 });
 
+test("état du bot illisible : dit en haut de la page, le reste s'affiche, et tout revient seul", async ({ page }) => {
+  const errors = watchErrors(page);
+  const said = "La base du bot ne se lit pas (fichier abîmé). Arrêtez le bot (python trendguard_bot.py stop), puis "
+    + "remettez la dernière sauvegarde : python trendguard_bot.py restaurer-base.";
+  const lost = page.locator("#lost");
+  for (const path of ["status", "positions"]) {
+    await page.route(`**/api/${path}`, (route) => route.fulfill({ status: 503, json: { error: said } }));
+  }
+  await page.goto(BASE + "/#dash");
+  await expect(lost).toHaveText(said);
+  await expect(page.locator("#st-pill")).toHaveText("État illisible");              // et non « Connexion… »
+  await expect(page.locator("#d-ticker-track .t-item").nth(1)).toBeAttached();       // les actualités, elles, se lisent
+  await page.locator('.tab[data-tab="positions"]').click();
+  await page.locator('.tab[data-tab="commodities"]').click();                        // une page qui se passe du bot
+  await expect(page.locator("#page-commodities .market")).toHaveCount(17);
+  await page.locator('.tab[data-tab="settings"]').click();
+  await expect(page.locator("#s-rep-score")).not.toHaveText("—");                    // le rapport et la sécurité aussi
+  await expect(lost).toBeVisible();
+  await expect(page.locator(".toast")).toHaveCount(0);                               // une seule annonce, pas une toutes les 15 s
+  await page.unrouteAll();                                                           // la sauvegarde remise en place
+  await expect(lost).toBeHidden({ timeout: 15_000 });
+  await expect(page.locator("#mode-badge")).toHaveText("DÉMO");
+  await expect(page.locator("#auto-btn")).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
 test("achat en temps réel : annonce et flèches sur les graphiques", async ({ page }) => {
   const errors = watchErrors(page);
   let n = 0;

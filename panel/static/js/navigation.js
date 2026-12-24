@@ -2,7 +2,7 @@
 // affichée et horloge du haut. Chaque page s'enregistre avec register().
 
 import { $, $$, fdur, toast, withLoader } from "./core.js";
-import { lastOk, nextDecisionAt, refreshStatus, S, statusErr } from "./etat.js";
+import { lastOk, lost, nextDecisionAt, refreshStatus, S, statusErr } from "./etat.js";
 import { source } from "./i18n.js";
 
 const PAGES = new Map();            // onglet → { render, period (s) }
@@ -57,10 +57,11 @@ export async function refreshTab(force = false) {
   lastTab = Date.now();
   try {
     if (!S) await refreshStatus();
-    if (!S) return;                     // pas encore connecté
+    if (!S && !lost) return;            // pas encore connecté
     await PAGES.get(current).render();
   } catch (e) {
-    if (e.message !== "connexion requise") toast(`Actualisation : ${e.message}`, "err");
+    // L'état du bot illisible se lit déjà en haut de la page.
+    if (e.message !== "connexion requise" && e.message !== lost) toast(`Actualisation : ${e.message}`, "err");
   } finally {
     busy = false;
   }

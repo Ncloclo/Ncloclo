@@ -5,15 +5,34 @@ probable, et la réponse intégrée qui en découle, dans la langue demandée.
 from __future__ import annotations
 
 import unicodedata
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, Iterable, List, Tuple
 
 from trendguard import analyste
 
 from . import rachelle_en as en
 from .rachelle_commun import assets_named, norm, plain
-from .rachelle_fr import CLOSERS, OPENERS, SCOPE, SUGGESTIONS, TOPIC_BY_ID, TOPICS
+from .rachelle_fr import (
+    CLOSERS,
+    DATA_NAMES,
+    LOST,
+    OPENERS,
+    SCOPE,
+    SUGGESTIONS,
+    TOPIC_BY_ID,
+    TOPICS,
+    UNREAD,
+)
 
 SOCIAL = {"hello", "who", "thanks", "bye"}      # réponses déjà personnelles
+# Les sujets qui énoncent des faits, et les données sans lesquelles ils
+# seraient faux (« aucune position », « désactivée ») ; les autres expliquent.
+NEEDS: Dict[str, Tuple[str, ...]] = {
+    "status": ("state", "status"), "sante": ("state", "status"), "universe": ("state", "status"),
+    "evolution": ("state", "status"), "positions": ("state", "positions"), "trades": ("state", "trades"),
+    "asset": ("state", "assets"),
+    "performance": ("state", "status", "trades"), "anticipation": ("state", "anticipation"),
+    "news": ("news",), "crypto_market": ("news",), "finance": ("news",), "report": ("report",),
+    "bourses": ("bourses",), "courtiers": ("courtiers",), "analyste": ("analyste",)}
 
 OPINION = ("prix", "cours", "vaut", "valeur", "penses", "pensez", "pense", "avis", "analyse", "analyser",
            "opinion", "tendance", "fiche", "infos", "point sur", "parle moi", "parlez moi", "price", "worth",
@@ -67,9 +86,35 @@ def speaks(lang: Any) -> str:
     return "fr" if str(lang or "fr").lower().split("-")[0] == "fr" else "en"
 
 
+def missing(tid: str, ctx: Dict[str, Any]) -> List[str]:
+    """Les données dont ce sujet a besoin et qui ne se lisent pas."""
+    return [k for k in NEEDS.get(tid, ()) if k in (ctx.get("illisible") or {})]
+
+
+def names_of(keys: Iterable[str], lang: str) -> str:
+    """Le nom de ces données dans la langue des réponses, une fois chacun."""
+    names = DATA_NAMES if lang == "fr" else en.DATA_NAMES
+    return ", ".join(dict.fromkeys(names.get(k, k) for k in keys))
+
+
+def unread_note(shown: Iterable[str], ctx: Dict[str, Any], lang: str) -> str:
+    """La fin d'une réponse quand une partie des données ne se lit pas ; "" si
+    tout se lit, ou si un des sujets montrés (`shown`) le dit déjà."""
+    unread = ctx.get("illisible") or {}
+    if not unread or any(missing(t, ctx) for t in shown):
+        return ""
+    return (UNREAD if lang == "fr" else en.UNREAD).format(what=names_of(unread, lang))
+
+
 def topic_text(tid: str, ctx: Dict[str, Any], lang: str) -> str:
     """Le texte d'un sujet dans la langue des réponses ; un sujet sans texte
-    anglais répond en français, en le disant."""
+    anglais répond en français, en le disant. Un sujet de faits dont la
+    donnée ne se lit pas le dit, au lieu d'un faux zéro."""
+    lost = missing(tid, ctx)
+    if lost:
+        why = ctx["illisible"][lost[0]]
+        return (LOST.format(what=names_of(lost, lang), why=why if lost[0] == "state" else f"Cause : {why}.")
+                if lang == "fr" else en.LOST.format(what=names_of(lost, lang)))
     if lang == "fr":
         return TOPIC_BY_ID[tid][2](ctx)
     fn = en.EN.get(tid)
@@ -105,7 +150,7 @@ def local_answer(message: str, ctx: Dict[str, Any], lang: str = "fr") -> Dict[st
     if tid in ("advice", "comite") and "asset" not in shown and assets_named(message, ctx):
         text += "\n\n" + topic_text("asset", ctx, lang)
         shown.append("asset")
-    if tid not in SOCIAL:
+    if tid not in SOCIAL and not missing(tid, ctx):
         text = polite(text, message, lang)
     return {"answer": text, "actions": actions, "topics": [t for _s, t in found[:3]], "shown": shown,
             "suggestions": [s for s in sugg if norm(s) != norm(message)][:4], "lang": lang}

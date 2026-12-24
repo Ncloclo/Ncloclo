@@ -15,11 +15,12 @@ from __future__ import annotations
 import os
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import v29
 from trendguard import evolution, report, report_health, report_render, report_security, uptime
 from trendguard.config import any_exposed, exposed_fingerprints
+from trendguard.systeme import known_state
 from trendguard.texte import fr, jour, jour_heure
 
 
@@ -262,9 +263,8 @@ class SecurityCenter:
                            "son analyse) ; ne touche jamais au nombre de positions, à l'arrêt d'urgence "
                            "ni au mode réel")
 
-    def _runtime_checks(self, st: Dict[str, Any]) -> List[Dict[str, Any]]:
-        """Arrêt d'urgence, relance automatique, disponibilité, alertes,
-        garde-fou."""
+    def _halt_check(self, st: Dict[str, Any]) -> Dict[str, Any]:
+        """Arrêt d'urgence prêt, ou déclenché avec sa cause."""
         if st.get("halted"):
             halt = f"déclenché : {st.get('halt_reason')}" + (
                 f" ; {st['resume_note']}" if st.get("resume_note") else "")
@@ -274,30 +274,40 @@ class SecurityCenter:
                     + (f" ; reprise automatique après {days} jours si le marché redevient haussier"
                        if days > 0 else " ; levé seulement par la commande resume")
                     + (" ; profil prudent actif" if self.g.params.dd_throttle else ""))
+        return self._check("Arrêt d'urgence", not bool(st.get("halted")), halt)
+
+    def _runtime_checks(self) -> List[Dict[str, Any]]:
+        """Arrêt d'urgence, relance automatique, disponibilité, alertes,
+        garde-fou. L'état du bot ne se lit pas : c'est un défaut, et ce qui
+        en dépend n'est pas vérifié (jamais « prêt » sans l'avoir lu)."""
+        st, lost = known_state(self.data.state)
+
+        def told(label: str, check: Callable[[Dict[str, Any]], Dict[str, Any]]) -> Dict[str, Any]:
+            return self._check(label, None, report_health.NOT_CHECKED) if st is None else check(st)
         try:
             sup = self.control.autonomy().get("supervisor") or {}
         except Exception:
             sup = {}
         return [
-            self._check("Arrêt d'urgence", not bool(st.get("halted")), halt),
+            *self._from_report([*report_health.state_check(lost)]),
+            told("Arrêt d'urgence", self._halt_check),
             self._check("Relance automatique", bool(sup.get("running")),
                         "active" if sup.get("running") else "inactive : cliquez sur AUTO"),
-            self._uptime_check(st),
+            told("Disponibilité du bot (7 j)", self._uptime_check),
             *self._power_check(),
             *self._resource_checks(),
             *self._crash_check(),
-            self._garde_check(st),
+            told("Garde avant achat", self._garde_check),
             self._evolution_check(),
             self._report_check(),
-            self._alerts_check(st),
+            told("Alertes", self._alerts_check),
             self._check("Garde-fou de Rachelle", True, "secrets masqués, demandes sensibles refusées"),
         ]
 
     def security_view(self) -> Dict[str, Any]:
         """Centre de sécurité : état des protections, sans jamais afficher
         une clé ni un mot de passe (seulement leur présence)."""
-        checks = (self._access_checks() + self._key_checks()
-                  + self._runtime_checks(self.data.state()))
+        checks = self._access_checks() + self._key_checks() + self._runtime_checks()
         ok = sum(1 for c in checks if c["ok"] is True)
         warn = sum(1 for c in checks if c["ok"] is False)
         return {"checks": checks, "ok": ok, "warn": warn, "total": len(checks)}
