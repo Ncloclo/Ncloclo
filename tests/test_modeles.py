@@ -17,7 +17,7 @@ from test_assistant import ctx
 from test_market_watch import NOW, UNIVERSE, _answer, _fetch_bytes, _fetch_json_quiet, _run
 
 from panel import assistant as asst
-from panel import orchestre, rachelle_sujets
+from panel import dialogue, orchestre, rachelle_sujets, verificateur
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
 from trendguard import analyste_ia, etude_contradicteur, etude_regles, modeles
 from trendguard import market_watch as mw
@@ -127,6 +127,35 @@ def test_breaker_opens_after_three_failures_and_closes_on_success():
             led.conn.execute(f"DELETE FROM {table}")                   # trace en ajout seulement
 
 
+def test_a_person_talking_to_the_local_model_is_not_kept_out_by_the_breaker():
+    """Trois lectures de fond trop longues l'écartent un quart d'heure : la
+    personne qui lui parle n'en est pas privée. Une IA en ligne, si."""
+    led = modeles.Ledger("")
+    env = {"MISTRAL_API_KEY": KEY, "TG_LLM_LOCAL_URL": LOCAL}
+    _approve(led, ("mistral", "mistral-medium-latest"), ("local", modeles.LOCAL_MODEL))
+    for _ in range(modeles.BREAKER_FAILS):
+        for p in ("local", "mistral"):
+            led.record("x", p, "m", ("p", "v"), "PUBLIC", False, 306_000, "délai dépassé")
+    assert modeles.route(modeles.registry(env), "PUBLIC", led, 1000).selected == []
+    r = modeles.route(modeles.registry(env), "PUBLIC", led, 1000, insist=True)
+    assert r.selected == ["local"] and "disjoncteur" in r.refused["mistral"]
+    ask = {"env": env, "ledger": led, "base_privacy": "LOCAL_ONLY"}
+    assert modeles.execute("x", ("p", "v"), "bonjour", _ok(), **ask).code == modeles.UNAVAILABLE
+    assert modeles.execute("x", ("p", "v"), "bonjour", _ok(), insist=True, **ask).ok
+
+
+def test_an_answer_stopped_by_the_person_is_not_a_failure_of_the_model():
+    led = modeles.Ledger("")
+    _approve(led, ("local", modeles.LOCAL_MODEL))
+
+    def stopped(m):
+        raise modeles.Stopped
+    before = led.health("local")
+    ex = modeles.execute("x", ("p", "v"), "bonjour", stopped, env={"TG_LLM_LOCAL_URL": LOCAL}, ledger=led)
+    assert (ex.ok, ex.code, ex.attempts[-1]) == (False, modeles.STOPPED, {"provider": "local", "stopped": True})
+    assert led.health("local") == before
+
+
 def test_ollama_closed_says_so_and_answers_as_soon_as_it_reopens(tmp_path):
     """Fermé, il passait pour une panne du réseau, puis du modèle : trois
     questions, et il était mis de côté un quart d'heure, rouvert ou non ; une
@@ -228,9 +257,9 @@ def test_routing_policy_ranks_on_measured_values_only():
 
 def test_invented_amounts_are_rejected_and_the_next_model_answers():
     sources = "Capital : 99,16 USDT ; risque 1 % ; position AAVE achetée à 245,30 USDT."
-    known = orchestre._numbers(sources)
-    assert orchestre.problem("Votre capital est de 99,16 USDT, soit environ 99 USDT.", known, ()) == ("", "")
-    assert orchestre.problem("Vous avez gagné 1 250 $ hier.", known, ()) == ("amount", "1 250 $")
+    known = verificateur.numbers(sources)
+    assert verificateur.problem("Votre capital est de 99,16 USDT, soit environ 99 USDT.", known, ()) == ("", "")
+    assert verificateur.problem("Vous avez gagné 1 250 $ hier.", known, ()) == ("amount", "1 250 $")
     led = modeles.Ledger("")
     _approve(led, ("openai", "gpt-5-mini"), ("mistral", "mistral-medium-latest"))
     env = {"OPENAI_API_KEY": KEY, "MISTRAL_API_KEY": KEY}
@@ -238,7 +267,7 @@ def test_invented_amounts_are_rejected_and_the_next_model_answers():
     def call(m):
         return ("Votre gain est de 37,50 USDT." if m.provider == "openai" else "Capital : 99,16 USDT."), (5, 5)
     ex = modeles.execute("essai", ("essai", "x"), "capital ?", call, env=env, ledger=led,
-                         verify=lambda t: orchestre.problem(t, known, ())[1])
+                         verify=lambda t: verificateur.problem(t, known, ())[1])
     assert ex.ok and ex.provider == "mistral" and ex.attempts[0]["rejected"] is True
     rejected = led.last(2)[1]
     assert rejected["ok"] == 0 and rejected["error"] == "réponse rejetée : 37,50 USDT"
@@ -255,8 +284,9 @@ def test_prompt_registry_refuses_silent_changes():
     assert modeles.prompt_label("analyste", analyste_ia.prompt_text()) == "1.2.0#8674f9a6ba11"
     assert modeles.prompt_label("video_strategie", etude_regles.SYSTEM) == "1.1.0#f07af694dee7"
     assert modeles.prompt_label("contradicteur", etude_contradicteur.SYSTEM) == "1.0.0#d35f4cb5fcf5"
-    assert {p.prompt_id for p in modeles.PROMPTS} == {"veille", "rachelle", "rachelle_fusion", "banc", "analyste",
-                                                     "video_strategie", "contradicteur"}
+    assert modeles.prompt_label("rachelle_dialogue", dialogue.DIALOGUE_SYSTEM) == "1.0.0#594de37f69a4"
+    assert {p.prompt_id for p in modeles.PROMPTS} == {"veille", "rachelle", "rachelle_dialogue", "rachelle_fusion", "banc",
+                                                     "analyste", "video_strategie", "contradicteur"}
     old = {p.prompt_id for p in modeles.PROMPTS if p.version == "1.0.0" and p.status == "DEPRECATED"}
     assert old == {"rachelle", "video_strategie"}                       # avant l'orchestre ; avant le filtre de volume
     assert all((ROOT / p.source).exists() for p in modeles.PROMPTS)

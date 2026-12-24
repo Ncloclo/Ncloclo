@@ -1004,7 +1004,7 @@ def a_rachelle(ctx: Dict[str, Any]) -> str:
     else:
         loc = r.get("local")
         lines.append(f"- IA locale : {loc['label']} ({loc['model']}), {loc['state']} ; elle seule lit vos documents "
-                     "et vos pièces jointes ;" if loc else
+                     "et vos pièces jointes ; pour lui parler en continu : l'interrupteur « Modèle local » du chat ;" if loc else
                      "- IA locale : aucune (TG_LLM_LOCAL_URL et TG_LLM_LOCAL_MODEL dans .env, avec Ollama) ;")
         cloud = r.get("cloud") or []
         lines.append("- IA en ligne : " + ", ".join(f"{c['label']} ({c['state']})" for c in cloud)
@@ -1212,7 +1212,8 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                   "en securite", "centre de securite", "suis je protege"),
      a_security, [{"label": "Réglages ▸ sécurité", "href": "#settings"}]),
     ("alerts", ("alerte", "alertes", "whatsapp", "mail", "e mail", "email", "notification",
-                "telegram", "sms", "configurer les alertes", "configurer mes alertes"), a_alerts, [{"label": "Réglages ▸ alertes", "href": "#settings"}]),
+                "telegram", "sms", "configurer les alertes", "configurer mes alertes", "me prevenir", "previens moi",
+                "prevenez moi", "m avertir", "avertis moi", "avertissez moi", "me notifier", "notifie moi"), a_alerts, [{"label": "Réglages ▸ alertes", "href": "#settings"}]),
     ("autonomy", ("autonome", "autonomie", "redemarrage", "redemarrer", "demarrer avec",
                   "ordinateur", "veille du pc", "plantage", "superviseur", "eteint"), a_autonomy,
      [{"label": "Réglages ▸ autonomie", "href": "#settings"}]),
@@ -1307,7 +1308,8 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("regime", ("regime", "moyenne 150", "haussier", "baissier", "marche haussier", "marche baissier"),
      _gloss("regime"), []),
     ("risk", ("risque", "risques", "1 pour cent", "taille de position", "combien il mise",
-              "risque engage", "plafond de risque"),
+              "risque engage", "plafond de risque", "combien je perds", "combien je peux perdre", "combien puis je perdre",
+              "perte maximale", "perds au plus", "perdre au plus", "perds au maximum", "perdre au maximum"),
      a_risk, []),
     ("r", ("en r", "multiple", "r multiple", "que veut dire r"), _gloss("r"), []),
     ("drawdown", ("drawdown", "baisse depuis", "arret d urgence", "kill"), _gloss("drawdown"), []),

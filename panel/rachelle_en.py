@@ -42,6 +42,7 @@ SCOPE = ("I can help you with the bot's goals, crypto and financial markets, tra
          "your phone, payments in your country, using the panel and your access.")
 NOT_UNDERSTOOD = "I'm sorry, I didn't quite understand your question. " + SCOPE + " Here are a few ideas:"
 LISTENING = "I'm listening: what would you like to know?"
+BUSY = "I am still answering your previous messages: let me finish, or stop me."
 UNREAD = "⚠️ Part of my data cannot be read right now ({what}): my answer may be incomplete."
 LOST = ("I can't tell you right now: part of my data cannot be read ({what}), and I would rather say so than give you "
         "a wrong figure.")
@@ -837,7 +838,7 @@ def a_rachelle(ctx: Dict[str, Any]) -> str:
     else:
         loc = r.get("local")
         lines.append(f"- local AI: {loc['label']} ({loc['model']}), {loc['state']}; only it reads your documents and "
-                     "attachments;" if loc else
+                     "attachments; to talk with it: the « Local model » switch of the chat;" if loc else
                      "- local AI: none (TG_LLM_LOCAL_URL and TG_LLM_LOCAL_MODEL in .env, with Ollama);")
         cloud = r.get("cloud") or []
         lines.append("- online AIs: " + ", ".join(f"{c['label']} ({c['state']})" for c in cloud)
@@ -1010,7 +1011,7 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "keys": ("api key", "api keys", "binance key", "2fa", "two factor", "withdrawal permission"),
     "security": ("security", "secure", "safe", "am i safe", "protect", "protection", "hack", "hacker", "hacked",
                  "scam", "scams", "phishing"),
-    "alerts": ("alert", "alerts", "whatsapp", "email", "e mail", "notification", "notifications", "telegram",
+    "alerts": ("alert", "alerts", "notify me", "warn me", "alert me", "whatsapp", "email", "e mail", "notification", "notifications", "telegram",
                "sms"),
     "autonomy": ("autonomous", "autonomy", "restart", "reboot", "computer", "start with the computer", "crash",
                  "supervisor"),
@@ -1029,7 +1030,8 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "stop": ("stop", "stop loss", "trailing stop", "catastrophe stop"),
     "breakout": ("breakout", "new high"),
     "regime": ("regime", "bull market", "bear market", "bullish", "bearish"),
-    "risk": ("risk", "risks", "position size", "1 percent", "how much does it bet"),
+    "risk": ("risk", "risks", "position size", "1 percent", "how much does it bet", "how much can i lose", "maximum loss",
+             "most i can lose"),
     "r": ("r multiple", "what does r mean", "in r"),
     "drawdown": ("drawdown", "emergency stop", "kill switch"),
     "paper": ("paper", "paper trading", "fake money", "real money", "live", "real mode"),
@@ -1067,7 +1069,9 @@ KEYS: Dict[str, Tuple[str, ...]] = {
 
 def why(src: str, cycle_label: str, sources: List[str]) -> List[str]:
     """« Why? » of an answer, in English (panel/interface.py)."""
-    out = ["answered by " + ("an AI, checked (invented amounts refused)" if src not in ("local", "")
+    out = ["answered by " + ("the local model of this PC, from Rachelle's written answer; each sentence checked before "
+                             "it is shown, it can still be wrong; nothing leaves this PC" if src == "modele"
+                             else "an AI, checked (invented amounts refused)" if src not in ("local", "")
                              else "Rachelle on this PC, without AI (written rules)")]
     out.append(f"bot state: {cycle_label}")
     out += [f"source: {s}" for s in sources]

@@ -64,6 +64,23 @@ def run(cmd: List[str], cwd: Optional[str] = None, env: Optional[Dict[str, str]]
                  encoding="utf-8", errors="replace")
 
 
+def open_apart(cmd: List[str]) -> bool:
+    """Ouvre un programme de ce PC sans fenêtre, et le laisse vivre seul. Il
+    ne reçoit rien du .env (`autonomy.child_env`) : ni clé, ni réglage du
+    bot. Faux si Windows refuse."""
+    kw: Dict[str, Any] = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL,
+                          "env": autonomy.child_env(), "close_fds": True}
+    if os.name == "nt":
+        kw["creationflags"] = autonomy.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kw["start_new_session"] = True
+    try:
+        subprocess.Popen(cmd, **kw)
+    except OSError:
+        return False
+    return True
+
+
 @dataclass
 class Deps:
     """Accès au monde extérieur, remplaçables dans les tests."""

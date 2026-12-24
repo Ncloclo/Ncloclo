@@ -108,8 +108,10 @@ def _alone():
 @pytest.fixture(autouse=True)
 def _ollama_open(monkeypatch):
     """Ollama passe pour ouvert, qu'il le soit ou non sur ce PC : aucun essai
-    ne lui parle."""
+    ne lui parle. La conversation d'un essai finit avec lui."""
     monkeypatch.setattr(modele_local, "_listens", lambda url: True)
+    yield
+    modele_local.disengage()
 
 
 @pytest.fixture(scope="session")

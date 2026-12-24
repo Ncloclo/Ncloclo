@@ -18,6 +18,7 @@ reproductible (research/), puis votre accord, restent nécessaires.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 import threading
@@ -37,7 +38,7 @@ from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
 from .etude_carnet import SUFFIX
 from .etude_professeur import lesson
 from .etude_rejeu import MIN_TRADES, Market, load_market, prepare
-from .modele_local import resting, up
+from .modele_local import engaged, resting, unasked, up
 from .texte import fr
 
 DIR = "strategies"                   # études, dans le dossier de l'Atelier
@@ -218,7 +219,8 @@ class Analyzer:
 
     def _work(self, eid: str, alone: bool) -> None:
         try:
-            self.analyze(eid, alone=alone)
+            with unasked() if alone else contextlib.nullcontext():
+                self.analyze(eid, alone=alone)
         except Exception:                              # déjà écrite dans le rapport : le panneau continue
             pass
         finally:
@@ -266,6 +268,8 @@ class Analyzer:
         env = self.env()
         if modeles.local_provider(env) is None:
             return ""
+        if engaged():
+            return "vous parlez avec le modèle local : l'étude attend la fin de la conversation"
         until = resting(env, self.clock())
         if until:
             return (f"le modèle local se repose jusqu'à {time.strftime('%H:%M', time.localtime(until))} : ses dernières "

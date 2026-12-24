@@ -19,7 +19,7 @@ from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
 from trendguard import documents as doc
 from trendguard import market_watch as mw
-from trendguard import modeles
+from trendguard import modele_local, modeles
 
 SECRET = "Le coffre de la tontine est chez Awa, rue des Jardins."
 COURSE = ("La gestion du risque limite chaque perte. Le stop suit la volatilité du marché et protège le "
@@ -382,6 +382,10 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     assert any("Modèle local : arrêté : ouvrez Ollama" in x for x in lines)
     open_[0], answers[0] = True, {"resume": "Un stop à trois fois la volatilité.", "notions": ["Stop suiveur"],
                                 "questions": [{"q": "Où placer le stop ?", "r": "À trois fois la volatilité"}]}
+    modele_local.engage()                                                      # vous lui parlez : le fil de fond attend,
+    with modele_local.unasked():
+        assert not lr.ready() and not any("modèle local" in d for d in lr.cycle()["done"])
+    assert lr.ready()                                                          # mais pas « Apprendre maintenant »
     assert done().startswith("relu : Notes de stop (modèle local") and done().startswith("relu : Cours de risque (modèle local")
     st = lr.state()
     assert st["docs"][e["id"]]["notions"] == ["Stop suiveur"] and lr.status()["read"] == 2

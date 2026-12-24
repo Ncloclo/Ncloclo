@@ -296,7 +296,8 @@ function onText(node) {
 }
 function onAttr(el, name) {
   const v = el.getAttribute(name);
-  if (v == null || skipped(el)) return;
+  // Une zone de saisie : ce que vous y écrivez reste à vous, son invite se traduit.
+  if (v == null || skipped(el.localName === "textarea" ? el.parentElement : el)) return;
   if (!ASRC.has(el)) ASRC.set(el, new Map());
   const recs = ASRC.get(el), rec = recs.get(name);
   if (rec && rec.shown === v) return;
