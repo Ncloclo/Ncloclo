@@ -398,6 +398,14 @@ d'une règle commune qui dise de quoi parle une question.
   l'écart un quart d'heure, même rouvert, et l'apprentissage usait les trois
   lectures permises d'un document sans rien lire. Le bot dit maintenant
   « ouvrez Ollama », attend, et s'en ressert dès qu'il rouvre.
+- **Une réponse simple arrive deux fois plus vite** : 0,25 seconde au lieu de
+  0,54 (24/12/2026). Chaque question demandait au panneau s'il répondait, et
+  Windows perdait 0,3 seconde sur une adresse où rien n'écoute. Juste après un
+  apprentissage, toutes les vingt minutes, elle attendait aussi que toute la
+  bibliothèque soit relue : 1,9 seconde, contre 0,3 en ne relisant que le
+  document changé. Mêmes résultats sur 1 384 recherches.
+- Une leçon ajoutée depuis le terminal sert dès la question suivante, et non
+  plus à la prochaine lecture de la liste.
 - Une erreur de Python s'affichait quand le web ne trouvait rien.
 
 ### Contrôle de types
@@ -412,7 +420,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Mesure | Avant | Après |
 | --- | --- | --- |
 | Modules Python | 178 | 197 |
-| Lignes (hors tests) | 74 522 | 77 373 |
+| Lignes (hors tests) | 74 522 | 77 385 |
 | Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 578 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
@@ -420,7 +428,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 331 |
+| Fonctions de test | 1 208 | 1 335 |
 
 | Avant | Maintenant |
 | --- | --- |

@@ -5,6 +5,7 @@ sa procédure ; cycle de vie des incidents ; objectifs de service et budgets
 d'erreur ; RPO et RTO mesurés ; superviseur borné ; examen AC-001 à AC-060
 et son contrat."""
 
+import contextlib
 import dataclasses
 import os
 from datetime import datetime, timedelta, timezone
@@ -212,3 +213,27 @@ def test_rachelle_the_report_and_the_command(capsys, monkeypatch, tmp_path):
     code = controle.main([])
     out = capsys.readouterr().out
     assert code in (0, 1) and "## Services" in out and os.path.exists(controle.incidents_path(_g(tmp_path)))
+
+
+# ---------- Un serveur de ce PC ----------
+
+@pytest.mark.parametrize("open_at, tried", [
+    ({"127.0.0.1"}, ["127.0.0.1"]),                       # le cas courant : trouvé du premier coup
+    ({"::1"}, ["127.0.0.1", "::1"]),                      # en IPv6 seulement (Ollama rangé dans WSL)
+    (set(), ["127.0.0.1", "::1"])])
+def test_a_server_of_this_pc_is_looked_for_where_it_listens(monkeypatch, open_at, tried):
+    """Windows essaie « ::1 » d'abord et se tait jusqu'au bout du délai : chaque
+    question à Rachelle y perdait 0,3 s."""
+    asked = []
+
+    def connect(at, timeout):
+        asked.append(at)
+        if at[0] not in open_at:
+            raise TimeoutError
+        return contextlib.nullcontext()
+    monkeypatch.setattr(systeme.socket, "create_connection", connect)
+    panel = controle._health_panel(systeme.Deps(extra={"panel_port": 8765}))
+    assert panel["status"] == ("HEALTHY" if open_at else "DOWN")
+    assert asked == [(address, 8765) for address in tried]
+    asked.clear()
+    assert not systeme.listens("192.168.1.20", 80) and asked == [("192.168.1.20", 80)]

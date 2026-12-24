@@ -26,6 +26,7 @@ originaux), `textes/` (le texte extrait), `index.json` (la liste).
 from __future__ import annotations
 
 import base64
+import collections
 import functools
 import hashlib
 import html
@@ -57,6 +58,7 @@ MAX_UPLOAD = 2 * 1024 ** 3          # 2 Go par fichier (une vidéo longue)
 MAX_TEXT = 1_000_000                # caractères d'une note tapée dans le panneau
 MAX_XML = 50 * 1024 ** 2            # partie d'un document Office lue au plus
 PASSAGE = 1200                      # caractères d'un passage : tient dans 4 096 jetons
+Passage = Tuple[str, Dict[str, int]]     # un passage, et le compte de ses mots
 MEDIA_TIMEOUT = 6 * 3600            # transcription d'une vidéo très longue, au plus
 SCAN_PAGES = 150                    # pages scannées lues d'un PDF, au plus (environ 20 s chacune sur ce PC)
 COLUMN_TEXT = 20                    # caractères d'une ligne : plus court, c'est un tableau, pas une colonne de texte
@@ -675,7 +677,8 @@ class Library:
         self.lock = threading.RLock()
         self._index: Optional[List[Dict[str, Any]]] = None
         self._seen: Optional[Tuple[int, int]] = None   # l'index lu : date et taille
-        self._cache: Optional[Tuple[float, List[Tuple[Dict[str, Any], str, Dict[str, int]]], Dict[str, int]]] = None
+        self._cache: Optional[Tuple[List[Tuple[Dict[str, Any], str, Dict[str, int]]], Dict[str, int]]] = None
+        self._cut: Dict[str, Tuple[Any, List[Passage]]] = {}     # par élément : sa marque, ses passages
         self._worker: Optional[threading.Thread] = None
 
     # ---------- Rangement ----------
@@ -696,9 +699,10 @@ class Library:
                 self._index, self._seen, self._cache = self._read(), now, None
             return [dict(e) for e in self._index]
 
-    def _stamp(self) -> Optional[Tuple[int, int]]:
+    def _stamp(self, *parts: str) -> Optional[Tuple[int, int]]:
+        """Date et taille d'un fichier de la bibliothèque (l'index sinon)."""
         try:
-            st = os.stat(os.path.join(self.root, "index.json"))
+            st = os.stat(os.path.join(self.root, *(parts or ("index.json",))))
         except OSError:
             return None
         return st.st_mtime_ns, st.st_size
@@ -907,30 +911,35 @@ class Library:
 
     # ---------- Recherche ----------
 
+    def _cut_of(self, e: Dict[str, Any]) -> Tuple[Any, List[Passage]]:
+        """Les passages d'un élément (d'une leçon, sa question), redécoupés
+        seulement si son texte a changé. Sans aucun passage, il est relu à
+        chaque fois : Windows a pu refuser la lecture un instant."""
+        lesson = e.get("kind") == "lecon"
+        mark = str(e.get("question") or "") if lesson else self._stamp("textes", f"{e['id']}.txt")
+        known = self._cut.get(e["id"])
+        if known is not None and known[0] == mark and known[1]:
+            return known
+        counted = ((chunk, collections.Counter(words(chunk)))
+                   for chunk in ([mark] if lesson else passages(self.text_of(e["id"]))))
+        return mark, [(chunk, tf) for chunk, tf in counted if tf]
+
     def _corpus(self) -> Tuple[List[Tuple[Dict[str, Any], str, Dict[str, int]]], Dict[str, int]]:
+        """Tous les passages, et combien de passages contiennent chaque mot.
+        L'apprentissage change l'index toutes les vingt minutes : relire
+        alors toute la bibliothèque coûtait plus d'une seconde à la question
+        suivante (344 éléments, 10 600 passages, le 24/12/2026)."""
         with self.lock:
-            if self._cache is not None:
-                return self._cache[1], self._cache[2]
-            docs: List[Tuple[Dict[str, Any], str, Dict[str, int]]] = []
-            df: Dict[str, int] = {}
-            for e in self.entries():
-                if e.get("status") != "lu":
-                    continue
-                if e.get("kind") == "lecon":
-                    chunks = [str(e.get("question") or "")]
-                else:
-                    chunks = passages(self.text_of(e["id"]))
-                for chunk in chunks:
-                    tf: Dict[str, int] = {}
-                    for w in words(chunk):
-                        tf[w] = tf.get(w, 0) + 1
-                    if not tf:
-                        continue
-                    for w in tf:
-                        df[w] = df.get(w, 0) + 1
-                    docs.append((e, chunk, tf))
-            self._cache = (time.time(), docs, df)
-            return docs, df
+            if self._cache is not None and self._seen == self._stamp():
+                return self._cache
+            read = [e for e in self.entries() if e.get("status") == "lu"]
+            self._cut = {e["id"]: self._cut_of(e) for e in read}
+            docs = [(e, chunk, tf) for e in read for chunk, tf in self._cut[e["id"]][1]]
+            df: collections.Counter[str] = collections.Counter()
+            for _e, _chunk, tf in docs:
+                df.update(tf.keys())
+            self._cache = (docs, df)
+            return self._cache
 
     def search(self, query: str, k: int = 4, kinds: Optional[Tuple[str, ...]] = None) -> List[Dict[str, Any]]:
         """Les passages les plus proches de `query` (mots en commun, pondérés

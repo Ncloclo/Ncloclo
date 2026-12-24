@@ -13,6 +13,7 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -89,6 +90,21 @@ def public_ip(timeout: float = 10.0) -> Optional[str]:
     except (OSError, ValueError):
         return None
     return ip if re.fullmatch(r"[0-9A-Fa-f.:]{3,45}", ip) else None
+
+
+def listens(host: str, port: int, wait: float = 0.3) -> bool:
+    """Un serveur écoute-t-il à cette adresse ? Ouvert, il répond en un
+    millième de seconde sur ce PC ; fermé, Windows se tait jusqu'au bout de
+    `wait`. « localhost » commence par 127.0.0.1 : Windows essaie d'abord
+    l'adresse IPv6, où presque rien n'écoute, et chaque question à Rachelle y
+    perdait 0,3 s (24/12/2026)."""
+    for address in ("127.0.0.1", "::1") if host == "localhost" else (host,):
+        try:
+            with socket.create_connection((address, port), timeout=wait):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def ps_lines(deps: Deps, script: str) -> Optional[List[str]]:

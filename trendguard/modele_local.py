@@ -29,7 +29,6 @@ import http.client
 import json
 import os
 import re
-import socket
 import sqlite3
 import threading
 import time
@@ -39,7 +38,7 @@ import urllib.request
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from . import market_watch as mw
-from . import modeles
+from . import modeles, systeme
 
 ANSWER = 700                         # jetons d'une réponse, au plus (la plus longue réponse entière mesurée : 562)
 SHARE = 0.6                          # part du contexte du modèle local donnée au texte à lire
@@ -62,14 +61,11 @@ class Busy(Exception):
 
 
 def _listens(url: str) -> bool:
-    """Un serveur écoute-t-il à cette adresse ? Ouvert, il accepte en un
-    millième de seconde ; fermé, Windows se tait jusqu'au bout du délai."""
+    """Un serveur écoute-t-il à cette adresse ? Une autre machine du réseau a
+    une seconde pour répondre, ce PC le délai de `systeme.listens`."""
     at = urllib.parse.urlsplit(url)
-    try:
-        socket.create_connection((at.hostname or "", at.port or (443 if at.scheme == "https" else 80)), timeout=1.0).close()
-    except OSError:
-        return False
-    return True
+    host, port = at.hostname or "", at.port or (443 if at.scheme == "https" else 80)
+    return systeme.listens(host, port) if host in ("localhost", "127.0.0.1", "::1") else systeme.listens(host, port, 1.0)
 
 
 def up(env: Optional[Dict[str, str]] = None) -> bool:
