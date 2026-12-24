@@ -29,6 +29,39 @@ def test_the_demo_shows_the_six_sections_the_same_way(demo_server):             
     assert [s["id"] for s in brief["sections"]] == [k for k, _n in acces.SECTIONS]
     assert [s["followed"] for s in brief["sections"]] == [s["followed"] for s in page["sections"]]
     assert len(json.dumps(brief)) < 40_000                                       # le tableau de bord reste léger
+    assert all(s["on"] and s["pocket"] for s in brief["sections"]) and len(brief["stake"]) == len(brief["trial"]["positions"])
+    assert {r["key"] for r in page["rows"] if r["held"]} == {p["key"] for p in brief["trial"]["positions"]}
+
+
+def test_a_section_page_receives_only_its_values(demo_server):                               # noqa: F811
+    base, _app = demo_server
+    every = _json(base + "/api/values")[1]
+    order = list(dict.fromkeys(r["section"] for r in every["rows"]))
+    assert order == [k for k, _n in acces.SECTIONS]                               # les sections dans leur ordre
+    page = _json(base + "/api/values?section=forex")[1]
+    assert [r["key"] for r in page["rows"]] == [r["key"] for r in every["rows"] if r["section"] == "forex"]
+    assert page["sections"] == every["sections"] and page["rows"][0]["key"] == "eurusd"            # la plus connue d'abord
+    cryptos = [r["volume"] for r in every["rows"] if r["section"] == "crypto"]
+    assert cryptos == sorted(cryptos, reverse=True) and _json(base + "/api/values?section=derives")[1]["rows"] == []
+
+
+def test_a_held_value_carries_its_position(demo_server):                                      # noqa: F811
+    base, app = demo_server
+    held = _json(base + "/api/overview")[1]["trial"]["positions"]
+    others = [p for p in held if p["section"] != "crypto"]
+    assert others and _json(base + "/api/market?code=" + others[0]["key"])[1]["value"]["position"] == others[0]
+    free = next(r for r in app.data.values()["rows"] if not r["held"])
+    assert app.data.value(free["key"])["position"] is None and app.data.value("inconnu") is None
+
+
+def test_every_detail_window_tells_the_same_facts(demo_server):                               # noqa: F811
+    """Une crypto, une devise, une action : la même fiche, avec où elle s'achète."""
+    base, _app = demo_server
+    _code, shib = _json(base + "/api/candles?asset=shib&interval=1d&limit=60&levels=1")
+    _code, gold = _json(base + "/api/market?code=or")
+    assert set(shib["value"]) == set(gold["value"]) >= {"buying", "stop_pct", "fees_pct", "need", "where", "why", "mine", "held", "en"}
+    assert (shib["value"]["section"], gold["value"]["section"]) == ("crypto", "commodities") and gold["value"]["where"]
+    assert "value" not in _json(base + "/api/candles?asset=shib&interval=1d&limit=60")[1]
 
 
 @pytest.fixture
@@ -107,6 +140,6 @@ def test_a_page_without_any_reading_still_opens(tmp_path):
 
 
 def test_both_routes_only_read():
-    for path in ("/api/values", "/api/overview"):
+    for path in ("/api/values", "/api/overview", "/api/sparks"):
         assert interface.COMMANDS[("GET", path)][0] == "READ"
     assert "valeurs" in interface.TOPIC_SOURCES

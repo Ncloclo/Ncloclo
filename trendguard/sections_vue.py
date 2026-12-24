@@ -71,6 +71,26 @@ def view(book: Any, told: Dict[str, Any], cryptos: Sequence[str]) -> Dict[str, A
             "studied": {k: sections.studied(k, cryptos) for k, _n in acces.SECTIONS}}
 
 
+def marked(seen: Dict[str, Any], book: Any, told: Dict[str, Any], cryptos: Sequence[str]) -> Dict[str, Any]:
+    """Le catalogue (catalogue.view) avec ce qui est à vous : chaque valeur dit
+    si votre choix permet de l'acheter (« mine ») et si le portefeuille fictif
+    la tient (« held ») ; chaque section, si elle est ouverte et où en est sa
+    poche."""
+    book = book if isinstance(book, dict) else {}
+    choice = sections.current((book.get("choices") or []) if told["unreadable"] else told["history"])
+    mine, trial = sections.wanted(choice, cryptos, su.followed(book, cryptos)), book.get("trial") or {}
+    held, pockets = {p["key"] for p in trial.get("positions") or []}, {p["section"]: p for p in trial.get("pockets") or []}
+    rows = [dict(r, mine=r["key"] in mine, held=r["key"] in held) for r in seen["rows"]]
+    return dict(seen, rows=rows, sections=[
+        dict(s, on=choice["sections"][s["id"]]["on"], chosen=sum(r["mine"] and r["need"] is not None for r in rows if r["section"] == s["id"]),
+             pocket=pockets.get(s["id"])) for s in seen["sections"]])
+
+
+def told_value(r: Dict[str, Any]) -> Dict[str, Any]:
+    """Une valeur pour sa fenêtre de détail : où elle s'achète, ou pourquoi on ne peut pas."""
+    return dict(r, where=_where(r) if r["kind"] else "", why=cm.WHY.get(r["state"], ""))
+
+
 KEPT = {sections.AUTO: "les marchés étudiés", sections.ALL: "toutes les valeurs"}
 
 

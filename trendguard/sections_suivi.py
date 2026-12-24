@@ -47,6 +47,7 @@ RETRY_HOURS, TRIES = 1, 3            # lecture ratée : après une heure ; crypt
 FILTERS_DAYS = 7                     # minimums d'ordre et liste des cryptos de Binance, relus chaque semaine
 READERS = 4                          # cryptos lues en même temps (Binance permet cent fois plus)
 CURVE_POINTS = 180
+CLOSED = 40                          # trades clos montrés, les plus récents
 ARCHIVES = 10                        # essais terminés montrés, les plus récents
 
 Get = Callable[[str], bytes]
@@ -85,6 +86,16 @@ def read_candles(cache: str, cryptos: Sequence[str], now: datetime, fetch: Optio
         return dict(failed)
     with ThreadPoolExecutor(READERS) as pool:
         return {a: why for failed in pool.map(one, cryptos) for a, why in failed.items()}
+
+
+def closes(path: str) -> pd.Series:
+    """Les clôtures gardées d'une crypto (un fichier de `read_candles`) ; vide
+    s'il n'existe pas."""
+    if not os.path.exists(path):
+        return pd.Series(dtype=float)
+    kept = pd.read_csv(path, usecols=["time", "PriceUSD"], parse_dates=["time"])
+    s = kept.set_index("time")["PriceUSD"].astype(float).tz_localize("UTC")
+    return s[s > 0]
 
 
 def read_lists(book: Dict[str, Any], cryptos: Sequence[str], now: datetime, get: Get) -> None:
@@ -148,6 +159,14 @@ def _held(frame: sr.Frame, section: str, r: ts.PortfolioResult, total: float) ->
     return out
 
 
+def _closed(section: str, r: ts.PortfolioResult) -> List[Dict[str, Any]]:
+    """Les trades clos d'une poche : achat, vente, résultat."""
+    return [{"key": t["asset"], "code": t["asset"].removesuffix(acces.QUOTE), "section": section, "name": cm.name_of(t["asset"]),
+             "since": str(pd.Timestamp(t["entry_date"]).date()), "until": str(pd.Timestamp(t["exit_date"]).date()),
+             "entry": t["entry"], "exit": t["exit"], "pnl": t["pnl"], "pnl_pct": (t["exit"] / t["entry"] - 1) * 100,
+             "r": t["r"], "reason": t["reason"]} for t in r.trades]
+
+
 def _thin(equity: pd.Series) -> List[List[Any]]:
     """La courbe du panneau : au plus CURVE_POINTS points, le dernier compris."""
     step = max(1, -(-len(equity) // CURVE_POINTS))
@@ -158,7 +177,8 @@ def _thin(equity: pd.Series) -> List[List[Any]]:
 def follow(frame: sr.Frame, trial: Dict[str, Any], universes: Sequence[Dict[str, Any]],
            p: Optional[ts.TrendParams] = None) -> Dict[str, Any]:
     """Le résultat d'un essai (sections.trials) à sa dernière clôture : valeur,
-    pire baisse, BTC conservé sur les mêmes jours, poche par poche, positions.
+    pire baisse, BTC conservé sur les mêmes jours, poche par poche, positions,
+    trades clos.
     `until` vide : sa première clôture n'est pas encore venue."""
     last = frame.index[-1].date().isoformat()
     until = min(trial["end"] or last, last)
@@ -166,24 +186,25 @@ def follow(frame: sr.Frame, trial: Dict[str, Any], universes: Sequence[Dict[str,
     out: Dict[str, Any] = {"start": trial["start"], "end": trial["end"], "capital": capital,
                            "sections": list(trial["sections"])}
     if until < trial["start"]:
-        return dict(out, until="", equity=capital, return_pct=0.0, trades=0, positions=[], pockets=[], curve=[])
+        return dict(out, until="", equity=capital, return_pct=0.0, trades=0, positions=[], closed=[], pockets=[], curve=[])
     parts = sr.pocket_parts(frame, trial["start"], until, capital, _chosen(frame, trial, universes),
                             trial["sections"], p)
     equity = pd.concat([r.equity for r in parts.values()], axis=1).sum(axis=1)
     total = float(equity.iloc[-1])
     btc = pd.Series(frame.cols["btc" + acces.QUOTE]["close"], index=frame.index).loc[equity.index].dropna()
-    pockets, positions = [], []
+    pockets, positions, closed = [], [], []
     for section, r in parts.items():
         value, start = float(r.equity.iloc[-1]), capital / len(parts)
         held = _held(frame, section, r, total) if until == last else []
         positions += held
+        closed += _closed(section, r)
         pockets.append({"section": section, "equity": value, "return_pct": (value / start - 1) * 100,
                         "positions": len(r.holdings), "trades": len(r.trades), "r": sum(t["r"] for t in r.trades)})
     return dict(out, until=until, equity=total, return_pct=(total / capital - 1) * 100,
                 drawdown_pct=float((equity / equity.cummax().clip(lower=capital) - 1).min() * 100),
                 btc_pct=float(btc.iloc[-1] / btc.iloc[0] - 1) * 100 if len(btc) else None,
-                trades=sum(len(r.trades) for r in parts.values()), positions=positions, pockets=pockets,
-                curve=_thin(equity))
+                trades=len(closed), positions=positions, pockets=pockets, curve=_thin(equity),
+                closed=sorted(closed, key=lambda t: t["until"], reverse=True)[:CLOSED])
 
 
 def _universes(book: Dict[str, Any], cryptos: List[str], day: str) -> List[Dict[str, Any]]:
@@ -211,7 +232,7 @@ def compute(book: Dict[str, Any], history: Sequence[sections.Choice], cryptos: L
     open_now = [t for t in done if t["end"] is None]
     book.update(day=frame.index[-1].date().isoformat(), choices=list(history),
                 table=table, trial=open_now[-1] if open_now else None,
-                archives=[{k: v for k, v in t.items() if k not in ("curve", "positions")}
+                archives=[{k: v for k, v in t.items() if k not in ("curve", "positions", "closed")}
                           for t in done if t["end"] is not None and t["until"]][-ARCHIVES:])
 
 

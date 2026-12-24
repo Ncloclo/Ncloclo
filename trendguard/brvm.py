@@ -155,7 +155,11 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, force: bool = 
 
 def history(cache: str, code: str) -> pd.Series:
     """Clôtures gardées d'un titre ou d'un indice (vide si aucune)."""
-    path = os.path.join(cache, f"{code}.csv")
+    return closes(os.path.join(cache, f"{code}.csv"))
+
+
+def closes(path: str) -> pd.Series:
+    """Les clôtures d'un fichier de séances ; vide s'il n'existe pas."""
     if not os.path.exists(path):
         return pd.Series(dtype=float)
     df = pd.read_csv(path, parse_dates=["date"])

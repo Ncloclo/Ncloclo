@@ -6,7 +6,9 @@ mêmes informations, sans exception : dernier cours et son jour, variations (une
 séance, 7 jours, 30 jours, un an), tendance (au-dessus ou au-dessous de sa
 moyenne de 150 séances), distance au plus haut de 30 séances que la règle
 attend, agitation d'une séance ; et, venus du tableau de capital_minimum.py : le
-signal de la règle, l'accès, le stop et la somme minimale.
+signal de la règle, l'accès, le stop et la somme minimale. Pour une valeur
+proche d'un achat, ou tenue par le portefeuille fictif : la chance que sa
+prochaine clôture décide, d'après son agitation (anticipation.py).
 
 Le suivi quotidien (sections_suivi.py) remplit ce catalogue ; la page « Toutes
 les valeurs », le tableau de bord, Rachelle et la commande `valeurs` le lisent
@@ -21,7 +23,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import pandas as pd
 
-from . import acces, brvm
+from . import acces, anticipation, brvm, valeurs_noms
 from . import capital_minimum as cm
 from . import marches_elargis as me
 from . import multi_actifs as ma
@@ -30,6 +32,7 @@ from . import trend_strategy as ts
 P = ts.TrendParams()
 CALM_DAYS = 30                       # séances de l'agitation moyenne
 NEAR_PCT = 3.0                       # « proche de l'achat » : à moins de 3 % de la cassure
+NEAR_SHOWN = 3                       # valeurs proches d'un achat dites pour une section
 _PLACES = {"PA": "€", "DE": "€", "MI": "€", "MC": "€", "AS": "€", "SW": "CHF", "HK": "HKD", "T": "JPY", "KS": "KRW",
            "NS": "INR", "JO": "cents ZAR", "VN": "VND", "CL": "COP"}     # monnaie de cotation, par place (Yahoo)
 _UNIT_IN_NAME = re.compile(r" \((?:once|tonne|gallon), \$\)$|, (?:en )?(?:\$ CA|\$|€)(?=\)$)")
@@ -154,28 +157,69 @@ def buying(r: Mapping[str, Any]) -> str:
     return "proche" if ready else "attendre" if r["trend"] else "baisse"
 
 
-def _mover(r: Optional[Mapping[str, Any]], field: str) -> Optional[Dict[str, Any]]:
-    return None if r is None else {"key": r["key"], "code": r["code"], "name": r["name"], "pct": r[field]}
+def names(r: Mapping[str, Any]) -> Dict[str, str]:
+    """Le nom court d'une valeur, en français et en anglais : « SHIB », « Or »,
+    « USD/SEK »."""
+    if r["section"] == acces.CRYPTO:
+        return {"name": r["name"], "en": r["name"]}
+    full = str(r.get("full") or r["name"])
+    return {"name": full.split(" (")[0], "en": valeurs_noms.ENGLISH.get(r["code"], full).split(" (")[0]}
+
+
+def chance(calm: Optional[float], needed: float) -> Optional[float]:
+    """La chance que la prochaine clôture monte d'au moins `needed` % : loi
+    normale, d'après l'agitation habituelle d'une séance. Un ordre de grandeur,
+    pas une prévision."""
+    if not calm:
+        return None
+    return round(1 - anticipation.prob_below(0.0, needed, anticipation.sigma_to_close(calm, 24)), 3)
+
+
+def _brief(r: Optional[Mapping[str, Any]], field: str) -> Optional[Dict[str, Any]]:
+    return None if r is None else {"key": r["key"], "code": r["code"], **names(r), "pct": r[field]}
+
+
+def _gate(r: Mapping[str, Any]) -> Dict[str, Any]:
+    """Une valeur proche d'un achat : le cours que sa clôture doit dépasser, ce
+    qui lui manque en %, et la chance d'y arriver à la prochaine séance."""
+    level = r["close"] / (1 + r["high"] / 100)
+    missing = (level / r["close"] - 1) * 100
+    return dict(_brief(r, "high") or {}, level=float(f"{level:.6g}"), missing=round(missing, 2), chance=chance(r["calm"], missing))
+
+
+def at_stake(positions: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
+    """Les positions du portefeuille fictif, de la plus proche de son stop à la
+    plus éloignée : ce qu'il lui reste en %, et la chance que la prochaine
+    clôture passe dessous (la règle vendrait)."""
+    known, out = {r["key"]: r for r in rows}, []
+    for p in positions:
+        r, left = known.get(p["key"], {}), (p["stop"] / p["price"] - 1) * 100
+        risen = chance(r.get("calm"), left)
+        out.append({"key": p["key"], "code": p["code"], "section": p["section"], "stop": p["stop"], "left": round(left, 2),
+                    **(names(r) if r else {"name": p["name"], "en": p["name"]}),
+                    "locked": round((p["stop"] / p["entry"] - 1) * 100, 2), "chance": None if risen is None else round(1 - risen, 3)})
+    return sorted(out, key=lambda p: -p["left"])
 
 
 def overview(rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """Les six sections résumées de la même façon : combien de valeurs suivies
-    et en hausse, les signaux du jour, la plus proche d'un achat, la plus forte
-    hausse et la plus forte baisse de la séance."""
+    et en hausse, les signaux du jour, les plus proches d'un achat, la plus
+    forte hausse et la plus forte baisse de la séance, la somme minimale."""
     out = []
     for section, name in acces.SECTIONS:
         mine = [r for r in rows if r["section"] == section]
         moving = sorted((r for r in mine if r["d1"] is not None and not r["pegged"] and not r["state"]), key=lambda r: r["d1"])
         near = sorted((r for r in mine if buying(r) == "proche" and not r["state"]), key=lambda r: -r["high"])
         signals = [r for r in mine if buying(r) == "signal"]
+        buyable = [r["need"] for r in mine if r["need"] is not None]
         out.append({
-            "id": section, "name": name, "followed": len(mine), "usable": sum(r["need"] is not None for r in mine),
+            "id": section, "name": name, "followed": len(mine), "usable": len(buyable), "least": min(buyable, default=None),
             "rising": sum(r["trend"] is True and not r["pegged"] for r in mine),
             "falling": sum(r["trend"] is False and not r["pegged"] for r in mine),
-            "open": any(r["up"] for r in mine), "signals": [_mover(r, "high") for r in signals], "near_count": len(near),
-            "near": _mover(near[0], "high") if near else None,
-            "best": _mover(moving[-1], "d1") if moving and moving[-1]["d1"] > 0 else None,
-            "worst": _mover(moving[0], "d1") if moving and moving[0]["d1"] < 0 else None,
+            "open": any(r["up"] for r in mine), "signals": [_brief(r, "high") for r in signals], "near_count": len(near),
+            "near": [_gate(r) for r in near[:NEAR_SHOWN]],
+            "best": _brief(moving[-1], "d1") if moving and moving[-1]["d1"] > 0 else None,
+            "worst": _brief(moving[0], "d1") if moving and moving[0]["d1"] < 0 else None,
             "day": max((r["day"] for r in mine if r["day"]), default=None)})
     return out
 
@@ -192,6 +236,14 @@ SHOWN: Tuple[str, ...] = ("key", "code", "section", "name", "full", "unit", "peg
                           "signal", "stop_pct", "fees_pct", "need", "rough")
 
 
+def known_first(rows: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Les plus connues d'abord, section par section : les cryptos les plus
+    échangées, puis les autres marchés dans l'ordre de la liste du bot (ceux de
+    l'étude en tête), les actions de la BRVM à la fin."""
+    sections, place = list(acces.SECTION_NAME), {c: i for i, c in enumerate(acces.codes())}
+    return sorted(rows, key=lambda r: (sections.index(r["section"]), -(r["volume"] or 0.0), place.get(r["code"], len(place))))
+
+
 def view(book: Any, live: Optional[Mapping[str, Tuple[float, Optional[float]]]] = None,
          more: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
     """La page « Toutes les valeurs » et les six cartes du tableau de bord.
@@ -201,11 +253,13 @@ def view(book: Any, live: Optional[Mapping[str, Tuple[float, Optional[float]]]] 
     table = [r for r in book.get("table") or [] if "full" in r]           # carnet d'avant le catalogue : à relire
     table += more if table else []
     rows = []
-    for r in table:
-        row = dict({k: r[k] for k in SHOWN}, buying=buying(r), live=False)
+    for r in known_first(table):
+        english = valeurs_noms.ENGLISH.get(r["code"], r["full"]) if r["section"] != acces.CRYPTO else r["full"]
+        row = dict({k: r[k] for k in SHOWN}, en=english, buying=buying(r), live=False)
         if live and r["section"] == acces.CRYPTO and r["code"] in live:
             price, change = live[r["code"]]
             row.update(close=price, d1=change if change is not None else r["d1"], live=True)
         rows.append(row)
     return {"day": book.get("day"), "error": book.get("error") or "", "rows": rows, "sections": overview(table),
-            "missing": missing(table) if table else [], "trial": book.get("trial")}
+            "missing": missing(table) if table else [], "trial": book.get("trial"),
+            "stake": at_stake((book.get("trial") or {}).get("positions") or [], table)}

@@ -75,6 +75,7 @@ def test_the_first_reading_opens_a_trial_and_the_next_day_values_it(world):
     assert {r["key"] for r in book["table"]} == {"btc/usdt", "eth/usdt", "xrp/usdt", *OTHERS.columns}
     trial = book["trial"]
     assert (trial["until"], trial["equity"], trial["positions"]) == ("", sections.CAPITAL, [])     # rien d'antidaté
+    assert trial["closed"] == []
     assert "première décision à la clôture" in tx.trial_text(trial)
     world.asked.clear()
     assert world.read(DAY + timedelta(hours=9)) == book and not world.asked                         # une fois par jour
@@ -89,6 +90,17 @@ def test_the_first_reading_opens_a_trial_and_the_next_day_values_it(world):
     btc = CLOSE["btc"]
     assert trial["btc_pct"] == pytest.approx((btc["2026-10-30"] / btc["2026-09-01"] - 1) * 100)
     assert world.minimums == 2                                                                       # chaque semaine, pas chaque jour
+
+
+def test_the_closed_trades_tell_their_result(world):
+    """La page « Positions et ventes » : chaque vente du portefeuille fictif, la plus récente d'abord."""
+    world.read(DAY - timedelta(days=300))
+    trial = world.read(DAY + timedelta(days=60))["trial"]
+    assert 0 < len(trial["closed"]) <= su.CLOSED and trial["trades"] >= len(trial["closed"])
+    assert [t["until"] for t in trial["closed"]] == sorted((t["until"] for t in trial["closed"]), reverse=True)
+    one = trial["closed"][0]
+    assert set(one) == {"key", "code", "section", "name", "since", "until", "entry", "exit", "pnl", "pnl_pct", "r", "reason"}
+    assert one["since"] < one["until"] and one["pnl_pct"] == pytest.approx((one["exit"] / one["entry"] - 1) * 100)
 
 
 def test_the_trial_is_the_replay_of_the_rule_and_heals_with_the_prices(world):
@@ -114,7 +126,7 @@ def test_another_choice_archives_the_trial_and_opens_a_new_one(world):
     assert book["trial"]["sections"] == ["crypto", "bonds"] and book["trial"]["until"] == ""
     old, = book["archives"]
     assert (old["start"], old["end"], old["until"], old["capital"]) == ("2026-09-01", "2026-09-30", "2026-09-30", 1_000.0)
-    assert "curve" not in old and not sv.view(book, sections.read_choices(world.g), CRYPTOS)["pending"]
+    assert not {"curve", "closed"} & set(old) and not sv.view(book, sections.read_choices(world.g), CRYPTOS)["pending"]
     book = world.read(DAY + timedelta(days=45))
     assert book["trial"]["until"] == "2026-10-15" and [p["section"] for p in book["trial"]["pockets"]] == ["crypto", "bonds"]
     assert book["archives"] == [old]                                          # l'essai terminé ne bouge plus

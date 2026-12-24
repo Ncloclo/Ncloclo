@@ -40,7 +40,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/positions"): ("READ", "positions"), ("GET", "/api/trades"): ("READ", "trades clos"),
     ("GET", "/api/analyse"): ("ANALYZE", "analyse du portefeuille"), ("GET", "/api/assets"): ("READ", "cryptos"),
     ("GET", "/api/candles"): ("READ", "bougies"), ("GET", "/api/regime"): ("ANALYZE", "lecture du marché"),
-    ("GET", "/api/markets"): ("READ", "marchés d'une classe d'actifs"), ("GET", "/api/market"): ("READ", "détail d'un marché"),
+    ("GET", "/api/market"): ("READ", "détail d'un marché"), ("GET", "/api/sparks"): ("READ", "courbes des cartes de valeurs"),
     ("GET", "/api/countries"): ("READ", "pays du monde"), ("GET", "/api/brvm"): ("READ", "BRVM (Abidjan)"),
     ("GET", "/api/brokers"): ("READ", "courtiers et plateformes (démonstration seulement)"),
     ("GET", "/api/exchanges"): ("READ", "bourses du monde"),

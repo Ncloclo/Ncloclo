@@ -35,6 +35,7 @@ import pandas as pd
 
 from trendguard import (
     acceptation,
+    acces,
     anticipation,
     assimilation,
     autonomy,
@@ -591,6 +592,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         out = {"asset": asset, "interval": interval, "candles": rows, "stale": stale,
                "position": position, "markers": markers}
         if levels:
+            out["value"] = self.data.value(asset + acces.QUOTE)
             out["strategy"] = self._strategy_levels(asset)
         return out
 
@@ -703,7 +705,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/candles": lambda: self.candles(q("asset", "btc"), q("interval", "1h"),
                                                  int(q("limit", "300")), q("levels", "") == "1"),
             "/api/regime": self._regime_view,
-            "/api/markets": lambda: self.data.markets(q("class", "commodities"), q("window", "1y")),
+            "/api/sparks": lambda: self.data.sparks(q("keys"), q("window", "1y")),
             "/api/market": lambda: self.data.market_info(q("code", "or"), int(q("days", "0") or 0)),
             "/api/countries": lambda: self.data.countries(q("window", "1y")),
             "/api/brvm": self.data.brvm,
@@ -711,7 +713,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/exchanges": self.data.exchanges,
             "/api/analyste": self.data.analyste,
             "/api/sections": self.data.sections,
-            "/api/values": self.data.values,
+            "/api/values": lambda: self.data.values(q("section")),
             "/api/overview": self.data.overview,
             "/api/videos": self.videos.view,
             "/api/geo": self.data.geo,

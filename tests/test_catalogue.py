@@ -6,8 +6,9 @@ import pandas as pd
 import pytest
 
 from tests.commun_valeurs import book, everything, row
-from trendguard import acces, catalogue
+from trendguard import acces, catalogue, sections
 from trendguard import multi_actifs as ma
+from trendguard import sections_vue as sv
 
 
 def closes(values, start="2025-01-01", freq="D"):
@@ -85,8 +86,61 @@ def test_the_six_sections_are_summed_up_the_same_way():
     assert (got["crypto"]["rising"], got["crypto"]["falling"], got["crypto"]["followed"]) == (1, 1, 2)
     assert got["forex"]["best"]["key"] == "eurusd" and [s["code"] for s in got["forex"]["signals"]] == ["eurusd"]    # parité fixe à part
     assert got["indices"]["best"] is None and got["indices"]["usable"] == 0                                    # sans accès : pas en vitrine
-    assert got["stocks"]["near"]["code"] == "msft" and got["stocks"]["near_count"] == 2
-    assert got["bonds"]["followed"] == 0 and got["bonds"]["day"] is None
+    assert [r["code"] for r in got["stocks"]["near"]] == ["msft", "aapl"] and got["stocks"]["near_count"] == 2
+    assert got["bonds"]["followed"] == 0 and got["bonds"]["day"] is None and got["bonds"]["near"] == []
+    assert (got["crypto"]["least"], got["indices"]["least"]) == (30.0, None)                                   # la moins exigeante
+
+
+def test_the_closest_values_say_what_they_miss_and_their_chance():
+    """« 38 % de chance » : la clôture doit dépasser le plus haut de 30 séances, d'après l'agitation de la valeur."""
+    rows = [row("or", close=99.0, high=-1.0, calm=2.0), row("cuivre", close=99.0, high=-1.0, calm=0.2),
+            row("ble", close=98.0, high=-2.0, calm=None), row("argent", high=-2.9), row("wti", high=-4.0)]
+    near = next(s for s in catalogue.overview(rows) if s["id"] == "commodities")
+    assert near["near_count"] == 4 and len(near["near"]) == catalogue.NEAR_SHOWN
+    gold, copper, wheat = near["near"]
+    assert (gold["name"], gold["en"], gold["level"], gold["missing"]) == ("Or", "Gold", 100.0, 1.01)
+    assert 0.3 < gold["chance"] < 0.4 and copper["chance"] < 0.01 and wheat["chance"] is None                  # calme inconnu : rien de promis
+    assert catalogue.chance(2.0, 0.0) == 0.5 and catalogue.chance(2.0, -1.0) > 0.6
+
+
+def test_a_held_value_says_how_far_its_stop_is():
+    held = [{"key": "or", "code": "or", "section": "commodities", "name": "Or", "entry": 100.0, "stop": 95.0, "price": 110.0},
+            {"key": "aapl", "code": "aapl", "section": "stocks", "name": "Apple", "entry": 100.0, "stop": 104.0, "price": 105.0},
+            {"key": "zzz", "code": "zzz", "section": "stocks", "name": "Disparue", "entry": 1.0, "stop": 0.5, "price": 1.0}]
+    apple, gold, gone = catalogue.at_stake(held, [row("or", calm=1.0), row("aapl", calm=1.0)])
+    assert (apple["code"], apple["left"], apple["locked"]) == ("aapl", -0.95, 4.0) and 0.2 < apple["chance"] < 0.25
+    assert (gold["en"], gold["left"], gold["locked"], gold["chance"]) == ("Gold", -13.64, -5.0, 0.0)
+    assert (gone["name"], gone["en"], gone["chance"]) == ("Disparue", "Disparue", None)                        # plus suivie : rien d'inventé
+
+
+@pytest.mark.parametrize("key, name, english", (("btc/usdt", "BTC", "BTC"), ("or", "Or", "Gold"), ("cac40", "CAC 40", "CAC 40"),
+                                                ("fx_sek", "USD/SEK", "USD/SEK"), ("jpm", "JPMorgan Chase", "JPMorgan Chase")))
+def test_a_name_is_short_in_both_languages(key, name, english):
+    assert catalogue.names(row(key)) == {"name": name, "en": english}
+
+
+def test_each_value_says_whether_it_is_yours():
+    """« Vos marchés » : ce que votre choix permet d'acheter ; « held » : ce que le portefeuille fictif tient."""
+    rows = [row("btc/usdt"), row("pepe/usdt"), row("or"), row("cacao"), row("aapl")]
+    kept = dict(book(rows), names={"btc": "Bitcoin", "pepe": "Pepe"}, trial={
+        "positions": [{"key": "or", "code": "or", "section": "commodities", "name": "Or", "entry": 90.0, "stop": 95.0, "price": 100.0}],
+        "pockets": [{"section": "commodities", "equity": 170.0, "return_pct": 2.0, "positions": 1, "trades": 0, "r": 0.0}]})
+    closed = {k: {"on": k != "stocks", "mode": sections.AUTO, "keep": []} for k, _n in acces.SECTIONS}
+    told = {"history": [{"at": "2026-12-01T00:00:00+00:00", "capital": 1000.0, "sections": closed}], "unreadable": False}
+    seen = sv.marked(catalogue.view(kept), kept, told, ["btc"])
+    assert {r["key"]: r["mine"] for r in seen["rows"]} == {"btc/usdt": True, "pepe/usdt": False, "or": True, "cacao": False, "aapl": False}
+    assert [r["key"] for r in seen["rows"] if r["held"]] == ["or"] and seen["stake"][0]["name"] == "Or"
+    got = {s["id"]: s for s in seen["sections"]}
+    assert (got["commodities"]["on"], got["commodities"]["chosen"], got["commodities"]["pocket"]["equity"]) == (True, 1, 170.0)
+    assert (got["stocks"]["on"], got["stocks"]["chosen"], got["stocks"]["pocket"]) == (False, 0, None)
+    empty = sv.marked(catalogue.view(None), None, {"history": [], "unreadable": False}, ["btc"])
+    assert empty["rows"] == [] and all(s["on"] and s["pocket"] is None for s in empty["sections"])
+
+
+def test_the_detail_says_where_a_value_is_bought_or_why_not():
+    assert sv.told_value(row("btc/usdt"))["where"] == "Binance (BTC)" and sv.told_value(row("btc/usdt"))["why"] == ""
+    far = sv.told_value(row("cac40", kind="", symbol="", state="sans_acces"))
+    assert far["where"] == "" and far["why"]
 
 
 def test_the_page_shows_live_prices_and_names_what_is_missing():
@@ -96,7 +150,8 @@ def test_the_page_shows_live_prices_and_names_what_is_missing():
     assert (btc["close"], btc["d1"], btc["live"]) == (90_000.0, -1.5, True)
     assert (eth["close"], eth["d1"], eth["live"]) == (3_000.0, 1.0, True)
     assert seen["missing"] == [ma.NAME[rows[-1]["code"]]] and len(seen["rows"]) == len(rows) - 1
-    assert set(seen["rows"][0]) == {*catalogue.SHOWN, "buying", "live"}
+    assert set(seen["rows"][0]) == {*catalogue.SHOWN, "en", "buying", "live"}
+    assert (btc["en"], next(r["en"] for r in seen["rows"] if r["key"] == "or")) == ("Bitcoin", "Gold")
 
 
 def test_the_regional_shares_are_told_like_the_others(tmp_path):

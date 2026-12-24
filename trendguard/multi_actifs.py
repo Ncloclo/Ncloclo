@@ -186,8 +186,6 @@ CURRENCIES: Tuple[str, ...] = me.CURRENCIES + tuple(
     "MYR PHP TWD THB RON BHD ISK JOD KZT KES MUR MAD OMR RSD TND XOF BDT PKR LKR VND ARS JMD TTD LBP NGN "
     "UAH".split())
 _FX = tuple((f"fx_{c.lower()}", f"USD/{c} ({me.CURRENCY_NAME[c]})", "Devises", f"{c}=X") for c in CURRENCIES)
-# Jetons Binance d'actions cotées depuis peu (affichage ; hors de la manche Binance).
-TOKENS = {"ant": "Anthropic (ANTB)", "spcx": "SpaceX (SPCXB)"}
 # Indicateurs de marché, pas des marchés à trader : volatilité attendue du
 # S&P 500 et taux de l'État américain, lus chaque jour pour la veille et
 # l'agent macro du comité (information ; étude docs/MACRO.md).
@@ -530,12 +528,13 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
 # PANNEAU : une page par classe d'actifs (lecture seule)
 # ══════════════════════════════════════════════════════════════════════
 
-# Pages du panneau : (onglet, catégorie), dans l'ordre du menu.
+# Sections hors cryptos : (identifiant, catégorie).
 CLASSES: Tuple[Tuple[str, str], ...] = (
     ("commodities", "Matières premières"), ("forex", "Devises"), ("indices", "Indices"),
     ("stocks", "Actions"), ("bonds", "Obligations"))
 SESSIONS = {"1d": 1, "1m": 21, "3m": 63, "1y": 252}     # séances de chaque variation
 SPARK_SESSIONS = {"1m": 21, "3m": 63, "1y": 252, "5y": 1260}
+SPARK_DAYS = {"1m": 30, "3m": 91, "1y": 365, "5y": 1826}    # les cryptos s'échangent tous les jours
 SPARK_POINTS = 120                                       # points d'une courbe de carte, au plus
 
 
@@ -543,13 +542,6 @@ def codes_of(category: str) -> List[str]:
     """Marchés d'une catégorie : ceux de l'univers, ceux de la manche Binance
     qui n'y sont pas, les marchés ajoutés, les indices et devises des pays."""
     return [c for c in ALL_CODES if CATEGORY[c] == category]
-
-
-def books_of(code: str) -> List[str]:
-    """Portefeuilles fictifs qui suivent ce marché."""
-    main = code in PORTFOLIO_CODES and CATEGORY.get(code) not in BIASED
-    return (["Portefeuille fictif hors cryptos"] if main else []) + (
-        ["Manche Binance fictive"] if code in BINANCE_NAME else [])
 
 
 def market_detail(code: str, close: pd.Series, p: Optional[ts.TrendParams] = None) -> Dict[str, Any]:
@@ -561,8 +553,7 @@ def market_detail(code: str, close: pd.Series, p: Optional[ts.TrendParams] = Non
     p = p or ts.TrendParams()
     s = sessions(close)
     row: Dict[str, Any] = {"code": code, "name": NAME.get(code, code), "category": CATEGORY.get(code, ""),
-                           "symbol": SYMBOL.get(code, ""), "binance": BINANCE_NAME.get(code) or TOKENS.get(code, ""),
-                           "books": books_of(code)}
+                           "symbol": SYMBOL.get(code, "")}
     if s.empty:
         return dict(row, close=None, date=None, trend=False, signal=False)
     f = ts.asset_features(s, p, pd.Series(LIQUID, index=s.index))
@@ -603,25 +594,16 @@ def market_points(close: pd.Series, days: int = 0) -> List[Dict[str, Any]]:
             for d, c, m, h in zip(frame.index, frame["close"], frame["sma"], frame["high"])]
 
 
-def spark(close: pd.Series, window: str = "1y", points: int = SPARK_POINTS) -> List[float]:
+def spark(close: pd.Series, window: str = "1y", points: int = SPARK_POINTS,
+          sessions_of: Optional[Dict[str, int]] = None) -> List[float]:
     """Clôtures de la courbe d'une carte sur `window` (1m, 3m, 1y, 5y),
-    éclaircies à `points` au plus ; la dernière clôture est toujours gardée."""
-    s = sessions(close).iloc[-(SPARK_SESSIONS.get(window, 252) + 1):]
+    éclaircies à `points` au plus ; la dernière clôture est toujours gardée.
+    `sessions_of` : les séances de chaque durée (SPARK_DAYS pour une crypto)."""
+    s = sessions(close).iloc[-((sessions_of or SPARK_SESSIONS).get(window, 252) + 1):]
     if len(s) > points:
         step = -(-len(s) // points)                        # arrondi au-dessus
         s = s.iloc[::-1].iloc[::step].iloc[::-1]
     return [round(float(v), 6) for v in s.values]
-
-
-def held_positions(book: Any) -> Dict[str, List[Dict[str, Any]]]:
-    """Positions des deux portefeuilles fictifs, par marché."""
-    out: Dict[str, List[Dict[str, Any]]] = {}
-    book = book if isinstance(book, dict) else {}
-    for key, label in (("portfolio", "Portefeuille fictif hors cryptos"), ("binance", "Manche Binance fictive")):
-        for pos in ((book.get(key) or {}).get("positions") or []):
-            if isinstance(pos, dict) and pos.get("code"):
-                out.setdefault(str(pos["code"]), []).append(dict(pos, book=label))
-    return out
 
 
 # ══════════════════════════════════════════════════════════════════════

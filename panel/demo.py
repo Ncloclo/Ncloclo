@@ -38,7 +38,16 @@ from trendguard import (
 from trendguard.market_watch import ASSET_NAMES
 from trendguard.texte import fr
 
-from .data import geo_locate, market_view, markets_view, merge_buys, reasoning_view
+from .data import (
+    brief,
+    geo_locate,
+    market_view,
+    merge_buys,
+    one_section,
+    one_value,
+    reasoning_view,
+    sparks_view,
+)
 from .market import INTERVALS
 
 BASE_PRICES = {"btc": 84400.0, "eth": 2690.0, "bnb": 780.0, "xrp": 0.58, "ada": 0.254,
@@ -367,18 +376,6 @@ class DemoData:
             DemoData._multi = pd.DataFrame(cols, index=idx)
         return DemoData._multi
 
-    def _multi_book(self) -> Dict[str, Any]:
-        """L'or détenu dans les deux portefeuilles fictifs (exemple)."""
-        px = float(self._multi_close()["or"].iloc[-1])
-        pos = {"code": "or", "name": multi_actifs.NAME["or"], "category": "Matières premières",
-               "entry": round(px * 0.94, 2), "stop": round(px * 0.9, 2), "price": px, "pnl_pct": (1 / 0.94 - 1) * 100,
-               "weight_pct": 12.0}
-        return {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "error": "",
-                "portfolio": {"positions": [pos]}, "binance": {"positions": [dict(pos)]}}
-
-    def markets(self, key: str, window: str = "1y") -> Dict[str, Any]:
-        return markets_view(key, self._multi_close(), self._multi_book(), window)
-
     def countries(self, window: str = "1y") -> Dict[str, Any]:
         """Pays du monde d'exemple : vrai classement, chiffres de la Banque
         mondiale inventés (démonstration)."""
@@ -449,6 +446,7 @@ class DemoData:
         return courtiers.view(self._brokers_book(), self._brokers_multi(), {})
 
     _sections: Optional[Dict[str, Any]] = None
+    _cryptos: Optional[pd.DataFrame] = None
 
     def _sections_book(self) -> Dict[str, Any]:
         """Le carnet de vos sections, rempli par les vraies fonctions du suivi
@@ -461,6 +459,7 @@ class DemoData:
                 walk = np.cumsum((0.0014 if k % 4 else 0.0004) + rng.normal(0, 0.018 + 0.002 * (k % 9), len(idx)))
                 cols[a] = px * np.exp(walk - walk[-1])
             close, others = pd.DataFrame(cols, index=idx), self._multi_close()[acces.codes()]
+            DemoData._cryptos = close
             volume = pd.DataFrame(5e7, index=idx, columns=close.columns)
             volume["wif"] = 2e6                                                       # trop peu échangée : suivie seulement
             frame = sections_rejeu.build(close, volume, others)
@@ -473,12 +472,25 @@ class DemoData:
                 "trial": sections_suivi.follow(frame, sections.trials([], since)[0], universe)}
         return DemoData._sections
 
-    def values(self) -> Dict[str, Any]:
-        return catalogue.view(self._sections_book(), self.market.everything()[0], catalogue.regional(self._brvm_book(), ""))
+    def _everything(self, live: bool = False) -> Dict[str, Any]:
+        book = self._sections_book()
+        seen = catalogue.view(book, self.market.everything()[0] if live else None, catalogue.regional(self._brvm_book(), ""))
+        return sections_vue.marked(seen, book, {"history": self._chosen, "unreadable": False}, list(BASE_PRICES))
+
+    def values(self, section: str = "") -> Dict[str, Any]:
+        return one_section(self._everything(live=True), section)
+
+    def sparks(self, keys: str, window: str = "1y") -> Dict[str, Any]:
+        """Les courbes des cartes : les cours d'exemple qui font le catalogue."""
+        self._sections_book()
+        kept = {**{a + acces.QUOTE: s for a, s in DemoData._cryptos.items()}, **dict(self._multi_close().items())}
+        return sparks_view(keys, window, lambda key: kept.get(key, pd.Series(dtype=float)))
 
     def overview(self) -> Dict[str, Any]:
-        seen = catalogue.view(self._sections_book(), None, catalogue.regional(self._brvm_book(), ""))
-        return {k: v for k, v in dict(seen, count=len(seen["rows"])).items() if k not in ("rows", "missing")}
+        return brief(self._everything())
+
+    def value(self, key: str) -> Optional[Dict[str, Any]]:
+        return one_value(self._everything(), key)
 
     def followed(self) -> List[str]:
         return sections_suivi.followed(self._sections_book(), list(BASE_PRICES))
@@ -551,7 +563,7 @@ class DemoData:
                             brvm_cache="")
 
     def market_info(self, code: str, days: int = 0) -> Dict[str, Any]:
-        return market_view(code, self._multi_close(), self._multi_book(), days)
+        return dict(market_view(code, self._multi_close(), days), value=self.value(code))
 
     def levier(self) -> Dict[str, Any]:
         """Étude du levier d'exemple (même forme que BotData.levier), jugée par
