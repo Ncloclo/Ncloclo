@@ -3,11 +3,12 @@ Suivi quotidien de vos sections, en argent fictif (docs/SECTIONS.md).
 
 Une fois par jour, après la clôture de minuit UTC, avec le noyau de savoir :
 
-  1. les bougies journalières des cryptos du bot (Binance, cours publics) sont
-     complétées dans `data_sections/` ; les autres marchés sont ceux que le
-     suivi quotidien vient de lire (multi_actifs.py) ;
-  2. chaque marché reçoit sa ligne : où il s'achète, ce que dit la règle, et le
-     capital minimum qu'il demande (capital_minimum.py) ;
+  1. les bougies journalières de toutes les cryptos de Binance (cryptos.py,
+     cours publics) sont complétées dans `data_sections/` ; les autres marchés
+     sont ceux que le suivi quotidien vient de lire (multi_actifs.py) ;
+  2. chaque valeur reçoit sa ligne : cours, variations et tendance
+     (catalogue.py), où elle s'achète, ce que dit la règle, et le capital
+     minimum qu'elle demande (capital_minimum.py) ;
   3. votre portefeuille fictif est rejoué depuis le premier jour de l'essai,
      une poche séparée et égale par section ouverte (sections_rejeu.py).
 
@@ -19,6 +20,8 @@ ne part d'ici, et le bot ne lit rien de ce module.
 from __future__ import annotations
 
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
@@ -26,8 +29,9 @@ import pandas as pd
 
 import v29
 
-from . import acces, autonomy, sections
+from . import acces, autonomy, catalogue, sections
 from . import capital_minimum as cm
+from . import cryptos as cr
 from . import diagnostics as dg
 from . import multi_actifs as ma
 from . import sections_rejeu as sr
@@ -40,7 +44,8 @@ DAYS = 990                           # première lecture, en une requête : la r
 GAP_DAYS = 7                         # crypto non relue : son dernier cours gardé ces jours-là, pas un retrait
 READ_AFTER = (0, 10)                 # heure UTC : la bougie d'hier est close, le bot a déjà décidé
 RETRY_HOURS, TRIES = 1, 3            # lecture ratée : après une heure ; cryptos manquantes : trois essais au plus
-FILTERS_DAYS = 7                     # minimums d'ordre de Binance, relus chaque semaine
+FILTERS_DAYS = 7                     # minimums d'ordre et liste des cryptos de Binance, relus chaque semaine
+READERS = 4                          # cryptos lues en même temps (Binance permet cent fois plus)
 CURVE_POINTS = 180
 ARCHIVES = 10                        # essais terminés montrés, les plus récents
 
@@ -61,38 +66,50 @@ def read_candles(cache: str, cryptos: Sequence[str], now: datetime, fetch: Optio
     des autres historiques) : 990 jours la première fois, puis ce qui manque.
     La dernière bougie gardée est relue. Rend {crypto : panne}."""
     os.makedirs(cache, exist_ok=True)
-    errors: Dict[str, str] = {}
-    for a in cryptos:
+    own = threading.local()                          # une connexion par fil
+
+    def one(a: str) -> Dict[str, str]:
         path = os.path.join(cache, f"{a}.csv")
         kept = pd.read_csv(path) if os.path.exists(path) else pd.DataFrame()
         since = str(kept["time"].iloc[-1]) if len(kept) else (now - timedelta(days=DAYS)).date().isoformat()
         if since >= (now - timedelta(days=1)).date().isoformat():
-            continue                                 # déjà à jour
-        fetch = fetch or _public()
-        close, volume, failed = fetch([a], since, now)
-        errors.update(failed)
+            return {}                                # déjà à jour
+        if not hasattr(own, "fetch"):
+            own.fetch = fetch or _public()
+        close, volume, failed = own.fetch([a], since, now)
         if a in close.columns:
             new = pd.DataFrame({"time": close.index.strftime("%Y-%m-%d"), "PriceUSD": close[a].values,
                                 "volume_reported_spot_usd_1d": volume[a].values})
             rows = pd.concat([kept, new]) if len(kept) else new
             autonomy.write_text(path, rows.drop_duplicates("time", keep="last").to_csv(index=False, lineterminator="\n"))
-    return errors
+        return dict(failed)
+    with ThreadPoolExecutor(READERS) as pool:
+        return {a: why for failed in pool.map(one, cryptos) for a, why in failed.items()}
 
 
-def read_minimums(book: Dict[str, Any], cryptos: Sequence[str], now: datetime, get: Get) -> None:
-    """Relit chaque semaine, ou pour une crypto nouvelle, l'ordre minimum des
-    paires utiles (cryptos et jetons). Une panne garde les derniers lus."""
+def read_lists(book: Dict[str, Any], cryptos: Sequence[str], now: datetime, get: Get) -> None:
+    """Relit chaque semaine, ou pour une crypto nouvelle dans les réglages,
+    l'ordre minimum de chaque paire utile et la liste de toutes les cryptos de
+    Binance (« names » : {crypto : nom}). Une panne garde les derniers lus."""
     asked = sorted({a.upper() for a in cryptos} | set(acces.TOKENS.values()))
-    if set(asked) <= set(book.get("filters_asked") or []) and not cadence_due(
+    if book.get("names") and set(asked) <= set(book.get("filters_asked") or []) and not cadence_due(
             {"day": book.get("filters_day")}, now.date().isoformat(), FILTERS_DAYS):
         return
     try:
         found = acces.read_filters(get)
+        book["names"] = cr.listed(found, get(cr.ASSETS_URL))
     except Exception as e:                           # la règle garde 5 USDT, son minimum d'origine
         book["filters_error"] = site_error(e)
         return
-    book.update(filters={s: found[s] for s in asked if s in found}, filters_asked=asked, filters_error="",
+    useful = {*asked, *(a.upper() for a in book["names"])}
+    book.update(filters={s: found[s] for s in sorted(useful) if s in found}, filters_asked=asked, filters_error="",
                 filters_day=now.date().isoformat())
+
+
+def followed(book: Any, cryptos: Sequence[str]) -> List[str]:
+    """Toutes les cryptos suivies : celles que Binance échange et celles du bot."""
+    names = (book.get("names") if isinstance(book, dict) else None) or {}
+    return sorted({*names, *(a.lower() for a in cryptos)})
 
 
 # ---------- Portefeuille fictif ----------
@@ -103,15 +120,17 @@ def _at(rows: Sequence[Dict[str, Any]], day: str) -> Dict[str, Any]:
 
 
 def _chosen(frame: sr.Frame, trial: Dict[str, Any], universes: Sequence[Dict[str, Any]]) -> sr.Chosen:
-    """Les marchés que votre choix permettait d'acheter, jour par jour."""
+    """Les marchés que votre choix permettait d'acheter, jour par jour. Une
+    crypto cotée depuis peu n'y change rien : la règle attend 250 jours."""
     days = [d.date().isoformat() for d in frame.index]
+    every = [k.removesuffix(acces.QUOTE) for k, m in frame.markets.items() if m.section == acces.CRYPTO]
     memo: Dict[Tuple[str, str], Any] = {}
 
     def chosen(i: int) -> Any:
         choice, universe = _at(trial["choices"], days[i]), _at(universes, days[i])
         key = (choice["day"], universe["day"])
         if key not in memo:
-            memo[key] = sections.wanted(choice, universe["cryptos"])
+            memo[key] = sections.wanted(choice, universe["cryptos"], every)
         return memo[key]
     return chosen
 
@@ -178,21 +197,20 @@ def _universes(book: Dict[str, Any], cryptos: List[str], day: str) -> List[Dict[
 
 def compute(book: Dict[str, Any], history: Sequence[sections.Choice], cryptos: List[str], unread: Dict[str, str],
             cache: str, markets: str) -> None:
-    """Remplit le carnet : le tableau des marchés, l'essai en cours et les
-    essais terminés."""
-    universes = book["universes"]
-    every = sorted({"btc"}.union(*(u["cryptos"] for u in universes)))
-    close, volume = ts.load_coinmetrics(cache, every)
+    """Remplit le carnet : le tableau de toutes les valeurs, l'essai en cours et
+    les essais terminés."""
+    universes, shown = book["universes"], set(followed(book, cryptos))
+    close, volume = ts.load_coinmetrics(cache, book["read"])
     for a in set(unread) & set(close.columns):
         close[a] = close[a].ffill(limit=GAP_DAYS)
     others = ma.load(markets, acces.codes())
     frame = sr.build(close, volume, others)
-    table = cm.rows(frame, book.get("filters"))
+    table = [r for r in cm.rows(frame, book.get("filters")) if r["section"] != acces.CRYPTO or r["code"] in shown]
+    table = catalogue.complete(table, close, volume, others, book.get("names") or {})
     done = [follow(frame, t, universes) for t in sections.trials(history, book["since"])]
     open_now = [t for t in done if t["end"] is None]
     book.update(day=frame.index[-1].date().isoformat(), choices=list(history),
-                table=[r for r in table if r["section"] != acces.CRYPTO or r["code"] in cryptos],
-                trial=open_now[-1] if open_now else None,
+                table=table, trial=open_now[-1] if open_now else None,
                 archives=[{k: v for k, v in t.items() if k not in ("curve", "positions")}
                           for t in done if t["end"] is not None and t["until"]][-ARCHIVES:])
 
@@ -212,6 +230,8 @@ def due(book: Any, now: datetime, seen: Optional[Dict[str, str]] = None) -> bool
         return hours >= RETRY_HOURS
     if seen is not None and seen != book.get("seen"):
         return True
+    if not book.get("names"):                        # carnet d'avant le catalogue, ou liste de Binance pas encore lue
+        return hours >= RETRY_HOURS or not book.get("filters_error")
     if str(book.get("day") or "") < (now - timedelta(days=1)).date().isoformat():
         return (now.hour, now.minute) >= READ_AFTER
     return bool(book.get("unread")) and int(book.get("tries") or 0) < TRIES and hours >= RETRY_HOURS
@@ -232,10 +252,14 @@ def refresh(memory: Any, now: datetime, gcfg: Any, cache: str, markets: str, get
         yesterday, day = (now - timedelta(days=1)).date().isoformat(), book.get("day")
         book["since"] = book.get("since") or now.date().isoformat()
         book["universes"] = _universes(book, cryptos, yesterday)
-        unread = read_candles(cache, sorted({"btc"}.union(*(u["cryptos"] for u in book["universes"]))), now, fetch)
+        read_lists(book, cryptos, now, get)
+        listed = followed(book, cryptos)
+        # Une crypto retirée de Binance reste dans le passé des essais : ses bougies gardées servent encore.
+        book["read"] = sorted({"btc", *listed, *(book.get("read") or [])}.union(*(u["cryptos"] for u in book["universes"])))
+        failed = read_candles(cache, book["read"], now, fetch)
+        unread = {a: why for a, why in failed.items() if a in listed}
         if "btc" in unread:
             raise ValueError(f"bougies du bitcoin illisibles ({unread['btc']})")
-        read_minimums(book, cryptos, now, get)
         compute(book, history, cryptos, unread, cache, markets)
         if book["day"] < yesterday:
             raise ValueError("la bougie d'hier n'est pas encore publiée")

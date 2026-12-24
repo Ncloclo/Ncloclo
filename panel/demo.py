@@ -20,6 +20,7 @@ from trendguard import (
     bourses,
     brvm,
     capital_minimum,
+    catalogue,
     courtiers,
     devise,
     evenements,
@@ -34,6 +35,7 @@ from trendguard import (
     sections_vue,
     stress,
 )
+from trendguard.market_watch import ASSET_NAMES
 from trendguard.texte import fr
 
 from .data import geo_locate, market_view, markets_view, merge_buys, reasoning_view
@@ -43,6 +45,12 @@ BASE_PRICES = {"btc": 84400.0, "eth": 2690.0, "bnb": 780.0, "xrp": 0.58, "ada": 
                "doge": 0.118, "trx": 0.27, "link": 14.1, "ltc": 72.5, "bch": 410.0,
                "xlm": 0.216, "etc": 19.2, "zec": 48.0, "dash": 31.0, "neo": 9.4, "xtz": 0.71,
                "algo": 0.19, "dot": 4.2, "uni": 8.9, "aave": 155.0, "icp": 3.2}
+# D'autres cryptos de Binance, suivies sans être achetées par le bot : (cours, nom).
+FOLLOWED = {"sol": (120.0, "Solana"), "shib": (0.0000071, "SHIBA INU"), "pepe": (0.0000043, "Pepe"), "near": (1.62, "NEAR Protocol"),
+            "sui": (1.48, "Sui"), "hype": (31.0, "Hyperliquid"), "tao": (285.0, "Bittensor"), "ena": (0.21, "Ethena"),
+            "arb": (0.19, "Arbitrum"), "wif": (0.38, "dogwifhat"), "jup": (0.2, "Jupiter"), "inj": (4.6, "Injective"),
+            "hbar": (0.11, "Hedera"), "fet": (0.2, "Artificial Superintelligence Alliance"), "wld": (0.5, "Worldcoin")}
+SHOWN = {**BASE_PRICES, **{a: px for a, (px, _name) in FOLLOWED.items()}}       # cours de toutes les cryptos d'exemple
 HELD = ("aave", "ada", "icp", "link", "ltc", "xlm")
 # Raisonnement d'exemple : pourquoi le bot n'achète pas les autres cryptos.
 WHY = {"btc": ("wait", "Pas de cassure : il lui faut +3,8 % pour dépasser son plus haut de 30 jours", 3.8),
@@ -66,12 +74,12 @@ WHY = {"btc": ("wait", "Pas de cassure : il lui faut +3,8 % pour dépasser son p
 def _walk(asset: str, interval_s: int, n: int, end: int) -> List[List[float]]:
     rnd = random.Random(f"{asset}:{interval_s}")
     vol = 0.004 * math.sqrt(interval_s / 3600)
-    px = BASE_PRICES.get(asset, 10.0) * 0.9
+    px = SHOWN.get(asset, 10.0) * 0.9
     rows = []
     for i in range(n):
         t = end - (n - 1 - i) * interval_s
         o = px
-        px = max(1e-6, px * (1 + rnd.gauss(0.00003 * interval_s / 3600, vol)))
+        px *= max(0.01, 1 + rnd.gauss(0.00003 * interval_s / 3600, vol))
         hi, lo = max(o, px) * (1 + abs(rnd.gauss(0, vol / 2))), min(o, px) * (1 - abs(rnd.gauss(0, vol / 2)))
         rows.append([t, o, hi, lo, px, rnd.uniform(500, 5000)])
     # Dernière bougie « en cours » : bouge avec l'horloge.
@@ -80,7 +88,7 @@ def _walk(asset: str, interval_s: int, n: int, end: int) -> List[List[float]]:
     last[4] = last[1] * wiggle
     last[2], last[3] = max(last[2], last[4]), min(last[3], last[4])
     # Raccord au prix de référence de l'actif.
-    k = BASE_PRICES.get(asset, 10.0) / rows[-1][4] * wiggle
+    k = SHOWN.get(asset, 10.0) / rows[-1][4] * wiggle
     return [[r[0]] + [v * k for v in r[1:5]] + [r[5]] for r in rows]
 
 
@@ -94,6 +102,9 @@ class DemoMarket:
                       "high": max(r[2] for r in rows[-24:]), "low": min(r[3] for r in rows[-24:]),
                       "volume_quote": 5e6 + 1e8 * random.Random(b).random()}
         return out, False
+
+    def everything(self) -> Tuple[Dict[str, Tuple[float, Optional[float]]], bool]:
+        return {b: (r["price"], r["change_pct"]) for b, r in self.tickers(list(SHOWN))[0].items()}, False
 
     def klines(self, base: str, interval: str = "1h", limit: int = 300) -> Tuple[List[List[float]], bool]:
         step = INTERVALS[interval]
@@ -348,7 +359,7 @@ class DemoData:
         if self._multi is None:
             idx = pd.bdate_range(end=pd.Timestamp.now(tz="UTC").normalize(), periods=1400)
             cols = {}
-            for k, code in enumerate(multi_actifs.ALL_CODES + multi_actifs.CURRENCY_CODES):
+            for k, code in enumerate(multi_actifs.ALL_CODES):
                 rng = np.random.default_rng(100 + k)
                 base = {"Devises": 1.1, "Obligations": 95.0}.get(multi_actifs.CATEGORY.get(code, "Devises"),
                                                                   80.0 + 40 * (k % 7))
@@ -445,19 +456,32 @@ class DemoData:
         if DemoData._sections is None:
             idx = pd.date_range(end=pd.Timestamp.now(tz="UTC").normalize() - pd.Timedelta(days=1), periods=900, freq="D")
             cols = {}
-            for k, (a, px) in enumerate(BASE_PRICES.items()):
+            for k, (a, px) in enumerate(SHOWN.items()):
                 rng = np.random.default_rng(300 + k)
                 walk = np.cumsum((0.0014 if k % 4 else 0.0004) + rng.normal(0, 0.018 + 0.002 * (k % 9), len(idx)))
                 cols[a] = px * np.exp(walk - walk[-1])
-            close = pd.DataFrame(cols, index=idx)
-            frame = sections_rejeu.build(close, pd.DataFrame(5e7, index=idx, columns=close.columns),
-                                         self._multi_close()[acces.codes()])
+            close, others = pd.DataFrame(cols, index=idx), self._multi_close()[acces.codes()]
+            volume = pd.DataFrame(5e7, index=idx, columns=close.columns)
+            volume["wif"] = 2e6                                                       # trop peu échangée : suivie seulement
+            frame = sections_rejeu.build(close, volume, others)
             since = (idx[-1] - pd.Timedelta(days=90)).date().isoformat()
             universe = [{"day": since, "cryptos": list(BASE_PRICES)}]
+            names = {**{a: ASSET_NAMES[a][0].title() for a in BASE_PRICES}, **{a: n for a, (_px, n) in FOLLOWED.items()}}
             DemoData._sections = {
-                "day": idx[-1].date().isoformat(), "since": since, "choices": [], "table": capital_minimum.rows(frame),
+                "day": idx[-1].date().isoformat(), "since": since, "choices": [], "names": names,
+                "table": catalogue.complete(capital_minimum.rows(frame), close, volume, others, names),
                 "trial": sections_suivi.follow(frame, sections.trials([], since)[0], universe)}
         return DemoData._sections
+
+    def values(self) -> Dict[str, Any]:
+        return catalogue.view(self._sections_book(), self.market.everything()[0], catalogue.regional(self._brvm_book(), ""))
+
+    def overview(self) -> Dict[str, Any]:
+        seen = catalogue.view(self._sections_book(), None, catalogue.regional(self._brvm_book(), ""))
+        return {k: v for k, v in dict(seen, count=len(seen["rows"])).items() if k not in ("rows", "missing")}
+
+    def followed(self) -> List[str]:
+        return sections_suivi.followed(self._sections_book(), list(BASE_PRICES))
 
     def sections(self) -> Dict[str, Any]:
         told = {"history": self._chosen, "unreadable": False}
@@ -467,7 +491,7 @@ class DemoData:
         """Un choix gardé en mémoire : comme le vrai panneau, le portefeuille
         fictif le suit à la lecture suivante, qui n'a pas lieu en démonstration."""
         base, now = sections.current(self._chosen), datetime.now(timezone.utc)
-        self._chosen = [sections.asked(wanted, capital, base, list(BASE_PRICES), now)]
+        self._chosen = [sections.asked(wanted, capital, base, self.followed(), now)]
         return self.sections()
 
     _analyste: Optional[Dict[str, Any]] = None

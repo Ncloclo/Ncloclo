@@ -54,11 +54,11 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
 from trendguard import assimilation as asm
-from trendguard import cursus, documents, modeles, profil, youtube
+from trendguard import cursus, documents, modeles, profil, valeurs, valeurs_noms, youtube
 from trendguard import market_watch as mw
 from trendguard.texte import fr, jour_heure
 
-from .rachelle_commun import asset_label, assets_named, plain
+from .rachelle_commun import asset_label, assets_named, plain, values_named
 from .rachelle_extraits import definition, excerpt, extract, gist
 from .rachelle_fr import GLOSSARY
 from .rachelle_garde import guard, redact
@@ -150,10 +150,10 @@ L: Dict[str, Tuple[str, str]] = {
     "w_strong": ("analyse approfondie demandée", "in-depth analysis requested"),
     "w_unknown": ("question hors de mes réponses toutes prêtes", "question beyond my ready-made answers"),
     "w_notion": ("notion à expliquer en détail", "notion to explain in detail"),
-    "w_asset": ("crypto à analyser", "crypto to analyse"),
+    "w_asset": ("valeur à analyser", "value to analyse"),
     "w_analysis": ("question qui demande une analyse", "question that calls for an analysis"),
-    "facts_ok": ("réponse immédiate et état du bot ; cryptos citées : {cryptos}",
-                 "instant answer and bot state; cryptos named: {cryptos}"),
+    "facts_ok": ("réponse immédiate et état du bot ; valeurs citées : {names}",
+                 "instant answer and bot state; values named: {names}"),
     "brain_none": ("aucune autre analyse du bot ne touche la question",
                    "no other analysis of the bot concerns the question"),
     "brain_ok": ("{n} analyse(s) du bot transmise(s) : {titles}", "{n} analysis(es) of the bot passed on: {titles}"),
@@ -341,8 +341,10 @@ def wanted(message: str, local: Dict[str, Any], deep: bool = False,
     explain = strong or any(f" {w} " in text for w in DEEP)
     if best in GLOSSARY:
         return (False, "") if " bot " in text and not explain else (True, "w_notion")
-    if best == "asset":
+    if best == "asset" or (best == "valeurs" and local.get("named")):
         return True, "w_asset"
+    if best == "valeurs":                             # une section, les signaux du jour : des faits, déjà exacts
+        return (True, "w_strong") if strong else (False, "")
     if explain:
         return True, "w_analysis"
     return False, ""
@@ -844,19 +846,21 @@ class Orchestra:
 
     def _facts(self, job: Job) -> Tuple[List[Dict[str, Any]], str, str]:
         """Les faits du bot : la réponse immédiate, l'état du bot et la fiche
-        des cryptos citées (données du panneau)."""
+        des valeurs citées (données du panneau)."""
         ctx = dict(job.ctx, message=job.question)
         topics = list(job.local.get("topics") or [])
-        named = assets_named(job.question, ctx)
+        named, others = assets_named(job.question, ctx), values_named(job.question, ctx)
         shown = [written(job.local)] if topics else []
-        card = topic_text("asset", ctx, job.speak) if named else ""
-        if card and card.split("\n", 1)[0] not in "\n".join(shown):    # la fiche, si la réponse ne l'a pas montrée
-            shown.append(card)
+        for tid, asked in (("asset", named), ("valeurs", others)):
+            card = topic_text(tid, ctx, job.speak) if asked else ""
+            if card and card.split("\n", 1)[0] not in "\n".join(shown):    # la fiche, si la réponse ne l'a pas montrée
+                shown.append(card)
         extra = [] if "status" in topics else [topic_text("status", ctx, job.speak)]
         with job.lock:
             job.facts = "\n\n".join(p for p in shown if p)
         text = "\n\n".join(p for p in shown + extra if p).replace("**", "")
-        detail = _l(job.speak, "facts_ok", cryptos=", ".join(a.upper() for a in named) or "–")
+        names = [a.upper() for a in named] + [valeurs.short_name(r) for r in others]
+        detail = _l(job.speak, "facts_ok", names=", ".join(names) or "–")
         return [_piece("faits", "faits", AGENTS["faits"][0], text)], "ok", detail
 
     def _brain(self, job: Job) -> Tuple[List[Dict[str, Any]], str, str]:
@@ -865,8 +869,8 @@ class Orchestra:
         sélection, diagnostic, risque…), tirées de son état du moment."""
         ctx = dict(job.ctx, message=job.question)
         topics = list(job.local.get("topics") or [])
-        shown = set(job.local.get("shown") or topics[:1]) | set(SOCIAL) | {"asset", "meteo"}
-        related = [tid for score, tid in match(job.question, job.speak)
+        shown = set(job.local.get("shown") or topics[:1]) | set(SOCIAL) | {"asset", "valeurs", "meteo"}
+        related = [tid for score, tid in match(job.question, job.speak, job.ctx)
                    if score >= 2 and tid not in shown][:3]
         pieces, titles = [], []
         for tid in related:
@@ -913,13 +917,14 @@ class Orchestra:
 
     def _queries(self, job: Job) -> List[Tuple[str, str, bool]]:
         """Ce que cherchent les agents du web : (français, anglais, choisi
-        d'avance) pour les cryptos citées et la notion nommée (programme
+        d'avance) pour les valeurs citées et la notion nommée (programme
         d'études) ou reconnue, sinon les mots du sujet. Le bot n'est jamais
         cherché : ses faits répondent."""
         out: List[Tuple[str, str, bool]] = []
         for a in assets_named(job.question, job.ctx)[:2]:
             name = asset_label(a).split(" (")[0]
             out.append((f"{name} (cryptomonnaie)", f"{name} (cryptocurrency)", True))
+        out += [(*valeurs_noms.article(r), True) for r in values_named(job.question, job.ctx)[:2]]
         words = to_search(job.question)
         notion = cursus.named(job.question) if words else None
         topics = [t for t in list(job.local.get("topics") or [])[:2] if t in WEB_TOPICS]
@@ -1363,12 +1368,12 @@ class Orchestra:
         sur une notion ou une question générale entre dans sa mémoire
         (Atelier, « avis d'une IA », à vérifier comme toute source). Jamais
         une réponse tirée de vos documents (elle partirait ensuite vers une
-        IA en ligne), ni sur le bot, vos affaires ou une crypto (ce qui est
+        IA en ligne), ni sur le bot, vos affaires ou une valeur (ce qui est
         vrai aujourd'hui ne le sera plus demain)."""
         topics = list(job.local.get("topics") or [])
         if (grade != "high" or private or self.demo or self.library is None or job.files
                 or (topics and topics[0] not in GLOSSARY) or assets_named(job.question, job.ctx)
-                or not to_search(job.question)):
+                or values_named(job.question, job.ctx) or not to_search(job.question)):
             return False
         cited = [f"[{p['n']}] {p['title']}" + (f" ({p['url']})" if p["url"] and redact(p["url"]) == p["url"] else "")
                  for p in pieces if p["n"]]                    # une adresse prise pour une clé serait masquée ensuite

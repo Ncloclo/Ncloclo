@@ -18,16 +18,20 @@ from .rachelle_commun import (
     NAME,
     AssetFacts,
     about_sections,
+    about_values,
     amount_asked,
     asset_facts,
     asset_label,
     assets_named,
+    every_value,
+    followed_cryptos,
     hm,
     news_kind,
     nombre,
     norm,
     rule_settings,
     universe_size,
+    wallet_line,
 )
 from .rachelle_fr_moteurs import (
     RECO_FR,
@@ -70,7 +74,8 @@ LOST = ("Je ne peux pas vous le dire pour l'instant : une de mes données ne se 
 DATA_NAMES = {
     "state": "état du bot", "status": "état du bot", "news": "actualités et marchés", "bourses": "bourses du monde",
     "assets": "cours des cryptos", "trades": "trades clos", "btc_since": "cours du bitcoin",
-    "analyste": "analyste des matières premières", "sections": "vos sections", "courtiers": "courtiers", "reasoning": "raisonnement du jour",
+    "analyste": "analyste des matières premières", "sections": "vos sections", "valeurs": "cours de toutes les valeurs",
+    "courtiers": "courtiers", "reasoning": "raisonnement du jour",
     "positions": "positions", "anticipation": "anticipation", "security": "centre de sécurité",
     "report": "rapport quotidien", "expert": "diagnostic expert", "modeles": "modèles d'IA", "rachelle": "mes agents",
     "chantiers": "feuille de route", "acceptation": "acceptation du paper", "deploiement": "paliers du réel"}
@@ -89,6 +94,7 @@ CLOSERS = ("N'hésitez pas si vous avez une autre question.",
 
 SUGGESTIONS = ["Quel est l'objectif du bot ?", "Que va faire le bot ce soir ?",
                "Comment va le marché crypto ?", "Suis-je en sécurité ?",
+               "Quels sont les signaux du jour ?", "Prix de l'or et de Toyota",
                "Quelle somme minimale pour 5 cryptos et 2 devises ?",
                "Comment payer dans mon pays ?", "Et la bourse ?", "Connecter mon téléphone",
                "Configurer mon téléphone",
@@ -109,12 +115,20 @@ def _headlines(news: Dict[str, Any], category: Optional[str], n: int) -> List[st
 
 
 def a_objectives(ctx: Dict[str, Any]) -> str:
+    """L'objectif : tous les marchés au même titre (argent fictif), puis la règle de l'essai principal et son
+    historique, comparé au bitcoin conservé sans rien faire."""
     st = ctx.get("status") or {}
     mode = "réel" if st.get("mode") == "live" else "paper (argent fictif, prix réels)"
     r = _rules(ctx)
     return (
-        "**Objectif** : capter les grandes tendances des cryptos tout en limitant chaque perte.\n"
-        f"- {universe_size(ctx)} cryptos cotées en USDT sur Binance Spot, mode actuel : {mode}.\n"
+        "**Objectif** : capter les grandes tendances de tous les marchés en limitant chaque perte : cryptos, devises, "
+        "matières premières, indices, actions et obligations, au même titre.\n"
+        + (f"- {every_value(ctx)} valeurs suivies, toutes avec les mêmes informations : cours, tendance, signal de la règle, "
+           "somme minimale (page « Toutes les valeurs »).\n" if every_value(ctx) else "")
+        + "- Vos sections : un portefeuille en argent fictif, une poche égale par section ouverte, la même règle partout "
+        "(page « Sections »).\n"
+        f"- L'essai principal, seul chemin vers l'argent réel : {universe_size(ctx)} cryptos cotées en USDT sur Binance "
+        f"Spot, mode actuel : {mode}. Sa règle :\n"
         f"- Achat quand une crypto casse son plus haut des {r['breakout_n']} derniers jours et "
         "que sa tendance de fond (90 jours) est positive, seulement si le bitcoin est au-dessus "
         f"de sa moyenne {r['regime_sma']} jours (marché haussier).\n"
@@ -153,8 +167,9 @@ def a_status(ctx: Dict[str, Any]) -> str:
             f"{_pc(st['drawdown_pct'])}." if st["drawdown_pct"] < 0
             else "aucune, le capital est à son plus haut."))
     if st.get("regime_bull") is not None:
-        lines.append("- Marché : " + ("haussier, achats autorisés." if st["regime_bull"]
-                                      else "baissier, aucun achat."))
+        lines.append("- Marché des cryptos : " + ("haussier, achats autorisés." if st["regime_bull"]
+                                                  else "baissier, aucun achat."))
+    lines += [w for w in [wallet_line(ctx, "fr")] if w]
     why = ((ctx.get("reasoning") or {}).get("current") or {}).get("lines") or []
     if why:
         lines.append("Son dernier raisonnement : " + " ".join(why[:2]))
@@ -207,8 +222,10 @@ def a_finance(ctx: Dict[str, Any]) -> str:
         lines += ["À la une :"] + heads
     if len(lines) == 1:
         lines.append("- Cours en cours de chargement : réessayez dans une minute.")
-    lines.append("Le bot ne trade que des cryptos, mais la bourse, le dollar et les taux "
-                 "influencent souvent leur tendance.")
+    lines.append("Le bot suit les devises, matières premières, indices, actions et obligations au même titre que les "
+                 "cryptos : demandez-moi « prix de Toyota », « les devises » ou « signaux du jour », ou ouvrez la page "
+                 "« Toutes les valeurs ». Son essai principal n'achète que des cryptos ; vos sections achètent le reste "
+                 "en argent fictif.")
     return "\n".join(lines)
 
 
@@ -270,16 +287,14 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "sans relance. En mode réel, une confirmation est demandée.\n"
         "- Le menu range les pages en cinq groupes ; sous le titre de chaque page "
         "s'écrit ce qu'elle contient.\n"
-        "- Mon bot : tableau de bord (capital, bandeau d'actualités qui s'arrête sous la "
-        "souris, « Ce que pense le bot », positions et alertes), positions, "
-        f"les {universe_size(ctx)} cryptos suivies (raison du choix du bot, filtre "
-        "« Surveillées »), graphiques (un clic ouvre le détail : bougies, achats, ventes, "
-        "stops, zoom), journal.\n"
+        "- Mon bot : tableau de bord (les six sections, vos deux portefeuilles, « Ce que pense le bot », bandeau "
+        "d'actualités qui s'arrête sous la souris), vos sections, toutes les valeurs (recherche, tri, signaux du jour), "
+        "positions et ventes, graphiques (un clic ouvre le détail : bougies, achats, ventes, stops, zoom), journal.\n"
+        "- Les six sections : cryptos, devises, matières premières, indices, actions, obligations, chacune avec les mêmes "
+        f"informations ; la page Cryptos montre aussi pourquoi le bot retient ou non ses {universe_size(ctx)} cryptos.\n"
         "- Veille et analyses : actualités (marchés crypto et financiers, articles "
-        "filtrables), veille, analyste des matières premières.\n"
-        "- Marchés mondiaux : matières premières, devises, indices, actions, obligations, "
-        "pays du monde.\n"
-        "- Bourses et courtiers : bourses du monde, BRVM, courtiers (comptes de "
+        "filtrables), veille, analyste des matières premières, vidéos.\n"
+        "- Bourses et courtiers : pays du monde, bourses du monde, BRVM, courtiers (comptes de "
         "démonstration seulement).\n"
         "- Réglages et outils : réglages (démarrage avec l'ordinateur, alertes, thème, "
         "langue, téléphone), paiement, atelier.\n"
@@ -633,6 +648,10 @@ def a_sections(ctx: Dict[str, Any]) -> str:
     return about_sections(ctx, "fr")
 
 
+def a_valeurs(ctx: Dict[str, Any]) -> str:
+    return about_values(ctx, "fr") + ("" if every_value(ctx) else "\n\n" + a_finance(ctx))      # en attendant : ses cours
+
+
 def a_watch(ctx: Dict[str, Any]) -> str:
     return ("**Veille** : toutes les heures, et juste avant chaque décision, le bot lit les annonces "
             "officielles de Binance (une crypto que Binance retire n'est plus achetée) et, si des IA sont "
@@ -953,13 +972,17 @@ def a_universe(ctx: Dict[str, Any]) -> str:
     uni = [str(a).upper() for a in st.get("universe") or []]
     n = len(uni) or universe_size(ctx)
     sel = st.get("selection") or {}
-    lines = [f"**Le bot suit {n} cryptos** cotées en USDT sur Binance Spot" + (f" : {', '.join(uni)}." if uni else ".")]
+    lines = [f"**Le bot achète parmi {n} cryptos** cotées en USDT sur Binance Spot" + (f" : {', '.join(uni)}." if uni else ".")]
     lines.append("- " + ("Sélection auto : toutes achetables" if sel.get("mode") != "manual"
                          else f"Sélection manuelle : {len(sel.get('active') or [])} achetable(s)")
                  + " ; le bot n'en achète une que sur son signal, en marché haussier.")
     if n > 21:
         lines.append("- Les 21 d'origine, plus celles ajoutées par TG_UNIVERSE (étude research.univers_crypto, "
                      "en paper seulement).")
+    every = followed_cryptos(ctx)
+    if every > n:
+        lines.append(f"- Au total, {every} cryptos de Binance sont suivies avec les mêmes informations (page « Toutes les "
+                     "valeurs ») ; vos sections peuvent les acheter en argent fictif.")
     lines.append("Pour choisir : page Cryptos ▸ sélection.")
     return "\n".join(lines)
 
@@ -1121,6 +1144,11 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                      "rendement du bot", "rentabilite", "depuis le depart", "btc conserve",
                      "bitcoin conserve"), a_performance, [{"label": "Tableau de bord", "href": "#dash"}]),
     ("asset", (), a_asset, [{"label": "Graphiques", "href": "#charts"}, {"label": "Cryptos", "href": "#assets"}]),
+    ("valeurs", ("toutes les valeurs", "valeurs suivies", "quelles valeurs", "signaux", "signaux du jour", "signaux d achat",
+                 "signal d achat", "plus fortes hausses", "plus fortes baisses", "plus forte hausse", "plus forte baisse",
+                 "devises", "les devises", "quelle devise", "quelles devises", "les actions", "quelle action", "quelles actions",
+                 "les indices", "quel indice", "quels indices", "obligations", "les obligations", "quelles obligations",
+                 "matieres premieres"), a_valeurs, [{"label": "Toutes les valeurs", "href": "#values"}]),
     ("universe", ("combien de cryptos", "cryptos suivies", "cryptos surveillees", "liste des cryptos",
                   "nombre de cryptos", "quelles cryptos suit", "quelles cryptos sont suivies", "univers",
                   "toutes les cryptos"), a_universe, [{"label": "Cryptos", "href": "#assets"}]),
@@ -1144,9 +1172,7 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("crypto_market", ("marche crypto", "~crypto", "~cryptos", "~bitcoin", "~btc", "~ethereum",
                        "comment va le marche", "~marche", "tendance du marche", "altcoin"),
      a_crypto_market, [{"label": "Marchés et actualités", "href": "#news"}]),
-    ("finance", ("bourse", "action", "actions", "s p 500", "sp500", "cac", "nasdaq", "dow",
-                 "l or", "gold", "petrole", "~dollar", "~euro", "taux", "fed", "bce", "inflation",
-                 "finance", "wall street"), a_finance, [{"label": "Marchés financiers", "href": "#news"}]),
+    ("finance", ("bourse", "action", "actions", "taux", "fed", "bce", "inflation", "finance", "wall street"), a_finance, [{"label": "Marchés financiers", "href": "#news"}]),
     ("bourses", ("bourses", "bourses du monde", "place boursiere", "places boursieres", "bourse du", "bourse de",
                  "bourse d", "bourse des", "regulateur", "gendarme de la bourse", "w 8ben", "investir aux etats unis",
                  "investir en bourse", "acheter des actions", "actions americaines", "investir depuis",

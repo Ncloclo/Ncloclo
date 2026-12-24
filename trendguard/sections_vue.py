@@ -38,29 +38,40 @@ def _where(r: Dict[str, Any]) -> str:
     return str(tx.SAID["fr"]["where"][r["kind"]]).format(s=r["symbol"])
 
 
+# Ce que la page reçoit de chaque marché ; le reste est dans « Toutes les valeurs ».
+SHOWN = ("key", "code", "section", "name", "kind", "symbol", "state", "up", "signal", "stop_pct", "fees_pct", "need", "rough")
+
+
 def view(book: Any, told: Dict[str, Any], cryptos: Sequence[str]) -> Dict[str, Any]:
     """La page « Sections » : votre choix, ce que chaque section demande et
     contient, le tableau selon le nombre, le portefeuille fictif et les essais
-    terminés. `told` : votre choix (sections.read_choices)."""
+    terminés. `told` : votre choix (sections.read_choices) ; `cryptos` : celles
+    du bot. « known » : les marchés qu'on peut choisir, « studied » : ceux de
+    l'étude."""
     book = book if isinstance(book, dict) else {}
     history = (book.get("choices") or []) if told["unreadable"] else told["history"]
     choice, table = sections.current(history), book.get("table") or []
-    seen = (book.get("seen") or {}).get("choice", "")
+    seen, every = (book.get("seen") or {}).get("choice", ""), su.followed(book, cryptos)
     out = []
     for section, name in acces.SECTIONS:
         inside = [r for r in table if r["section"] == section]
         out.append(dict(choice["sections"][section], id=section, name=name, followed=len(inside),
                         usable=len(cm.usable(table, section)), up=sum(r["up"] for r in inside),
-                        study=list(sections.STUDY[section])))
+                        study={k: list(v) for k, v in sections.STUDY[section].items()}))
     return {"day": book.get("day"), "error": book.get("error") or "", "unread": [a.upper() for a in book.get("unread") or []],
             "unreadable": told["unreadable"], "saved": bool(history), "since": choice["day"],
             "pending": bool(table) and str(choice.get("at") or "") != seen,
             "capital": choice["capital"], "bounds": [sections.LEAST, sections.MOST], "sections": out,
-            "rows": [dict(r, where=_where(r), why=cm.WHY.get(r["state"], "")) for r in table], "grid": cm.grid(table),
+            "rows": [dict({k: r[k] for k in SHOWN}, full=r.get("full") or r["name"], where=_where(r),
+                          why=cm.WHY.get(r["state"], "")) for r in table], "grid": cm.grid(table),
             "trial": book.get("trial"), "archives": book.get("archives") or [], "study_end": sections.STUDY_END,
-            "study_total": sections.STUDY_TOTAL,
-            "minimum_error": book.get("filters_error") or "", "known": {k: sections.tradable(k, cryptos)
-                                                                      for k, _n in acces.SECTIONS}}
+            "study_cryptos": sections.STUDY_CRYPTOS, "study_total": sections.STUDY_TOTAL, "total_end": sections.TOTAL_END,
+            "minimum_error": book.get("filters_error") or "",
+            "known": {k: sections.tradable(k, every) for k, _n in acces.SECTIONS},
+            "studied": {k: sections.studied(k, cryptos) for k, _n in acces.SECTIONS}}
+
+
+KEPT = {sections.AUTO: "les marchés étudiés", sections.ALL: "toutes les valeurs"}
 
 
 def journal(book: Dict[str, Any]) -> str:
@@ -76,10 +87,9 @@ def render(seen: Dict[str, Any]) -> str:
     if not seen["rows"]:
         return "\n".join(lines + ["Pas encore de lecture : la première se fait avec le noyau de savoir."])
     for s in seen["sections"]:
-        kept = "tous les marchés" if s["mode"] == sections.AUTO else f"{len(s['codes'])} marché(s) coché(s)"
+        kept, r = KEPT.get(s["mode"]) or f"{len(s['codes'])} marché(s) coché(s)", s["study"]["all" if s["mode"] == sections.ALL else "auto"]
         lines.append(f"  [{'x' if s['on'] else ' '}] {s['name']:<20} {s['usable']} achetables sur {s['followed']} suivis, "
-                     f"{kept if s['on'] else 'fermée'} ; par trade dans l'étude : {fr(s['study'][0], '+.2f')} R puis "
-                     f"{fr(s['study'][1], '+.2f')} R")
+                     f"{kept if s['on'] else 'fermée'} ; par trade dans l'étude : {fr(r[0], '+.2f')} R puis {fr(r[1], '+.2f')} R")
     lines += ["", tx.trial_text(seen["trial"])]
     if seen["error"]:
         lines.append(f"Dernière lecture ratée : {seen['error']}.")

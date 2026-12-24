@@ -134,7 +134,8 @@ def test_analyst_route_and_rachelle_on_commodities(demo_server):
     a = v["analyses"][0]
     assert a["mode"] == "paper" and 0.5 <= a["probabilite"] <= 0.85 and a["resume_humain"]
     r = _post(demo_server + "/api/assistant", {"message": "Et le café ?", "lang": "fr"})
-    assert "CAFÉ" in r["answer"] and r["actions"][0]["href"] == "#analyst"
+    assert "**Café** (matière première)" in r["answer"] and "CAFÉ" in r["answer"]        # sa fiche, puis l'analyste
+    assert [a["href"] for a in r["actions"]] == ["#values", "#analyst"]
     r = _post(demo_server + "/api/assistant", {"message": "What about gold?", "lang": "en"})
-    assert "**Gold**" in r["answer"] and "Information only" in r["answer"]
+    assert "**Gold** (commodity)" in r["answer"] and "Information only" in r["answer"]
     assert interface.command_class("GET", "/api/analyste") == "ANALYZE"

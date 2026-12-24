@@ -9,8 +9,8 @@ import re
 import unicodedata
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
+from trendguard import acces, profil, sections_texte, valeurs, valeurs_noms
 from trendguard import market_watch as mw
-from trendguard import profil, sections_texte
 from trendguard.devise import XOF_PER_EUR
 from trendguard.texte import fr
 
@@ -98,24 +98,14 @@ def plain(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"(?<!\d)\.|\.(?!\d)", " ", norm(text))).strip()
 
 
-# Noms des cryptos ajoutées par TG_UNIVERSE (celles d'origine sont dans
-# market_watch.ASSET_NAMES). Un symbole qui est aussi un mot courant (« sol »,
-# « near », « one », « etc »…) ne compte qu'écrit en majuscules.
-EXTRA_NAMES: Dict[str, Tuple[str, ...]] = {
-    "sol": ("solana",), "near": ("near protocol",), "pepe": ("pepe",), "hype": ("hyperliquid",),
-    "ena": ("ethena",), "sui": ("sui",), "wld": ("worldcoin",), "zro": ("layerzero", "layer zero"),
-    "inj": ("injective",), "tao": ("bittensor",), "lista": ("lista dao",), "sahara": ("sahara ai",),
-    "wlfi": ("world liberty financial", "world liberty"), "fet": ("fetch ai",),
-    "pump": ("pump fun", "pumpfun"), "qnt": ("quant network",), "arb": ("arbitrum",), "one": ("harmony one",),
-    "hbar": ("hedera",), "mubarak": ("mubarak",), "trump": ("official trump",),
-    "atm": ("atletico de madrid", "atletico madrid"), "avax": (), "mmt": (), "prom": ()}
-
+# Un symbole qui est aussi un mot courant (« sol », « near », « one », « etc »…)
+# ne compte qu'écrit en majuscules.
 UNSAFE_SYMBOLS = frozenset("etc one atm prom near pump trump link dot uni sol hype dash neo algo lista sahara "
                            "ena mubarak".split())
 
 
 def _names(asset: str) -> Tuple[str, ...]:
-    return tuple(mw.ASSET_NAMES.get(asset, ())) + EXTRA_NAMES.get(asset, ())
+    return tuple(mw.ASSET_NAMES.get(asset, ())) + valeurs_noms.CRYPTOS.get(asset, ())
 
 
 def asset_label(asset: str) -> str:
@@ -124,14 +114,26 @@ def asset_label(asset: str) -> str:
     return f"{names[0].title()} ({asset.upper()})" if names else asset.upper()
 
 
+def _own_cryptos(ctx: Optional[Dict[str, Any]]) -> List[str]:
+    """Les cryptos du bot (celles qu'il connaît d'avance quand son état ne se lit pas)."""
+    st = (ctx or {}).get("status") or {}
+    return [str(a).lower() for a in st.get("universe") or []] or list(dict.fromkeys([*mw.ASSET_NAMES, *valeurs_noms.CRYPTOS]))
+
+
+def values_named(message: str, ctx: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Les valeurs citées dans la question, cryptos du bot à part (`assets_named` :
+    elles ont leur fiche détaillée) : Toyota, l'or, la couronne suédoise, SHIB…"""
+    rows = ((ctx or {}).get("valeurs") or {}).get("rows") or valeurs.unread()
+    own = {a + acces.QUOTE for a in _own_cryptos(ctx)}
+    return [dict(r) for r in valeurs_noms.find(message, rows) if r["key"] not in own]
+
+
 def assets_named(message: str, ctx: Optional[Dict[str, Any]] = None) -> List[str]:
     """Les cryptos du bot citées dans la question : par leur nom
     (« solana »), par leur symbole s'il n'est pas un mot courant (« btc »),
     ou en majuscules (« SOL »), sauf dans un message tout en majuscules.
     Rendues dans l'ordre de l'univers."""
-    st = (ctx or {}).get("status") or {}
-    universe = [str(a).lower() for a in st.get("universe") or []] or list(dict.fromkeys(
-        list(mw.ASSET_NAMES) + list(EXTRA_NAMES)))
+    universe = _own_cryptos(ctx)
     text = f" {plain(message)} "
     raw = unicodedata.normalize("NFKC", message or "")
     letters = [c for c in raw if c.isalpha()]
@@ -198,6 +200,38 @@ def amount_asked(message: str, lang: str = "fr") -> Tuple[float, str]:
     return value, "USD" if unit in ("$", "usdt", "usd", "dollar", "dollars") else "EUR" if unit[0] in "€e" else "XOF"
 
 
+def voice_of(ctx: Dict[str, Any], lang: str) -> sections_texte.Voice:
+    """La langue des réponses chiffrées, et la monnaie de votre profil à côté de l'USDT."""
+    d = (ctx.get("status") or {}).get("devise") or {}
+    if not d.get("rate") or d.get("code") in (None, "USDT", "USD"):
+        return sections_texte.Voice(lang)
+    return sections_texte.Voice(lang, float(d["rate"]), str(d.get("label") or d["code"]), int(d.get("decimals", 2)))
+
+
+def about_values(ctx: Dict[str, Any], lang: str) -> str:
+    """Rachelle : toutes les valeurs au même titre, dans la langue demandée ; la
+    fiche de celles que nomme la question, une section, les signaux du jour ou
+    les six sections résumées (trendguard/valeurs.py)."""
+    return valeurs.answer(ctx.get("valeurs") or {}, str(ctx.get("message") or ""), voice_of(ctx, lang))
+
+
+def every_value(ctx: Dict[str, Any]) -> int:
+    """Combien de valeurs le bot suit au même titre, dans les six sections (0 : pas encore lues)."""
+    return len((ctx.get("valeurs") or {}).get("rows") or ())
+
+
+def wallet_line(ctx: Dict[str, Any], lang: str) -> str:
+    """Le portefeuille fictif de vos sections, en une phrase ("" si aucune n'est ouverte)."""
+    trial = (ctx.get("sections") or {}).get("trial")
+    return "- " + sections_texte.trial_text(trial, voice_of(ctx, lang)) if trial else ""
+
+
+def followed_cryptos(ctx: Dict[str, Any]) -> int:
+    """Combien de cryptos de Binance le bot suit au même titre (0 : pas encore lues)."""
+    seen = (ctx.get("valeurs") or {}).get("sections") or []
+    return next((int(s["followed"]) for s in seen if s["id"] == acces.CRYPTO), 0)
+
+
 def about_sections(ctx: Dict[str, Any], lang: str, names: Optional[Dict[str, str]] = None) -> str:
     """Rachelle : vos sections, dans la langue demandée. La somme minimale pour
     des nombres ou des marchés, ce que permet un montant (« 50 000 FCFA »,
@@ -210,9 +244,6 @@ def about_sections(ctx: Dict[str, Any], lang: str, names: Optional[Dict[str, str
     if unit != "USD":
         eurusd = float(d.get("eurusdt") or 0.0)
         value = value / (1.0 if unit == "EUR" else XOF_PER_EUR) * eurusd
-    own = d.get("rate") and d.get("code") not in (None, "USDT", "USD")
-    voice = sections_texte.Voice(lang, *((float(d["rate"]), str(d.get("label") or d["code"]), int(d.get("decimals", 2)))
-                                         if own else ()))
     rows = [dict(r, name=(names or {}).get(r["code"], r["name"])) for r in seen.get("rows") or []]
-    return sections_texte.answer(dict(seen, rows=rows), message, voice, assets_named(message, ctx), value,
+    return sections_texte.answer(dict(seen, rows=rows), message, voice_of(ctx, lang), assets_named(message, ctx), value,
                                  said[0] if said and unit != "USD" else "")

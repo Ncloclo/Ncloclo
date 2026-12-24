@@ -9,7 +9,7 @@ import os
 import pathlib
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
@@ -21,6 +21,7 @@ from trendguard import (
     bibliotheque,
     bourses,
     brvm,
+    catalogue,
     courtiers,
     evenements,
     levier,
@@ -170,7 +171,7 @@ class BotData:
         self.market = market
         self.multi_cache = os.path.join(v29.FILES_DIR, "data_multi")       # suivi quotidien (collecte.py)
         self.brvm_cache = os.path.join(v29.FILES_DIR, "data_brvm")         # séances de la BRVM gardées par le bot
-        self._multi: Optional[Tuple[Tuple[float, ...], pd.DataFrame]] = None
+        self._multi: Dict[str, Tuple[float, pd.Series]] = {}               # marché -> (date du fichier, clôtures)
 
     # ---------- État ----------
 
@@ -345,15 +346,15 @@ class BotData:
                 "periods": book.get("periods") or [], "rate": book.get("rate", levier.BORROW_RATE),
                 "exposure_pct": book.get("exposure_pct") or []}
 
-    def _multi_close(self) -> pd.DataFrame:
-        """Clôtures de tous les marchés hors cryptos, sur le calendrier commun du
-        suivi quotidien ; relues seulement quand un fichier change."""
-        codes = multi_actifs.ALL_CODES + multi_actifs.CURRENCY_CODES
-        files = [os.path.join(self.multi_cache, f"{c}.csv") for c in codes]
-        sig = tuple(os.path.getmtime(f) if os.path.exists(f) else 0.0 for f in files)
-        if self._multi is None or self._multi[0] != sig:
-            self._multi = (sig, multi_actifs.load(self.multi_cache, codes))
-        return self._multi[1]
+    def _multi_close(self, codes: Sequence[str]) -> pd.DataFrame:
+        """Clôtures de ces marchés hors cryptos, sur leur calendrier commun ; un
+        fichier n'est relu que s'il a changé."""
+        for code in codes:
+            path = os.path.join(self.multi_cache, f"{code}.csv")
+            stamp = os.path.getmtime(path) if os.path.exists(path) else 0.0
+            if self._multi.get(code, (None,))[0] != stamp:
+                self._multi[code] = (stamp, multi_actifs.read_history(path))
+        return multi_actifs.together({c: self._multi[c][1] for c in codes if len(self._multi[c][1])})
 
     def _multi_book(self) -> Dict[str, Any]:
         got = self._from_savoir(multi_actifs.KEY)
@@ -364,7 +365,8 @@ class BotData:
         devise, indicateurs de la Banque mondiale."""
         got = self._from_savoir(pays.KEY, brvm.KEY)
         book = got[0] if got and isinstance(got[0], dict) else {}
-        return pays.countries_view(self._multi_close(), book, window, regional=brvm.composite(got[1] if got else None))
+        return pays.countries_view(self._multi_close(pays.MARKETS), book, window,
+                                   regional=brvm.composite(got[1] if got else None))
 
     def brvm(self) -> Dict[str, Any]:
         """Page BRVM (lecture seule) : indices, activité, actions de la
@@ -377,10 +379,7 @@ class BotData:
         ses indices (Yahoo, pages officielles), son régulateur, son accès
         depuis votre pays (TG_PAYS) et l'étude de la règle."""
         got = self._from_savoir(bourses.KEY, multi_actifs.KEY, brvm.KEY)
-        close = self._multi_close()
-        vix = multi_actifs.load(self.multi_cache, ["vix"])
-        if not vix.empty:
-            close = close.join(vix, how="outer") if not close.empty else vix
+        close = self._multi_close(bourses.MARKETS)
         return bourses.view(got[0] if got else None, close, got[1] if got else None, datetime.now(timezone.utc),
                             got[2] if got else None, brvm_cache=self.brvm_cache, profile=profil.of_config(self.g))
 
@@ -416,10 +415,37 @@ class BotData:
         got = self._from_savoir(sections_suivi.KEY)
         return sections_vue.view(got[0] if got else None, sections.read_choices(self.g), self._applied().universe)
 
+    def values(self) -> Dict[str, Any]:
+        """Page « Toutes les valeurs » (lecture seule) : le catalogue de la
+        dernière lecture, actions de la BRVM comprises, au cours du moment pour
+        les cryptos."""
+        got = self._from_savoir(sections_suivi.KEY, brvm.KEY)
+        live: Dict[str, Tuple[float, Optional[float]]] = {}
+        if got and got[0]:
+            try:
+                live = self.market.everything()[0]
+            except Exception:                        # sans Internet : la clôture, avec son jour
+                live = {}
+        return catalogue.view(got[0] if got else None, live, catalogue.regional(got[1] if got else None, self.brvm_cache))
+
+    def overview(self) -> Dict[str, Any]:
+        """Les six sections en bref, à leur dernière clôture, et leur
+        portefeuille fictif : le tableau de bord."""
+        got = self._from_savoir(sections_suivi.KEY, brvm.KEY)
+        seen = catalogue.view(got[0] if got else None, None, catalogue.regional(got[1] if got else None, self.brvm_cache))
+        return {k: v for k, v in dict(seen, count=len(seen["rows"])).items() if k not in ("rows", "missing")}
+
+    def followed(self) -> List[str]:
+        """Toutes les cryptos suivies, celles du bot comprises : leurs
+        graphiques sont montrés."""
+        got = self._from_savoir(sections_suivi.KEY)
+        return sections_suivi.followed(got[0] if got else None, self._applied().universe)
+
     def save_sections(self, wanted: Any, capital: Any) -> Dict[str, Any]:
         """Enregistre votre choix de sections et leur capital fictif ; rend la
         page. ValueError si le choix n'est pas recevable."""
-        sections.write_choice(self.g, wanted, capital, self._applied().universe)
+        got = self._from_savoir(sections_suivi.KEY)
+        sections.write_choice(self.g, wanted, capital, sections_suivi.followed(got[0] if got else None, self._applied().universe))
         return self.sections()
 
     def geo(self) -> Dict[str, Any]:
@@ -440,11 +466,12 @@ class BotData:
 
     def markets(self, key: str, window: str = "1y") -> Dict[str, Any]:
         """Page d'une classe d'actifs (lecture seule)."""
-        return markets_view(key, self._multi_close(), self._multi_book(), window)
+        codes = multi_actifs.codes_of(dict(multi_actifs.CLASSES).get(key, ""))
+        return markets_view(key, self._multi_close(codes), self._multi_book(), window)
 
     def market_info(self, code: str, days: int = 0) -> Dict[str, Any]:
         """Détail d'un marché hors cryptos (lecture seule)."""
-        return market_view(code, self._multi_close(), self._multi_book(), days)
+        return market_view(code, self._multi_close([code] if code in multi_actifs.NAME else []), self._multi_book(), days)
 
     def marches(self) -> Optional[Dict[str, Any]]:
         """Tous les marchés hors cryptos (lecture seule) : état de chacun pour

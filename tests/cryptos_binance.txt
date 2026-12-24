@@ -1,0 +1,391 @@
+# Les cryptos échangées contre USDT chez Binance le 24/12/2026 (code:nom, trendguard/cryptos.py), pour les essais.
+币安人生:币安人生
+牛来:牛来
+0g:0G
+1000cat:1000*Simons Cat
+1000cheems:1000*cheems.pet
+1000sats:1000*SATS (Ordinals)
+1inch:1inch
+1mbabydoge:1M x BABYDOGE
+2z:DoubleZero
+a:Vaulta
+aave:Aave
+ace:Fusionist
+ach:Alchemy Pay
+acm:AC Milan Fan Token
+act:Act I : The AI Prophecy
+ada:Cardano
+adx:heyAura
+aero:Aerodrome
+aevo:AEVO
+agld:Adventure Gold
+ai:Sleepless AI
+aigensyn:Gensyn
+aixbt:aixbt by Virtuals
+algo:Algorand
+alice:My Neighbor Alice
+allo:Allora
+alpine:Alpine F1 Team Fan Token
+alt:AltLayer
+amp:AMP
+anime:Animecoin
+ankr:Ankr
+ape:ApeCoin
+api3:API3
+apt:Aptos
+ar:Arweave
+arb:Arbitrum
+ark:Ark
+arkm:Arkham
+arpa:ARPA Network
+asr:AS Roma Fan Token
+aster:Aster
+astr:Astar
+at:APRO
+atm:Atlético de Madrid Fan Token
+atom:Cosmos
+auction:Auction
+audio:Audius
+ava:AVA
+avax:Avalanche
+avnt:Veranta
+awe:AWE Network
+axl:Axelar
+axs:Axie Infinity
+baby:Babylon
+banana:Banana Gun
+bananas31:Banana For Scale
+band:BAND
+bank:Lorenzo Protocol
+bar:FC Barcelona Fan Token BAR
+bard:Lombard
+bat:Basic Attention Token
+bb:BounceBit
+bch:Bitcoin Cash
+beamx:Beam (Formerly Merit Circle)
+bel:Bella Protocol
+bera:BERACHAIN
+bico:Biconomy
+bigtime:Big Time
+bio:Bio Protocol
+blur:Blur
+bmt:Bubblemaps
+bnb:BNB
+bnt:Bancor
+bome:BOOK OF MEME
+bonk:Bonk
+brev:Brevis
+broccoli714:CZ’s Dog
+btc:Bitcoin
+bttc:BitTorrent
+c:Chainbase
+c98:Coin98
+cake:PancakeSwap
+cati:Catizen
+celo:Celo
+celr:Celer Network
+cetus:Cetus Protocol
+cfg:Centrifuge
+cfx:Conflux Network
+cgpt:ChainGPT
+chip:USD.AI
+chr:Chromia
+chz:Chiliz
+city:Manchester City Fan Token
+ckb:CKB
+comp:Compound
+cookie:Cookie DAO
+coti:COTI
+cow:CoW Protocol
+crv:Curve
+ctk:Shentu
+ctsi:Cartesi
+cvc:Civic
+cvx:Convex Finance
+cyber:Cyber
+dash:Dash
+dcr:Decred
+dexe:DeXe
+dgb:DigiByte
+dia:DIA
+dodo:DODO
+doge:Dogecoin
+dogs:Dogs
+dolo:Dolomite
+dot:Polkadot
+dusk:Dusk
+dydx:dYdX
+dym:Dymension
+eden:OpenEden
+edu:Open Campus
+egld:MultiversX
+eigen:EigenLayer
+ena:Ethena
+enj:Enjin Coin
+ens:Ethereum Name Service
+enso:Enso
+era:Caldera
+esp:Espresso
+etc:Ethereum Classic
+eth:Ethereum
+ethfi:ether.fi
+eul:Euler
+f:SynFutures
+fet:Artificial Superintelligence Alliance
+ff:Falcon Finance
+fida:Bonfida
+fil:Filecoin
+floki:FLOKI
+flow:Flow
+flux:Flux
+fogo:FOGO
+form:Four
+ftt:FTX Token
+g:Gravity
+gala:Gala
+gas:NeoGas
+genius:Genius Terminal
+giggle:Giggle Fund
+glm:Golem
+gmt:Green Metaverse Token
+gmx:GMX
+gno:Gnosis
+gps:GoPlus Security
+gram:Gram
+grt:The Graph
+gtc:Gitcoin
+gun:GUNZ
+haedal:Haedal
+hbar:Hedera Hashgraph
+hemi:HEMI
+hive:Hive
+hmstr:Hamster Kombat
+holo:Holoworld AI
+home:Defi App
+hot:Holo
+huma:Huma Finance
+hype:Hyperliquid
+hyper:Hyperlane
+icp:Internet Computer
+id:Space ID
+ilv:Illuvium
+imx:ImmutableX
+init:Initia
+inj:Injective
+io:IO.NET
+iost:IOST
+iota:IOTA
+iotx:IoTeX
+iq:IQ
+jasmy:JasmyCoin
+joe:JOE
+jst:JUST
+jto:JITO
+jup:Jupiter
+juv:Juventus Fan Token
+kaia:Kaia
+kaito:Kaito
+kat:Katana
+kava:Kava
+kernel:KernelDAO
+kite:KITE
+kmno:Kamino Finance
+knc:KyberNetwork
+ksm:Kusama
+la:Lagrange
+layer:Solayer
+lazio:Lazio Fan Token
+ldo:Lido DAO
+linea:Linea
+link:ChainLink
+lista:Lista
+lpt:Livepeer
+lqty:Liquity
+lsk:Lisk
+ltc:Litecoin
+lumia:LUMIA
+luna:Terra
+lunc:Terra Classic
+magic:Treasure
+mana:Decentraland
+manta:Manta
+mantra:MANTRA
+marscoin:MarsCoin
+mask:Mask Network
+mav:Maverick Protocol
+mbl:MovieBloc
+me:Magic Eden
+mega:MEGA
+meme:Memecoin
+met:Meteora
+metis:MetisDAO
+mina:Mina
+mira:Mira
+mito:Mitosis
+mmt:Momentum
+mon:Monad
+morpho:Morpho Token
+move:Movement
+mtl:Metal DAO
+mubarak:Mubarak
+near:NEAR Protocol
+neiro:First Neiro On Ethereum
+neo:NEO
+newt:Newton Protocol
+nexo:Nexo
+night:Midnight
+nil:Nillion
+nmr:Numeraire
+nom:Nomina
+not:Notcoin
+nxpc:Nexpace
+og:OG Fan Token
+ogn:OriginToken
+ondo:Ondo
+one:Harmony
+ong:Ontology Gas
+ont:Ontology
+op:Optimism
+open:OpenLedger
+opg:OpenGradient
+opn:OPINION
+orca:Orca
+ordi:ORDI
+osmo:Osmosis
+parti:Particle Network
+pendle:Pendle
+pengu:Pudgy Penguins
+people:ConstitutionDAO
+pepe:Pepe
+pha:Phala.Network
+pixel:Pixels
+plume:PLUME
+pol:Polygon Ecosystem Token
+polyx:Polymesh
+portal:Portal
+porto:FC Porto Fan Token
+powr:Powerledger
+predict:Predict
+prom:Prometeus
+prove:Succinct
+psg:Paris Saint-Germain Fan Token
+pump:Pump.Fun
+pundix:Pundi X
+pyth:Pyth Network
+qi:BENQI
+qkc:QuarkChain
+qnt:Quant
+qtum:Qtum
+rad:Radworks
+rare:SuperRare
+ray:Raydium
+re:Re
+red:RedStone
+render:Render
+req:Request Network
+resolv:Resolv
+rez:Renzo
+rif:Rootstock Infrastructure Framework
+rlc:iExecRLC
+robo:Fabric Protocol
+ronin:Ronin
+rose:Oasis Network
+rpl:Rocket Pool
+rsr:Reserve Rights
+rune:THORChain
+rvn:Ravencoin
+s:Sonic
+saga:Saga
+sahara:Sahara AI
+sand:The Sandbox
+santos:Santos FC Fan Token
+sapien:SAPIEN
+sc:Siacoin
+scr:Scroll
+sei:Sei
+sent:Sentient
+sfp:SafePal
+shell:MyShell
+shib:SHIBA INU
+sign:Sign
+skl:SKALE Network
+sky:Sky
+slp:Smooth Love Potion
+snx:Synthetix Network Token
+sol:Solana
+solv:Solv Protocol
+somi:Somnia
+soph:Sophon
+spell:Spell Token
+spk:Spark
+ssv:SSV Token
+steem:Steem
+sto:StakeStone
+strax:Xertra
+strk:Starknet Token
+stx:Stacks
+sui:Sui
+sun:SUN
+super:SuperVerse
+sushi:Sushi
+sxt:Space and Time
+syn:Synapse
+syrup:Maple Finance
+t:Threshold
+tao:Bittensor
+tfuel:Theta Fuel
+the:THENA
+theta:Theta Token
+tia:Celestia
+tko:Tokocrypto
+tlm:Alien Worlds
+tnsr:Tensor
+towns:Towns Protocol
+trb:Tellor Tributes
+tree:Treehouse
+trump:OFFICIAL TRUMP
+trx:TRON
+tst:Test
+turbo:Turbo
+turtle:Turtle
+tut:Tutorial
+twt:Trust Wallet Token
+uma:UMA
+uni:Uniswap
+ustc:TerraClassicUSD
+usual:Usual
+vana:Vana
+vet:VeChain
+virtual:Virtuals Protocol
+vtho:VeThor Token
+w:Wormhole
+wal:Walrus
+waxp:WAX
+wct:WalletConnect
+wif:Dogwifhat
+win:WINkLink
+wld:Worldcoin
+wlfi:World Liberty Financial
+woo:WOO
+xai:Xai
+xec:eCash
+xlm:Stellar Lumens
+xno:Nano
+xpl:Plasma
+xrp:XRP
+xtz:Tezos
+xvg:Verge
+xvs:Venus
+yb:Yield Basis
+yfi:yearn.finance
+ygg:Yield Guild Games
+zama:ZAMA
+zbt:Zerobase
+zec:Zcash
+zen:Horizen
+zil:Zilliqa
+zk:zkSync
+zkc:Boundless
+zkp:zkPass
+zro:LayerZero
+zrx:0x

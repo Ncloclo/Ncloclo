@@ -202,8 +202,8 @@ def test_sums_and_sections_are_asked_to_the_sections(question):
 @pytest.mark.parametrize("question, topic", [
     ("Quel est mon capital ?", "status"), ("Faut-il acheter du bitcoin ?", "advice"), ("Combien font 200 USDT en FCFA ?", "conversion"),
     ("Avec 200 USDT, dois-je acheter du bitcoin ?", "advice"), ("Combien faut-il de jours avant le réel ?", "paper"),
-    ("Que penses-tu de l'or ?", "analyste"), ("Combien de cryptos suit le bot ?", "universe"),
-    ("Est-ce que l'or est assez stable ?", "analyste"), ("Comment choisir les cryptos du bot ?", "selection")])
+    ("Que penses-tu de l'or ?", "valeurs"), ("Combien de cryptos suit le bot ?", "universe"),
+    ("Est-ce que l'or est assez stable ?", "valeurs"), ("Comment choisir les cryptos du bot ?", "selection")])
 def test_other_questions_keep_their_topic(question, topic):
     assert rs.match(question)[0][1] == topic
 

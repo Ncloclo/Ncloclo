@@ -102,6 +102,11 @@ Internet, échoue (`tests/conftest.py`).
 | `sections_suivi.py` | suivi quotidien des sections : bougies des cryptos complétées (`data_sections/`), une ligne par marché, portefeuille fictif rejoué |
 | `sections_texte.py` | vos sections en phrases, en français et en anglais : lire une question (nombres, marchés, montant), y répondre |
 | `sections_vue.py` | vos sections montrées : page du panneau et commande `sections` |
+| `marches_elargis.py` | les 312 marchés ajoutés pour couvrir les six sections (devises, matières premières, indices, actions, obligations), leur unité de cours et leur accès : des données, sans calcul (`docs/VALEURS.md`) |
+| `cryptos.py` | la liste des cryptos que Binance échange contre l'USDT, avec leur nom : jetons indexés (actions, or, monnaies stables) écartés |
+| `catalogue.py` | le catalogue : les mêmes informations pour toutes les valeurs (cours, variations, tendance, distance à l'achat, somme minimale), les six sections en bref, les actions de la BRVM |
+| `valeurs.py` | une valeur, une section ou les signaux du jour en phrases, en français et en anglais : Rachelle et commande `valeurs` |
+| `valeurs_noms.py` | reconnaître une valeur dans une question : noms, surnoms, symboles, mots courants à ne pas confondre |
 | `pays.py` | les 87 pays classés par MSCI (revue 2026), leur indice, leur devise, et la Banque mondiale (API ouverte, relue chaque semaine) |
 | `brvm.py` | la BRVM (Abidjan) : ses deux pages publiques lues après chaque séance, historique construit par le bot (data_brvm/) |
 | `profil.py` | votre profil : pays, fuseau horaire et monnaie (TG_PAYS, TG_FUSEAU, TG_DEVISE), noms et fuseaux des 249 pays (base des fuseaux, sans réseau) ; langues officielles (CLDR), groupes de fuseaux alias, ville la plus proche d'une position (villes.tsv.gz, GeoNames) |
@@ -325,6 +330,7 @@ lecture seule. Une étude mesure ; elle ne change jamais une règle.
 | `univers_crypto.py`, `binance_hors_cryptos.py` | plus de cryptos ? les actions et l'or de Binance ? (`UNIVERS_CRYPTO.md`, `BINANCE_HORS_CRYPTOS.md`) |
 | `multi_actifs.py`, `marches_ajoutes.py`, `pays.py` | la règle hors des cryptos (`MULTI_ACTIFS.md`, `MARCHES_AJOUTES.md`, `PAYS.md`) |
 | `sections.py` | toutes les sections au même titre : quel partage du capital, et avec quelle somme ? (`SECTIONS_ETUDE.md`) |
+| `toutes_valeurs.py` | jusqu'où élargir ? les marchés étudiés contre toutes les valeurs, section par section (`TOUTES_LES_VALEURS.md`) |
 | `commun.py` | leurs données, leurs options et l'écriture du rapport, une fois pour toutes |
 | `diagnostic_code.py` | mesures de la structure du code (`DIAGNOSTIC_CODE.md`) |
 | `villes.py` | refait la table des villes du panneau (GeoNames) |

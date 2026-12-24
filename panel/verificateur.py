@@ -10,9 +10,9 @@ import re
 import urllib.parse
 from typing import Any, Callable, Collection, Dict, List, Optional, Sequence, Set, Tuple
 
-from trendguard import market_watch as mw
+from trendguard import valeurs, valeurs_noms
 
-from .rachelle_commun import EXTRA_NAMES, plain
+from .rachelle_commun import plain
 from .rachelle_garde import redact
 
 MIN_ANSWER = 40                # caractères : une réponse plus courte est écartée
@@ -41,9 +41,8 @@ BULLET = re.compile(r"^(\s*(?:[-*•]|\d+[.)])\s+)")
 PERCENT = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*%")
 URL = re.compile(r"https?://[^\s<>\"'«»()\[\]]+")
 CONSULTED = "\n\nSources consultées :"
-_NAMES = {plain(n) for names in list(mw.ASSET_NAMES.values()) + list(EXTRA_NAMES.values())
-          for n in names} | set(mw.ASSET_NAMES) | set(EXTRA_NAMES)
-_SUBJECTS = "|".join(sorted({re.escape(n) for n in _NAMES if n} | {
+_NAMES = valeurs_noms.said(valeurs.unread())            # Toyota, l'argent ou le yen : pas de prévision de prix non plus
+_SUBJECTS = "|".join(sorted({re.escape(n) for n in _NAMES} | {
     "prix", "cours", "marche", "marches", "crypto", "cryptos", "cryptomonnaie", "cryptomonnaies", "action",
     "actions", "bourse", "token", "tokens", "jeton", "jetons", "altcoin", "altcoins", "price", "prices", "market",
     "stock", "stocks"}, key=len, reverse=True))

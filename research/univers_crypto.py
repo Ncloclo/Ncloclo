@@ -34,15 +34,11 @@ from research.commun import load_binance, study_args, write_report
 from trendguard import evolution, savoir
 from trendguard import trend_strategy as ts
 from trendguard.config import LIVE_UNIVERSE_DEFAULT
+from trendguard.cryptos import ASSETS_URL, EXCLUDED, is_crypto
 from trendguard.texte import fr, jour
 
 TICKERS = "https://data-api.binance.vision/api/v3/ticker/24hr"
-ASSETS_INFO = "https://www.binance.com/bapi/asset/v2/public/asset/asset/get-all-asset"
 MIN_24H_USD = 5e6
-NOT_CRYPTO_TAGS = ("bStocks", "tCommodities")
-EXCLUDED = {"USDC", "FDUSD", "TUSD", "USDP", "DAI", "BUSD", "EUR", "EURI", "AEUR", "XUSD", "USD1", "USDE",
-            "BFUSD", "RLUSD", "PYUSD", "USDS", "FRAX", "PAXG", "XAUT", "WBTC", "WBETH", "BNSOL", "WETH",
-            "STETH", "TRY", "BRL", "GBP", "JPY", "ARS", "MXN", "ZAR", "PLN", "RON", "UAH", "NGN", "COP", "CZK"}
 DESIGN, VERIFY_START, UNSEEN_START = ts.IS_PERIOD, ts.VERIFY_START, ts.UNSEEN_START
 
 
@@ -50,7 +46,7 @@ def candidates(fetch: Any) -> List[Dict[str, Any]]:
     """Cryptos liquides de Binance hors des 21 du bot, avec leur nom et
     leur volume sur 24 heures, de la plus échangée à la moins échangée."""
     have = {b.upper() for b in LIVE_UNIVERSE_DEFAULT}
-    info = {a.get("assetCode"): a for a in (json.loads(fetch(ASSETS_INFO)).get("data") or [])}
+    info = {a.get("assetCode"): a for a in (json.loads(fetch(ASSETS_URL)).get("data") or [])}
     out = []
     for r in json.loads(fetch(TICKERS)):
         s = r.get("symbol", "")
@@ -60,7 +56,7 @@ def candidates(fetch: Any) -> List[Dict[str, Any]]:
         if base.endswith(("UP", "DOWN", "BULL", "BEAR")):
             continue
         tags = [str(t) for t in (info.get(base) or {}).get("tags") or []]
-        if any(t in NOT_CRYPTO_TAGS or "stable" in t.lower() for t in tags):
+        if not is_crypto(base, tags):
             continue
         vol = float(r.get("quoteVolume") or 0)
         if vol >= MIN_24H_USD:

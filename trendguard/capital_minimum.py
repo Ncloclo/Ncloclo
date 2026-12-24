@@ -38,13 +38,15 @@ from . import trend_strategy as ts
 
 ROUGH = 0.95                         # part des jours de l'année couverte par « jours agités »
 YEAR = 365
-STEPS = (1, 2, 3, 5, 10, 15, 20, 30, 40, 50)                      # nombres du tableau
+STEPS = (1, 2, 3, 5, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300)  # nombres du tableau
 # Pourquoi un marché suivi ne compte pas dans les nombres.
 NO_ACCESS, CLOSED, YOUNG, THIN = "sans_acces", "fermee", "recente", "peu_echangee"
-WHY = {NO_ACCESS: "aucun accès connu en petite somme : suivi seulement",
+LOCAL = "sgi"                        # action de la BRVM : catalogue.regional
+WHY = {NO_ACCESS: "aucun accès connu en petite somme (suivi seulement)",
        CLOSED: "paire fermée chez Binance",
-       YOUNG: "cotation trop récente : la règle attend 250 séances",
-       THIN: "trop peu échangée : la règle exige 5 millions de dollars par jour"}
+       YOUNG: "cotation trop récente (la règle attend 250 séances)",
+       THIN: "trop peu échangée (la règle exige 5 millions de dollars par jour)",
+       LOCAL: "auprès d'une SGI, société de bourse agréée de l'UEMOA (hors de portée du bot)"}
 
 
 def needed(close: np.ndarray, vol: np.ndarray, p: ts.TrendParams, order: float = acces.ORDER, step: float = 0.0,

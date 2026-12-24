@@ -167,7 +167,7 @@ def currency_pair(cur: str) -> Tuple[str, bool]:
     if cur in INVERSE:
         return INVERSE[cur], True
     code = f"fx_{cur.lower()}"
-    return (code, True) if code in ma.CURRENCY_CODES else ("", True)
+    return (code, True) if code in ma.CATEGORY else ("", True)
 
 
 def currency_view(cur: str, close: pd.DataFrame) -> Dict[str, Any]:
@@ -243,6 +243,11 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, force: bool = False) -> Di
 # ══════════════════════════════════════════════════════════════════════
 # PANNEAU : la page des pays (lecture seule)
 # ══════════════════════════════════════════════════════════════════════
+
+# Marchés dont la page a besoin : l'indice de chaque pays et sa devise.
+MARKETS: Tuple[str, ...] = tuple(dict.fromkeys(
+    c for row in COUNTRIES for c in (row[5], currency_pair(row[6])[0]) if c))
+
 
 def countries_view(close: pd.DataFrame, book: Dict[str, Any], window: str = "1y",
                    regional: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

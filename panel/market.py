@@ -26,6 +26,7 @@ except ImportError:         # pragma: no cover
 
 INTERVALS = {"15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 TICKER_TTL = 10             # secondes : Binance est relu au plus une fois par période
+EVERY_TTL = 60              # toutes les paires d'un coup (réponse de plusieurs centaines de Ko)
 KLINE_TTL = 30
 DAILY_TTL = 300
 MAX_STALE = 600             # une valeur plus vieille n'est pas montrée sans être relue
@@ -225,6 +226,18 @@ class Market:
             return out
         data, stale = self._cached("tickers:" + ",".join(symbols), TICKER_TTL, load)
         return {b: data[b] for b in wanted if b in data}, stale
+
+    def everything(self) -> Tuple[Dict[str, Tuple[float, Optional[float]]], bool]:
+        """{crypto : (cours, variation sur 24 h en %)} pour toutes les paires
+        USDT de Binance, en une seule lecture (page « Toutes les valeurs »)."""
+        def load() -> Dict[str, Tuple[float, Optional[float]]]:
+            out = {}
+            for t in self.fetch(f"{v29.PUBLIC_DATA_API}/ticker/24hr?type=MINI&symbolStatus=TRADING"):
+                symbol, price, first = str(t["symbol"]), float(t["lastPrice"]), float(t["openPrice"])
+                if symbol.endswith(self.quote) and price > 0:
+                    out[symbol[:-len(self.quote)].lower()] = (price, (price / first - 1) * 100 if first > 0 else None)
+            return out
+        return self._cached("everything", EVERY_TTL, load)
 
     def klines(self, base: str, interval: str = "1h", limit: int = 300
                ) -> Tuple[List[List[float]], bool]:

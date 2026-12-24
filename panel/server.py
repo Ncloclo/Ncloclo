@@ -386,6 +386,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "news": self.news_view, "bourses": self.data.exchanges,
             "assets": lambda: self.assets()["assets"], "trades": lambda: self.data.trades(st)[:200],
             "btc_since": lambda: self.btc_since(st), "analyste": self.data.analyste, "sections": self.data.sections,
+            "valeurs": self.data.values,
             "courtiers": lambda: {k: v for k, v in self.data.brokers().items() if k in ("accounts", "prices")},
             "reasoning": self.data.reasoning, "positions": self.data.positions,
             "anticipation": self.anticipation_view, "security": self.security_view, "report": self.report_view,
@@ -545,11 +546,11 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         return 200, r
 
     def candles(self, asset: str, interval: str, limit: int, levels: bool = False) -> Dict[str, Any]:
-        """Bougies d'une crypto de l'univers pour les graphiques, avec la position
+        """Bougies d'une crypto suivie pour les graphiques, avec la position
         en cours et les achats et ventes placés sur leur bougie. `levels` :
         niveaux journaliers de la règle du bot en plus (graphique détaillé)."""
         asset = asset.lower()
-        if asset not in self.cryptos():
+        if asset not in self.cryptos() and asset not in self.data.followed():
             raise ValueError("crypto inconnue")
         if interval not in INTERVALS:
             raise ValueError("intervalle inconnu")
@@ -710,6 +711,8 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/exchanges": self.data.exchanges,
             "/api/analyste": self.data.analyste,
             "/api/sections": self.data.sections,
+            "/api/values": self.data.values,
+            "/api/overview": self.data.overview,
             "/api/videos": self.videos.view,
             "/api/geo": self.data.geo,
             "/api/geo/locate": lambda: self.data.locate(q("lat"), q("lon")),
@@ -1084,6 +1087,8 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
         raise BadSettings("PANEL_PORT : un numéro de port va de 1 à 65535 (8765 par défaut).")
     lan = [f"http://{ip}:{port}" for ip in lan_ips()] if not loopback else []
     app = build_app(gcfg, demo, password, loopback, lan)
+    if demo:
+        app.data.overview()          # les centaines de valeurs d'exemple, calculées avant d'ouvrir la page
     try:
         httpd = serve(app, host, port)
     except OSError as e:
