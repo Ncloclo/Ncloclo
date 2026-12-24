@@ -51,8 +51,10 @@ function amount(v, d) {
   return nf(digits).format(Math.ceil(v * d.rate * k - 1e-6) / k);
 }
 export const money = (v, d = mine()) => `${amount(v, d)} ${d.label || d.code}`;
+// Un montant déjà en main (capital, poche) : à l'unité la plus proche.
+export const held = (v, d = mine()) => `${nf(d.decimals ?? 2).format(v * d.rate)} ${d.label || d.code}`;
 // La même somme dans l'autre monnaie ; vide si son cours n'est pas connu.
-export const other = (v) => (own() ? "≈ " + money(v, mine() === USDT ? own() : USDT) : "");
+export const other = (v, write = money) => (own() ? "≈ " + write(v, mine() === USDT ? own() : USDT) : "");
 
 // ---------- Combien faut-il ? ----------
 function tile(s) {

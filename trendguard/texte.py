@@ -8,15 +8,22 @@ from __future__ import annotations
 import math
 
 
-def fr(x: float, spec: str = ".2f") -> str:
-    """1234.5 avec ',.1f' → « 1 234,5 » ; -0.5 → « −0,50 ». Un nombre arrondi
-    à zéro n'a pas de signe : -0.001 avec '.1f' → « 0,0 » (« +0,0 » avec
-    '+.1f'), en gardant la largeur demandée ('6.1f' → « ␣␣␣0,0 »)."""
+def en(x: float, spec: str = ".2f") -> str:
+    """Un nombre écrit à l'anglaise, avec un vrai signe moins : 1234.5 avec
+    ',.1f' → « 1,234.5 » ; -0.5 → « −0.50 ». Arrondi à zéro, il n'a pas de
+    signe (voir fr)."""
     out = format(x, spec)
     head = out.lower().split("e")[0]                 # sans l'exposant éventuel
     if "-" in head and any(c.isdigit() for c in head) and not any(c in "123456789" for c in head):
         out = format(abs(x), spec)                   # même largeur, même « + »
-    return out.replace(",", " ").replace(".", ",").replace("-", "−")
+    return out.replace("-", "−")
+
+
+def fr(x: float, spec: str = ".2f") -> str:
+    """1234.5 avec ',.1f' → « 1 234,5 » ; -0.5 → « −0,50 ». Un nombre arrondi
+    à zéro n'a pas de signe : -0.001 avec '.1f' → « 0,0 » (« +0,0 » avec
+    '+.1f'), en gardant la largeur demandée ('6.1f' → « ␣␣␣0,0 »)."""
+    return en(x, spec).replace(",", " ").replace(".", ",")
 
 
 def fr_plain(x: float, digits: int = 8) -> str:

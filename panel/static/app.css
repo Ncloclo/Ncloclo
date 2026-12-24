@@ -871,6 +871,7 @@ td.muted { color: var(--muted); }
 .sx-tile:focus-within { border-color: var(--accent); }
 .sx-tile.limit { border-color: color-mix(in srgb, var(--warn) 60%, var(--border)); }
 .sx-count { display: flex; align-items: baseline; gap: 8px; }
+.sx-count input { flex: 0 1 84px; min-width: 0; } .sx-count .sub { white-space: nowrap; }
 .sx-count input, .sx-capital { width: 84px; height: var(--ctl-h); padding: 0 8px; border: 1px solid var(--border-2); border-radius: var(--ctl-r); background: var(--surface); color: var(--ink); font: 600 16px var(--sans); }
 .sx-capital { width: 120px; }
 .sx-figures { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-top: 16px; }

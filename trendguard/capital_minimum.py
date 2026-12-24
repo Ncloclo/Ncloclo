@@ -119,11 +119,6 @@ def usable(table: Sequence[Dict[str, Any]], section: str, field: str = "need") -
     return sorted((r for r in table if r["section"] == section and r[field] is not None), key=lambda r: r[field])
 
 
-def pocket(picked: Sequence[Dict[str, Any]], field: str = "need") -> Optional[Dict[str, Any]]:
-    """Le marché le plus exigeant d'un choix : il fixe la taille de la poche."""
-    return max((r for r in picked if r[field] is not None), key=lambda r: r[field], default=None)
-
-
 def estimate(table: Sequence[Dict[str, Any]], counts: Dict[str, int], field: str = "need") -> Dict[str, Any]:
     """Somme minimale pour ces nombres de marchés par section (les moins
     exigeants d'abord) : une poche égale par section demandée. `limit` : le
@@ -141,6 +136,22 @@ def estimate(table: Sequence[Dict[str, Any]], counts: Dict[str, int], field: str
     worst = max(parts.values(), key=lambda x: x["need"])
     return {"total": worst["need"] * len(parts), "pocket": worst["need"], "sections": len(parts), "parts": parts,
             "picked": picked, "limit": worst["limit"]}
+
+
+def cheaper(table: Sequence[Dict[str, Any]], got: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Quand quelques marchés d'une section coûtent bien plus que le reste (un
+    lot de change) : combien en garder pour diviser la somme par deux au moins,
+    ou None. `got` : le calcul (`estimate`)."""
+    worst = next((k for k, x in got["parts"].items() if x["need"] == got["pocket"]), None)
+    if worst is None:
+        return None
+    others = max((x["need"] for k, x in got["parts"].items() if k != worst), default=0.0)
+    mine, count = usable(table, worst), got["parts"][worst]["count"]
+    for n in range(count - 1, 0, -1):
+        pocket = max(others, mine[n - 1]["need"])
+        if pocket * 2 <= got["pocket"]:
+            return {"section": worst, "n": n, "instead": count, "total": pocket * got["sections"]}
+    return None
 
 
 def reach(table: Sequence[Dict[str, Any]], capital: float, sections: Sequence[str],

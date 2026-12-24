@@ -32,6 +32,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`MEILLEURS.md`](MEILLEURS.md) | les idées des meilleurs suiveurs de tendance (cible de volatilité, ensemble de vitesses, renforts…) améliorent-elles la règle ? Et faire rapporter le cash inemployé ? |
 | [`GREFFES.md`](GREFFES.md) | les 28 idées classiques des vidéos et des livres (moyennes, RSI, MACD, Bollinger, volume, objectifs…), greffées une à une sur la règle : laquelle l'améliore ? |
 | [`MULTI_ACTIFS.md`](MULTI_ACTIFS.md) | la règle du bot sur l'or, le pétrole, les devises, les indices, les obligations et les actions |
+| [`SECTIONS_ETUDE.md`](SECTIONS_ETUDE.md) | cryptos, devises, matières premières, indices, actions et obligations au même titre : quel partage du capital, avec quelle somme ? |
 | [`BINANCE_HORS_CRYPTOS.md`](BINANCE_HORS_CRYPTOS.md) | l'or tokenisé, l'euro et les actions tokenisées de Binance, avec les frais du bot |
 | [`UNIVERS_CRYPTO.md`](UNIVERS_CRYPTO.md) | plus de cryptos que les 21 du bot (Solana, NEAR, Sui, Avalanche…) ? |
 | [`LEVIER.md`](LEVIER.md) | le bot gagnerait-il à utiliser un levier (fixe ou adaptatif, emprunt compté) ? |
@@ -73,6 +74,7 @@ d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat, 24/11/2026).
 
 | Document | Ce qu'on y trouve |
 | --- | --- |
+| [`SECTIONS.md`](SECTIONS.md) | vos sections : tous les marchés au même titre, votre choix, la somme minimale selon le nombre de marchés, où acheter chacun |
 | [`ANALYSTE.md`](ANALYSTE.md) | l'analyste des matières premières : le prompt système v1.2, sans IA puis avec une IA |
 | [`BOURSES.md`](BOURSES.md) | bourses du monde : séances, indices, régulateurs, pages officielles lues, règle mesurée sur chaque place |
 | [`BRVM.md`](BRVM.md) | la BRVM (Abidjan) : ce que le bot lit, garde et en fait |

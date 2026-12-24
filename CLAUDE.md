@@ -439,8 +439,8 @@ Demande de l'utilisateur : réorganiser le menu « de façon logique, bien
 distinguée », ainsi que toutes les pages.
 
 - Menu en cinq groupes titrés, chacun détaché par un trait : Mon bot
-  (tableau de bord, positions, cryptos, graphiques, journal) ; Veille et
-  analyses (actualités, veille, analyste) ; Marchés mondiaux (les cinq
+  (tableau de bord, sections, positions, cryptos, graphiques, journal) ;
+  Veille et analyses (actualités, veille, analyste) ; Marchés mondiaux (les cinq
   classes d'actifs, pays du monde) ; Bourses et courtiers (bourses du monde,
   BRVM, courtiers) ; Réglages et outils (Réglages, Paiement juste dessous
   comme demandé le 25/11, Atelier). Au téléphone, les quatre raccourcis
@@ -451,6 +451,37 @@ distinguée », ainsi que toutes les pages.
   du bot), Réglages en deux (santé du bot ; préférences) : `.page-part` et
   `.page-section` ; une partie sans carte affichée disparaît avec son titre.
   Paiement : les moyens de payer d'abord, la langue en dernier.
+
+### Vos sections (24/12/2026)
+
+Demande de l'utilisateur : ne plus se limiter au bitcoin ; cryptos, devises,
+matières premières, indices, actions et obligations « au même titre », choix des
+sections, somme minimale selon le nombre de marchés (`docs/SECTIONS.md`).
+
+- L'essai principal ne change pas (cryptos seules, seul chemin vers le réel). À
+  côté, un portefeuille fictif : une poche séparée et égale par section ouverte,
+  la règle gelée du bot, rejouée chaque jour par sa propre boucle.
+- `python -m research.sections --cache data_multi --binance data_binance`
+  (`docs/SECTIONS_ETUDE.md`), sans les actions : Calmar 1,12 puis 1,03 pour les
+  poches, contre 1,62 puis 0,95 pour les cryptos seules. Pas mieux sur les deux
+  périodes, mais pire baisse −14,5 % puis −10,4 % (contre −25,4 % et −33,6 %).
+  Devises perdantes sur les deux périodes. Ne pas en faire l'essai principal
+  sans nouvelle étude.
+- Somme minimale = nombre de sections × la poche la plus exigeante
+  (`capital_minimum.py`, l'inverse exact de `ts.size_position`). Au 23/12/2026 :
+  132 USDT pour un marché par section, 260 pour deux. Un lot de change (yen,
+  franc suisse, dollars canadien et néo-zélandais) demande 2 000 à 4 000 USDT à
+  lui seul. À 100 USDT, six poches n'achètent rien.
+- Un accès par marché (`acces.py`) : ne pas le changer sans vérifier frais et
+  stop. Frais fixes d'un courtier non comptés ; disponibilité en Côte d'Ivoire
+  jamais affirmée. Obligations, argent, pétrole et la plupart des devises : rien
+  au comptant sur Binance.
+- Même règle deux fois, exprès : Python (`capital_minimum.estimate`) et
+  navigateur (`somme.js`) ; `tests/web/sections.spec.js` compare les deux.
+  Toute phrase nouvelle : `sections_texte.SAID`, en français et en anglais.
+- Yahoo rend parfois une réponse d'une seule séance, ou vide une clôture récente
+  (coton et dix indices, 23/12/2026) : `multi_actifs.completed` garde
+  l'historique et fait relire.
 
 ### Profil prudent (20/12/2026)
 

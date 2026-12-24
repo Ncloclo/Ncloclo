@@ -41,7 +41,9 @@ Le diagnostic a utilisé 40 questions types, posées au panneau en marche.
    données du bot. La reconnaissance des sujets a été revue : positions,
    trades, performance comparée au bitcoin, fiche d'une crypto, nombre de
    cryptos suivies, santé du bot, capacités de Rachelle, conversion de
-   monnaies, météo, et 19 notions de trading. À « Pourquoi le bot attend ? »
+   monnaies, météo, vos sections et la somme minimale pour des nombres de
+   marchés, un marché ou un montant (`docs/SECTIONS.md`), et 19 notions de
+   trading. À « Pourquoi le bot attend ? »
    (ou « il n'achète rien », « il ne fait rien »…), elle dit d'abord ce qui le
    retient (bot arrêté, marché baissier, places prises), puis la règle. Un
    passage de la bibliothèque n'est cité que s'il parle du sujet de la question

@@ -4,13 +4,14 @@ probable, et la réponse intégrée qui en découle, dans la langue demandée.
 
 from __future__ import annotations
 
+import re
 import unicodedata
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any, Dict, Iterable, List, Sequence, Tuple
 
-from trendguard import analyste
+from trendguard import analyste, sections_texte
 
 from . import rachelle_en as en
-from .rachelle_commun import assets_named, norm, plain
+from .rachelle_commun import AMOUNT_ASKED, assets_named, norm, plain
 from .rachelle_fr import (
     CLOSERS,
     DATA_NAMES,
@@ -32,11 +33,25 @@ NEEDS: Dict[str, Tuple[str, ...]] = {
     "asset": ("state", "assets"),
     "performance": ("state", "status", "trades"), "anticipation": ("state", "anticipation"),
     "news": ("news",), "crypto_market": ("news",), "finance": ("news",), "report": ("report",),
-    "bourses": ("bourses",), "courtiers": ("courtiers",), "analyste": ("analyste",)}
+    "bourses": ("bourses",), "courtiers": ("courtiers",), "analyste": ("analyste",),
+    "sections": ("sections",)}
 
 OPINION = ("prix", "cours", "vaut", "valeur", "penses", "pensez", "pense", "avis", "analyse", "analyser",
            "opinion", "tendance", "fiche", "infos", "point sur", "parle moi", "parlez moi", "price", "worth",
            "think", "analysis", "outlook")
+
+
+def sum_asked(message: str, named: Sequence[str]) -> int:
+    """Le poids d'une question de somme minimale (sujet « sections ») : pour
+    des nombres de marchés (« 5 cryptos et 2 devises »), pour un marché nommé
+    (« combien faut-il pour l'or ? »), ou à partir d'un montant (« que puis-je
+    acheter avec 200 USDT ? »)."""
+    counts = sections_texte.counts_in(message)
+    asked = sections_texte.asks_sum(message)
+    if asked or (AMOUNT_ASKED.search(message or "") and sections_texte.asks_reach(message)
+                 and not re.search(r"\b(?:dois je|devrais je|should i)\b", plain(message))):      # un conseil n'est pas une somme
+        return 20 if counts or named or analyste.named(plain(message)) else 8
+    return 8 if len(counts) > 1 and max(counts.values()) > 1 else 0
 
 
 def match(message: str, lang: str = "fr") -> List[Tuple[int, str]]:
@@ -54,6 +69,8 @@ def match(message: str, lang: str = "fr") -> List[Tuple[int, str]]:
             keys = keys + tuple(k for k in en.WORLD_KEYS.get(tid, ()) if k.isascii())
         if tid == "analyste" and analyste.named(text.strip()):
             score += 10                               # une matière première nommée : l'analyste répond
+        if tid == "sections":
+            score += sum_asked(message, named)
         for k in keys:
             weak = k.startswith("~")                  # mot trop général : poids faible
             k = k.lstrip("~")

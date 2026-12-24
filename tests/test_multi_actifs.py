@@ -33,9 +33,10 @@ def _trend(n, drift, seed):
     return [float(x) for x in 100 * np.exp(np.cumsum(drift + rng.normal(0, 0.01, n)))]
 
 
-def test_parse_chart_uses_the_local_trading_day_and_skips_holes():
+def test_parse_chart_uses_the_local_trading_day_and_shows_holes():
     s = ma.parse_chart(_chart([10.0, None, 12.0]))
-    assert list(s.values) == [10.0, 12.0] and str(s.index[0].date()) == "2016-01-04"
+    assert list(s.isna()) == [False, True, False] and list(s.dropna()) == [10.0, 12.0]
+    assert str(s.index[0].date()) == "2016-01-04"
     assert ma.parse_chart(b'{"chart": {"result": null}}').empty
 
 

@@ -1,6 +1,6 @@
 """Suivi quotidien de vos sections (sections_suivi.py) et ce qu'on en montre
 (sections_vue.py) : bougies complétées, portefeuille fictif rejoué, choix daté,
-pannes, page, commande et phrases."""
+pannes, page et commande. Les phrases : test_sections_texte.py."""
 
 import json
 import types
@@ -11,10 +11,10 @@ import pandas as pd
 import pytest
 from test_sections import CRYPTOS, IDS, ask, markets, pair
 
-from trendguard import capital_minimum as cm
 from trendguard import cli, sections
 from trendguard import multi_actifs as ma
 from trendguard import sections_suivi as su
+from trendguard import sections_texte as tx
 from trendguard import sections_vue as sv
 
 CLOSE, VOLUME, OTHERS = markets(900, "2024-06-01")          # du 01/06/2024 au 17/11/2026
@@ -68,7 +68,7 @@ def test_the_first_reading_opens_a_trial_and_the_next_day_values_it(world):
     assert {r["key"] for r in book["table"]} == {"btc/usdt", "eth/usdt", "xrp/usdt", *OTHERS.columns}
     trial = book["trial"]
     assert (trial["until"], trial["equity"], trial["positions"]) == ("", sections.CAPITAL, [])     # rien d'antidaté
-    assert "première décision à la clôture" in sv.trial_text(trial)
+    assert "première décision à la clôture" in tx.trial_text(trial)
     world.asked.clear()
     assert world.read(DAY + timedelta(hours=9)) == book and not world.asked                         # une fois par jour
     later = world.read(DAY + timedelta(days=60))
@@ -118,7 +118,7 @@ def test_every_section_closed_means_no_portfolio(world):
     sections.write_choice(world.g, ask(), None, CRYPTOS, DAY + timedelta(days=5))
     book = world.read(DAY + timedelta(days=6))
     assert book["trial"] is None and len(book["archives"]) == 1
-    assert sv.trial_text(None).startswith("Aucune section ouverte")
+    assert tx.trial_text(book["trial"]).startswith("Aucune section ouverte")
 
 
 def test_a_missing_candle_is_neither_a_loss_nor_forgotten(world):
@@ -206,31 +206,6 @@ def test_the_page_shows_the_six_sections_side_by_side(seen):
     assert empty["rows"] == [] and empty["grid"] == [] and empty["trial"] is None and not empty["pending"]
 
 
-@pytest.mark.parametrize("question, counts", [
-    ("Quel capital pour 5 cryptos, deux devises et un indice ?", {"crypto": 5, "forex": 2, "indices": 1}),
-    ("12 matières premières et 3 obligations", {"commodities": 12, "bonds": 3}),
-    ("three stocks, one currency and 10 coins", {"stocks": 3, "forex": 1, "crypto": 10}),
-    ("combien faut-il pour trader ?", {}), ("le CAC 40 et l'or", {})])
-def test_numbers_are_read_in_a_question(question, counts):
-    assert sv.counts_in(question) == counts
-
-
-def test_the_sum_is_explained(seen):
-    text = sv.minimum_text(seen["rows"], {"crypto": 9, "indices": 1})
-    assert text.startswith("Pour 3 cryptos et 1 indice : **") and "2 poches de" in text and "9 demandés, 3 achetables" in text
-    one = sv.minimum_text(seen["rows"], {"bonds": 1})
-    assert "poche" not in one and "Obligations d'État US" in one
-    assert "Dites combien" in sv.minimum_text(seen["rows"], {})
-    assert (sv.usdt(21.01), sv.usdt(1_000.0)) == ("22 USDT", "1 000 USDT")           # jamais arrondie en dessous
-
-
-def test_the_other_way_round_says_what_a_sum_can_buy(seen):
-    total = cm.estimate(seen["rows"], {"crypto": 3, "bonds": 1})["total"]
-    text = sv.reach_text(seen["rows"], total, ["crypto", "bonds"])
-    assert "en 2 poches égales" in text and "Cryptos : 3 achetables sur 3." in text
-    assert "Cryptos : 0 achetables sur 3." in sv.reach_text(seen["rows"], 10, ["crypto"])
-
-
 def test_the_command_shows_the_sections_and_the_sums(world, monkeypatch, tmp_path, capsys):
     from trendguard import savoir
     path = str(tmp_path / "savoir.db")
@@ -245,9 +220,12 @@ def test_the_command_shows_the_sections_and_the_sums(world, monkeypatch, tmp_pat
     assert "[x] Cryptos" in out and "ouvert le 01/09/2026" in out
     assert sv.main(["minimum"]) == 0 and "Les six" in capsys.readouterr().out
     assert sv.main(["minimum", "crypto=2", "devises=1"]) == 0
-    assert capsys.readouterr().out.startswith("Pour 2 cryptos et 1 devise : ")
-    assert sv.main(["avec", "1000"]) == 0
-    assert capsys.readouterr().out.startswith("Avec 1 000 USDT en 6 poches égales de 166 USDT :")
+    out = capsys.readouterr().out
+    assert out.startswith("Pour 2 cryptos et 1 devise : ") and "**" not in out and "argent fictif" in out
+    assert sv.main(["minimum", "devises"]) == 0 and "- Devises : 1 : " in capsys.readouterr().out
+    assert sv.main(["minimum", "btc", "nvidia"]) == 0 and "- Nvidia : " in capsys.readouterr().out
+    assert sv.main(["avec", "5000"]) == 0
+    assert capsys.readouterr().out.startswith("Avec 5 000 USDT, en 6 poches égales de 833 USDT :")
     with pytest.raises(SystemExit):
         sv.main(["avec"])
 

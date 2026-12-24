@@ -117,10 +117,11 @@ def asked(sections: Any, capital: Any, base: Choice, cryptos: Sequence[str], now
         raise ValueError("section inconnue")
     rows = {k: dict(v) for k, v in base["sections"].items()}
     for section, wanted in sections.items():
-        if not isinstance(wanted, dict) or wanted.get("mode", AUTO) not in (AUTO, MANUAL):
+        ticked = (wanted.get("codes") or []) if isinstance(wanted, dict) else None
+        if not isinstance(ticked, list) or wanted.get("mode", AUTO) not in (AUTO, MANUAL):
             raise ValueError("choix d'une section illisible")
         known = tradable(section, cryptos)
-        codes = [str(c).lower() for c in wanted.get("codes") or []]
+        codes = [str(c).lower() for c in ticked]
         unknown = [c for c in codes if c not in known]
         if unknown:
             raise ValueError("marché inconnu ou sans accès : " + ", ".join(unknown)[:80])

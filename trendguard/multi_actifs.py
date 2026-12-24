@@ -227,7 +227,7 @@ HELD_DAYS = 10                       # clôture déjà lue que Yahoo rend vide e
 Fetch = Callable[[str], bytes]
 
 
-def _chart(raw: bytes) -> pd.Series:
+def parse_chart(raw: bytes) -> pd.Series:
     """Chaque séance d'une réponse Yahoo (jour de la place de cotation), vide
     (NaN) quand sa clôture manque."""
     res = ((json.loads(raw).get("chart") or {}).get("result") or [None])[0]
@@ -240,12 +240,6 @@ def _chart(raw: bytes) -> pd.Series:
     s = pd.Series(rows, dtype=float).sort_index()
     s.index = pd.DatetimeIndex(s.index).tz_localize("UTC")
     return s
-
-
-def parse_chart(raw: bytes) -> pd.Series:
-    """Clôtures journalières d'une réponse Yahoo ; vide si la réponse est
-    illisible."""
-    return _chart(raw).dropna()
 
 
 def _read(path: str) -> pd.Series:
@@ -291,7 +285,7 @@ def download(cache: str, fetch: Fetch, codes: Optional[List[str]] = None,
     for code in codes or list(symbols or {}) or [c for c, *_ in UNIVERSE]:
         url = CHART.format(sym=urllib.parse.quote(known[code]), p1=p1, p2=p2)
         try:
-            path, days = os.path.join(cache, f"{code}.csv"), _chart(fetch(url))
+            path, days = os.path.join(cache, f"{code}.csv"), parse_chart(fetch(url))
             if days.dropna().empty:
                 raise ValueError("historique vide")
             s = completed(_read(path), days.dropna())

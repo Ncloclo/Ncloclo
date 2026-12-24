@@ -325,7 +325,8 @@ STRONG = ("approfondi", "approfondie", "approfondis", "approfondir", "en detail"
 # d'emploi du panneau) : approfondis seulement sur demande.
 FACT_TOPICS = frozenset({"status", "positions", "trades", "performance", "universe", "anticipation", "conversion",
                          "meteo", "capacites", "rachelle", "account", "keys", "phone", "phone_setup", "interface",
-                         "alerts", "autonomy", "selection", "paiements", "sante", "sauvegardes"}) | frozenset(SOCIAL)
+                         "alerts", "autonomy", "selection", "sections", "paiements", "sante",
+                         "sauvegardes"}) | frozenset(SOCIAL)
 
 
 def wanted(message: str, local: Dict[str, Any], deep: bool = False,

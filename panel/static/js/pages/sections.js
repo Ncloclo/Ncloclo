@@ -8,7 +8,7 @@ import { $, $$, api, button, card, el, fdate, flocal, fpct, fpx, fR, fusd, icon,
 import { baseline, COLORS, LIVE, makeChart, uniq } from "../charts.js";
 import { register } from "../navigation.js";
 import { openDetail } from "../detail.js";
-import { buildSum, drawSum, estimate, ICONS, money, other, own, usable } from "../somme.js";
+import { buildSum, drawSum, estimate, held, ICONS, money, other, own, usable } from "../somme.js";
 
 let D = null, draft = null;                // dernière lecture ; choix modifié, pas encore enregistré
 let shown = "", series = null;             // marchés des cartes ; courbe du portefeuille fictif
@@ -175,7 +175,7 @@ function drawCard(s, c, pocket) {
   $$("[data-sxmode]", box).forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.sxmode === row.mode)));
   $$("[data-code]", box).forEach((x) => { x.checked = !x.disabled && (row.mode === "auto" || row.codes.includes(x.dataset.code)); });
   fit.textContent = !row.on ? "Section fermée : aucun achat." : !mine.length ? "Aucun marché achetable parmi ceux que vous avez cochés."
-    : `Avec sa poche de ${money(pocket)} : ${can} ${can > 1 ? "marchés achetables" : "marché achetable"} sur ${mine.length}.`;
+    : `Avec sa poche de ${held(pocket)} : ${can} ${can > 1 ? "marchés achetables" : "marché achetable"} sur ${mine.length}.`;
   fit.className = "sx-fit " + (!row.on ? "" : !can ? "down" : can < mine.length ? "warn" : "up");
   const [least, most] = mine.length ? [money(mine[0].need), money(last.need)] : [];
   box.querySelector(".sx-alone").textContent = !mine.length ? "" : least === most ? `Il lui faut ${least}, pour un marché ou pour tous.`
@@ -186,8 +186,8 @@ function drawChoice() {
   const c = wanted(), ids = opened(c), pocket = ids.length ? c.capital / ids.length : 0, input = $("#sx-capital");
   [input.min, input.max] = D.bounds;
   if (document.activeElement !== input) input.value = c.capital;
-  $(".sx-capital-own").textContent = other(c.capital);
-  $(".sx-pockets").textContent = ids.length ? `${plural(ids.length, "poche", "poches égales")} de ${money(pocket)}` : "Aucune section ouverte";
+  $(".sx-capital-own").textContent = other(c.capital, held);
+  $(".sx-pockets").textContent = ids.length ? `${plural(ids.length, "poche", "poches égales")} de ${held(pocket)}` : "Aucune section ouverte";
   D.sections.forEach((s) => drawCard(s, c, pocket));
   const [one, all] = minimum(c), warnings = [];
   if (!ids.length) warnings.push(["warn", "Toutes les sections sont fermées : aucun portefeuille fictif ne tournera."]);
@@ -251,11 +251,11 @@ function drawWallet() {
   table($("#sx-pockets"), ["Section", "Valeur", "Depuis le départ", "Positions", "Trades clos", "Somme des R"], (t ? t.pockets : []).map((p) => ({
     cells: [nameOf(p.section), fusd(p.equity), fpct(p.return_pct), String(p.positions), String(p.trades), fR(p.r)],
     cls: { 2: tone(p.return_pct), 5: tone(p.r) } })), null, "Pas encore de poche.", false);
-  const held = t ? t.positions : [];
-  table($("#sx-positions"), ["Marché", "Section", "Achat", "Prix d'achat", "Cours", "Stop", "Résultat", "Part du capital"], held.map((p) => ({
+  const positions = t ? t.positions : [];
+  table($("#sx-positions"), ["Marché", "Section", "Achat", "Prix d'achat", "Cours", "Stop", "Résultat", "Part du capital"], positions.map((p) => ({
     key: p.key, cells: [p.name, nameOf(p.section), fdate(p.since), fpx(p.entry), fpx(p.price), fpx(p.stop), fpct(p.pnl_pct), `${nf(1).format(p.weight_pct)} %`],
     cls: { 6: tone(p.pnl_pct) } })), (key) => {
-    const p = held.find((x) => x.key === key);
+    const p = positions.find((x) => x.key === key);
     openDetail(p.section === "crypto" ? { kind: "asset", asset: p.code } : { kind: "market", code: p.code, title: p.name, label: p.name });
   }, "Aucune position : tout est en USDT.", false);
   $("#sx-archives").hidden = !D.archives.length;
