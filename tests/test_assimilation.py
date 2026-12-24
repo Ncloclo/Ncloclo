@@ -19,7 +19,7 @@ from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
 from trendguard import documents as doc
 from trendguard import market_watch as mw
-from trendguard import modeles
+from trendguard import modeles, youtube
 
 SECRET = "Le coffre de la tontine est chez Awa, rue des Jardins."
 COURSE = ("La gestion du risque limite chaque perte. Le stop suit la volatilité du marché et protège le "
@@ -52,9 +52,9 @@ class Web:
             return ATOM
         if "googleapis.com" in url:
             return json.dumps({"items": [
-                {"id": {"videoId": "dQw4w9WgXcQ"}, "snippet": {"title": "Stop et volatilité expliqués",
-                                                               "channelTitle": "Cours", "description": "Le stop ATR."}},
-                {"id": {"videoId": "../../etc"}, "snippet": {"title": "adresse forgée"}}]}).encode()
+                {"id": {"videoId": "dQw4w9WgXcQ"}}, {"id": {"videoId": "../../etc"}}] if "/search?" in url else [
+                {"id": "dQw4w9WgXcQ", "snippet": {"title": "Stop et volatilité expliqués", "channelTitle": "Cours",
+                                                  "description": "Le stop ATR.\n0:00 Début\n2:10 Le calcul"}}]}).encode()
         raise AssertionError(url)
 
 
@@ -63,7 +63,9 @@ def _learner(tmp_path, env=None, web=None):
     e = lib.add_text("Cours de risque", COURSE)
     clock = [NOW]
     env = {"TG_LLM_DB": str(tmp_path / "llm.db"), **(env or {})}
-    return asm.Learner(lib, env, fetch=web or Web(), clock=lambda: clock[0], pause=0), e, clock
+    web = web or Web()
+    videos = youtube.Client("", env, lambda url, _t, _h: web(url), clock=lambda: clock[0])
+    return asm.Learner(lib, env, fetch=web, clock=lambda: clock[0], pause=0, videos=videos), e, clock
 
 
 def test_the_bot_understands_a_document_without_any_online_ai(tmp_path):
@@ -101,8 +103,12 @@ def test_research_sends_only_the_topic_and_keeps_what_it_finds_to_check(tmp_path
     yt = next(x for x in lr.lib.entries() if x["kind"] == "youtube")
     assert yt["url"] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ" and yt["source"] == e["id"]
     assert all("cle-de-test-youtube" not in lr.lib.text_of(x["id"]) for x in lr.lib.entries())
+    assert "2:10 Le calcul" in lr.lib.text_of(yt["id"])                 # les moments écrits par l'auteur
     day = lr.day(st)
-    assert day["web"] == 5 and day["youtube"] == 1
+    assert day["web"] == 5 and day["youtube"] == 1 and lr.videos.left("atelier") == 39
+    assert lr.expire() == 0
+    lr.clock = lambda: yt["read_at"] + youtube.KEPT + 1                 # la règle de YouTube : 30 jours
+    assert lr.expire() == 1 and not [x for x in lr.lib.entries() if x["kind"] == "youtube"]
     assert doc.KIND_FR["web"].endswith("(à vérifier)")
 
 

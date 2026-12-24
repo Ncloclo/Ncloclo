@@ -140,8 +140,8 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
         "PANEL_ASSISTANT_MODEL": Setting("claude-sonnet-5-5", "Rachelle : modèle de Claude"),
         "TG_RACHELLE_WEB": Setting(True, "Rachelle : true = elle lit Wikipédia, arXiv et YouTube"),
         "TG_RACHELLE_IA_WEB": Setting(True, "Rachelle : true = Claude peut chercher sur le web pour elle"),
-        "YOUTUBE_API_KEY": Setting("", "Clé YouTube Data v3 : recherche de vidéos (titre, description, lien ; aucune "
-                                   "téléchargée)"),
+        "YOUTUBE_API_KEY": Setting("", "Clé YouTube Data v3 : page Vidéos, Rachelle et Atelier (commande « videos cle » ; "
+                                   "aucune vidéo téléchargée)"),
         "TG_ATELIER_ETUDE": Setting(True, "Atelier : true = un fichier ajouté qui parle de trading est étudié tout seul, "
                                     "sur secteur"),
         "TG_ATELIER_PARTAGE": Setting("sujets", "Atelier : ce qui part vers les IA en ligne, sujets (mots-clés seulement) "
