@@ -30,7 +30,9 @@ import pandas as pd
 import v29
 
 from . import autonomy, greffes, modeles, systeme
+from . import trend_strategy as ts
 from .commun import strict_json
+from .config import LIVE_UNIVERSE_DEFAULT
 from .etude_agents import VERSION, Removed, Study, lesson_name, on_battery
 from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
 from .etude_carnet import SUFFIX
@@ -61,9 +63,16 @@ def busy_pc() -> str:
     return ""
 
 
-def load_recent() -> Prices:
-    """L'historique à jour du bot (data_evolution), lu sans être rafraîchi."""
-    return load_market(os.path.join(v29.FILES_DIR, "data_evolution"))
+def load_recent() -> Tuple[Optional[pd.DataFrame], Optional[pd.DataFrame]]:
+    """L'historique à jour du bot (data_evolution), lu sans être rafraîchi.
+    Jamais de téléchargement ici : si le cache est incomplet (bot tout juste
+    installé, ou dossier perdu), `(None, None)` ; le suivi attend simplement
+    le lendemain plutôt que de risquer une panne réseau dans ce cycle."""
+    cache = os.path.join(v29.FILES_DIR, "data_evolution")
+    bases = [b.lower() for b in LIVE_UNIVERSE_DEFAULT]
+    if not all(os.path.exists(os.path.join(cache, f"{a}.csv")) for a in bases):
+        return None, None
+    return ts.load_coinmetrics(cache, bases)
 
 
 def passed(rep: Dict[str, Any]) -> bool:

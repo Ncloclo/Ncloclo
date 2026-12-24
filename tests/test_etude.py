@@ -9,7 +9,8 @@ import time
 import pytest
 from commun_etude import DOC, FR, RECIPE, add_media, ffmpeg, local_model
 
-from trendguard import autonomy, etude, etude_agents
+import v29
+from trendguard import autonomy, config, etude, etude_agents
 from trendguard import documents as doc
 from trendguard import etude_contradicteur as contradicteur
 from trendguard import etude_regles as regles
@@ -320,6 +321,23 @@ def test_new_files_are_studied_alone_when_the_pc_allows_it(lib, desk, monkeypatc
     assert an.auto()["id"] == e["id"]
     an.thread.join(120)
     assert an.report(e["id"])["status"] == "fini" and an.auto() is None and an.view()["auto"]["waiting"] == 0
+
+
+def test_load_recent_never_reaches_the_network(monkeypatch, tmp_path):
+    """data_evolution incomplet (bot tout juste installé, ou dossier perdu) :
+    (None, None), jamais une tentative de téléchargement Binance."""
+    monkeypatch.setattr(v29, "FILES_DIR", str(tmp_path))
+    assert etude.load_recent() == (None, None)
+    cache = tmp_path / "data_evolution"
+    cache.mkdir()
+    (cache / "btc.csv").write_text("time,PriceUSD,volume_reported_spot_usd_1d\n2026-01-01,100.0,1000000\n")
+    assert etude.load_recent() == (None, None)                 # un seul actif : toujours incomplet
+    for a in config.LIVE_UNIVERSE_DEFAULT:
+        (cache / f"{a.lower()}.csv").write_text(
+            "time,PriceUSD,volume_reported_spot_usd_1d\n2026-01-01,100.0,1000000\n2026-01-02,101.0,1100000\n")
+    close, volume = etude.load_recent()
+    assert list(close.columns) == [a.lower() for a in config.LIVE_UNIVERSE_DEFAULT]
+    assert volume.loc[close.index[-1], "btc"] == 1100000
 
 
 def test_the_whole_library_is_queued_on_request(lib, desk):
