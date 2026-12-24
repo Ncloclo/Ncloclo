@@ -6,7 +6,7 @@
 // (zoom.js). Un clic ouvre l'analyse complète (detail.js).
 
 import { $, $$, api, cssVar, el, fdate, flashValue, fpct, fpx, fR, fusd, prefs, up, withLoader } from "../core.js";
-import { addPositionLines, buyMarkersOn, candleData, COLORS, dropChart, gridInterval, legend, LIVE, makeChart, tradeMarkers, uniq } from "../charts.js";
+import { addPositionLines, baseline, buyMarkersOn, candleData, COLORS, dropChart, gridInterval, legend, LIVE, makeChart, tradeMarkers, uniq } from "../charts.js";
 import { candleRows, quickReading } from "../analyse.js";
 import { sma } from "../indicateurs.js";
 import { refreshTab, register } from "../navigation.js";
@@ -70,8 +70,7 @@ function newCard(s, k) {
   chart.timeScale().subscribeSizeChange(() => { if (!g.zoom.free) g.zoom.apply(); });
   const thin = { lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false };
   if (s.kind === "equity") {
-    g.main = chart.addBaselineSeries({ baseValue: { type: "price", price: 0 }, topLineColor: c.up, topFillColor1: c.up + "44", topFillColor2: c.up + "05",
-      bottomLineColor: c.down, bottomFillColor1: c.down + "05", bottomFillColor2: c.down + "44", lineWidth: 2, priceLineVisible: false, ...LIVE });
+    g.main = chart.addBaselineSeries({ ...baseline(c.up, c.down), priceLineVisible: false, ...LIVE });
   } else if (s.kind === "regime") {
     g.main = chart.addLineSeries({ color: c.ink, lineWidth: 2, priceLineVisible: false, ...LIVE });
     g.sma = chart.addLineSeries({ color: c.sma, lineWidth: 2, priceLineVisible: false, crosshairMarkerVisible: false });

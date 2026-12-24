@@ -139,7 +139,7 @@ def _thin(equity: pd.Series) -> List[List[Any]]:
 def follow(frame: sr.Frame, trial: Dict[str, Any], universes: Sequence[Dict[str, Any]],
            p: Optional[ts.TrendParams] = None) -> Dict[str, Any]:
     """Le résultat d'un essai (sections.trials) à sa dernière clôture : valeur,
-    pire baisse, BTC gardé sur les mêmes jours, poche par poche, positions.
+    pire baisse, BTC conservé sur les mêmes jours, poche par poche, positions.
     `until` vide : sa première clôture n'est pas encore venue."""
     last = frame.index[-1].date().isoformat()
     until = min(trial["end"] or last, last)
@@ -185,7 +185,7 @@ def compute(book: Dict[str, Any], history: Sequence[sections.Choice], cryptos: L
     close, volume = ts.load_coinmetrics(cache, every)
     for a in set(unread) & set(close.columns):
         close[a] = close[a].ffill(limit=GAP_DAYS)
-    others = ma.load(markets, [c for k, _n in acces.SECTIONS for c in acces.codes_of(k)])
+    others = ma.load(markets, acces.codes())
     frame = sr.build(close, volume, others)
     table = cm.rows(frame, book.get("filters"))
     done = [follow(frame, t, universes) for t in sections.trials(history, book["since"])]

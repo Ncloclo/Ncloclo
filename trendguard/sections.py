@@ -37,6 +37,11 @@ STUDY_END = "2026-11-22"
 STUDY: Dict[str, Tuple[float, float]] = {
     "crypto": (1.49, 0.73), "forex": (-0.15, -0.30), "commodities": (0.53, 0.27), "indices": (0.01, 0.27),
     "stocks": (0.51, 0.82), "bonds": (0.78, -0.20)}
+# … et du tout, sans les actions : (rendement par an, pire baisse) en %, aux mêmes
+# périodes, pour une poche égale par section, les cryptos seules et BTC conservé.
+STUDY_TOTAL: Dict[str, List[Tuple[float, float]]] = {
+    "pockets": [(16.2, -14.5), (10.8, -10.4)], "crypto": [(41.2, -25.4), (32.0, -33.6)],
+    "btc": [(4.3, -81.2), (39.9, -53.0)]}
 
 Choice = Dict[str, Any]              # {day, capital, sections : {section : {on, mode, codes}}}
 
@@ -101,8 +106,10 @@ def current(history: Sequence[Choice]) -> Choice:
     return history[-1] if history else default("")
 
 
-def _checked(sections: Any, capital: Any, base: Choice, cryptos: Sequence[str]) -> Choice:
-    """Le choix demandé, vérifié ; ce qu'il ne dit pas est repris de `base`."""
+def asked(sections: Any, capital: Any, base: Choice, cryptos: Sequence[str], now: datetime) -> Choice:
+    """Le choix demandé, vérifié et daté du jour (UTC) ; ce qu'il ne dit pas est
+    repris de `base`. ValueError si une section, un marché ou le capital n'est
+    pas recevable."""
     money = base["capital"] if capital is None else as_number(capital)
     if money is None or not LEAST <= money <= MOST:
         raise ValueError(f"capital fictif : entre {LEAST:.0f} et {MOST:.0f} USDT")
@@ -119,23 +126,20 @@ def _checked(sections: Any, capital: Any, base: Choice, cryptos: Sequence[str]) 
             raise ValueError("marché inconnu ou sans accès : " + ", ".join(unknown)[:80])
         rows[section] = {"on": wanted.get("on") is True, "mode": wanted.get("mode", AUTO),
                          "codes": [c for c in known if c in set(codes)]}
-    return {"capital": round(float(money), 2), "sections": rows}
+    return {"day": now.date().isoformat(), "at": now.isoformat(timespec="seconds"),
+            "capital": round(float(money), 2), "sections": rows}
 
 
 def write_choice(gcfg: GuardConfig, sections: Any, capital: Any, cryptos: Sequence[str],
                  now: Optional[datetime] = None) -> Dict[str, Any]:
-    """Enregistre votre choix, daté du jour (UTC) : le dernier du jour l'emporte.
-    Rend read_choices. ValueError si une section, un marché ou le capital n'est
-    pas recevable."""
+    """Enregistre votre choix (`asked`) : le dernier d'un même jour l'emporte.
+    Rend read_choices."""
     path = autonomy.sidecar(gcfg.lock_file, FILE)
     if not path:
         raise ValueError("choix impossible : fichier de verrou non défini")
-    now = now or datetime.now(timezone.utc)
-    today = now.date().isoformat()
     kept = [c for r in autonomy.read_to_rewrite(path).get("history") or [] for c in _readable(r)]
-    choice = _checked(sections, capital, current(kept), cryptos)
-    entry = dict(choice, day=today, at=now.isoformat(timespec="seconds"))
-    autonomy.write_json(path, {"history": [c for c in kept if c["day"] < today] + [entry]})
+    choice = asked(sections, capital, current(kept), cryptos, now or datetime.now(timezone.utc))
+    autonomy.write_json(path, {"history": [c for c in kept if c["day"] < choice["day"]] + [choice]})
     return read_choices(gcfg)
 
 

@@ -33,17 +33,18 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .contrats_ordres import AuthorizationDecision
 
-POLICY_VERSION = "autorisation-1.0.0"
+POLICY_VERSION = "autorisation-1.1.0"
 TTL_SECONDS = 300
 ACTIONS = ("READ", "ANALYZE", "RECOMMEND", "PROPOSE_BUY", "AUTHORIZE_BUY", "TRADE_PAPER", "TRADE_LIVE", "SELL",
-           "HALT", "DEFER_BUY", "CHANGE_SETTINGS", "CHANGE_RISK", "SELECT_CRYPTOS", "ARM_LIVE", "SAFE_MODE_ON",
-           "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS", "START_STOP_BOT", "RUN_REPORT", "TEST_ALERTS",
-           "PROPOSE_CODE", "MERGE_CODE", "INSTALL_UPDATE", "RESTART_BOT", "TEACH_BOT", "EDIT_CODE")
+           "HALT", "DEFER_BUY", "CHANGE_SETTINGS", "CHANGE_RISK", "SELECT_CRYPTOS", "SELECT_SECTIONS", "ARM_LIVE",
+           "SAFE_MODE_ON", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS", "START_STOP_BOT", "RUN_REPORT",
+           "TEST_ALERTS", "PROPOSE_CODE", "MERGE_CODE", "INSTALL_UPDATE", "RESTART_BOT", "TEACH_BOT", "EDIT_CODE")
 ACTION_FR = {"READ": "lire", "ANALYZE": "analyser", "RECOMMEND": "recommander", "PROPOSE_BUY": "proposer un achat",
              "AUTHORIZE_BUY": "autoriser un achat", "TRADE_PAPER": "acheter en paper", "TRADE_LIVE": "acheter en réel",
              "SELL": "vendre (réduire le risque)", "HALT": "déclencher l'arrêt d'urgence",
              "DEFER_BUY": "reporter un achat", "CHANGE_SETTINGS": "changer les réglages de la règle",
              "CHANGE_RISK": "changer les plafonds de risque", "SELECT_CRYPTOS": "choisir les cryptos",
+             "SELECT_SECTIONS": "choisir vos sections (argent fictif, jamais l'essai du bot)",
              "ARM_LIVE": "armer le réel", "SAFE_MODE_ON": "poser le mode sûr", "SAFE_MODE_OFF": "lever le mode sûr",
              "KILL_RESET": "reprendre après l'arrêt d'urgence", "SET_SECRETS": "saisir des clés ou mots de passe",
              "START_STOP_BOT": "démarrer ou arrêter le bot", "RUN_REPORT": "lancer ou envoyer le rapport",
@@ -75,12 +76,12 @@ PRINCIPALS: Dict[str, Dict[str, str]] = {
 # Rôle → {action : conditions qui doivent toutes valoir vrai dans le contexte}.
 ROLES: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "SYSTEM_OWNER": {a: () for a in ("READ", "ANALYZE", "RECOMMEND", "CHANGE_SETTINGS", "CHANGE_RISK", "SELECT_CRYPTOS",
-                                     "SAFE_MODE_ON", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS", "START_STOP_BOT",
-                                     "RUN_REPORT", "TEST_ALERTS", "MERGE_CODE", "INSTALL_UPDATE", "TEACH_BOT",
-                                     "EDIT_CODE")}
+                                     "SELECT_SECTIONS", "SAFE_MODE_ON", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS",
+                                     "START_STOP_BOT", "RUN_REPORT", "TEST_ALERTS", "MERGE_CODE", "INSTALL_UPDATE",
+                                     "TEACH_BOT", "EDIT_CODE")}
     | {"ARM_LIVE": ("two_settings",)},
-    "OWNER_SESSION": {a: ("session_ok",) for a in ("READ", "ANALYZE", "SELECT_CRYPTOS", "START_STOP_BOT", "RUN_REPORT",
-                                                   "TEST_ALERTS", "TEACH_BOT")}
+    "OWNER_SESSION": {a: ("session_ok",) for a in ("READ", "ANALYZE", "SELECT_CRYPTOS", "SELECT_SECTIONS",
+                                                   "START_STOP_BOT", "RUN_REPORT", "TEST_ALERTS", "TEACH_BOT")}
     | {"EDIT_CODE": ("session_ok", "loopback")},
     "EXECUTION_SERVICE": {"READ": (), "ANALYZE": (), "SELL": (), "HALT": (), "SAFE_MODE_ON": (),
                           "TRADE_PAPER": ("paper", "porte_approved", "authorization_valid"),

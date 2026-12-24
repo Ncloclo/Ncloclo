@@ -97,6 +97,7 @@ def view(book: Any, told: Dict[str, Any], cryptos: Sequence[str]) -> Dict[str, A
             "capital": choice["capital"], "bounds": [sections.LEAST, sections.MOST], "sections": out,
             "rows": [dict(r, where=_where(r), why=cm.WHY.get(r["state"], "")) for r in table], "grid": cm.grid(table),
             "trial": book.get("trial"), "archives": book.get("archives") or [], "study_end": sections.STUDY_END,
+            "study_total": sections.STUDY_TOTAL,
             "minimum_error": book.get("filters_error") or "", "known": {k: sections.tradable(k, cryptos)
                                                                       for k, _n in acces.SECTIONS}}
 
@@ -147,7 +148,7 @@ def trial_text(trial: Optional[Dict[str, Any]]) -> str:
     if not trial.get("until"):
         return (f"Portefeuille fictif de {usdt(trial['capital'])} ouvert le {jour(trial['start'])} ({names}) : première "
                 "décision à la clôture de minuit UTC.")
-    btc = "" if trial.get("btc_pct") is None else f" ; BTC gardé : {fr(trial['btc_pct'], '+.1f')} %"
+    btc = "" if trial.get("btc_pct") is None else f" ; BTC conservé : {fr(trial['btc_pct'], '+.1f')} %"
     return (f"Portefeuille fictif ouvert le {jour(trial['start'])} ({names}) : {fr(trial['equity'], ',.2f')} USDT le "
             f"{jour(trial['until'])}, soit {fr(trial['return_pct'], '+.2f')} % sur {usdt(trial['capital'])}{btc} ; "
             f"{len(trial['positions'])} position(s), {trial['trades']} trade(s) clos.")

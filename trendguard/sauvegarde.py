@@ -33,7 +33,7 @@ KEEP = 14                       # sauvegardes gardées, une par jour
 FAILED = "ÉCHEC de la restauration d'essai : "
 WORKING = ("-wal", "-shm")      # fichiers de travail que SQLite tient à côté d'une base
 # Réglages et journaux du bot, sauvegardés avec sa base.
-BESIDE = (".selection.json", ".evolution.json", ".registre.json", ".audit.jsonl", ".modesur.json")
+BESIDE = (".selection.json", ".sections.json", ".evolution.json", ".registre.json", ".audit.jsonl", ".modesur.json")
 
 
 def folder(gcfg: Any) -> str:

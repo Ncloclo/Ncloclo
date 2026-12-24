@@ -4,6 +4,7 @@
 export default {
   "Mon bot": "我的机器人",
   "Tableau de bord": "仪表板",
+  "Sections": "板块",
   "Positions": "持仓",
   "Journal": "日志",
   "Courtiers": "经纪商",

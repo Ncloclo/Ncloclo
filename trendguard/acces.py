@@ -34,7 +34,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import multi_actifs as ma
 from . import trend_strategy as ts
@@ -102,6 +102,11 @@ def codes_of(section: str) -> Tuple[str, ...]:
     """Les marchés hors cryptos d'une section, chacun une seule fois."""
     category = next((c for tab, c in ma.CLASSES if tab == section), "")
     return tuple(c for c in ma.codes_of(category) if c not in TWICE)
+
+
+def codes() -> List[str]:
+    """Les marchés hors cryptos de toutes les sections."""
+    return [c for section, _name in SECTIONS for c in codes_of(section)]
 
 
 def reference(code: str) -> Access:

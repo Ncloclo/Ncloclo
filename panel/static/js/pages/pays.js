@@ -4,7 +4,7 @@
 // indicateurs de la Banque mondiale (trendguard/pays.py). Information
 // seulement : aucun ordre réel, aucune décision du bot n'en dépend.
 
-import { $, $$, api, el, fdate, fpct, fpx, nf, prefs, withLoader } from "../core.js";
+import { $, $$, api, el, fdate, fpct, fpx, nf, prefs, segGroup, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
 import { register } from "../navigation.js";
 import { openDetail } from "../detail.js";
@@ -20,22 +20,6 @@ const sec = el("section", "page country-page");
 sec.id = "page-countries";
 sec.dataset.title = "Pays du monde";
 const grid = el("div", "asset-grid country-grid");
-
-function seg(id, label, items, attr, value) {
-  const group = el("div", "tool-group"), lab = el("span", "tool-label", label), box = el("div", "seg");
-  lab.id = id;
-  box.setAttribute("role", "group");
-  box.setAttribute("aria-labelledby", id);
-  items.forEach(([key, text]) => {
-    const b = el("button", "", text);
-    b.type = "button";
-    b.dataset[attr] = key;
-    b.setAttribute("aria-pressed", String(key === value));
-    box.append(b);
-  });
-  group.append(lab, box);
-  return group;
-}
 
 // En-tête : sources, chiffres clés ; outils : classement, région, courbes, recherche.
 (function build() {
@@ -58,7 +42,7 @@ function seg(id, label, items, attr, value) {
   search.type = "search";
   search.placeholder = "Rechercher (France, Côte d'Ivoire…)";
   search.setAttribute("aria-label", "Rechercher un pays");
-  tools.append(seg("cf-class", "Afficher", FILTERS, "cfilter", "all"), regionGroup, seg("cf-win", "Courbes", WINDOWS, "cwin", win), search);
+  tools.append(segGroup("Afficher", FILTERS, "cfilter", "all"), regionGroup, segGroup("Courbes", WINDOWS, "cwin", win), search);
   sec.append(head, tools, grid);
   $("#pages").append(sec);
   $$("[data-cfilter]", sec).forEach((b) => b.addEventListener("click", () => {

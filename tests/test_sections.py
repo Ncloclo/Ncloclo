@@ -60,7 +60,7 @@ def g(tmp_path):
 # ---------- Où s'achète chaque marché ----------
 
 def test_each_market_has_one_section_and_at_most_one_access():
-    codes = [c for k in IDS[1:] for c in acces.codes_of(k)]
+    codes = acces.codes()
     assert len(codes) == len(set(codes)) and not set(codes) & set(acces.TWICE)
     assert {acces.section_of(c) for c in codes} == set(IDS[1:]) and acces.section_of("btc/usdt") == "crypto"
     for names in (acces.TOKENS, acces.FUNDS, acces.LOTS, acces.UNITS):
@@ -317,5 +317,13 @@ def test_the_figures_shown_come_from_the_study():
         row = re.search(rf"^\| {name}[^|]*\|[^|]*\|[^|]*\| {number} \|[^|]*\|[^|]*\| {number} \|$", text, re.M)
         assert row, name
         assert tuple(float(x.replace("−", "-").replace(",", ".")) for x in row.groups()) == sections.STUDY[section]
+    verdict = text[text.index("## Cinq sections, sans les actions"):text.index("## Six sections")]
+    figure = r"([+−]\d+,\d) %"
+    for key, name in (("pockets", "Une poche séparée et égale par section"), ("crypto", "Cryptos seules"),
+                      ("btc", "BTC conservé sans rien faire")):
+        row = re.search(rf"^\| {name}[^|]*\| {figure} \| {figure} \|[^|]*\|[^|]*\| {figure} \| {figure} \|", verdict, re.M)
+        assert row, name
+        a, b, c, d = (float(x.replace("−", "-").replace(",", ".")) for x in row.groups())
+        assert [(a, b), (c, d)] == sections.STUDY_TOTAL[key]
     assert f"jusqu'au {'/'.join(reversed(sections.STUDY_END.split('-')))}" in text
     assert set(sections.STUDY) == set(IDS) == {k for k, _n in ma.CLASSES} | {"crypto"}

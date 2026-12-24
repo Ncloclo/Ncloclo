@@ -30,6 +30,30 @@ export const card = (title, ...children) => {              // une carte, son tit
   c.append(h, ...children);
   return c;
 };
+export const icon = (name) => {                            // une icône de la page (index.html : <symbol id="i-…">)
+  const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg"), use = document.createElementNS(ns, "use");
+  use.setAttribute("href", "#" + name);
+  svg.append(use);
+  return svg;
+};
+// Groupe de boutons à choix unique, avec son étiquette : [[clé, texte], …] ;
+// chaque bouton porte sa clé (data-<attr>), le choix du moment est `value`.
+let segs = 0;
+export function segGroup(label, items, attr, value) {
+  const group = el("div", "tool-group"), lab = el("span", "tool-label", label), seg = el("div", "seg");
+  lab.id = `seg-${segs += 1}`;
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-labelledby", lab.id);
+  items.forEach(([key, text]) => {
+    const b = el("button", "", text);
+    b.type = "button";
+    b.dataset[attr] = key;
+    b.setAttribute("aria-pressed", String(key === value));
+    seg.append(b);
+  });
+  group.append(lab, seg);
+  return group;
+}
 export const LWC = window.LightweightCharts;
 export const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -69,6 +93,8 @@ const signed = (v, d) => {
   return (/[1-9]/.test(body) ? sign(v) : "") + body;
 };
 export const fusd = (v) => (v == null || !isFinite(v) ? "–" : nf(2).format(v) + " USDT");
+// Un montant dans votre monnaie ; `d` : la monnaie du profil (trendguard/devise.py).
+export const flocal = (d, v) => nf(d.decimals ?? (d.code === "FCFA" ? 0 : 2)).format(v) + " " + (d.label || d.code);
 export const fpct = (v, d = 2) => (v == null || !isFinite(v) ? "–" : signed(v, d) + " %");
 export const fR = (v) => (v == null || !isFinite(v) ? "–" : signed(v, 2) + " R");
 export const fvol = (v) => (v == null ? "–" : v >= 1e9 ? nf(2).format(v / 1e9) + (lang() === "fr" ? " Md$" : " B$") : nf(1).format(v / 1e6) + " M$");

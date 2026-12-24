@@ -5,7 +5,7 @@
 // (graphique, moyenne de 150 séances, niveau de cassure, position fictive).
 // Information seulement : aucun ordre réel sur ces marchés.
 
-import { $, $$, api, el, fdate, fpct, fpx, prefs, toast, withLoader } from "../core.js";
+import { $, $$, api, el, fdate, fpct, fpx, prefs, segGroup, toast, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
 import { register } from "../navigation.js";
 import { openDetail } from "../detail.js";
@@ -40,22 +40,6 @@ function short(r) {
 const token = (r) => (r.binance.match(/\(([^)]+)\)/) || [0, r.binance])[1];
 const change = (r) => (r.spark && r.spark.length > 1 ? (r.spark[r.spark.length - 1] / r.spark[0] - 1) * 100 : null);
 
-function segGroup(id, label, items, attr, value) {
-  const group = el("div", "tool-group"), lab = el("span", "tool-label", label), seg = el("div", "seg");
-  lab.id = id;
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-labelledby", id);
-  items.forEach(([key, text]) => {
-    const b = el("button", "", text);
-    b.type = "button";
-    b.dataset[attr] = key;
-    b.setAttribute("aria-pressed", String(key === value));
-    seg.append(b);
-  });
-  group.append(lab, seg);
-  return group;
-}
-
 // La section d'une classe d'actifs : en-tête, outils, grille des cartes.
 function buildPage(cls) {
   const sec = el("section", "page market-page");
@@ -80,8 +64,8 @@ function buildPage(cls) {
   search.type = "search";
   search.placeholder = cls.search;
   search.setAttribute("aria-label", `Rechercher : ${cls.title.toLowerCase()}`);
-  tools.append(segGroup(`mf-${cls.tab}`, "Afficher", FILTERS, "mfilter", "all"),
-    segGroup(`mw-${cls.tab}`, "Courbes", WINDOWS, "mwin", win), sortGroup, search);
+  tools.append(segGroup("Afficher", FILTERS, "mfilter", "all"),
+    segGroup("Courbes", WINDOWS, "mwin", win), sortGroup, search);
   const grid = el("div", "asset-grid market-grid");
   sec.append(head, tools, grid);
   $("#pages").append(sec);

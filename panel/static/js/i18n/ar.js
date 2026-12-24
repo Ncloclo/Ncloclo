@@ -4,6 +4,7 @@
 export default {
   "Mon bot": "روبوتي",
   "Tableau de bord": "لوحة المتابعة",
+  "Sections": "الأقسام",
   "Positions": "المراكز",
   "Journal": "السجل",
   "Courtiers": "الوسطاء",

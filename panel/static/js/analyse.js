@@ -7,7 +7,7 @@
 // marché BTC) et ses stops, que le serveur calcule avec la stratégie même.
 
 import { cssVar, el, fpx, LWC, nf } from "./core.js";
-import { addPositionLines, COLORS, dropChart, LIVE, makeChart, tradeMarkers } from "./charts.js";
+import { addPositionLines, baseline, COLORS, dropChart, LIVE, makeChart, tradeMarkers } from "./charts.js";
 import * as ti from "./indicateurs.js";
 
 export const STEP = { "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
@@ -560,11 +560,6 @@ export class AssetChart {
 }
 
 // ---------- Courbe du capital et régime : courbe + un panneau ----------
-const baseline = (up, down, width = 2) => ({
-  baseValue: { type: "price", price: 0 }, lineWidth: width, topLineColor: up, bottomLineColor: down,
-  topFillColor1: up === "transparent" ? up : up + "44", topFillColor2: up === "transparent" ? up : up + "05",
-  bottomFillColor1: down + "05", bottomFillColor2: down + "44",
-});
 const legendItem = (color, label, value) => {
   const s = el("span", "ro-item");
   s.append(swatch(color), `${label} `, el("b", "", value));

@@ -15,6 +15,7 @@
 *.abime
 *.superviseur.json
 *.selection.json
+*.sections.json
 *.evolution.json
 # Registre des expériences (registre.py), journal d'audit (audit.py), mode sûr (porte.py)
 *.registre.json
@@ -52,6 +53,7 @@ diagnostic.txt
 data_binance/
 data_evolution/
 data_multi/
+data_sections/
 data_univers/
 # Animation générée (python trendguard_bot.py animation)
 /rejeu_trendguard.html

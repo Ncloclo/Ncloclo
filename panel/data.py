@@ -32,6 +32,9 @@ from trendguard import (
     pistes,
     profil,
     savoir,
+    sections,
+    sections_suivi,
+    sections_vue,
 )
 from trendguard import market_watch as mw
 from trendguard.journal import silent_logger
@@ -397,6 +400,19 @@ class BotData:
                 state = {}
             book = analyste.run(close, datetime.now(timezone.utc), state)
         return dict(book, ia=dict(book.get("ia") or {}, etat=analyste_ia.enabled(dict(os.environ))[1]))
+
+    def sections(self) -> Dict[str, Any]:
+        """Page « Sections » : votre choix, la somme minimale selon le nombre de
+        marchés et le portefeuille fictif, tels que le suivi quotidien les a
+        gardés dans le noyau de savoir."""
+        got = self._from_savoir(sections_suivi.KEY)
+        return sections_vue.view(got[0] if got else None, sections.read_choices(self.g), self.g.universe)
+
+    def save_sections(self, wanted: Any, capital: Any) -> Dict[str, Any]:
+        """Enregistre votre choix de sections et leur capital fictif ; rend la
+        page. ValueError si le choix n'est pas recevable."""
+        sections.write_choice(self.g, wanted, capital, self.g.universe)
+        return self.sections()
 
     def geo(self) -> Dict[str, Any]:
         """Pays, fuseaux et langues officielles, pour que l'appareil reconnaisse
