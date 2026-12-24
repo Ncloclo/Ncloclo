@@ -40,6 +40,7 @@ from typing import Any, Callable, Dict, List, Tuple
 
 from trendguard import assimilation as asm
 from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
+from trendguard import market_watch as mw
 from trendguard.texte import fr
 
 from .rachelle_extraits import excerpt, extract
@@ -277,7 +278,7 @@ class Advisor:
                 r = self.answer(question, ctx_fn())
                 self.jobs[jid].update(status="prête", answer=r)
             except Exception as x:                       # l'erreur est montrée à la place de la réponse
-                self.jobs[jid].update(status="échec", error=f"{type(x).__name__} : {str(x)[:200]}")
+                self.jobs[jid].update(status="échec", error=mw.site_error(x))
         threading.Thread(target=work, name="conseiller-reponse", daemon=True).start()
         return {"ok": True, "job": jid, "message": "Je cherche : mémoire, web, autres IA, puis synthèse."}
 

@@ -913,7 +913,7 @@ class Orchestra:
         try:
             self._run(job)
         except Exception as e:                        # dernier rempart : l'échec est dit, la réponse immédiate reste
-            self._fail(job, f"{type(e).__name__} : {str(e)[:200]}")
+            self._fail(job, mw.site_error(e))
         finally:
             self.slots.release()
 
@@ -1000,7 +1000,7 @@ class Orchestra:
         try:
             pieces, state, detail = fn(job)
         except Exception as e:                        # un agent en panne n'arrête pas les autres : son étape le dit
-            self._step(job, sid, "echec", f"{type(e).__name__} : {str(e)[:160]}")
+            self._step(job, sid, "echec", mw.site_error(e))
             return []
         self._step(job, sid, state, detail)
         return pieces
@@ -1346,7 +1346,7 @@ class Orchestra:
                                      patience=max(left - modeles.LOCAL_TIMEOUT, left / 2),
                                      ready=lambda: self._step(job, sid, "en_cours", _l(sp, reading)))
             except Exception as e:                    # adaptateur en panne : l'étape le dit, les autres IA continuent
-                self._step(job, sid, "echec", f"{type(e).__name__} : {str(e)[:160]}")
+                self._step(job, sid, "echec", mw.friendly_error(e))
                 return None
             if not ex.ok:
                 self._step(job, sid, *_why_not(ex))

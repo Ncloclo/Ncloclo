@@ -30,6 +30,7 @@ import pandas as pd
 import v29
 
 from . import autonomy, greffes, modeles, systeme
+from . import market_watch as mw
 from .commun import strict_json
 from .etude_agents import VERSION, Removed, Study, lesson_name, on_battery
 from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
@@ -235,7 +236,7 @@ class Analyzer:
         except Exception as exc:                       # panne d'un agent indispensable : écrite dans le rapport
             rep = self.report(eid)
             if rep:
-                rep["status"], rep["error"] = "erreur", f"{type(exc).__name__} : {str(exc)[:300]}"
+                rep["status"], rep["error"] = "erreur", mw.friendly_error(exc)
                 for s in rep.get("steps") or []:
                     if s["status"] == "en cours":
                         s["status"] = "échec"

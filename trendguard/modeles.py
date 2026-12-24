@@ -604,6 +604,8 @@ def route(models: Sequence[ModelManifest], privacy: str, ledger: Ledger, budget_
 def local_error(e: BaseException) -> str:
     """Ce qui a empêché le modèle local de répondre, en clair."""
     why = mw.friendly_error(e)
+    if mw.http_status(e) == 404:
+        return "modèle local absent d'Ollama (TG_LLM_LOCAL_MODEL)"
     return LOCAL_DOWN if why == "réseau injoignable" else why
 
 

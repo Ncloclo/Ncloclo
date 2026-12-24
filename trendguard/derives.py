@@ -63,9 +63,11 @@ def long_share(fetch: Fetch, symbol: str = "BTCUSDT") -> Optional[float]:
     return float(v) if v not in (None, "") else None
 
 
-def indicators(fetch: Fetch, bases: Iterable[str]) -> Tuple[Dict[str, Any], List[str]]:
-    """Indicateurs du jour et sources indisponibles ; une source ratée
-    n'empêche jamais les autres."""
+def indicators(fetch: Fetch, bases: Iterable[str],
+               why: Callable[[BaseException], str]) -> Tuple[Dict[str, Any], List[str]]:
+    """Indicateurs du jour et sources indisponibles, chacune avec sa cause
+    (`why` : market_watch.site_error) ; une source ratée n'empêche jamais les
+    autres."""
     out: Dict[str, Any] = {"at": datetime.now(timezone.utc).isoformat(timespec="minutes")}
     errors: List[str] = []
     try:
@@ -75,14 +77,15 @@ def indicators(fetch: Fetch, bases: Iterable[str]) -> Tuple[Dict[str, Any], List
             out["funding_btc"] = f.get("btc")
             out["funding_mean"] = sum(f.values()) / len(f)
     except Exception as e:
-        errors.append(f"Financement des contrats à terme : {type(e).__name__}")
-    for key, read in (("oi_btc_30d", open_interest_change), ("long_share_btc", long_share)):
+        errors.append(f"Financement des contrats à terme : {why(e)}")
+    for key, label, read in (("oi_btc_30d", "intérêt ouvert", open_interest_change),
+                             ("long_share_btc", "part des acheteurs", long_share)):
         try:
             v = read(fetch)
             if v is not None:
                 out[key] = v
         except Exception as e:
-            errors.append(f"Contrats à terme ({key}) : {type(e).__name__}")
+            errors.append(f"Contrats à terme ({label}) : {why(e)}")
     return out, errors
 
 

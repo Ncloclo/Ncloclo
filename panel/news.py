@@ -221,7 +221,7 @@ class NewsHub:
                                "count": len(items)}
             except Exception as e:
                 return [], {"name": name, "category": cat, "lang": lang, "ok": False,
-                            "error": mw.friendly_error(e)}
+                            "error": mw.site_error(e)}
         with ThreadPoolExecutor(max_workers=5) as ex:
             results = list(ex.map(one, FEEDS))
         items = [i for got, _s in results for i in got]
@@ -242,14 +242,14 @@ class NewsHub:
                 "eth_dominance_pct": round(float(g["market_cap_percentage"]["eth"]), 2),
                 "active_cryptos": int(g.get("active_cryptocurrencies") or 0)}
         except Exception as e:
-            out["errors"].append(f"CoinGecko : {mw.friendly_error(e)}")
+            out["errors"].append(f"CoinGecko : {mw.site_error(e)}")
         try:
             d = self.fetch_json("https://api.alternative.me/fng/?limit=30")["data"]
             out["fear_greed"] = {"value": int(d[0]["value"]),
                                  "label": mw.fng_label(d[0]["value_classification"]),
                                  "history": [int(x["value"]) for x in reversed(d)]}
         except Exception as e:
-            out["errors"].append(f"Peur & Avidité : {mw.friendly_error(e)}")
+            out["errors"].append(f"Peur & Avidité : {mw.site_error(e)}")
 
         def quote(q: Tuple[str, str, str, str]) -> Optional[Dict[str, Any]]:
             qid, name, sym, unit = q
@@ -274,7 +274,7 @@ class NewsHub:
                                      "change_pct": round(float(r["priceChangePercent"]), 2),
                                      "closes": [], "at": ""}
             except Exception as e:
-                out["errors"].append(f"Binance : {mw.friendly_error(e)}")
+                out["errors"].append(f"Binance : {mw.site_error(e)}")
         out["quotes"] = [q for q in quotes if q]
         if len(out["quotes"]) < len(QUOTES):
             out["errors"].append(f"Marchés financiers : {len(QUOTES) - len(out['quotes'])} "

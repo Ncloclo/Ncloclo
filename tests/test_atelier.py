@@ -82,7 +82,7 @@ def test_a_missing_reader_keeps_the_file_for_later(tmp_path, monkeypatch):
      "image pas encore décrite (modèle local arrêté : ouvrez Ollama)"),
     (TimeoutError("timed out"), "à relire", "image pas encore décrite (délai dépassé)"),
     (ValueError("le modèle de vision doit tourner sur ce PC (adresse locale)"), "erreur",
-     "ValueError : le modèle de vision doit tourner sur ce PC (adresse locale)"),
+     "le modèle de vision doit tourner sur ce PC (adresse locale)"),
 ])
 def test_a_picture_waits_for_the_local_model(tmp_path, monkeypatch, broken, status, said):
     """Ollama fermé, l'image passait en erreur, avec un message de Python."""

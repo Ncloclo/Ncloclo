@@ -61,12 +61,12 @@ def test_indicators_survive_one_failed_source():
                                   {"symbol": "ETHUSDT", "lastFundingRate": "0.0004"}],
                         OI: ConnectionError("coupé"),
                         LS: [{"longAccount": "0.55"}]})
-    out, errors = derives.indicators(fetch, ["BTC", "ETH"])
+    out, errors = derives.indicators(fetch, ["BTC", "ETH"], mw.site_error)
     assert out["funding_btc"] == pytest.approx(0.0002)
     assert out["funding_mean"] == pytest.approx(0.0003)
     assert out["long_share_btc"] == pytest.approx(0.55)
     assert "oi_btc_30d" not in out
-    assert len(errors) == 1 and "oi_btc_30d" in errors[0]
+    assert errors == ["Contrats à terme (intérêt ouvert) : réseau injoignable"]
 
 
 def test_describe_line():

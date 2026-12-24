@@ -496,21 +496,6 @@ def ai_views(watch_db: str) -> List[Tuple[str, str, str, float]]:
     return [(d, f"IA {p}", a, float(s)) for d, p, a, s in rows]
 
 
-def why_failed(e: BaseException) -> str:
-    """Pourquoi une source n'a pas pu être lue. Ces sources se lisent sans
-    clé : un refus (401, 403) vient d'une limite de lecture ou d'un blocage
-    du site, pas d'une clé. Le « nouvel essai à la prochaine lecture » est
-    ajouté une seule fois, par la page qui affiche l'erreur."""
-    if isinstance(e, mw.HttpError) and e.status in (401, 403):
-        return "accès refusé par le site (limite de lecture ou blocage)"
-    if isinstance(e, mw.HttpError) and e.status == 404:
-        return ("adresse refusée ou introuvable (le site a changé son flux, ou refuse les lectures "
-                "sans compte)")
-    if isinstance(e, mw.HttpError) and e.status == 429:
-        return "le site limite les lectures sans compte"
-    return mw.friendly_error(e)
-
-
 def collect(memory: Memory, universe: Sequence[str], held: Iterable[str], now: datetime,
             fetch: Fetch = http_get, watch_db: str = "") -> Dict[str, Any]:
     """Une lecture d'Internet : chaque famille de sources, les avis des IA,
@@ -525,7 +510,7 @@ def collect(memory: Memory, universe: Sequence[str], held: Iterable[str], now: d
         try:
             got = reader(ctx)
         except Exception as e:
-            errors[name] = why_failed(e)
+            errors[name] = mw.site_error(e)
             continue
         read[name] = len(got)
         docs += got
@@ -538,7 +523,7 @@ def collect(memory: Memory, universe: Sequence[str], held: Iterable[str], now: d
             memory.put_views(fear_greed_history(fetch))
             memory.put("fng_history", now.isoformat(timespec="seconds"))
         except Exception as e:
-            errors["Fear & Greed (historique)"] = mw.friendly_error(e)
+            errors["Fear & Greed (historique)"] = mw.site_error(e)
     pruned = memory.prune(now)
     run = {"at": now.isoformat(timespec="seconds"), "read": read, "errors": errors,
            "new_days": sorted(days), "pruned": pruned}

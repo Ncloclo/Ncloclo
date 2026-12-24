@@ -151,6 +151,7 @@ $$("[data-wait]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset
 // ---------- API ----------
 // Session expirée : l'application affiche la connexion (voir onUnauthorized).
 let unauthorized = () => {};
+export const UNREACHABLE = "panneau injoignable";
 export function onUnauthorized(fn) { unauthorized = fn; }
 export async function api(path, opts = {}) {
   const init = { headers: { "X-TrendGuard": "1" }, credentials: "same-origin" };
@@ -159,7 +160,8 @@ export async function api(path, opts = {}) {
     init.headers["Content-Type"] = "application/json";
     init.body = JSON.stringify(opts.body);
   }
-  const res = await fetch(path, init);
+  let res;
+  try { res = await fetch(path, init); } catch { throw new Error(UNREACHABLE); }     // fermé, ou PC en veille
   if (res.status === 401 && path !== "/api/login") { unauthorized(); throw new Error("connexion requise"); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);

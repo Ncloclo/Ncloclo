@@ -5,7 +5,7 @@ règles ; un flux lu est une donnée (lien refait, jamais repris tel quel)."""
 from datetime import datetime, timezone
 
 from trendguard import bibliotheque as bib
-from trendguard import cli, cyber, savoir
+from trendguard import cli, cyber
 
 NOW = datetime(2026, 11, 24, 12, 0, tzinfo=timezone.utc)
 
@@ -112,8 +112,8 @@ def test_a_refused_feed_is_described_honestly():
     """Un flux qui répond 404 (Reddit sans compte) n'est pas présenté comme
     une erreur de modèle d'IA."""
     from trendguard import market_watch as mw
-    assert "refuse les lectures sans compte" in savoir.why_failed(mw.HttpError(404, ""))
-    assert "limite les lectures" in savoir.why_failed(mw.HttpError(429, ""))
+    assert "refuse les lectures sans compte" in mw.site_error(mw.HttpError(404, ""))
+    assert "limite les lectures" in mw.site_error(mw.HttpError(429, ""))
 
 
 def test_the_researcher_agent_informs_the_committee_without_voting():

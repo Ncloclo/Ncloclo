@@ -50,6 +50,7 @@ from xml.etree import ElementTree
 import v29
 
 from . import autonomy, figures, modele_local, modeles
+from . import market_watch as mw
 
 DIR = os.path.join(v29.FILES_DIR, "data_atelier")
 MAX_UPLOAD = 2 * 1024 ** 3          # 2 Go par fichier (une vidéo longue)
@@ -865,7 +866,7 @@ class Library:
         except MissingTool as m:
             return self._update(eid, status="à relire", error=str(m))
         except Exception as x:                                    # fichier abîmé, outil en échec
-            return self._update(eid, status="erreur", error=f"{type(x).__name__} : {str(x)[:300]}")
+            return self._update(eid, status="erreur", error=mw.friendly_error(x))
         text = text.strip()
         if not text:
             return self._update(eid, status="vide", how=how, error="aucun texte trouvé")
