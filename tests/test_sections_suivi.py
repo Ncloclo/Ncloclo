@@ -3,15 +3,18 @@
 pannes, page et commande. Les phrases : test_sections_texte.py."""
 
 import json
+import logging
 import types
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
 import pytest
+from test_panel import _cfg
 from test_sections import CRYPTOS, IDS, ask, markets, pair
 
-from trendguard import cli, sections
+import v29
+from trendguard import cli, sections, systeme
 from trendguard import multi_actifs as ma
 from trendguard import sections_suivi as su
 from trendguard import sections_texte as tx
@@ -212,7 +215,7 @@ def test_the_command_shows_the_sections_and_the_sums(world, monkeypatch, tmp_pat
     base = savoir.Memory(path)
     base.put(su.KEY, world.read(DAY))
     base.close()
-    gcfg = types.SimpleNamespace(savoir_db=path, **vars(world.g))
+    gcfg = _cfg(tmp_path, savoir_db=path, **vars(world.g))
     monkeypatch.setattr(sv, "load_guard_config_from_env", lambda: gcfg)
     assert cli.TOOLS["sections"][0] == "sections_vue"
     assert sv.main([]) == 0
@@ -228,6 +231,13 @@ def test_the_command_shows_the_sections_and_the_sums(world, monkeypatch, tmp_pat
     assert capsys.readouterr().out.startswith("Avec 5 000 USDT, en 6 poches égales de 833 USDT :")
     with pytest.raises(SystemExit):
         sv.main(["avec"])
+    # Une relecture suit les cryptos du bot, pas celles d'un fichier .env qu'il n'applique pas encore.
+    store = v29.Store(gcfg.db_file, logging.getLogger("essai"))
+    store.set_kv(systeme.STATE_KEY, {"reglages": {"TG_UNIVERSE": ["BTC", "SOL"]}})
+    store.close()
+    read = []
+    monkeypatch.setattr(su, "refresh", lambda memory, now, g, *_paths, **_kw: read.append(g.universe))
+    assert sv.main(["lire"]) == 0 and read == [("BTC", "SOL")]
 
 
 def test_positions_and_values_are_finite(seen):

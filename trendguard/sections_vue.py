@@ -23,12 +23,13 @@ from typing import Any, Dict, List, Optional, Sequence
 
 import v29
 
-from . import acces, market_watch, savoir, sections
+from . import acces, market_watch, reglages, savoir, sections
 from . import capital_minimum as cm
 from . import sections_suivi as su
 from . import sections_texte as tx
 from .commun import as_number
 from .config import load_guard_config_from_env
+from .systeme import known_state, read_state
 from .texte import fr, jour
 
 
@@ -108,7 +109,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     amount = as_number(args.nombres[0]) if args.action == "avec" and args.nombres else None
     if args.action == "avec" and not amount:
         ap.error("dites avec combien : sections avec 200")
-    gcfg = load_guard_config_from_env()
+    env = load_guard_config_from_env()
+    gcfg = reglages.as_applied(env, known_state(lambda: read_state(env.db_file))[0])     # les cryptos que le bot suit vraiment
     memory = savoir.Memory(gcfg.savoir_db or savoir.DEFAULT_DB, readonly=args.action != "lire")
     try:
         if args.action == "lire":

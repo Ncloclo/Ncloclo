@@ -394,7 +394,9 @@ le risque ou les verrous du réel.
   mots d'origine : « oui » n'ouvre pas le réel. Le `.env` n'est lu qu'au
   démarrage : le bot garde dans son état ce qu'il applique (`reglages.applied`,
   sans clé), et « Réglages appliqués » (rapport, centre de sécurité) nomme ce
-  qui attend un ARRÊTER puis AUTO.
+  qui attend un ARRÊTER puis AUTO. Le panneau et la commande `sections`
+  montrent les cryptos que le bot applique (`reglages.as_applied`), jamais
+  celles d'un fichier en attente.
 - **Sources du savoir** : une source lue en plusieurs fois passe par
   `savoir._each` (un refus ne coûte que sa part, dite « en partie » dans le
   journal) et a son rang dans `recherche.SOURCES`. Reddit retiré le 24/12/2026 :

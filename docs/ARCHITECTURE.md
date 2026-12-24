@@ -434,7 +434,9 @@ trendguard_bot.py ─► trendguard
   de l'argent réel ne s'ouvre qu'avec ses mots d'origine. Un message nomme le
   réglage, jamais sa valeur : ce peut être un secret. Le bot garde dans son
   état ceux qu'il applique (`reglages.applied`, sans aucune clé) : comparés au
-  fichier `.env`, ils disent ce qui attend un redémarrage.
+  fichier `.env`, ils disent ce qui attend un redémarrage. Hors du bot, la
+  liste des cryptos se lit par `reglages.as_applied` : celles qu'il suit
+  vraiment, jamais celles d'un fichier pas encore appliqué.
 - **Secrets** : jamais écrits dans un journal ni affichés ; saisie masquée
   seulement (`set-keys`, `set-panel-password`, `alerts configurer`,
   `watch set-key`).

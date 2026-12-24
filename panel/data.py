@@ -31,12 +31,14 @@ from trendguard import (
     pays,
     pistes,
     profil,
+    reglages,
     savoir,
     sections,
     sections_suivi,
     sections_vue,
 )
 from trendguard import market_watch as mw
+from trendguard.config import GuardConfig
 from trendguard.journal import silent_logger
 from trendguard.systeme import known_state, read_state
 
@@ -177,6 +179,11 @@ class BotData:
         la panne (503), au lieu de montrer un bot arrêté sans position."""
         return read_state(self.g.db_file)
 
+    def _applied(self, state: Optional[Dict[str, Any]] = None) -> GuardConfig:
+        """La configuration, avec les cryptos que le bot suit vraiment
+        (reglages.as_applied) ; `state` : son état, s'il est déjà lu."""
+        return reglages.as_applied(self.g, known_state(self.state)[0] if state is None else state)
+
     def equity(self, days: int = 90, max_points: int = 1500) -> List[Dict[str, float]]:
         """Courbe du capital de l'essai en cours : les relevés d'avant son
         départ (`started_at` ; un essai paper à un autre capital, par
@@ -215,7 +222,7 @@ class BotData:
             return out
         store = v29.Store(self.g.db_file, silent_logger("trendguard.panel.store"))
         try:
-            for base in self.g.universe:
+            for base in self._applied(state).universe:
                 ctx = store.load_context(key=f"ctx:{base}/{self.g.quote}")
                 if ctx and ctx.position.in_position:
                     p = ctx.position
@@ -247,11 +254,12 @@ class BotData:
 
     def selection_request(self, state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         from trendguard.selection import read_selection
-        return read_selection(self.g, (self.state() if state is None else state).get("selection"))
+        state = self.state() if state is None else state
+        return read_selection(self._applied(state), state.get("selection"))
 
     def save_selection(self, mode: str, manual: List[str]) -> Dict[str, Any]:
         from trendguard.selection import write_selection
-        return write_selection(self.g, mode, manual)
+        return write_selection(self._applied(), mode, manual)
 
     def buys(self, state: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
         state = self.state() if state is None else state
@@ -406,12 +414,12 @@ class BotData:
         marchés et le portefeuille fictif, tels que le suivi quotidien les a
         gardés dans le noyau de savoir."""
         got = self._from_savoir(sections_suivi.KEY)
-        return sections_vue.view(got[0] if got else None, sections.read_choices(self.g), self.g.universe)
+        return sections_vue.view(got[0] if got else None, sections.read_choices(self.g), self._applied().universe)
 
     def save_sections(self, wanted: Any, capital: Any) -> Dict[str, Any]:
         """Enregistre votre choix de sections et leur capital fictif ; rend la
         page. ValueError si le choix n'est pas recevable."""
-        sections.write_choice(self.g, wanted, capital, self.g.universe)
+        sections.write_choice(self.g, wanted, capital, self._applied().universe)
         return self.sections()
 
     def geo(self) -> Dict[str, Any]:

@@ -19,6 +19,7 @@ Règles de lecture, partout les mêmes (v29/utils.py) :
 
 from __future__ import annotations
 
+import dataclasses
 import math
 import re
 from decimal import Decimal
@@ -26,7 +27,7 @@ from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Tuple
 
 import v29
 
-from .config import LIVE_UNIVERSE_DEFAULT
+from .config import LIVE_UNIVERSE_DEFAULT, GuardConfig
 from .texte import fr
 
 
@@ -272,6 +273,20 @@ def applied(env: Mapping[str, str]) -> Dict[str, Any]:
     fichier .env. Le bot garde les siens dans son état : lui seul sait ce qu'il
     applique."""
     return {name: value(name, env.get(name)) for name in OF_THE_BOT}
+
+
+def as_applied(gcfg: GuardConfig, state: Optional[Mapping[str, Any]]) -> GuardConfig:
+    """La configuration, avec les cryptos que le bot suit vraiment : celles
+    gardées dans son état (`applied`), dans l'ordre du fichier .env puis les
+    autres. Il ne relit ce fichier qu'après ARRÊTER puis AUTO : d'ici là, un
+    programme qui s'y fierait montrerait 21 cryptos quand le bot en suit 46
+    (24/12/2026). État illisible ou qui n'en dit rien : celles du fichier."""
+    kept = ((state or {}).get("reglages") or {}).get("TG_UNIVERSE")
+    if not isinstance(kept, list) or not kept:
+        return gcfg
+    used = [str(a).upper() for a in kept]
+    known = [a for a in gcfg.universe if a.upper() in used]
+    return dataclasses.replace(gcfg, universe=(*known, *(a for a in used if a not in {k.upper() for k in known})))
 
 
 def late(used: Mapping[str, Any], wanted: Mapping[str, Any]) -> List[str]:

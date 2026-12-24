@@ -52,6 +52,7 @@ from trendguard import (
     modeles,
     monde,
     objectifs,
+    reglages,
     report,
     uptime,
 )
@@ -207,9 +208,15 @@ class PanelApp(SecurityCenter, AtelierRoutes):
 
     # ---------- Données ----------
 
-    def settings_view(self) -> Dict[str, Any]:
+    def cryptos(self, st: Optional[Dict[str, Any]] = None) -> List[str]:
+        """Les cryptos que le bot suit vraiment (reglages.as_applied), en
+        minuscules, dans l'ordre des pages ; `st` : son état, s'il est déjà lu."""
+        st = known_state(self.data.state)[0] if st is None else st
+        return [b.lower() for b in reglages.as_applied(self.g, st).universe]
+
+    def settings_view(self, st: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Ce que les réglages disent du bot (mode, univers, limites, règle en
-        vigueur, autonomie) : connu même quand son état ne se lit pas."""
+        vigueur, autonomie) : connu même quand son état `st` ne se lit pas."""
         p, in_force = self.g.params, evolution.params_for(self.g)
         return {
             "mode": self.g.run_mode, "demo": self.demo,
@@ -217,7 +224,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "kill_resume_days": getattr(self.g, "kill_resume_days", 0), "max_positions": p.max_positions,
             "risk_pct": p.risk_pct * 100, "max_total_risk_pct": p.max_total_risk * 100,
             "dd_throttle": [list(x) for x in p.dd_throttle], "kill_drawdown_pct": self.g.kill_drawdown * 100,
-            "universe": [b.lower() for b in self.g.universe],
+            "universe": self.cryptos(st),
             # Réglages de la stratégie en vigueur (l'évolution a pu les changer).
             "rules": {k: getattr(in_force, k) for k in evolution.SPACE},
             "autonomy": self.control.autonomy(), "lan_urls": self.lan_urls, "password": bool(self.password)}
@@ -238,7 +245,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             eq = pts[-1]["v"]
         last_cycle = st.get("last_cycle_ts")
         return {
-            **self.settings_view(), "state": self.control.state(),
+            **self.settings_view(st), "state": self.control.state(),
             "equity": eq, "start_equity": start, "peak": shown_peak(eq, peak), "started_at": st.get("started_at"),
             # Capital dans votre monnaie et retrait complet (trendguard/devise.py).
             "devise": st.get("devise"),
@@ -287,7 +294,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         st = self.data.state() if st is None else st
         req = self.data.selection_request(st)
         sel = st.get("selection") or {}
-        universe = [b.lower() for b in self.g.universe]
+        universe = self.cryptos(st)
         active = universe if req["mode"] == "auto" else req["manual"]
         ranking = sorted(sel.get("ranking") or [], key=lambda r: r["rank"])
         # Achetables seulement : assez échangées, assez anciennes, sans veto.
@@ -311,7 +318,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         """Onglet Cryptos : pour chaque crypto de l'univers, cours, position
         détenue, veto, sélection et raison du jour."""
         st = self.data.state()
-        universe = [b.lower() for b in self.g.universe]
+        universe = self.cryptos(st)
         held = {h["asset"] for h in self.data.holdings(st)}
         vetoes = st.get("vetoes") or {}
         why = (st.get("reasoning") or {}).get("assets") or {}
@@ -344,7 +351,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "items": [], "sources": [], "markets": {}, "loading": False, "updated": None}
         st, _lost = known_state(self.data.state)       # les actualités se lisent aussi sans lui
         held = sorted(h["asset"] for h in self.data.holdings(st)) if st is not None else []
-        universe = [b.lower() for b in self.g.universe]
+        universe = self.cryptos(st)
         try:
             tick, _stale = self.market.tickers(universe)
         except Exception:
@@ -469,7 +476,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         basis = st.get("anticipation")
         if not basis:
             return {"ready": False}
-        universe = [b.lower() for b in self.g.universe]
+        universe = self.cryptos(st)
         try:
             tick, stale = self.market.tickers(universe)
         except Exception:
@@ -539,7 +546,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         en cours et les achats et ventes placés sur leur bougie. `levels` :
         niveaux journaliers de la règle du bot en plus (graphique détaillé)."""
         asset = asset.lower()
-        if asset not in {b.lower() for b in self.g.universe}:
+        if asset not in self.cryptos():
             raise ValueError("crypto inconnue")
         if interval not in INTERVALS:
             raise ValueError("intervalle inconnu")
@@ -642,7 +649,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         """Lit d'avance ce que les pages afficheront : les cours, et si `full`
         les bougies des cartes, des positions et du régime. La première page
         s'ouvre ainsi sans attendre Binance."""
-        universe = [b.lower() for b in self.g.universe]
+        universe = self.cryptos()
         charts: List[Tuple[str, str, int]] = []
         if full:
             charts.append(("btc", "1d", evolution.params_for(self.g).regime_sma + 365))
@@ -1006,9 +1013,11 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
     ai = AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db))
     advisor = Advisor(learner, editor)
     studies = etude.Analyzer(library, on_pass=advisor.propose_study)
-    return PanelApp(gcfg, BotData(gcfg, market), market, BotControl(gcfg),
+    data = BotData(gcfg, market)
+    followed = reglages.as_applied(gcfg, known_state(data.state)[0]).universe
+    return PanelApp(gcfg, data, market, BotControl(gcfg),
                     alerts.build_notifier(), False, password, loopback, lan_urls,
-                    news=NewsHub(universe=tuple(gcfg.universe)),
+                    news=NewsHub(universe=followed),
                     assistant=Assistant(ai, library, Orchestra(ai, library)),
                     library=library, editor=editor, runner=assimilation.Runner(learner, studies=studies),
                     advisor=advisor, studies=studies)

@@ -1,6 +1,7 @@
 """Les réglages (trendguard/reglages.py) : une table, le fichier d'exemple et
 le code disent la même chose ; une limite d'argent n'est jamais devinée."""
 import ast
+import dataclasses
 import io
 import json
 import logging
@@ -212,6 +213,15 @@ def test_a_setting_changed_since_the_start_of_the_bot_is_told(monkeypatch, tmp_p
     row = rph.applied_check(started, dict(old, TG_UNIVERSE="BTC,ETH", TG_EVOLUTION="non"))
     assert row["ok"] is False and "session Windows" in row["reco"] and "nouvel essai" not in row["reco"]
     assert row["detail"] == "le panneau n'applique pas encore le fichier .env : TG_PAPER_CAPITAL (200 au lieu de 500)"
+
+
+def test_the_cryptos_shown_are_those_the_bot_applies():
+    g = config.GuardConfig(universe=("BTC", "ETH", "XRP"))
+    shown = reglages.as_applied(g, {"reglages": {"TG_UNIVERSE": ["ADA", "BTC", "SOL", "XRP"]}})
+    assert shown.universe == ("BTC", "XRP", "ADA", "SOL")                       # l'ordre du fichier, puis les autres
+    assert dataclasses.replace(shown, universe=g.universe) == g                 # et rien d'autre ne change
+    for nothing in (None, {}, {"reglages": None}, {"reglages": {}}, {"reglages": {"TG_UNIVERSE": []}}):
+        assert reglages.as_applied(g, nothing) is g                             # état illisible, ou bot d'avant cette version
 
 
 def test_the_bot_notes_what_it_applies_and_the_panel_compares(monkeypatch, tmp_path):
