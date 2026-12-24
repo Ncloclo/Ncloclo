@@ -167,6 +167,13 @@ phrases sont fautives. Les secrets sont masqués.
   confidentialité, banc, disjoncteur, budgets et trace. Les invites sont
   enregistrées : `rachelle` 2.0.0 et `rachelle_fusion` 1.0.0.
 
+### Quand une donnée ne se lit pas
+
+La base du bot peut être abîmée, ou occupée un instant. Rachelle ne répond
+alors ni « 0 position » ni « 0 USDT » : elle nomme la donnée qui manque, dit
+pourquoi et quoi faire. Elle répond toujours au reste (une notion, la météo,
+l'usage du panneau), et prévient si une réponse peut être incomplète.
+
 ### Le bot apprend
 
 Une réponse approfondie de solidité élevée sur une notion générale entre dans

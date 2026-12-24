@@ -281,6 +281,48 @@ l'Atelier…).
   ont leurs réglages et leur dossier (`v29.FILES_DIR`, posé par
   `tests/conftest.py`), et un essai qui ouvre un fichier du bot échoue.
 
+### Une base illisible passait pour un bot sans position
+
+Abîmée par une coupure de courant, ou seulement occupée, la base du bot était
+lue comme une base vide. Le panneau et Rachelle annonçaient « 0 position », et
+la commande `status` s'arrêtait sur une erreur de Python.
+
+- **Un seul lecteur de l'état** en dehors du bot (`systeme.read_state`). S'il ne
+  peut pas lire, il dit pourquoi et quoi faire, et tout le monde le répète : le
+  panneau, Rachelle, le rapport, le centre de sécurité, les commandes.
+- **Le reste fonctionne** : la panne s'écrit en haut de chaque page, et les
+  actualités, les marchés, le rapport ou l'Atelier s'affichent toujours.
+  Rachelle répond à ce qui ne dépend pas de cette donnée, et nomme celle qui
+  manque ; avant, une seule donnée illisible la rendait muette.
+- **La porte du réel reste fermée** tant que l'état ne se lit pas.
+
+### Remettre une sauvegarde à la main était un piège
+
+La procédure écrite disait de copier la dernière sauvegarde à la place de la
+base. Essayé sur une base laissée par une coupure de courant : ses dernières
+écritures restent à côté d'elle (`-wal`), et SQLite les rejoue sur la
+sauvegarde.
+
+| Écritures restées à côté | Après une copie à la main | Avec `restaurer-base` |
+| --- | --- | --- |
+| 3 | l'ancien état illisible revient, sans un mot | l'état de la sauvegarde, base saine |
+| 400 | la bonne sauvegarde est abîmée à son tour | l'état de la sauvegarde, base saine |
+
+- **Une commande** remplace la copie (`restaurer-base`, `sauvegarde.py`) : elle
+  vérifie la sauvegarde, met de côté l'ancienne base et ses restes, ne supprime
+  rien, et refuse d'agir si le bot tourne.
+- **La sauvegarde de la nuit** ne prend sa place qu'une fois relue : une copie
+  abîmée ne remplace plus celle du jour et n'en chasse plus une ancienne.
+
+### Pannes de réseau : dites en français
+
+Internet coupé, une carte du panneau affichait `ConnectionError :
+HTTPSConnectionPool(…`. Un site public qui limite les lectures donnait « clé API
+refusée », alors qu'il n'a pas de clé. Désormais : « réseau injoignable »,
+« délai dépassé », « le site limite les lectures sans compte », et la raison
+donnée par le service quand il en donne une (crédit épuisé, modèle absent
+d'Ollama).
+
 ### Journal : une alerte n'est pas une panne
 
 Chaque message destiné au propriétaire était écrit deux fois dans le journal,
@@ -342,8 +384,8 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 
 | Mesure | Avant | Après |
 | --- | --- | --- |
-| Modules Python | 178 | 196 |
-| Lignes (hors tests) | 74 522 | 76 831 |
+| Modules Python | 178 | 197 |
+| Lignes (hors tests) | 74 522 | 77 190 |
 | Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 578 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
@@ -351,7 +393,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 287 |
+| Fonctions de test | 1 208 | 1 312 |
 
 | Avant | Maintenant |
 | --- | --- |

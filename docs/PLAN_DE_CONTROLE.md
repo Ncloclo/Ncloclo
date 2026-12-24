@@ -45,7 +45,8 @@ puis Internet et Binance.
 Gravité selon le palier du service en panne (0 : P0, 1 : P1…) ; un arrêt
 d'urgence sur ordre inconnu est un P0, un arrêt d'urgence sur baisse un P1.
 Chaque incident a sa procédure versionnée (empreinte de son texte) : bot
-arrêté, arrêt d'urgence, ordre inconnu chez Binance, journal abîmé, sauvegarde,
+arrêté, arrêt d'urgence, ordre inconnu chez Binance, journal abîmé, base abîmée
+(`restaurer-base`, voir [`RAPPORT.md`](RAPPORT.md)), sauvegarde,
 Binance indisponible, données abîmées, clé exposée, alertes en panne, écart de
 la porte, moteur de risque sans évaluation, disque plein. La commande
 `controle` note chaque incident à sa première apparition et le clôt quand il

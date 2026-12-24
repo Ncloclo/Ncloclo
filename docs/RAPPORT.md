@@ -59,7 +59,8 @@ défaut) :
   gardés : `python trendguard_bot.py rapport restaurer` les remet et arrête ces
   corrections, `python trendguard_bot.py rapport corriger` les reprend ;
 - sauvegarde quotidienne de la base et des réglages du bot (dossier
-  `sauvegardes/`, 14 jours gardés), vérifiée par un contrôle d'intégrité ;
+  `sauvegardes/`, 14 jours gardés), relue comme le ferait le bot : une copie
+  abîmée ne remplace jamais une bonne (voir « Si la base du bot s'abîme ») ;
 - droits du fichier des secrets réservés à votre compte s'ils étaient trop
   larges (Windows : accès retiré à « Tout le monde », « Utilisateurs » et
   « Utilisateurs authentifiés » ; Linux et macOS : 600) ;
@@ -96,6 +97,31 @@ ni au pare-feu ou à l'antivirus, ni à ses bibliothèques (il les contrôle, sa
 les installer). Ce qu'il ne peut pas appliquer lui-même (une clé Binance à
 corriger, un mot de passe d'application Gmail à créer, des bibliothèques à
 mettre à jour) reste en tête des recommandations, classées par importance.
+
+## Si la base du bot s'abîme
+
+Une coupure de courant ou un disque en défaut peuvent abîmer la base du bot
+(son état, ses positions, ses trades). Le panneau, Rachelle et le rapport le
+disent alors, et le bot refuse de démarrer plutôt que de repartir de zéro. Deux
+commandes, dans cet ordre :
+
+```bash
+python trendguard_bot.py stop             # arrêter le bot
+python trendguard_bot.py restaurer-base   # remettre la dernière sauvegarde saine
+```
+
+Puis relancez le bot (bouton AUTO du panneau).
+
+- **L'ancienne base est gardée** à côté, sous un nom en `.abime-…` : rien n'est
+  supprimé.
+- **Ce que le bot a fait depuis la sauvegarde n'y est plus.** En réel, il
+  compare d'abord ses positions avec celles de Binance.
+- **Une base saine n'est pas touchée**, et la commande est refusée tant que le
+  bot tourne.
+- **Ne copiez jamais une sauvegarde à la main** à la place de la base. Après une
+  coupure de courant, ses dernières écritures restent à côté d'elle (`-wal`,
+  `-shm`) : elles seraient rejouées sur la sauvegarde et l'abîmeraient à son
+  tour.
 
 ## Ce qu'il analyse
 

@@ -395,6 +395,13 @@ le risque ou les verrous du réel.
   `read_to_rewrite` dès qu'on réécrit ensuite (un fichier abîmé est mis de côté
   en `.abime`) ; `read_strict` pour décider ; `write_json` ou `write_text` pour
   écrire.
+- **État du bot** : hors du bot, lu par `systeme.read_state` seulement ; une base
+  abîmée ou occupée lève `UnreadableState` (jamais « 0 position »), une page qui
+  s'affiche sans lui passe par `known_state`. Sauvegardes : `sauvegarde.py` ;
+  base abîmée : commande `restaurer-base`, jamais une copie à la main (les
+  restes `-wal` de l'ancienne base réécrivent la sauvegarde).
+- **Pannes de réseau** : `market_watch.site_error` pour un site public,
+  `friendly_error` pour un service avec clé ; jamais le texte brut de Python.
 - **Dossier des fichiers du bot** : `v29.FILES_DIR` (bases, états, `data_*`,
   `.env`) ; `v29.APP_DIR` est le programme (code, gabarits). Les essais ont leur
   dossier et leurs réglages : un essai qui ouvre un fichier du bot échoue

@@ -398,7 +398,8 @@ l'historique ; `TG_EVOLUTION=false` garde des réglages fixes.
 `maintenance.py`, [`docs/RAPPORT.md`](docs/RAPPORT.md)). Chaque jour à 00:30
 UTC, le bot applique d'abord seul les recommandations sûres et réversibles :
 veille du PC sur secteur « Jamais » (réglages d'origine gardés, `rapport
-restaurer`), sauvegarde vérifiée de sa base, droits du fichier des secrets,
+restaurer`), sauvegarde vérifiée de sa base (`restaurer-base` la remet en place
+si la base s'abîme), droits du fichier des secrets,
 secrets masqués dans les journaux et l'historique des commandes. Il installe
 aussi les améliorations que vous avez validées sur GitHub (Pull Request
 fusionnée par vous, contrôles au vert), avec contrôle de démarrage, redémarrage
@@ -757,6 +758,7 @@ python trendguard_bot.py supervise                              # bot relancé s
 python trendguard_bot.py journal                                # journal du bot en direct (Ctrl+C : le bot continue)
 python trendguard_bot.py autostart on                           # démarrage avec l'ordinateur (off : retiré)
 python trendguard_bot.py stop                                   # arrêt propre, sans relance
+python trendguard_bot.py restaurer-base                         # base abîmée : remet la dernière sauvegarde
 python trendguard_bot.py alerts configurer                      # alertes e-mail et WhatsApp
 ```
 
