@@ -27,7 +27,6 @@ import dataclasses
 import hashlib
 import os
 import pathlib
-import socket
 import time
 import uuid
 from datetime import datetime, timezone
@@ -212,14 +211,6 @@ def _age_h(path: str, now: float) -> Optional[float]:
         return None
 
 
-def _panel_up(port: int) -> bool:
-    try:
-        with socket.create_connection(("localhost", port), timeout=0.3):
-            return True
-    except OSError:
-        return False
-
-
 def recovery(gcfg: Any, now: float,
              restore: Optional[Callable[[str], str]] = sauvegarde.restore_test) -> Dict[str, Any]:
     """Reprise après sinistre (§25-26) : RPO (âge de la dernière sauvegarde)
@@ -393,7 +384,7 @@ def _health_daily(last: Optional[str], day: str, done: str, missing: str) -> Dic
 
 def _health_panel(deps: systeme.Deps) -> Dict[str, Any]:
     port = int(deps.extra.get("panel_port", v29._env_i("PANEL_PORT", 8765)))
-    up = deps.extra["panel_up"] if "panel_up" in deps.extra else _panel_up(port)
+    up = deps.extra["panel_up"] if "panel_up" in deps.extra else systeme.listens("localhost", port)
     return _h("HEALTHY" if up else "DOWN", "répond" if up else "ne répond pas", up, up, up)
 
 

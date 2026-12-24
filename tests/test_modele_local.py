@@ -91,6 +91,14 @@ def test_ollama_open_is_told_from_ollama_closed(monkeypatch):
     assert not ml.up({"TG_LLM_LOCAL_URL": URL}) and asked == [URL]
 
 
+def test_another_machine_has_a_whole_second_to_answer(monkeypatch):
+    asked = []
+    monkeypatch.setattr(ml.systeme, "listens", lambda host, port, wait=0.3: asked.append((host, port, wait)))
+    for url in (URL, "http://localhost:8000/v1", "http://192.168.1.20:8080/v1", "https://192.168.1.20/v1"):
+        LISTENS(url)
+    assert asked == [("127.0.0.1", 11434, 0.3), ("localhost", 8000, 0.3), ("192.168.1.20", 8080, 1.0), ("192.168.1.20", 443, 1.0)]
+
+
 def test_a_cut_answer_to_rachelle_keeps_its_whole_sentences():
     """Rachelle attendait la réponse entière : au bout de cinq minutes, tout ce
     que le modèle avait écrit était perdu (une réponse sur six, 23/12/2026)."""

@@ -136,6 +136,44 @@ def test_the_library_keeps_texts_finds_passages_and_lessons(tmp_path):
     assert not list((tmp_path / "lib" / "fichiers").iterdir())
 
 
+def test_only_a_changed_document_is_cut_again(tmp_path, monkeypatch):
+    """L'apprentissage change l'index toutes les vingt minutes, et toute la
+    bibliothèque était relue à la question suivante (1,2 s, le 24/12/2026)."""
+    lib = doc.Library(str(tmp_path / "lib"))
+    rule = lib.add_text("Règle", "Jamais de levier sur ce compte.")
+    course = lib.add_course("Obligations", "Une obligation verse un coupon.")
+    cut, passages, text_of = [], doc.passages, lib.text_of
+    monkeypatch.setattr(lib, "text_of", lambda eid: cut.append(eid) or text_of(eid))
+    assert lib.search("levier")[0]["id"] == rule["id"] and sorted(cut) == sorted([rule["id"], course["id"]])
+
+    def reread(change):
+        cut.clear()
+        done = change()
+        lib.search("levier")
+        assert lib.rarity()[1] == sum(len(passages(text_of(e["id"]))) for e in lib.entries())   # rien d'oublié, rien en double
+        return done, list(cut)
+    stop, seen = reread(lambda: lib.add_text("Stop", "Le stop suiveur protège les gains."))
+    assert seen == [stop["id"]] and lib.search("stop suiveur")[0]["id"] == stop["id"]
+    lesson, seen = reread(lambda: lib.add_lesson("Quel est mon horizon ?", "Cinq ans."))
+    assert seen == [] and lib.lesson_for("quel est mon horizon")["answer"] == "Cinq ans."
+    assert reread(lambda: lib._update(lesson["id"], question="Quelle est ma devise ?"))[1] == []
+    assert lib.lesson_for("quel est mon horizon") is None and lib.lesson_for("quelle est ma devise")
+    assert reread(lambda: lib.add_course("Obligations", "Le rendement baisse quand le prix monte."))[1] == [course["id"]]
+    assert lib.search("coupon") == [] and lib.search("rendement")[0]["id"] == course["id"]
+    assert reread(lambda: lib.remove(course["id"]))[1] == [] and lib.search("rendement") == []
+    assert "rendement" not in lib.rarity()[0]
+
+
+def test_a_document_refused_for_an_instant_is_found_again(tmp_path, monkeypatch):
+    lib = doc.Library(str(tmp_path / "lib"))
+    lib.add_text("Règle", "Jamais de levier sur ce compte.")
+    with monkeypatch.context() as windows:
+        windows.setattr(lib, "text_of", lambda eid: "")          # Windows refuse la lecture
+        assert lib.search("levier") == []
+    lib.add_text("Stop", "Le stop suiveur protège les gains.")     # l'index change : la bibliothèque est relue
+    assert lib.search("levier")[0]["name"] == "Règle"
+
+
 def test_the_worker_reads_waiting_files_in_the_background(tmp_path):
     lib = doc.Library(str(tmp_path / "lib"))
     for i in range(3):
@@ -158,6 +196,8 @@ def test_the_panel_and_the_terminal_share_one_library(tmp_path, monkeypatch):
     here.add_text("Trois", "Le régime suit BTC.")
     assert {e["name"] for e in here.entries()} == {e["name"] for e in there.entries()} == {"Un", "Deux", "Trois"}
     assert there.search("régime BTC")[0]["name"] == "Trois"                    # passages relus aussi
+    here.add_lesson("Quel est mon horizon ?", "Cinq ans.")
+    assert there.lesson_for("quel est mon horizon")["answer"] == "Cinq ans."   # dès la question suivante
     real, busy = open, [2]
 
     def locked(path, *a, **k):                                                 # Windows : refus pendant une écriture
@@ -166,7 +206,7 @@ def test_the_panel_and_the_terminal_share_one_library(tmp_path, monkeypatch):
             raise PermissionError(13, "utilisé par un autre processus")
         return real(path, *a, **k)
     monkeypatch.setattr("builtins.open", locked)
-    assert len(doc.Library(str(tmp_path / "lib")).entries()) == 3 and busy == [0]
+    assert len(doc.Library(str(tmp_path / "lib")).entries()) == 4 and busy == [0]
     busy[0] = 10**6
     with pytest.raises(PermissionError):                                       # jamais pris pour une bibliothèque vide
         doc.Library(str(tmp_path / "lib")).entries()

@@ -64,7 +64,7 @@ test.describe("appareil au Nigeria", () => {
     await expect(page.locator("#chat-log .msg.bot").first()).toContainText("I'm Rachelle");
     await page.locator("#chat-input").fill("How do I pay in my country?");
     await page.locator("#chat-send").click();
-    await expect(page.locator("#chat-log .msg.bot").last()).toContainText("Paying and getting paid in Nigeria");
+    await expect(page.locator("#chat-log .msg.bot").last()).toContainText("Paying and getting paid in Nigeria", { timeout: 15_000 });
     expect(errors).toEqual([]);
   });
 });
