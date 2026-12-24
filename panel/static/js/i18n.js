@@ -85,8 +85,8 @@ function compile(dict, code) {
 // dictionnaire ne connaît pas (sauf entre « » : un nom, une citation).
 const DEEP = 6;                            // phrases imbriquées, au plus
 function lookup(c, text, depth = 0) {
-  const hit = c.exact.get(text);
-  if (hit !== undefined) return hit;
+  const hit = c.exact.get(text) ?? words(c, text);
+  if (hit != null) return hit;
   if (depth >= DEEP) return null;
   const list = series(c, text, " ; ", "; ", depth);
   if (list != null) return list;
@@ -110,6 +110,13 @@ function part(c, v, depth) {
   const key = v.trim();
   if (c.dot && NUMBER.test(key)) return dotted(key);
   return lookup(c, key, depth + 1) ?? series(c, key, ", ", ", ", depth) ?? (FRENCH.test(key) ? null : v);
+}
+// Une liste dont chaque mot est au dictionnaire (« cassure, stop, marchés ») :
+// lue avant les modèles, qui n'en traduiraient que la fin (« {0} marchés »).
+function words(c, text) {
+  if (!text.includes(", ")) return null;
+  const said = text.split(", ").map((b) => c.exact.get(b));
+  return said.includes(undefined) ? null : said.join(", ");
 }
 // Une suite de morceaux, tous connus (ou pas du français) ; null sinon.
 function series(c, text, sep, joint, depth) {
