@@ -235,7 +235,9 @@ Internet, échoue (`tests/conftest.py`).
 | `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
 | `rachelle_extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
 | `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
-| `news.py` | actualités et marchés du panneau |
+| `news.py` | actualités (18 flux, au moins un par section) et cours des marchés du panneau |
+| `presse.py` | de quelles valeurs parle chaque article, et lesquels sont « à vous » |
+| `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
 | `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, bibliothèque, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
 | `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
 | `dialogue.py` | conversation continue avec le modèle local : ce qu'il lit de chaque message, ses phrases vérifiées avant d'être montrées, l'arrêt, l'oubli |
@@ -255,7 +257,11 @@ Internet, échoue (`tests/conftest.py`).
 | `static/js/detail.js` | fenêtre de détail d'un graphique |
 | `static/js/connexion.js` | mot de passe du panneau |
 | `static/js/somme.js` | la somme minimale dans le navigateur : la règle de `capital_minimum.py`, recalculée à chaque nombre écrit, en USDT ou dans la monnaie du profil |
-| `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, cryptos, positions, veille, journal, réglages) ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `marches.js` : une page par classe d'actifs hors cryptos (matières premières, devises, indices, actions, obligations) ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
+| `static/js/valeurs.js` | une valeur dans l'interface : son nom dans les deux langues, l'avis de la règle en mots, la recherche, le catalogue lu une fois pour toutes les pages |
+| `static/js/liste.js` | les valeurs d'une section ou de toutes, en cartes ou en liste : filtres, tri, recherche, courbes chargées à la vue |
+| `static/js/six.js` | les six cartes de section, identiques, et les achats possibles de chacune |
+| `static/js/recherche.js` | le champ « Chercher une valeur » du tableau de bord et des graphiques |
+| `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, bouton « Approfondir », pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
 | `static/js/geo.js` | pays de l'appareil : fuseau horaire, langue ou position (« Me localiser ») |

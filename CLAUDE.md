@@ -151,9 +151,8 @@ survivant).
 - Décision : plus de proposition ; le portefeuille fictif reste suivi pour
   information (choix de l'utilisateur : argent fictif partout) ; aucun ordre
   réel (il faudrait un courtier). Le XOF a une parité fixe avec l'euro.
-- Panneau : une page par classe d'actifs (`panel/static/js/pages/marches.js`,
-  `/api/markets`, `/api/market`), lue dans `data_multi/` et le noyau de
-  savoir ; menu rangé en groupes (voir « Menu et pages »).
+- Panneau : ces marchés y sont au même titre que les cryptos (voir « Toutes
+  les valeurs »).
 
 ### Profil universel (25/11/2026)
 
@@ -449,12 +448,13 @@ Demande de l'utilisateur : réorganiser le menu « de façon logique, bien
 distinguée », ainsi que toutes les pages.
 
 - Menu en cinq groupes titrés, chacun détaché par un trait : Mon bot
-  (tableau de bord, sections, positions, cryptos, graphiques, journal) ;
-  Veille et analyses (actualités, veille, analyste, vidéos) ; Marchés mondiaux
-  (les cinq classes d'actifs, pays du monde) ; Bourses et courtiers (bourses du monde,
-  BRVM, courtiers) ; Réglages et outils (Réglages, Paiement juste dessous
-  comme demandé le 25/11, Atelier). Au téléphone, les quatre raccourcis
-  restent ceux de Mon bot.
+  (tableau de bord, vos sections, toutes les valeurs, positions, graphiques,
+  journal) ; Les six sections (cryptos, devises, matières premières, indices,
+  actions, obligations) ; Veille et analyses (actualités, veille, analyste,
+  vidéos) ; Bourses et courtiers (pays du monde, bourses du monde, BRVM,
+  courtiers) ; Réglages et outils (Réglages, Paiement juste dessous comme
+  demandé le 25/11, Atelier). Au téléphone, quatre raccourcis : tableau,
+  valeurs, sections, positions.
 - Sous le titre de chaque page : ce qu'elle contient, l'info-bulle de son
   onglet (`i18n.source`, traduite comme tout texte ; cachée au téléphone).
 - Veille en trois parties (le marché aujourd'hui ; avis et sources ; études
@@ -480,11 +480,42 @@ et les lire dans le panneau, avec sa clé (`docs/VIDEOS.md`).
   descriptions et les moments écrits. Ne pas promettre plus.
 - `referrerPolicy` du lecteur : sans elle, YouTube refuse de lire (erreur 153).
 
+### Toutes les valeurs, au même titre (24/12/2026)
+
+Demande de l'utilisateur : que tout ne tourne plus autour du bitcoin ; « le
+maximum de cryptos » et des informations sur « toutes les valeurs sans
+exception » (`docs/VALEURS.md`).
+
+- 914 valeurs suivies (388 cryptos, 93 devises, 33 matières premières, 72
+  indices, 307 actions dont 48 de la BRVM, 21 obligations), 367 achetables.
+  Un seul catalogue (`trendguard/catalogue.py`) : tableau de bord, pages de
+  section, « Vos sections », Rachelle et commande `valeurs` lisent les mêmes
+  chiffres. Ne pas recompter ailleurs.
+- Un seul modèle de page, de carte, de fiche et de mots pour les six sections
+  (`marches.js`, `liste.js`, `six.js`, `valeurs.js`). Ne plus rien écrire qui ne
+  vaille que pour les cryptos, sauf ce qui leur est propre : l'essai du bot, le
+  régime du bitcoin.
+- Mots : « valeur » en français, « asset » en anglais ; « achat possible »,
+  « proche d'un achat ». Noms : `valeurs_noms` (français, anglais, surnoms, faux
+  amis). Toute valeur ajoutée a son nom anglais, et une devise ou un indice sa
+  précision (`PRECISE`) : `tests/test_catalogue.py`.
+- Une séance encore ouverte n'est pas une clôture : elle ne compte ni dans le
+  catalogue ni dans la fiche.
+- Acheter toutes les cryptos perd : `python -m research.toutes_valeurs`
+  (`docs/TOUTES_LES_VALEURS.md`), 388 cryptos : +372 % en 2018-2022, puis −9 %
+  depuis 2023 (baisse max −48 %) ; les 30 plus échangées : +496 % puis +110 % ;
+  BTC conservé : +24 % puis +183 %. Élargir ne sert que les devises et les
+  matières premières. Le bot garde sa liste ; « Toutes » se choisit en argent
+  fictif. Ne pas élargir l'essai du bot à toutes les cryptos sans nouvelle étude.
+- Actualités : 18 flux, au moins un par section ; chaque article est relié aux
+  valeurs qu'il nomme (`panel/presse.py`). Requêtes Google Actualités en
+  `intitle:` : en plein texte, elles ramenaient du hors sujet.
+
 ### Vos sections (24/12/2026)
 
 Demande de l'utilisateur : ne plus se limiter au bitcoin ; cryptos, devises,
 matières premières, indices, actions et obligations « au même titre », choix des
-sections, somme minimale selon le nombre de marchés (`docs/SECTIONS.md`).
+sections, somme minimale selon le nombre de valeurs (`docs/SECTIONS.md`).
 
 - L'essai principal ne change pas (cryptos seules, seul chemin vers le réel). À
   côté, un portefeuille fictif : une poche séparée et égale par section ouverte,
@@ -495,11 +526,13 @@ sections, somme minimale selon le nombre de marchés (`docs/SECTIONS.md`).
   périodes, mais pire baisse −14,5 % puis −10,4 % (contre −25,4 % et −33,6 %).
   Devises perdantes sur les deux périodes. Ne pas en faire l'essai principal
   sans nouvelle étude.
+- Dans une section : « Étudiées » (au départ : les valeurs de l'étude, dont 46
+  cryptos), « Toutes » ou « Je choisis » (`sections.AUTO`, `ALL`, ou une liste).
 - Somme minimale = nombre de sections × la poche la plus exigeante
-  (`capital_minimum.py`, l'inverse exact de `ts.size_position`). Au 23/12/2026 :
-  132 USDT pour un marché par section, 260 pour deux. Un lot de change (yen,
-  franc suisse, dollars canadien et néo-zélandais) demande 2 000 à 4 000 USDT à
-  lui seul. À 100 USDT, six poches n'achètent rien.
+  (`capital_minimum.py`, l'inverse exact de `ts.size_position`). Au 23/12/2026,
+  sur toutes les valeurs achetables : 131 USDT pour une valeur par section, 259
+  pour deux, 262 pour trois, 12 936 pour cinq. Trente-six devises s'achètent par
+  lot, soit 2 000 à 5 000 USDT chacune. À 100 USDT, six poches n'achètent rien.
 - Un accès par marché (`acces.py`) : ne pas le changer sans vérifier frais et
   stop. Frais fixes d'un courtier non comptés ; disponibilité en Côte d'Ivoire
   jamais affirmée. Obligations, argent, pétrole et la plupart des devises : rien

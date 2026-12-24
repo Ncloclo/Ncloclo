@@ -204,10 +204,19 @@ panneau de contrôle ») :
   que l'achat reste visible) et sur la courbe du capital ; les ventes d'une
   flèche ▼. Le bot inscrit chaque achat à l'instant où il a lieu : le panneau
   l'annonce aussitôt (« Achat en temps réel ») et redessine les graphiques ;
-- **Cryptos** : les cryptos suivies (21 par défaut) avec cours, variation,
-  volume, courbe de 48 h (achats ▲ et ventes ▼ du bot), la raison du choix du
-  bot et sa rentabilité sur 2 ans (achats ET ventes), filtres (sélectionnées,
-  détenues, surveillées, bloquées) et recherche. **Choix des cryptos du bot**
+- **Toutes les valeurs** : 914 valeurs suivies (cryptos, devises, matières
+  premières, indices, actions, obligations) dans une seule liste, avec les mêmes
+  informations : cours, variations, tendance, avis de la règle, somme minimale,
+  où l'acheter ([`docs/VALEURS.md`](docs/VALEURS.md)) ;
+- **Cryptos**, **Devises**, **Matières premières**, **Indices**, **Actions** et
+  **Obligations** : une page par section, sur un seul modèle. Chaque valeur a sa
+  carte (cours, variation, courbe sur 1 mois à 5 ans, avis de la règle) et sa
+  fiche (graphique, niveau à dépasser, stop, volatilité, position fictive). Hors
+  cryptos, argent fictif seulement : aucun ordre réel ;
+- **Celles du bot**, dans la page Cryptos : les cryptos de son essai (21 par
+  défaut), la raison de son choix et sa rentabilité sur 2 ans (achats ET
+  ventes), filtres (sélectionnées, détenues, surveillées, bloquées) et
+  recherche. **Choix des cryptos du bot**
   (il n'en achète une que sur son signal, en marché haussier) : « Sélection
   auto » (par défaut, recommandée) : toutes les cryptos suivies, cochées,
   meilleur résultat historique ([`docs/SELECTION.md`](docs/SELECTION.md), sur
@@ -219,22 +228,12 @@ panneau de contrôle ») :
   et des ventes) cochées au départ, à cocher ou décocher soi-même ; le bot
   n'achète que les cryptos cochées. Une crypto décochée
   déjà détenue reste gérée jusqu'à sa vente ;
-- **Sections** (menu Mon bot) : cryptos, devises, matières premières, indices,
-  actions et obligations au même titre. La somme minimale selon le nombre de
-  marchés de chacune, en USDT ou dans votre monnaie ; votre choix de sections et
-  de marchés ; leur portefeuille fictif, une poche égale par section ; où
-  s'achète chaque marché. L'essai du bot n'est pas touché, et l'étude le dit :
-  tout réunir a moins rapporté que les cryptos seules, avec des baisses bien
-  plus petites ([`docs/SECTIONS.md`](docs/SECTIONS.md)) ;
-- **Matières premières**, **Devises**, **Indices**, **Actions** et
-  **Obligations** : une page par classe d'actifs, sur le modèle de la page
-  Cryptos (61 marchés suivis chaque jour, clôtures de Yahoo Finance, dont 26
-  ajoutés le 24/11/2026 d'après la synthèse des marchés de TradingView). Chaque
-  marché a sa carte (cours, variation, courbe sur 1 mois à 5 ans, tendance et
-  signal de la règle, position fictive, jeton Binance s'il existe) et sa
-  fenêtre de détail (graphique avec la moyenne de 150 séances et le niveau de
-  cassure, variations, volatilité, stop initial d'un achat du jour). Argent
-  fictif seulement : aucun ordre réel sur ces marchés ;
+- **Vos sections** (menu Mon bot) : la somme minimale selon le nombre de
+  valeurs de chaque section, en USDT ou dans votre monnaie ; votre choix de
+  sections et de valeurs ; leur portefeuille fictif, une poche égale par
+  section ; où s'achète chaque valeur. L'essai du bot n'est pas touché, et
+  l'étude le dit : tout réunir a moins rapporté que les cryptos seules, avec des
+  baisses bien plus petites ([`docs/SECTIONS.md`](docs/SECTIONS.md)) ;
 - **Pays du monde** : les 87 pays classés par MSCI (revue de juin 2026 :
   développé, émergent, frontière, autonome), rangés par région, chacun avec son
   principal indice (49 pays ; sinon le fonds coté à New York qui suit son
