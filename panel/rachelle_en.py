@@ -8,7 +8,7 @@ A topic without an English text is answered in French, saying so."""
 from __future__ import annotations
 
 import unicodedata
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 
 from trendguard import analyste, paiements, report_render
 from trendguard.devise import XOF_PER_EUR
@@ -21,7 +21,6 @@ from .rachelle_commun import (
     NAME,
     AssetFacts,
     about_sections,
-    about_values,
     amount_asked,
     asset_facts,
     asset_label,
@@ -30,12 +29,12 @@ from .rachelle_commun import (
     followed_cryptos,
     held_back,
     hm,
-    news_kind,
     norm,
     rule_settings,
     universe_size,
     wallet_line,
 )
+from .rachelle_presse import headlines, news_text, values_text
 
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
 REFUSED = "🔒 I'm sorry, I can't answer this request: it concerns your security."
@@ -54,7 +53,7 @@ LOST = ("I can't tell you right now: part of my data cannot be read ({what}), an
 DATA_NAMES = {
     "state": "bot state", "status": "bot state", "news": "news and markets", "bourses": "world stock exchanges",
     "assets": "crypto prices", "trades": "closed trades", "btc_since": "bitcoin price", "analyste": "commodities analyst",
-    "sections": "your sections", "valeurs": "prices of all values",
+    "sections": "your sections", "valeurs": "prices of all assets",
     "courtiers": "brokers", "reasoning": "reasoning of the day", "positions": "positions", "anticipation": "anticipation",
     "security": "security centre", "report": "daily report", "expert": "expert diagnosis", "modeles": "AI models",
     "rachelle": "my agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
@@ -98,11 +97,6 @@ def rules(ctx: Dict[str, Any]) -> Dict[str, Any]:
             else "the same in a bear market")
     return {"breakout_n": int(r["breakout_n"]), "regime_sma": int(r["regime_sma"]),
             "trail": f"{float(r['trail_atr']):g}", "bear": bear}
-
-
-def headlines(news: Dict[str, Any], category: Optional[str], n: int) -> List[str]:
-    items = [i for i in news.get("items") or [] if category is None or i.get("category") == category]
-    return [f"- {i['title']} ({i['source']})" for i in items[:n]]
 
 
 GLOSSARY = {
@@ -230,8 +224,8 @@ def a_objectives(ctx: Dict[str, Any]) -> str:
     return (
         "**Goal**: capture the big trends of every market while limiting each loss: cryptos, currencies, commodities, "
         "indices, stocks and bonds, on an equal footing.\n"
-        + (f"- {every_value(ctx)} values followed, all with the same information: price, trend, signal of the rule, minimum "
-           "amount (« All values » page).\n" if every_value(ctx) else "")
+        + (f"- {every_value(ctx)} assets followed, all with the same information: price, trend, signal of the rule, minimum "
+           "amount (“All assets” page).\n" if every_value(ctx) else "")
         + "- Your sections: a portfolio of fictional money, one equal pocket per open section, the same rule everywhere "
         "(« Sections » page).\n"
         f"- The main trial, the only road to real money: {universe_size(ctx)} cryptos quoted in USDT on Binance Spot, "
@@ -318,7 +312,7 @@ def a_crypto_market(ctx: Dict[str, Any]) -> str:
         sma = rules(ctx)["regime_sma"]
         lines.append("- For the bot: " + (f"BTC above its {sma}-day average, purchases allowed." if st["regime_bull"]
                                           else f"BTC below its {sma}-day average, no purchase."))
-    heads = headlines(news, "crypto", 3)
+    heads = headlines(ctx, "crypto")
     if heads:
         lines += ["Headlines:"] + heads
     if len(lines) == 1:
@@ -336,26 +330,19 @@ def a_finance(ctx: Dict[str, Any]) -> str:
             unit = "%" if q.get("unit") == "%" else ""
             lines.append(f"- {q['name']}: {num(q['price'], 2 if q['price'] < 1000 else 0)}{unit} "
                          f"({pc(q.get('change_pct'), 2)}).")
-    heads = headlines(news, "finance", 3)
+    heads = headlines(ctx, "finance")
     if heads:
         lines += ["Headlines:"] + heads
     if len(lines) == 1:
         lines.append("- Prices loading: try again in a minute.")
     lines.append("The bot follows currencies, commodities, indices, stocks and bonds on an equal footing with cryptos: ask "
-                 "me “Toyota price”, “currencies” or “buy signals”, or open the « All values » page. Its main trial only "
+                 "me “Toyota price”, “currencies” or “buy signals”, or open the “All assets” page. Its main trial only "
                  "buys cryptos; your sections buy the rest with fictional money.")
     return "\n".join(lines)
 
 
 def a_news(ctx: Dict[str, Any]) -> str:
-    news = ctx.get("news") or {}
-    kind = news_kind(ctx.get("message", ""))
-    heads = headlines(news, kind, 5) if kind else []
-    title = {"crypto": "Latest crypto news", "finance": "Latest financial news"}.get(kind or "") if heads else None
-    heads = heads or headlines(news, None, 5)
-    if not heads:
-        return "The news is loading: try again in a minute."
-    return "\n".join([f"**{title or 'Latest news'}** (third-party information, not verified):"] + heads)
+    return news_text(ctx, "en")
 
 
 def a_phone(ctx: Dict[str, Any]) -> str:
@@ -395,7 +382,7 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "confirmation is asked.\n"
         "- The menu sorts the pages into five groups; under each page's title, what it holds.\n"
         "- My bot: dashboard (the six sections, your two portfolios, « What the bot thinks », news ticker that pauses under "
-        "the mouse), your sections, all values (search, sorting, signals of the day), positions and sales, charts (a click "
+        "the mouse), your sections, all assets (search, sorting, signals of the day), positions and sales, charts (a click "
         "opens the detail: candles, purchases, sales, stops, zoom), log.\n"
         "- The six sections: cryptos, currencies, commodities, indices, stocks, bonds, each with the same information; the "
         f"Cryptos page also shows why the bot keeps or drops its {universe_size(ctx)} cryptos.\n"
@@ -532,7 +519,7 @@ def a_sections(ctx: Dict[str, Any]) -> str:
 
 
 def a_valeurs(ctx: Dict[str, Any]) -> str:
-    return about_values(ctx, "en") + ("" if every_value(ctx) else "\n\n" + a_finance(ctx))
+    return values_text(ctx, "en") + ("" if every_value(ctx) else "\n\n" + a_finance(ctx))
 
 
 def a_watch(ctx: Dict[str, Any]) -> str:
@@ -807,7 +794,7 @@ def a_universe(ctx: Dict[str, Any]) -> str:
                      "only).")
     every = followed_cryptos(ctx)
     if every > n:
-        lines.append(f"- In all, {every} Binance cryptos are followed with the same information (« All values » page); your "
+        lines.append(f"- In all, {every} Binance cryptos are followed with the same information (“All assets” page); your "
                      "sections can buy them with fictional money.")
     lines.append("To choose: Cryptos page ▸ selection.")
     return "\n".join(lines)
@@ -996,7 +983,7 @@ KEYS: Dict[str, Tuple[str, ...]] = {
                     "versus bitcoin", "vs bitcoin", "beat bitcoin",
                     "compare to bitcoin", "compare with bitcoin", "compared with bitcoin", "against bitcoin",
                     "better than bitcoin", "worse than bitcoin", "since the start", "return so far"),
-    "valeurs": ("all values", "all the values", "which values", "buy signal", "buy signals", "signals", "signals of the day",
+    "valeurs": ("all assets", "all the assets", "which assets", "all values", "all the values", "which values", "buy signal", "buy signals", "signals", "signals of the day",
                 "currencies", "which currencies", "which stocks", "the stocks", "bonds", "which bonds", "indices", "indexes",
                 "gainers", "losers", "top gainers", "top losers", "biggest movers"),
     "universe": ("which cryptos", "how many cryptos", "cryptos followed", "list of cryptos", "universe",

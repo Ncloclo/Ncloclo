@@ -64,7 +64,7 @@ from trendguard.config import BadSettings
 from trendguard.systeme import UnreadableState, known_state
 from trendguard.texte import fr
 
-from . import interface
+from . import interface, presse
 from .assistant import AIHelper, Assistant
 from .atelier import AtelierRoutes, drop_received
 from .conseiller import Advisor
@@ -147,7 +147,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
                  advisor: Any = None, studies: Any = None, videos: Any = None):
         self.g = gcfg
         self.data, self.market, self.control, self.hub = data, market, control, hub
-        self.news = news
+        self.news, self.press = news, presse.Reader()
         self.assistant = assistant or Assistant(None)
         self.library, self.editor = library, editor          # Atelier (absent en démonstration)
         self.runner = runner                                  # apprentissage continu, lancé par main()
@@ -349,8 +349,8 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         return {"assets": rows, "stale": stale, "selection": sel}
 
     def news_view(self) -> Dict[str, Any]:
-        """Actualités et marchés, avec les cryptos du bot (hausses et baisses
-        du jour, détenues) pour relier chaque article au portefeuille."""
+        """Actualités et marchés, chaque article relié aux valeurs qu'il nomme
+        dans les six sections (presse.py), et les cryptos que tient le bot."""
         snap = self.news.snapshot() if self.news is not None else {
             "items": [], "sources": [], "markets": {}, "loading": False, "updated": None}
         st, _lost = known_state(self.data.state)       # les actualités se lisent aussi sans lui
@@ -360,10 +360,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             tick, _stale = self.market.tickers(universe)
         except Exception:
             tick = {}
-        rows = [{"asset": a, "price": t.get("price"), "change_pct": t.get("change_pct")}
-                for a, t in tick.items() if t.get("change_pct") is not None]
-        rows.sort(key=lambda r: r["change_pct"], reverse=True)
-        snap["movers"] = {"up": rows[:5], "down": rows[::-1][:5]}
+        snap["items"] = self.press.tagged(snap["items"], self.data.rows(), universe, held)
         snap["crypto_prices"] = {a: tick[a] for a in ("btc", "eth", "bnb") if a in tick}
         snap["held"] = held
         return snap
@@ -1040,6 +1037,10 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
 
 class PanelServer(ThreadingHTTPServer):
     daemon_threads = True
+    # Connexions en attente d'être servies. À 5, la valeur de Python, Windows
+    # refusait les suivantes : deux appareils qui ouvraient le panneau en même
+    # temps (une quarantaine de fichiers chacun) voyaient une page vide.
+    request_queue_size = 128
     # Windows : avec SO_REUSEADDR, un second panneau écouterait sur le même
     # port sans erreur (requêtes réparties au hasard entre les deux). Port
     # réservé en exclusivité : le second panneau s'arrête en le signalant.

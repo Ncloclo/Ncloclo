@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import math
 import re
+from collections import Counter
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import pandas as pd
@@ -40,8 +41,9 @@ _UNIT_IN_NAME = re.compile(r" \((?:once|tonne|gallon), \$\)$|, (?:en )?(?:\$ CA|
 
 def label(code: str) -> str:
     """Le nom d'une valeur sans son unité, dite à part (`unit_of`) : « Or »,
-    « Fonds MSCI Koweït (KWT) »."""
-    return _UNIT_IN_NAME.sub("", ma.NAME[code])
+    « Fonds MSCI Koweït (KWT) », « EUR/USD (euro) », « CAC 40 (France) »."""
+    precise = valeurs_noms.PRECISE.get(code)
+    return f"{ma.NAME[code]} ({precise})" if precise else _UNIT_IN_NAME.sub("", ma.NAME[code])
 
 
 def unit_of(code: str) -> str:
@@ -142,9 +144,9 @@ def regional(book: Any, cache: str) -> List[Dict[str, Any]]:
 def buying(r: Mapping[str, Any]) -> str:
     """Ce que la règle ferait d'une valeur : « signal » (achat possible
     aujourd'hui), « sans_acces » (elle l'achèterait, mais on ne peut pas),
-    « proche » de la cassure, « attendre » (tendance en hausse), « baisse »,
-    « regime » (cryptos, tant que le bitcoin est sous sa moyenne), « fixe »
-    (parité) ; vide : historique trop court."""
+    « proche » de la cassure (et achetable), « attendre » (tendance en hausse),
+    « baisse », « regime » (cryptos, tant que le bitcoin est sous sa moyenne),
+    « fixe » (parité) ; vide : historique trop court."""
     if r["pegged"]:
         return "fixe"
     if r["signal"]:
@@ -153,7 +155,7 @@ def buying(r: Mapping[str, Any]) -> str:
         return ""
     if r["section"] == acces.CRYPTO and not r["up"]:
         return "regime"
-    ready = r["trend"] and (r["m90"] or 0) > 0 and r["high"] is not None and r["high"] > -NEAR_PCT
+    ready = r["trend"] and not r["state"] and (r["m90"] or 0) > 0 and r["high"] is not None and r["high"] > -NEAR_PCT
     return "proche" if ready else "attendre" if r["trend"] else "baisse"
 
 
@@ -179,12 +181,31 @@ def _brief(r: Optional[Mapping[str, Any]], field: str) -> Optional[Dict[str, Any
     return None if r is None else {"key": r["key"], "code": r["code"], **names(r), "pct": r[field]}
 
 
+def marks(r: Mapping[str, Any]) -> Dict[str, Optional[float]]:
+    """Les deux cours que la règle regarde, d'après la dernière clôture : celui
+    qu'une clôture doit dépasser pour un achat (plus haut de 30 séances), et le
+    stop qu'aurait un achat du jour."""
+    level = r["close"] / (1 + r["high"] / 100) if r["close"] and r["high"] is not None else None
+    stop = r["close"] * (1 - r["stop_pct"] / 100) if r["close"] and r["stop_pct"] else None
+    return {k: None if v is None else float(f"{v:.6g}") for k, v in (("level", level), ("stop", stop))}
+
+
+def spoken(trial: Any, rows: Sequence[Mapping[str, Any]]) -> Any:
+    """Le portefeuille fictif, chaque position et chaque trade clos avec le nom
+    court de sa valeur, en français et en anglais (`names`)."""
+    if not isinstance(trial, dict):
+        return trial
+    known = {r["key"]: names(r) for r in rows}
+    return dict(trial, **{kind: [dict(p, **known.get(p["key"], {"en": p["name"]})) for p in trial.get(kind) or []]
+                          for kind in ("positions", "closed")})
+
+
 def _gate(r: Mapping[str, Any]) -> Dict[str, Any]:
     """Une valeur proche d'un achat : le cours que sa clôture doit dépasser, ce
     qui lui manque en %, et la chance d'y arriver à la prochaine séance."""
-    level = r["close"] / (1 + r["high"] / 100)
+    level = marks(r)["level"] or r["close"]
     missing = (level / r["close"] - 1) * 100
-    return dict(_brief(r, "high") or {}, level=float(f"{level:.6g}"), missing=round(missing, 2), chance=chance(r["calm"], missing))
+    return dict(_brief(r, "high") or {}, level=level, missing=round(missing, 2), chance=chance(r["calm"], missing))
 
 
 def at_stake(positions: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
@@ -201,6 +222,13 @@ def at_stake(positions: Sequence[Mapping[str, Any]], rows: Sequence[Mapping[str,
     return sorted(out, key=lambda p: -p["left"])
 
 
+def _usual_day(rows: Sequence[Mapping[str, Any]]) -> Optional[str]:
+    """Le jour de clôture de la plupart de ces valeurs ; le plus récent à égalité
+    (la BRVM ferme avant New York : un jour d'avance sur les autres actions)."""
+    days = Counter(r["day"] for r in rows if r["day"])
+    return max(days, key=lambda d: (days[d], d), default=None)
+
+
 def overview(rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     """Les six sections résumées de la même façon : combien de valeurs suivies
     et en hausse, les signaux du jour, les plus proches d'un achat, la plus
@@ -209,7 +237,7 @@ def overview(rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
     for section, name in acces.SECTIONS:
         mine = [r for r in rows if r["section"] == section]
         moving = sorted((r for r in mine if r["d1"] is not None and not r["pegged"] and not r["state"]), key=lambda r: r["d1"])
-        near = sorted((r for r in mine if buying(r) == "proche" and not r["state"]), key=lambda r: -r["high"])
+        near = sorted((r for r in mine if buying(r) == "proche"), key=lambda r: -r["high"])
         signals = [r for r in mine if buying(r) == "signal"]
         buyable = [r["need"] for r in mine if r["need"] is not None]
         out.append({
@@ -220,7 +248,7 @@ def overview(rows: Sequence[Mapping[str, Any]]) -> List[Dict[str, Any]]:
             "near": [_gate(r) for r in near[:NEAR_SHOWN]],
             "best": _brief(moving[-1], "d1") if moving and moving[-1]["d1"] > 0 else None,
             "worst": _brief(moving[0], "d1") if moving and moving[0]["d1"] < 0 else None,
-            "day": max((r["day"] for r in mine if r["day"]), default=None)})
+            "day": _usual_day(mine)})
     return out
 
 
@@ -255,11 +283,11 @@ def view(book: Any, live: Optional[Mapping[str, Tuple[float, Optional[float]]]] 
     rows = []
     for r in known_first(table):
         english = valeurs_noms.ENGLISH.get(r["code"], r["full"]) if r["section"] != acces.CRYPTO else r["full"]
-        row = dict({k: r[k] for k in SHOWN}, en=english, buying=buying(r), live=False)
+        row = dict({k: r[k] for k in SHOWN}, **marks(r), en=english, buying=buying(r), live=False)
         if live and r["section"] == acces.CRYPTO and r["code"] in live:
             price, change = live[r["code"]]
             row.update(close=price, d1=change if change is not None else r["d1"], live=True)
         rows.append(row)
     return {"day": book.get("day"), "error": book.get("error") or "", "rows": rows, "sections": overview(table),
-            "missing": missing(table) if table else [], "trial": book.get("trial"),
+            "missing": missing(table) if table else [], "trial": spoken(book.get("trial"), table),
             "stake": at_stake((book.get("trial") or {}).get("positions") or [], table)}

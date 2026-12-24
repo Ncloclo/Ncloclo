@@ -137,16 +137,20 @@ def sparks_view(keys: str, window: str, closes: Callable[[str], pd.Series]) -> D
     return {"window": window, "sparks": {k: v for k, v in curves.items() if len(v) > 1}}
 
 
-def market_view(code: str, close: pd.DataFrame, days: int = 0) -> Dict[str, Any]:
-    """Fenêtre de détail d'un marché : son état et les points de son
-    graphique (clôture, moyenne de 150 séances, niveau de cassure)."""
+def market_view(code: str, close: pd.DataFrame, days: int, value: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Fenêtre de détail d'un marché : son état, les points de son graphique
+    (clôture, moyenne de 150 séances, niveau de cassure) et sa ligne du
+    catalogue. Elle s'arrête à la même séance que cette ligne : une séance
+    encore ouverte, déjà dans le fichier, n'est pas une clôture."""
     if code not in multi_actifs.NAME:
         raise ValueError("marché inconnu")
     s = close[code].dropna() if code in close.columns else pd.Series(dtype=float)
     if s.empty:
         raise ValueError("historique pas encore lu : première lecture avec le noyau de savoir")
+    if value and value["day"]:
+        s = s.loc[:value["day"]]
     return {"detail": multi_actifs.market_detail(code, s), "points": multi_actifs.market_points(s, max(0, min(int(days), 4000))),
-            "sma": multi_actifs.REGIME_N, "breakout_n": 30}
+            "sma": multi_actifs.REGIME_N, "breakout_n": 30, "value": value}
 
 
 def brief(seen: Dict[str, Any]) -> Dict[str, Any]:
@@ -467,6 +471,11 @@ class BotData:
         seen = catalogue.view(book, now, catalogue.regional(regional, self.brvm_cache))
         return sections_vue.marked(seen, book, sections.read_choices(self.g), self._applied().universe)
 
+    def rows(self) -> List[Dict[str, Any]]:
+        """Toutes les valeurs, à leur dernière clôture, et ce qui est à vous :
+        de quoi relier les actualités aux valeurs (presse.py)."""
+        return self._everything()["rows"]
+
     def overview(self) -> Dict[str, Any]:
         """Les six sections en bref, à leur dernière clôture, et leur
         portefeuille fictif : le tableau de bord."""
@@ -508,8 +517,7 @@ class BotData:
 
     def market_info(self, code: str, days: int = 0) -> Dict[str, Any]:
         """Détail d'un marché hors cryptos (lecture seule)."""
-        seen = market_view(code, self._multi_close([code] if code in multi_actifs.NAME else []), days)
-        return dict(seen, value=self.value(code))
+        return market_view(code, self._multi_close([code] if code in multi_actifs.NAME else []), days, self.value(code))
 
     def marches(self) -> Optional[Dict[str, Any]]:
         """Tous les marchés hors cryptos (lecture seule) : état de chacun pour

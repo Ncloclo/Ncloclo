@@ -61,21 +61,6 @@ def universe_size(ctx: Dict[str, Any]) -> int:
     return int((st.get("selection") or {}).get("universe") or len(st.get("universe") or ()) or 21)
 
 
-# Famille d'actualités que nomme la question (« actualités crypto », "crypto
-# news") : ses titres d'abord ; aucun mot reconnu, tous les titres.
-NEWS_KINDS = (("crypto", ("crypto", "cryptos", "cryptomonnaie", "cryptomonnaies", "bitcoin", "btc", "ethereum",
-                          "altcoin", "altcoins", "cryptocurrency", "cryptocurrencies")),
-              ("finance", ("bourse", "bourses", "finance", "financiere", "financieres", "economie",
-                           "economique", "actions", "wall street", "stock", "stocks", "economy")))
-
-
-def news_kind(message: str) -> Optional[str]:
-    """La famille d'actualités que nomme la question (crypto, finance), ou None."""
-    t = unicodedata.normalize("NFKD", message or "")
-    t = " " + re.sub(r"[^a-z0-9]+", " ", "".join(c for c in t if not unicodedata.combining(c)).lower()) + " "
-    return next((kind for kind, words in NEWS_KINDS if any(f" {w} " in t for w in words)), None)
-
-
 def country_of(ctx: Dict[str, Any], device_country: str) -> str:
     """Le pays dont parler : celui de l'appareil s'il est connu, sinon celui
     du profil du bot."""

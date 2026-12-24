@@ -56,12 +56,15 @@ def test_a_held_value_carries_its_position(demo_server):                        
 
 def test_every_detail_window_tells_the_same_facts(demo_server):                               # noqa: F811
     """Une crypto, une devise, une action : la même fiche, avec où elle s'achète."""
-    base, _app = demo_server
+    base, app = demo_server
     _code, shib = _json(base + "/api/candles?asset=shib&interval=1d&limit=60&levels=1")
     _code, gold = _json(base + "/api/market?code=or")
     assert set(shib["value"]) == set(gold["value"]) >= {"buying", "stop_pct", "fees_pct", "need", "where", "why", "mine", "held", "en"}
     assert (shib["value"]["section"], gold["value"]["section"]) == ("crypto", "commodities") and gold["value"]["where"]
     assert "value" not in _json(base + "/api/candles?asset=shib&interval=1d&limit=60")[1]
+    card = next(r for r in app.data.values("commodities")["rows"] if r["key"] == "or")
+    assert app.data._multi_close().index[-1].date().isoformat() >= card["day"]                    # une séance ouverte peut suivre
+    assert gold["detail"]["date"] == card["day"] and gold["detail"]["close"] == pytest.approx(card["close"], rel=1e-4)
 
 
 @pytest.fixture

@@ -1,4 +1,6 @@
-"""Actualités et indicateurs des marchés (crypto et finance) pour le panneau.
+"""Actualités et indicateurs des marchés pour le panneau, les six sections au
+même titre : cryptos, devises, matières premières, indices, actions (BRVM
+comprise) et obligations. À quelles valeurs un article se rapporte : presse.py.
 
 Sources publiques, sans clé ni compte : flux RSS de médias crypto et
 financiers (français et anglais), capitalisation du marché crypto
@@ -28,16 +30,18 @@ UA = "Mozilla/5.0 (compatible; TrendGuard-panneau/1.0; +https://github.com/Ncloc
 NEWS_TTL_SEC = 600
 MARKETS_TTL_SEC = 300
 KEEP_HOURS = 48
-MAX_ITEMS = 200
+MAX_ITEMS = 300
 PER_FEED = 20            # un agrégateur (Google) ne masque pas les autres médias
+PER_MEDIA = 3            # ni, chez lui, un média qui republie la même chose toute la journée
 
 
-def _gnews(query: str) -> str:
+def _gnews(query: str, lang: str = "fr") -> str:
+    edition = {"fr": ("fr", "FR", "FR:fr"), "en": ("en-US", "US", "US:en")}[lang]
     return "https://news.google.com/rss/search?" + urllib.parse.urlencode(
-        {"q": f"{query} when:1d", "hl": "fr", "gl": "FR", "ceid": "FR:fr"})
+        {"q": f"{query} when:1d", "hl": edition[0], "gl": edition[1], "ceid": edition[2]})
 
 
-# (source, catégorie, langue, adresse)
+# (source, catégorie, langue, adresse) ; catégorie : une section, ou « finance » (l'économie en général)
 FEEDS: Tuple[Tuple[str, str, str, str], ...] = (
     ("CoinDesk", "crypto", "en", "https://www.coindesk.com/arc/outboundfeeds/rss/"),
     ("Cointelegraph", "crypto", "en", "https://cointelegraph.com/rss"),
@@ -51,6 +55,21 @@ FEEDS: Tuple[Tuple[str, str, str, str], ...] = (
     ("Google Actualités", "finance", "fr", _gnews(
         '"CAC 40" OR "Wall Street" OR "marchés financiers" OR "Bourse de Paris" '
         'OR "banque centrale"')),
+    ("Google Actualités", "forex", "fr", _gnews(
+        'intitle:"EUR/USD" OR intitle:"taux de change" OR intitle:"franc CFA" OR intitle:"marché des changes" '
+        'OR intitle:dollar OR intitle:devises')),
+    ("Google Actualités", "forex", "en", _gnews('intitle:"US dollar" OR intitle:"EUR/USD" OR intitle:"Japanese yen"', "en")),
+    ("Google Actualités", "commodities", "fr", _gnews(
+        'intitle:"cours de l\'or" OR intitle:"prix du pétrole" OR intitle:"matières premières" OR intitle:cacao OR intitle:Brent')),
+    ("Google Actualités", "indices", "fr", _gnews(
+        'intitle:"S&P 500" OR intitle:"CAC 40" OR intitle:Nikkei OR intitle:"Wall Street" OR intitle:"Bourses européennes"')),
+    ("Google Actualités", "stocks", "fr", _gnews('action bourse (Nvidia OR Apple OR Tesla OR TotalEnergies OR LVMH OR Airbus OR Toyota)')),
+    ("Google Actualités", "stocks", "fr", _gnews("intitle:BRVM")),
+    ("Google Actualités", "bonds", "fr", _gnews(
+        'intitle:"bons du Trésor" OR intitle:obligataire OR intitle:"taux d\'emprunt" OR intitle:"obligations d\'État" '
+        'OR intitle:"taux à 10 ans"')),
+    ("Google Actualités", "bonds", "en", _gnews(
+        'intitle:"Treasury yields" OR intitle:"bond market" OR intitle:"government bonds" OR intitle:"bond yields"', "en")),
 )
 
 # (identifiant, nom, symbole Yahoo, unité)
@@ -76,8 +95,9 @@ TOPICS = (("hack", re.compile(r"\b(hack\w*|exploit(ed|s)?|piratage|pirat\w*|stol
           ("ETF", re.compile(r"\bETFs?\b")))
 ALERT_TOPICS = {"hack", "retrait", "stablecoin", "régulation"}
 
-# Fiches de cotation et pages « cours en direct » : pas des articles.
-NOT_NEWS = re.compile(r"cours action|cotation bourse|\b(prix|cours) en direct\b", re.I)
+# Fiches de cotation, convertisseurs et pages « cours en direct » : pas des articles.
+NOT_NEWS = re.compile(r"cours action|cotation bourse|\b(prix|cours) en direct\b|^convertir \S+ (à|en) |\| cours \w+ bourse"
+                      r"|\([a-z]{3,5}\) — brvm$", re.I)
 
 TAG_RE = re.compile(r"<[^>]+>")
 SPACE_RE = re.compile(r"\s+")
@@ -96,6 +116,12 @@ def http_json(url: str, timeout: float = 20.0) -> Any:
 def plain(text: str) -> str:
     """HTML d'un flux → texte brut (jamais interprété par le navigateur)."""
     return SPACE_RE.sub(" ", html.unescape(TAG_RE.sub(" ", text or ""))).strip()
+
+
+def sensitive(title: str) -> bool:
+    """Un titre au sujet sensible : piratage, retrait de la cote, monnaie qui
+    décroche, régulation."""
+    return any(rx.search(title) for t, rx in TOPICS if t in ALERT_TOPICS)
 
 
 def _when(raw: str) -> Optional[datetime]:
@@ -144,14 +170,19 @@ def parse_feed(xml_bytes: bytes, source: str, category: str, lang: str,
         topics = [t for t, rx in TOPICS if rx.search(text)]
         assets = [a for a in universe if mw.mentions(text, a)]
         # Alerte : le TITRE cite une crypto du bot ET un sujet sensible.
-        alert = (any(mw.mentions(title, a) for a in assets)
-                 and any(rx.search(title) for t, rx in TOPICS if t in ALERT_TOPICS))
+        alert = any(mw.mentions(title, a) for a in assets) and sensitive(title)
         out.append({"title": title, "url": link, "source": name, "via": source,
                     "category": category, "lang": lang, "summary": summary,
                     "published": when.isoformat() if when else "",
                     "assets": assets, "topics": topics, "alert": alert})
     out.sort(key=lambda i: i["published"], reverse=True)
-    return out[:PER_FEED]
+    told: Dict[str, int] = {}
+    kept = []
+    for i in out:
+        told[i["source"]] = told.get(i["source"], 0) + 1
+        if i["source"] == source or told[i["source"]] <= PER_MEDIA:
+            kept.append(i)
+    return kept[:PER_FEED]
 
 
 def merge(items: List[Dict[str, Any]], now: datetime) -> List[Dict[str, Any]]:

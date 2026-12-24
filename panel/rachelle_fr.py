@@ -6,7 +6,7 @@ les mots d'une question à la réponse et aux boutons proposés.
 from __future__ import annotations
 
 import re
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Tuple
 
 from trendguard import analyste, courtiers, paiements, profil, report_render
 from trendguard.commun import as_number
@@ -18,7 +18,6 @@ from .rachelle_commun import (
     NAME,
     AssetFacts,
     about_sections,
-    about_values,
     amount_asked,
     asset_facts,
     asset_label,
@@ -26,7 +25,6 @@ from .rachelle_commun import (
     every_value,
     followed_cryptos,
     hm,
-    news_kind,
     nombre,
     norm,
     rule_settings,
@@ -66,6 +64,7 @@ from .rachelle_fr_moteurs import (
     a_sre,
     a_validation,
 )
+from .rachelle_presse import headlines, news_text, values_text
 
 UNREAD = "⚠️ Une partie de mes données ne se lit pas pour l'instant ({what}) : ma réponse peut être incomplète."
 LOST = ("Je ne peux pas vous le dire pour l'instant : une de mes données ne se lit pas ({what}), et je préfère vous "
@@ -107,11 +106,6 @@ def _pc(v: Any, d: int = 1) -> str:
         return fr(float(v), f"+.{d}f") + " %"
     except (TypeError, ValueError):
         return "–"
-
-
-def _headlines(news: Dict[str, Any], category: Optional[str], n: int) -> List[str]:
-    items = [i for i in news.get("items") or [] if category is None or i.get("category") == category]
-    return [f"- {i['title']} ({i['source']})" for i in items[:n]]
 
 
 def a_objectives(ctx: Dict[str, Any]) -> str:
@@ -199,7 +193,7 @@ def a_crypto_market(ctx: Dict[str, Any]) -> str:
         lines.append("- Pour le bot : " + (f"BTC au-dessus de sa moyenne {sma} jours, achats "
                                            "autorisés." if st["regime_bull"] else
                                            f"BTC sous sa moyenne {sma} jours, aucun achat."))
-    heads = _headlines(news, "crypto", 3)
+    heads = headlines(ctx, "crypto")
     if heads:
         lines += ["À la une :"] + heads
     if len(lines) == 1:
@@ -217,7 +211,7 @@ def a_finance(ctx: Dict[str, Any]) -> str:
             unit = " %" if q.get("unit") == "%" else ""
             lines.append(f"- {q['name']} : {nombre(q['price'], 2 if q['price'] < 1000 else 0)}{unit} "
                          f"({_pc(q.get('change_pct'), 2)}).")
-    heads = _headlines(news, "finance", 3)
+    heads = headlines(ctx, "finance")
     if heads:
         lines += ["À la une :"] + heads
     if len(lines) == 1:
@@ -230,22 +224,7 @@ def a_finance(ctx: Dict[str, Any]) -> str:
 
 
 def a_news(ctx: Dict[str, Any]) -> str:
-    news = ctx.get("news") or {}
-    kind = news_kind(ctx.get("message", ""))          # « actualités crypto » : les titres crypto d'abord
-    heads = _headlines(news, kind, 5) if kind else []
-    title = {"crypto": "Dernières actualités crypto", "finance": "Dernières actualités financières"}.get(
-        kind or "") if heads else None
-    heads = heads or _headlines(news, None, 5)
-    if not heads:
-        return "Les actualités se chargent : réessayez dans une minute."
-    held = set(news.get("held") or [])
-    hot = [i for i in news.get("items") or [] if i.get("alert") and held & set(i.get("assets") or [])]
-    lines = [f"**{title or 'Dernières actualités'}** :"] + heads
-    for i in hot[:2]:
-        lines.append(f"⚠️ À surveiller, cela concerne une crypto détenue : {i['title']} "
-                     f"({i['source']}). Information de tiers, non vérifiée : le bot ne vend pas "
-                     "sur une rumeur, son stop le protège.")
-    return "\n".join(lines)
+    return news_text(ctx, "fr")
 
 
 def a_phone(ctx: Dict[str, Any]) -> str:
@@ -649,7 +628,7 @@ def a_sections(ctx: Dict[str, Any]) -> str:
 
 
 def a_valeurs(ctx: Dict[str, Any]) -> str:
-    return about_values(ctx, "fr") + ("" if every_value(ctx) else "\n\n" + a_finance(ctx))      # en attendant : ses cours
+    return values_text(ctx, "fr") + ("" if every_value(ctx) else "\n\n" + a_finance(ctx))      # en attendant : ses cours
 
 
 def a_watch(ctx: Dict[str, Any]) -> str:

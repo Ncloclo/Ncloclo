@@ -1,12 +1,14 @@
 """Le catalogue : les mêmes informations pour toutes les valeurs
 (trendguard/catalogue.py)."""
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from tests.commun_valeurs import book, everything, row
-from trendguard import acces, catalogue, sections
+from trendguard import acces, catalogue, sections, valeurs_noms
 from trendguard import multi_actifs as ma
 from trendguard import sections_vue as sv
 
@@ -48,12 +50,28 @@ def test_closed_days_do_not_count_as_sessions():
 @pytest.mark.parametrize("code, name, unit", (
     ("or", "Or", "$ l'once"), ("ble", "Blé", "cents le boisseau"), ("wti", "Pétrole WTI", "$ le baril"),
     ("gazeurope", "Gaz naturel européen (TTF)", "€ le mégawattheure"), ("uranium", "Uranium (fonds Sprott)", "$ CA la part"),
-    ("cac40", "CAC 40", "points"), ("dxy", "Indice du dollar (DXY)", "points"), ("fx_sek", "USD/SEK (couronne suédoise)", "SEK"),
-    ("eurusd", "EUR/USD", "USD"), ("kw_kwt", "Fonds MSCI Koweït (KWT)", "$"), ("vn_vn30", "Fonds VN30 (Viêt Nam)", "VND"),
+    ("cac40", "CAC 40 (France)", "points"), ("dxy", "Indice du dollar (DXY)", "points"), ("fx_sek", "USD/SEK (couronne suédoise)", "SEK"),
+    ("eurusd", "EUR/USD (euro)", "USD"), ("eurgbp", "EUR/GBP (euro contre livre sterling)", "GBP"),
+    ("eurpln", "EUR/PLN (euro contre zloty polonais)", "PLN"), ("kw_kwt", "Fonds MSCI Koweït (KWT)", "$"), ("vn_vn30", "Fonds VN30 (Viêt Nam)", "VND"),
     ("aapl", "Apple", "$"), ("mc", "LVMH", "€"), ("nestle", "Nestlé", "CHF"), ("mtn", "MTN", "cents ZAR"),
     ("agg", "Toutes les obligations américaines (ETF AGG)", "$"), ("euro710", "Obligations d'État de la zone euro à 7-10 ans (Amsterdam)", "€")))
 def test_a_price_says_what_it_counts(code, name, unit):
     assert (catalogue.label(code), catalogue.unit_of(code)) == (name, unit)
+
+
+def test_every_value_has_an_english_name():
+    """« ATX (Autriche) » ou « Fonds MSCI Pérou » n'ont rien à faire dans la version
+    anglaise. Une entreprise garde son nom : Nestlé, Société Générale."""
+    rows = [(c, acces.section_of(c), catalogue.label(c)) for c in acces.codes()]
+    assert [c for c, section, full in rows if section != "stocks" and "(" in full and c not in valeurs_noms.ENGLISH] == ["ca_tsx", "pt_psi"]
+    english = " ".join(name for c, name in valeurs_noms.ENGLISH.items() if c in acces.codes())
+    assert not re.search(r"[éèêçôîïû]|\b(?:Fonds|Obligations|Pays|contre|Chine|Inde|Corée)\b", english)
+
+
+def test_no_currency_nor_index_is_only_letters():
+    """« EUR/GBP » ou « DAX » ne disent rien à qui débute : la monnaie, le pays suivent."""
+    bare = [c for c in acces.codes() if acces.section_of(c) in ("forex", "indices") and "(" not in catalogue.label(c)]
+    assert bare == []
 
 
 def test_no_value_is_without_a_unit():
@@ -133,6 +151,7 @@ def test_each_value_says_whether_it_is_yours():
     got = {s["id"]: s for s in seen["sections"]}
     assert (got["commodities"]["on"], got["commodities"]["chosen"], got["commodities"]["pocket"]["equity"]) == (True, 1, 170.0)
     assert (got["stocks"]["on"], got["stocks"]["chosen"], got["stocks"]["pocket"]) == (False, 0, None)
+    assert (got["commodities"]["entry"], got["stocks"]["entry"]) == (30.0, None)                      # la poche d'un marché de votre choix
     empty = sv.marked(catalogue.view(None), None, {"history": [], "unreadable": False}, ["btc"])
     assert empty["rows"] == [] and all(s["on"] and s["pocket"] is None for s in empty["sections"])
 
@@ -150,7 +169,8 @@ def test_the_page_shows_live_prices_and_names_what_is_missing():
     assert (btc["close"], btc["d1"], btc["live"]) == (90_000.0, -1.5, True)
     assert (eth["close"], eth["d1"], eth["live"]) == (3_000.0, 1.0, True)
     assert seen["missing"] == [ma.NAME[rows[-1]["code"]]] and len(seen["rows"]) == len(rows) - 1
-    assert set(seen["rows"][0]) == {*catalogue.SHOWN, "en", "buying", "live"}
+    assert set(seen["rows"][0]) == {*catalogue.SHOWN, "en", "buying", "live", "level", "stop"}
+    assert (btc["level"], btc["stop"]) == (105.263, 92.0)                     # de la dernière clôture, pas du cours du moment
     assert (btc["en"], next(r["en"] for r in seen["rows"] if r["key"] == "or")) == ("Bitcoin", "Gold")
 
 

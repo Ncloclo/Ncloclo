@@ -62,7 +62,7 @@ SAID: Dict[str, Dict[str, Any]] = {
         "weak": "- La règle du bot : attendre ; son élan sur {mom} séances est encore négatif ({m90}).",
         "bear": "- La règle du bot : pas d'achat tant que sa tendance est en baisse.",
         "regime": "- La règle du bot : aucun achat de crypto tant que le bitcoin reste sous sa moyenne de {n} jours.",
-        "buy": "- Où l'acheter : {where}. Stop à {stop} du prix, somme minimale {need}.",
+        "buy": "- Où l'acheter : {where}. Stop {stop} sous le prix, somme minimale {need}.",
         "none": "- Pas d'achat possible : {why}.", "local": "- Où l'acheter : {why}.",
         "note": "Information seulement, aux clôtures du {day} : aucun ordre réel, ni conseil, ni prévision.",
         "more": "Je n'ai détaillé que les {n} premières ; toutes sont dans la page « Toutes les valeurs ».",
@@ -70,10 +70,10 @@ SAID: Dict[str, Dict[str, Any]] = {
                   "cours ne sont pas encore lus. La première lecture se fait dans le quart d'heure, bot en marche.",
         "absent": "**{name}** ({kind}) : le bot la suit, mais son cours n'est pas encore lu.",
         "all": "**Toutes les valeurs** : {n} suivies au même titre, aux clôtures du {day}.",
-        "section": "- **{name}** : {followed} valeurs suivies, {usable} achetables ; {rising} en hausse, {falling} en baisse ; "
-                   "{signals}.",
-        "one": "**{name}** : {followed} valeurs suivies, {usable} achetables ; {rising} en hausse, {falling} en baisse, aux "
-               "clôtures du {day}.",
+        "section": "- **{name}** : {followed} valeurs suivies, {usable} achetables ; tendance en hausse pour {rising}, en baisse "
+                   "pour {falling} ; {signals}.",
+        "one": "**{name}** : {followed} valeurs suivies, {usable} achetables ; tendance en hausse pour {rising}, en baisse pour "
+               "{falling}, aux clôtures du {day}.",
         "no_signal": "aucun signal d'achat", "n_signals": "{n} signaux d'achat : {names}", "a_signal": "1 signal d'achat : {names}",
         "signals": "**Signaux d'achat du jour**, règle du bot, aux clôtures du {day} :",
         "s_none": "- {name} : aucun{near}.", "s_some": "- {name} : {names}{near}.",
@@ -108,13 +108,15 @@ SAID: Dict[str, Dict[str, Any]] = {
         "buy": "- Where to buy it: {where}. Stop {stop} below the price, minimum amount {need}.",
         "none": "- No purchase possible: {why}.", "local": "- Where to buy it: {why}.",
         "note": "Information only, at the closes of {day}: no real order, no advice, no forecast.",
-        "more": "I only detailed the first {n}; all of them are on the « All values » page.",
-        "unread": "**All values** (cryptos, currencies, commodities, indices, stocks, bonds): their prices are not read "
+        "more": "I only detailed the first {n}; all of them are on the “All assets” page.",
+        "unread": "**All assets** (cryptos, currencies, commodities, indices, stocks, bonds): their prices are not read "
                   "yet. The first reading takes place within a quarter of an hour, with the bot running.",
         "absent": "**{name}** ({kind}): the bot follows it, but its price is not read yet.",
-        "all": "**All values**: {n} followed on an equal footing, at the closes of {day}.",
-        "section": "- **{name}**: {followed} followed, {usable} buyable; {rising} up, {falling} down; {signals}.",
-        "one": "**{name}**: {followed} followed, {usable} buyable; {rising} up, {falling} down, at the closes of {day}.",
+        "all": "**All assets**: {n} followed on an equal footing, at the closes of {day}.",
+        "section": "- **{name}**: {followed} followed, {usable} buyable; {rising} in an uptrend, {falling} in a downtrend; "
+                   "{signals}.",
+        "one": "**{name}**: {followed} followed, {usable} buyable; {rising} in an uptrend, {falling} in a downtrend, at the "
+               "closes of {day}.",
         "no_signal": "no buy signal", "n_signals": "{n} buy signals: {names}", "a_signal": "1 buy signal: {names}",
         "signals": "**Buy signals of the day**, the bot's rule, at the closes of {day}:",
         "s_none": "- {name}: none{near}.", "s_some": "- {name}: {names}{near}.",
@@ -124,7 +126,7 @@ SAID: Dict[str, Dict[str, Any]] = {
         "m_line": "- {name}: up {up}; down {down}.", "nobody": "none",
         "best": "- Largest rises of the session: {names}.", "worst": "- Largest falls of the session: {names}.",
         "sig": "- Buy signals: {names}.", "sig0": "- No buy signal today.", "close_by": "- Close to a purchase: {names}.",
-        "ask": "Ask me for a value (“Toyota price”, “Swedish krona”, “SHIB”), a section (“currencies”) or “buy signals”."}}
+        "ask": "Ask me for an asset (“Toyota price”, “Swedish krona”, “SHIB”), a section (“currencies”) or “buy signals”."}}
 # Ce que compte un cours (catalogue.unit_of), en anglais.
 UNITS = {"$ l'once": "$ an ounce", "$ le baril": "$ a barrel", "$ le gallon": "$ a gallon", "$ la tonne": "$ a tonne",
          "$ la livre": "$ a pound", "$ la part": "$ a share", "$ CA la part": "C$ a share",

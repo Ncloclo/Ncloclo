@@ -237,10 +237,12 @@ export function countUp(node, value, fmt) {
 export const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 // ---------- Tableaux ----------
-// `tk` : première colonne écrite comme un symbole (BTC, ETH…) ; false pour un texte.
-export function table(node, head, rows, onRow, empty = "Rien à afficher.", tk = true) {
-  const thead = el("thead"), tr = el("tr");
-  head.forEach((h) => { const th = el("th", "", h); th.scope = "col"; tr.append(th); });
+// Une cellule est un texte ou un élément. `tk` : première colonne écrite comme
+// un symbole (BTC, ETH…) ; false pour un nom. `wide` : numéros des colonnes
+// qu'un téléphone ne montre pas (la fiche de la ligne les donne).
+export function table(node, head, rows, onRow, empty = "Rien à afficher.", tk = true, wide = []) {
+  const thead = el("thead"), tr = el("tr"), hidden = (j) => (wide.includes(j) ? "wide-only " : "");
+  head.forEach((h, j) => { const th = el("th", hidden(j).trim(), h); th.scope = "col"; tr.append(th); });
   thead.append(tr);
   const tb = el("tbody");
   if (!rows.length) {
@@ -251,7 +253,11 @@ export function table(node, head, rows, onRow, empty = "Rien à afficher.", tk =
   }
   rows.forEach(({ cells, cls, key }) => {
     const r = el("tr", onRow ? "click" : "");
-    cells.forEach((c, j) => r.append(el("td", (j === 0 && tk ? "tk " : "") + ((cls && cls[j]) || ""), c)));
+    cells.forEach((c, j) => {
+      const td = el("td", (hidden(j) + (j === 0 && tk ? "tk " : "") + ((cls && cls[j]) || "")).trim());
+      td.append(c ?? "");
+      r.append(td);
+    });
     if (onRow) {
       r.tabIndex = 0;
       r.addEventListener("click", () => onRow(key));

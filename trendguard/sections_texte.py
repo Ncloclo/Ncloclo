@@ -59,31 +59,31 @@ SAID: Dict[str, Dict[str, Any]] = {
         "where": {"binance": "Binance ({s})", "fonds": "fonds {s}, coté à New York", "lot": "change {s}, 0,01 lot",
                   "action": "action {s}, cotée à New York", "unité": "titre entier {s}", "": "aucun accès connu"},
         "both": "{usdt} (≈ {own})",
-        "ask": "Dites combien de marchés vous voulez dans chaque section : « 5 cryptos, 2 devises et 1 indice ».",
+        "ask": "Dites combien de valeurs vous voulez dans chaque section : « 5 cryptos, 2 devises et 1 indice ».",
         "total": "Pour {what} : **{total}** au moins aujourd'hui, {days}.",
         "rough": "{rough} pour tenir aussi les jours agités", "calm": "jours agités compris",
-        "pockets": "- Une poche égale par section : {n} poches de {pocket}. C'est {limit}, le marché le plus exigeant, "
+        "pockets": "- Une poche égale par section : {n} poches de {pocket}. C'est {limit}, la valeur la plus exigeante, "
                    "qui en fixe la taille.",
-        "part": "- {section} : {need} pour {count} (le plus exigeant : {limit}).",
+        "part": "- {section} : {need} pour {count} (la plus exigeante : {limit}).",
         "part1": "- {section} : {need} pour 1 ({limit}).",
-        "single": "- C'est {limit}, le marché le plus exigeant, qui fixe la somme.",
+        "single": "- C'est {limit}, la valeur la plus exigeante, qui fixe la somme.",
         "less": "- Bien moins cher : {n} au lieu de {instead} dans « {section} », et {total} suffisent.",
-        "asked": "{section} : {asked} demandés, {count} achetables",
+        "asked": "{section} : {asked} demandées, {count} achetables",
         "short": "- Au-delà, il n'y en a pas assez ({what}).",
         "market": "**{name}** : {need} au moins aujourd'hui, {days}. Où : {where}.",
-        "named": "- {name} : {need} à lui seul ; {where}.", "none_of": "- {name} : {why}.",
+        "named": "- {name} : {need} à elle seule ; {where}.", "none_of": "- {name} : {why}.",
         "enough": "- Vos {capital} suffisent aujourd'hui.", "missing": "- Il manque {gap} à vos {capital}.",
         "reach": "Avec {capital}, en {n} poches égales de {pocket} :", "reach1": "Avec {capital} :",
         "said": "{said}, soit {usdt}",
-        "can": "- {section} : {can} achetables sur {every}.",
+        "can": "- {section} : {can} sur {every} à votre portée.",
         "fewer": "- C'est trop peu pour {n} sections à la fois : il faudrait {total}.",
-        "holds": "- Ce montant en tient {k}, en poches de {pocket}. Marchés achetables : {what}.",
-        "choose": "- Ce montant en tient {k} au choix, en poches de {pocket}. Marchés achetables : {what}.",
-        "only": "- Ce montant n'en tient qu'une. Marchés achetables, selon celle que vous prenez : {what}.",
-        "empty": "- Aucun marché de ces sections n'est achetable aujourd'hui.",
+        "holds": "- Ce montant en tient {k}, en poches de {pocket}. Valeurs achetables : {what}.",
+        "choose": "- Ce montant en tient {k} au choix, en poches de {pocket}. Valeurs achetables : {what}.",
+        "only": "- Ce montant n'en tient qu'une. Valeurs achetables, selon celle que vous prenez : {what}.",
+        "empty": "- Aucune valeur de ces sections n'est achetable aujourd'hui.",
         "among": "{section} {can} sur {every}",
         "nothing": "- C'est trop peu pour acheter : une seule section demande {total}.",
-        "numbers": "**Somme minimale selon le nombre de marchés** (stops du {day}) :",
+        "numbers": "**Somme minimale selon le nombre de valeurs** (stops du {day}) :",
         "steps": "- {section} : {steps}.", "step": "{n} : {need}", "every": "les {n}", "to": "{a} à {b}",
         "together": "- Ensemble, une poche égale par section : {steps}.",
         "unread": "**Vos sections** (cryptos, devises, matières premières, indices, actions, obligations) : leurs cours "
@@ -91,12 +91,12 @@ SAID: Dict[str, Dict[str, Any]] = {
         "head": "**Vos sections** : cryptos, devises, matières premières, indices, actions et obligations, au même "
                 "titre, en argent fictif.",
         "six": "- Somme minimale pour les six à la fois, une poche égale chacune : {what} (stops du {day}).",
-        "six_n": {1: "{total} avec un marché par section", 2: "{total} avec deux", 3: "{total} avec trois"},
-        "alone": "- Une section seule, selon le nombre de marchés : {what}.",
+        "six_n": {1: "{total} avec une valeur par section", 2: "{total} avec deux", 3: "{total} avec trois"},
+        "alone": "- Une section seule, selon le nombre de valeurs : {what}.",
         "range": "{section} de {least} à {most}", "same": "{section} {least}",
         "study": "- Dans l'étude, tout réunir n'a pas rapporté plus que les cryptos seules, mais les baisses ont été "
                  "bien plus petites. Le passé ne garantit rien.",
-        "try": "- Choisissez vos sections et vos marchés dans la page Sections, ou demandez-moi « 5 cryptos, 2 devises et "
+        "try": "- Choisissez vos sections et vos valeurs dans la page « Vos sections », ou demandez-moi « 5 cryptos, 2 devises et "
                "1 indice » ou « que puis-je acheter avec 200 USDT ? ».",
         "note": "Information seulement, aux clôtures du {day} : argent fictif, aucun ordre réel. Les frais fixes d'un "
                 "courtier s'ajoutent.",
@@ -121,14 +121,14 @@ SAID: Dict[str, Dict[str, Any]] = {
         "where": {"binance": "Binance ({s})", "fonds": "fund {s}, listed in New York", "lot": "forex {s}, 0.01 lot",
                   "action": "share {s}, listed in New York", "unité": "whole share {s}", "": "no known access"},
         "both": "{usdt} (≈ {own})",
-        "ask": "Say how many markets you want in each section: “5 cryptos, 2 currencies and 1 index”.",
+        "ask": "Say how many assets you want in each section: “5 cryptos, 2 currencies and 1 index”.",
         "total": "For {what}: **{total}** at least today, {days}.",
         "rough": "{rough} to hold on rough days too", "calm": "rough days included",
-        "pockets": "- One equal pocket per section: {n} pockets of {pocket}. {limit}, the most demanding market, sets "
+        "pockets": "- One equal pocket per section: {n} pockets of {pocket}. {limit}, the most demanding asset, sets "
                    "their size.",
         "part": "- {section}: {need} for {count} (the most demanding: {limit}).",
         "part1": "- {section}: {need} for 1 ({limit}).",
-        "single": "- {limit}, the most demanding market, sets the amount.",
+        "single": "- {limit}, the most demanding asset, sets the amount.",
         "less": "- Much cheaper: {n} instead of {instead} in “{section}”, and {total} is enough.",
         "asked": "{section}: {asked} asked, {count} buyable",
         "short": "- Beyond that, there are not enough of them ({what}).",
@@ -137,15 +137,15 @@ SAID: Dict[str, Dict[str, Any]] = {
         "enough": "- Your {capital} is enough today.", "missing": "- Your {capital} is {gap} short.",
         "reach": "With {capital}, in {n} equal pockets of {pocket}:", "reach1": "With {capital}:",
         "said": "{said}, i.e. {usdt}",
-        "can": "- {section}: {can} buyable out of {every}.",
+        "can": "- {section}: {can} out of {every} within reach.",
         "fewer": "- This is too little for {n} sections at once: it would take {total}.",
-        "holds": "- This amount holds {k} of them, in pockets of {pocket}. Buyable markets: {what}.",
-        "choose": "- This amount holds {k} of your choice, in pockets of {pocket}. Buyable markets: {what}.",
-        "only": "- This amount holds only one. Buyable markets, depending on the one you take: {what}.",
-        "empty": "- No market of these sections is buyable today.",
+        "holds": "- This amount holds {k} of them, in pockets of {pocket}. Buyable assets: {what}.",
+        "choose": "- This amount holds {k} of your choice, in pockets of {pocket}. Buyable assets: {what}.",
+        "only": "- This amount holds only one. Buyable assets, depending on the one you take: {what}.",
+        "empty": "- No asset of these sections is buyable today.",
         "among": "{section} {can} out of {every}",
         "nothing": "- This is too little to buy: a single section needs {total}.",
-        "numbers": "**Minimum amount by number of markets** (stops of {day}):",
+        "numbers": "**Minimum amount by number of assets** (stops of {day}):",
         "steps": "- {section}: {steps}.", "step": "{n}: {need}", "every": "all {n}", "to": "{a} to {b}",
         "together": "- Together, one equal pocket per section: {steps}.",
         "unread": "**Your sections** (cryptos, currencies, commodities, indices, stocks, bonds): their prices are not "
@@ -153,12 +153,12 @@ SAID: Dict[str, Dict[str, Any]] = {
         "head": "**Your sections**: cryptos, currencies, commodities, indices, stocks and bonds, on an equal footing, "
                 "with fictitious money.",
         "six": "- Minimum amount for all six at once, one equal pocket each: {what} (stops of {day}).",
-        "six_n": {1: "{total} with one market per section", 2: "{total} with two", 3: "{total} with three"},
-        "alone": "- One section on its own, by number of markets: {what}.",
+        "six_n": {1: "{total} with one asset per section", 2: "{total} with two", 3: "{total} with three"},
+        "alone": "- One section on its own, by number of assets: {what}.",
         "range": "{section} from {least} to {most}", "same": "{section} {least}",
         "study": "- In the study, bringing everything together did not earn more than cryptos alone, but the drops were "
                  "much smaller. The past guarantees nothing.",
-        "try": "- Choose your sections and markets on the Sections page, or ask me “5 cryptos, 2 currencies and 1 index” "
+        "try": "- Choose your sections and assets on the “Your sections” page, or ask me “5 cryptos, 2 currencies and 1 index” "
                "or “what can I buy with 200 USDT?”.",
         "note": "Information only, at the closes of {day}: fictitious money, no real order. A broker's fixed fees come "
                 "on top.",
@@ -336,7 +336,7 @@ def numbers_text(seen: Dict[str, Any], chosen: Sequence[str], v: Voice = FRENCH)
 def reach_text(table: Sequence[Dict[str, Any]], capital: float, chosen: Sequence[str], v: Voice = FRENCH,
                said: str = "") -> str:
     """La question inverse : avec ce capital, partagé en poches égales entre
-    ces sections, combien de marchés sont achetables. Trop petit pour toutes :
+    ces sections, combien de valeurs sont achetables. Trop petit pour toutes :
     combien de sections il tient, et lesquelles. `said` : le montant tel que
     la question l'écrit, s'il n'est pas en USDT."""
     amount = v.say("said", said=said, usdt=v.held(capital)) if said else v.held(capital)

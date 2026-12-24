@@ -6,17 +6,20 @@
 //   charts.js      graphiques communs : options, flèches, stops, courbes animées
 //   indicateurs.js calculs des indicateurs techniques (purs, testés)
 //   analyse.js     graphique d'analyse : prix, indicateurs, panneaux, lecture
+//   valeurs.js     une valeur de toute section : nom, état pour la règle, lecture
+//   liste.js       liste de valeurs : recherche, filtres, tri, cartes ou lignes
+//   recherche.js   chercher une valeur parmi toutes ; six.js : les six sections
 //   etat.js        état du bot, barre du haut, bouton AUTO
 //   navigation.js  onglets, rafraîchissement de la page affichée
 //   detail.js      fenêtre de détail d'un graphique
 //   connexion.js   mot de passe du panneau
 //   assistant.js   Rachelle ; rapport.js : rapport quotidien, sécurité
 //   etudes.js      ce que le bot étudie (carte de l'Atelier)
-//   somme.js       somme minimale selon le nombre de marchés (page Sections)
+//   somme.js       somme minimale selon le nombre de valeurs (page Vos sections)
 //   i18n.js        langue du panneau (dictionnaires i18n/*.js, traduction de
 //                  l'appareil) ; geo.js : pays de l'appareil ; langue.js : choix
 //   pages/*.js     une page par onglet, qui s'enregistre elle-même ; marches.js :
-//                  une page par classe d'actifs hors cryptos
+//                  une page par section, la même pour les six
 
 import { $, $$, cssVar, onUnauthorized, prefs } from "./js/core.js";
 import { restyleCharts } from "./js/charts.js";
@@ -27,6 +30,7 @@ import { handleDetailEscape, restyleDetail } from "./js/detail.js";
 import { showLogin } from "./js/connexion.js";
 import "./js/pages/tableau.js";
 import "./js/pages/sections.js";
+import "./js/pages/valeurs.js";
 import "./js/pages/actualites.js";
 import { flashBuy } from "./js/pages/graphiques.js";
 import "./js/pages/cryptos.js";

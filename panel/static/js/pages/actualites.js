@@ -1,15 +1,21 @@
-// Panneau TrendGuard, page « Actualités » : bandeau défilant, marchés, cryptos
-// qui bougent, articles filtrés.
+// Panneau TrendGuard, page « Actualités » : bandeau défilant, marchés, la
+// meilleure et la pire séance de chaque section, articles filtrés par section ou
+// sur « vos valeurs ». Chaque article dit de quelles valeurs il parle, quelle que
+// soit leur section (panel/presse.py).
 
-import { $, $$, api, countUp, el, fpct, fpx, nf, reduceMotion, up, withLoader } from "../core.js";
+import { $, $$, api, countUp, el, fpct, nf, reduceMotion, up, verbatim, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
 import { currentTab, refreshTab, register } from "../navigation.js";
-import { openDetail } from "../detail.js";
+import { openValue } from "../detail.js";
+import { named, readOverview, sectionOf, tone } from "../valeurs.js";
 
 let NEWS = null, newsAt = 0, tickerKey = "", listKey = "", newsFilter = "all", pendingNews = null;
 const NEWS_PAGE = 30;                   // articles affichés d'un coup
 let newsShown = NEWS_PAGE, newsView = "";
-const CAT = { crypto: "Crypto", finance: "Finance" };
+// Sa première section, sinon l'économie en général.
+const category = (it) => el("b", "t-cat" + (it.sections.length ? "" : " economy"), it.sections.length ? sectionOf(it.sections[0]).name : "Économie");
+// Les filtres qui ne sont pas une section.
+const FILTERS = { all: () => true, mine: (it) => it.mine, economy: (it) => !it.sections.length };
 const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : "#");
 const fago = (iso) => {
   const t = iso ? Date.parse(iso) : NaN;
@@ -36,9 +42,9 @@ export function renderTicker(n) {
     items.forEach((it) => {
       const t = el("span", "t-item" + (it.alert ? " alert" : ""));
       t.dataset.url = it.url;
-      t.append(el("b", "t-cat " + it.category, CAT[it.category] || it.category),
-        el("span", "t-src", `${it.source} · ${fago(it.published)}`),
-        el("span", "t-title", (it.alert ? "⚠ " : "") + it.title));
+      const src = el("span", "t-src");
+      src.append(verbatim("span", "", it.source), " · ", el("span", "", fago(it.published)));
+      t.append(category(it), src, el("span", "t-title", (it.alert ? "⚠ " : "") + it.title));
       g.append(t);
     });
     return g;
@@ -96,18 +102,9 @@ async function renderNews() {
     return card;
   }));
 
-  const mover = (r) => {
-    const li = el("li");
-    const b = el("button", "mover");
-    b.type = "button";
-    b.append(el("strong", "", up(r.asset)), el("span", "px", fpx(r.price)), el("span", "chg " + (r.change_pct >= 0 ? "up" : "down"), fpct(r.change_pct)));
-    b.addEventListener("click", () => openDetail({ kind: "asset", asset: r.asset }));
-    li.append(b);
-    return li;
-  };
-  const mv = n.movers || { up: [], down: [] };
-  $("#n-up").replaceChildren(...mv.up.map(mover));
-  $("#n-down").replaceChildren(...mv.down.map(mover));
+  readOverview().then(({ sections }) => {
+    [["#n-up", "best"], ["#n-down", "worst"]].forEach(([id, key]) => $(id).replaceChildren(...sections.filter((s) => s[key]).map((s) => mover(s[key], s.name))));
+  }).catch(() => { /* réessai au prochain rafraîchissement */ });
   renderNewsList();
   const ok = n.sources.filter((x) => x.ok).length, bad = n.sources.filter((x) => !x.ok);
   $("#n-sources").textContent = n.loading ? "Première lecture des sources (jusqu'à 30 s sur une connexion lente)…"
@@ -115,6 +112,23 @@ async function renderNews() {
       + (bad.length ? ` · indisponibles : ${bad.map((x) => x.name).join(", ")}` : "")
       + " · liens vers les articles d'origine, aucune donnée envoyée";
   if (n.loading) setTimeout(() => { if (currentTab() === "news") refreshTab(true); }, 4000);
+}
+function mover(r, section) {
+  const li = el("li"), b = el("button", "mover");
+  b.type = "button";
+  b.append(named(r), el("span", "sub", section), el("span", "chg " + tone(r.pct), fpct(r.pct)));
+  b.addEventListener("click", () => openValue(r));
+  li.append(b);
+  return li;
+}
+// Une valeur nommée par l'article : ouvre sa fiche.
+function valueChip(v) {
+  const b = el("button", "chip " + (v.held ? "warn" : v.mine ? "watch" : ""));
+  b.type = "button";
+  b.title = "Ouvrir la fiche";
+  b.append(named(v), el("span", "", v.held ? "détenue" : v.mine ? "dans vos choix" : sectionOf(v.section).name));
+  b.addEventListener("click", () => openValue(v));
+  return b;
 }
 function renderNewsList() {
   if (!NEWS) return;
@@ -124,10 +138,9 @@ function renderNewsList() {
   const key = [newsTag(), view, newsShown].join("|");
   if (key === listKey && !pendingNews) return;   // rien de nouveau : pas de réaffichage
   listKey = key;
-  const held = new Set(NEWS.held || []);
-  const rows = NEWS.items.filter((it) => (newsFilter === "all" || (newsFilter === "bot" ? it.assets.length : it.category === newsFilter))
-    && (lang === "all" || it.lang === lang)
-    && (!q || `${it.title} ${it.summary} ${it.source}`.toLowerCase().includes(q)));
+  const chosen = FILTERS[newsFilter] || ((it) => it.sections.includes(newsFilter));
+  const rows = NEWS.items.filter((it) => chosen(it) && (lang === "all" || it.lang === lang)
+    && (!q || `${it.title} ${it.summary} ${it.source} ${it.values.map((v) => `${v.name} ${v.en}`).join(" ")}`.toLowerCase().includes(q)));
   $("#n-sub").textContent = `${rows.length} article${rows.length > 1 ? "s" : ""} · 48 dernières heures`;
   const list = $("#n-list");
   if (!rows.length) {
@@ -143,9 +156,8 @@ function renderNewsList() {
     li.dataset.url = it.url;
     li.style.animationDelay = Math.min(k, 20) * 30 + "ms";
     const meta = el("div", "news-meta");
-    meta.append(el("b", "t-cat " + it.category, CAT[it.category] || it.category), el("span", "", it.source),
-      el("span", "", fago(it.published)), el("span", "lang", up(it.lang)));
-    if (it.alert) meta.append(el("span", "tag vetoed", "Concerne le bot"));
+    meta.append(category(it), verbatim("span", "", it.source), el("span", "", fago(it.published)), el("span", "lang", up(it.lang)));
+    if (it.alert) meta.append(el("span", "tag vetoed", "Concerne vos valeurs"));
     const a = el("a", "news-title", it.title);
     a.href = safeUrl(it.url);
     a.target = "_blank";
@@ -153,14 +165,7 @@ function renderNewsList() {
     li.append(meta, a);
     if (it.summary) li.append(el("p", "news-sum", it.summary));
     const tags = el("div", "news-tags");
-    it.assets.forEach((x) => {
-      const b = el("button", "chip " + (held.has(x) ? "warn" : "watch"));
-      b.type = "button";
-      b.title = "Ouvrir le graphique";
-      b.append(el("strong", "", up(x)), el("span", "", held.has(x) ? "détenue par le bot" : "suivie par le bot"));
-      b.addEventListener("click", () => openDetail({ kind: "asset", asset: x }));
-      tags.append(b);
-    });
+    tags.append(...it.values.map(valueChip));
     it.topics.forEach((t) => tags.append(el("span", "tag muted", t)));
     if (tags.childNodes.length) li.append(tags);
     return li;

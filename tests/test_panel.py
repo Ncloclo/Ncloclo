@@ -5,6 +5,7 @@ import dataclasses
 import json
 import logging
 import os
+import socket
 import sqlite3
 import threading
 import time
@@ -12,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
@@ -866,3 +868,19 @@ def test_security_center_flags_an_exposed_key_in_service(tmp_path, monkeypatch):
     assert row()["ok"] is False and "LA CLÉ EN SERVICE A ÉTÉ MONTRÉE" in row()["detail"]
     monkeypatch.setenv("BINANCE_API_KEY", "N" * 64)
     assert row()["ok"] is True and "jamais été montrée" in row()["detail"]
+
+
+def test_many_devices_can_open_the_panel_at_once():
+    """Deux appareils ouvrent le panneau : une quarantaine de fichiers chacun.
+    Avec la file de cinq connexions de Python, Windows refusait les autres et
+    la page restait vide."""
+    srv = ps.PanelServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    held = []
+    try:
+        for _ in range(40):                       # personne n'est encore servi : la file se remplit
+            held.append(socket.create_connection(srv.server_address, timeout=2))
+        assert len(held) == 40
+    finally:
+        for s in held:
+            s.close()
+        srv.server_close()

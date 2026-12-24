@@ -99,14 +99,15 @@ def test_without_any_reading_she_says_so(ctx):
     assert "ne sont pas encore lus" in waiting and "**Marchés financiers" in waiting       # en attendant, les cours des actualités
     broken = dict(blind, illisible={"valeurs": "base abîmée"})
     assert "cours de toutes les valeurs" in answer(broken, "Prix de Toyota")["answer"]
-    assert "prices of all values" in answer(broken, "Toyota price", "en")["answer"]
+    assert "prices of all assets" in answer(broken, "Toyota price", "en")["answer"]
 
 
-@pytest.mark.parametrize("lang, question, equal", (
-    ("fr", "Quel est l'objectif du bot ?", "au même titre"), ("en", "What is the bot's goal?", "on an equal footing")))
-def test_the_goal_is_not_only_about_cryptos(ctx, lang, question, equal):
+@pytest.mark.parametrize("lang, question, equal, values", (
+    ("fr", "Quel est l'objectif du bot ?", "au même titre", "valeurs"),
+    ("en", "What is the bot's goal?", "on an equal footing", "assets")))
+def test_the_goal_is_not_only_about_cryptos(ctx, lang, question, equal, values):
     text = answer(ctx, question, lang)["answer"]
-    assert equal in text and f"{len(ctx['valeurs']['rows'])} val" in text and "Binance" in text
+    assert equal in text and f"{len(ctx['valeurs']['rows'])} {values}" in text and "Binance" in text
     trial = {"capital": 300.0, "start": "2026-12-24", "until": "", "sections": ["crypto", "forex"], "equity": 300.0, "positions": []}
     status = answer(dict(ctx, sections={"trial": trial}), "Comment va le bot ?" if lang == "fr" else "Is the bot running?", lang)["answer"]
     assert "300 USDT" in status and "24/12/2026" in status

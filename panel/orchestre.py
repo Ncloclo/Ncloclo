@@ -53,11 +53,12 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
+from trendguard import acces, cursus, documents, modeles, profil, valeurs, valeurs_noms, youtube
 from trendguard import assimilation as asm
-from trendguard import cursus, documents, modeles, profil, valeurs, valeurs_noms, youtube
 from trendguard import market_watch as mw
 from trendguard.texte import fr, jour_heure
 
+from . import presse
 from .rachelle_commun import asset_label, assets_named, plain, values_named
 from .rachelle_extraits import definition, excerpt, extract, gist
 from .rachelle_fr import GLOSSARY
@@ -902,12 +903,14 @@ class Orchestra:
         return pieces, "ok", _l(sp, "mem_ok", n=len(pieces)) + (_l(sp, "mem_private", n=mine) if mine else "")
 
     def _news(self, job: Job) -> Tuple[List[Dict[str, Any]], str, str]:
-        """Les actualités chargées par le panneau qui parlent de la question
-        (crypto citée, ou même sujet)."""
+        """Les actualités chargées par le panneau qui parlent de la question :
+        celles qui nomment sa valeur d'abord, puis celles du même sujet."""
         items = (job.ctx.get("news") or {}).get("items") or []
-        named = set(assets_named(job.question, job.ctx))
-        keep = [i for i in items if named & set(i.get("assets") or []) or closeness(
-            job.question, str(i.get("summary") or ""), str(i.get("title") or ""))][:4]
+        cryptos = set(assets_named(job.question, job.ctx))
+        naming = presse.naming(items, [*(r["key"] for r in values_named(job.question, job.ctx)), *(a + acces.QUOTE for a in cryptos)])
+        keep = naming + [i for i in items if i not in naming and (cryptos & set(i.get("assets") or []) or closeness(
+            job.question, str(i.get("summary") or ""), str(i.get("title") or "")))]
+        keep = keep[:4]
         if not keep:
             return [], "vide", _l(job.speak, "news_none")
         pieces = [_piece("actualite", "actualites",

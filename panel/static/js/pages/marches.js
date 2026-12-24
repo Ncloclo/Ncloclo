@@ -1,181 +1,111 @@
-// Panneau TrendGuard, pages des autres marchés, une par classe d'actifs
-// (matières premières, devises, indices, actions, obligations), sur le
-// modèle de la page Cryptos : chaque marché a sa carte (cours, variation,
-// courbe, tendance et signal de la règle du bot) et sa fenêtre de détail
-// (graphique, moyenne de 150 séances, niveau de cassure, position fictive).
-// Information seulement : aucun ordre réel sur ces marchés.
+// Panneau TrendGuard, les six sections : cryptos, devises, matières premières,
+// indices, actions, obligations. Une page chacune, toutes sur le même modèle :
+// ce qu'elle contient, six chiffres, puis chaque valeur en carte ou en liste
+// (liste.js) et sa fenêtre de détail. La page Cryptos garde en plus celles du
+// bot : leur choix et son raisonnement (cryptos.js). Aucun ordre ne part d'ici.
 
-import { $, $$, api, el, fdate, fpct, fpx, prefs, segGroup, toast, withLoader } from "../core.js";
-import { fillSpark } from "../charts.js";
+import { $, $$, el, fdate, fpct, fusd, icon, prefs, segGroup, toast, withLoader } from "../core.js";
+import { browser } from "../liste.js";
 import { register } from "../navigation.js";
-import { openDetail } from "../detail.js";
+import { money } from "../somme.js";
+import { names, readValues, SECTIONS, tone } from "../valeurs.js";
+import { renderAssets } from "./cryptos.js";
 
-// Une page par classe d'actifs, dans l'ordre du menu.
-export const CLASSES = [
-  { tab: "commodities", title: "Matières premières", what: "Métaux (or, argent, platine, palladium, cuivre, aluminium), énergie (pétrole WTI et Brent, essence, fioul, gaz naturel) et produits agricoles (blé, maïs, soja, café, sucre, coton), par leurs contrats à terme",
-    note: "L'or se traite aussi sur Binance en jetons (PAXG, XAUT) : il est suivi dans la manche Binance fictive.", search: "Rechercher (or, pétrole…)" },
-  { tab: "forex", title: "Devises", what: "L'euro, la livre, le yen, le franc suisse et les dollars australien, canadien et néo-zélandais face au dollar américain, et l'indice du dollar (DXY)",
-    note: "L'euro se traite aussi sur Binance (EUR/USDT). Le franc CFA (XOF) n'a pas de page : sa parité avec l'euro est fixe (655,957).", search: "Rechercher (EUR/USD, yen…)" },
-  { tab: "indices", title: "Indices boursiers", what: "Les grands indices boursiers : États-Unis (S&P 500, Nasdaq, Dow Jones, Russell 2000), Europe (CAC 40, DAX, FTSE 100, FTSE MIB, IBEX 35), Asie (Nikkei, Shanghai, Hang Seng, Nifty 50) et Brésil (Bovespa)",
-    note: "Le fonds Nasdaq 100 existe aussi en jeton sur Binance (QQQB).", search: "Rechercher (S&P 500, CAC 40…)" },
-  { tab: "stocks", title: "Actions", what: "De grandes actions américaines, françaises et asiatiques (TSMC), celles que Binance propose en jetons (bStocks), et les introductions récentes d'Anthropic et de SpaceX",
-    note: "Choisies parmi les plus grandes d'aujourd'hui : leur passé est flatté (biais du survivant), elles ne comptent dans aucun verdict. Anthropic et SpaceX sont trop récentes pour la règle (250 séances d'historique).", search: "Rechercher (Nvidia, Apple…)" },
-  { tab: "bonds", title: "Obligations", what: "Les obligations d'État américaines, courtes (1-3 ans), moyennes (7-10 ans) et longues (plus de 20 ans), par des fonds cotés (ETF)",
-    note: "Un fonds d'obligations monte quand les taux baissent, et baisse quand ils montent.", search: "Rechercher (TLT, IEF…)" },
-];
-const FILTERS = [["all", "Tous"], ["trend", "Tendance haussière"], ["signal", "Signal d'achat"], ["held", "En portefeuille fictif"], ["binance", "Sur Binance"]];
-const WINDOWS = [["1m", "1 mois"], ["3m", "3 mois"], ["1y", "1 an"], ["5y", "5 ans"]];
-const SORTS = [["name", "Nom"], ["change", "Variation sur la période"], ["gap", "Écart à la moyenne 150"], ["mom", "Momentum 90 séances"]];
-const KPIS = [["count", "Marchés suivis"], ["trend", "En tendance haussière"], ["signal", "Signaux d'achat du jour"], ["held", "En portefeuille fictif"]];
+// Ce que dit l'en-tête de chaque page : son contenu, puis ce qu'il faut savoir.
+const TOLD = {
+  crypto: ["Toutes les cryptos que Binance échange contre l'USDT, le bitcoin comme les autres.",
+    "La règle n'en achète une que si elle s'échange assez (5 millions de dollars par jour) et si le bitcoin est au-dessus de sa moyenne de 150 jours.",
+    "Rechercher (bitcoin, SHIB…)"],
+  forex: ["Le dollar face à l'euro, à la livre, au yen et à toutes les monnaies suivies, et l'indice du dollar.",
+    "Le franc CFA suit l'euro à parité fixe (655,957) : comme les autres monnaies à parité fixe, il est montré sans tendance.",
+    "Rechercher (euro, yen, naira…)"],
+  commodities: ["Métaux, énergie et produits agricoles, par leurs contrats à terme ou les fonds cotés qui les suivent.",
+    "L'or s'achète aussi en jetons sur Binance (PAXG, XAUT).",
+    "Rechercher (or, pétrole, cacao…)"],
+  indices: ["Les grands indices boursiers du monde et les fonds cotés qui les suivent.",
+    "Un indice ne s'achète pas directement : on achète un fonds coté qui le suit.",
+    "Rechercher (S&P 500, CAC 40…)"],
+  stocks: ["De grandes actions d'Amérique, d'Europe, d'Asie et d'Afrique, et toutes celles de la BRVM, à Abidjan.",
+    "Choisies parmi les plus grandes d'aujourd'hui, leur passé est flatté. Celles de la BRVM s'achètent par une SGI, société de bourse agréée.",
+    "Rechercher (Apple, Sonatel…)"],
+  bonds: ["Des obligations d'États et d'entreprises, par des fonds cotés.",
+    "Un fonds d'obligations monte quand les taux baissent, et baisse quand ils montent.",
+    "Rechercher (TLT, 10 ans…)"],
+};
+const KPIS = [["followed", "Valeurs suivies"], ["rising", "En hausse"], ["signals", "Achats possibles"], ["near", "Proches d'un achat"], ["pocket", "Votre poche fictive"], ["least", "Somme minimale"]];
+export const UNREAD = "Pas encore de lecture : la première se fait dans le quart d'heure, bot en marche.";
 
-let win = WINDOWS.some(([k]) => k === prefs.get("window:market", "1y")) ? prefs.get("window:market", "1y") : "1y";
-const PAGES = new Map();                    // onglet → { cls, rows, filter }
-
-// Libellé court d'un marché (gras, en haut de sa carte).
-function short(r) {
-  if (r.category === "Matières premières") return r.code.toUpperCase();
-  if (r.category === "Devises" || r.category === "Indices") return r.name.replace(/ \(.*\)$/, "");
-  return String(r.symbol || r.code).split(".")[0].toUpperCase();
-}
-const token = (r) => (r.binance.match(/\(([^)]+)\)/) || [0, r.binance])[1];
-const change = (r) => (r.spark && r.spark.length > 1 ? (r.spark[r.spark.length - 1] / r.spark[0] - 1) * 100 : null);
-
-// La section d'une classe d'actifs : en-tête, outils, grille des cartes.
-function buildPage(cls) {
-  const sec = el("section", "page market-page");
-  sec.id = "page-" + cls.tab;
-  sec.dataset.title = cls.title;
-  const head = el("div", "card market-head"), top = el("div", "card-head"), kpis = el("div", "kpis market-kpis");
-  top.append(el("h2", "", cls.title), el("span", "sub market-sub"));
-  KPIS.forEach(([key, label]) => {
-    const box = el("div", "kpi");
-    box.dataset.kpi = key;
-    box.append(el("span", "label", label), el("strong", "num", "—"));
-    kpis.append(box);
-  });
-  head.append(top, el("p", "hint", `${cls.what} : cours de clôture de chaque séance (Yahoo Finance), suivis chaque jour avec la règle du bot, tendance propre à chaque marché. Argent fictif seulement : aucun ordre réel sur ces marchés. ${cls.note}`), kpis);
-  const tools = el("div", "toolbar");
-  const sortGroup = el("div", "tool-group"), sortLabel = el("label", "tool-label", "Trier par"), sort = el("select", "market-sort");
-  sort.id = `sort-${cls.tab}`;
-  sortLabel.htmlFor = sort.id;
-  SORTS.forEach(([key, text]) => { const o = el("option", "", text); o.value = key; sort.append(o); });
-  sortGroup.append(sortLabel, sort);
-  const search = el("input", "market-search");
-  search.type = "search";
-  search.placeholder = cls.search;
-  search.setAttribute("aria-label", `Rechercher : ${cls.title.toLowerCase()}`);
-  tools.append(segGroup("Afficher", FILTERS, "mfilter", "all"),
-    segGroup("Courbes", WINDOWS, "mwin", win), sortGroup, search);
-  const grid = el("div", "asset-grid market-grid");
-  sec.append(head, tools, grid);
-  $("#pages").append(sec);
-  const page = { cls, sec, grid, rows: [], filter: "all" };
-  PAGES.set(cls.tab, page);
-  $$("[data-mfilter]", sec).forEach((b) => b.addEventListener("click", () => {
-    page.filter = b.dataset.mfilter;
-    $$("[data-mfilter]", sec).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    withLoader(`Sélection : ${b.textContent}…`, async () => arrange(page));
+// ---------- Les six chiffres ----------
+export function kpis(list) {
+  const box = el("div", "kpis by-six market-kpis");
+  box.append(...list.map(([key, label]) => {
+    const one = el("div", "kpi");
+    one.dataset.kpi = key;
+    one.append(el("span", "label", label), el("strong", "num", "—"), el("span", "sub"));
+    return one;
   }));
-  $$("[data-mwin]", sec).forEach((b) => b.addEventListener("click", () => {
-    win = b.dataset.mwin;
-    prefs.set("window:market", win);
-    $$("[data-mwin]").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.mwin === win)));
-    withLoader(`Courbes : ${b.textContent}…`, () => render(page));
-  }));
-  sort.addEventListener("change", () => withLoader(`Tri : ${sort.selectedOptions[0].textContent}…`, async () => arrange(page)));
-  search.addEventListener("input", () => arrange(page));
-  register(cls.tab, () => render(page), 300);
+  return box;
+}
+export function tell(box, key, value, sub, cls = "") {
+  const one = box.querySelector(`[data-kpi="${key}"]`), node = one.querySelector("strong"), under = one.querySelector(".sub");
+  node.textContent = value;
+  node.className = "num " + cls;
+  if (typeof sub === "string") under.textContent = sub;
+  else under.replaceChildren(...sub);
 }
 
-function arrange(page) {
-  const q = $(".market-search", page.sec).value.trim().toLowerCase(), sort = $(".market-sort", page.sec).value;
-  const key = { change, gap: (r) => r.gap_pct, mom: (r) => r.mom }[sort];
-  const rows = page.rows.slice().sort((a, b) => (key ? (key(b) ?? -1e9) - (key(a) ?? -1e9) : a.name.localeCompare(b.name, "fr")));
-  rows.forEach((r) => {
-    const card = page.grid.querySelector(`[data-code="${r.code}"]`);
-    if (!card) return;
-    const f = page.filter;
-    const show = (f === "all" || (f === "trend" && r.trend) || (f === "signal" && r.signal)
-      || (f === "held" && r.positions.length) || (f === "binance" && r.binance))
-      && (!q || r.name.toLowerCase().includes(q) || short(r).toLowerCase().includes(q) || String(r.symbol).toLowerCase().includes(q));
-    card.hidden = !show;
-    page.grid.append(card);
-  });
+function drawKpis(box, s) {
+  tell(box, "followed", String(s.followed), `${s.usable} achetables`);
+  tell(box, "rising", String(s.rising), `${s.falling} en baisse`, s.rising > s.falling ? "up" : "");
+  tell(box, "signals", String(s.signals.length), s.signals.length ? names(s.signals) : "aucun aujourd'hui", s.signals.length ? "up" : "");
+  tell(box, "near", String(s.near_count), s.near_count ? names(s.near) : "à moins de 3 % : aucune");
+  const p = s.pocket;
+  tell(box, "pocket", !s.on ? "Fermée" : p ? fusd(p.equity) : "—", !s.on ? "à ouvrir dans Vos sections" : p ? `${fpct(p.return_pct)} · positions : ${p.positions}` : "s'ouvre à la prochaine lecture", p && s.on ? tone(p.return_pct) : "");
+  tell(box, "least", s.least == null ? "—" : money(s.least), s.entry == null ? "pour la moins exigeante" : `${money(s.entry)} dans votre choix`);
 }
 
-// Ce que la règle du bot dit du marché, en une phrase.
-function reading(r) {
-  if (r.close == null) return "Historique illisible.";
-  if (r.sma == null) return "Coté depuis peu : la règle attend 150 séances pour sa moyenne et 250 pour acheter.";
-  if (r.signal) return `Au-dessus de son plus haut de 30 séances, momentum positif : la règle achèterait aujourd'hui (stop initial ${fpx(r.stop)}).`;
-  if (!r.trend) return r.gap_pct == null ? "Historique trop court pour la moyenne de 150 séances." : `Sous sa moyenne de 150 séances (${fpct(r.gap_pct)}) : la règle n'achète pas.`;
-  return r.breakout ? `Tendance haussière ; achat si le cours dépasse ${fpx(r.breakout)} (${fpct((r.breakout / r.close - 1) * 100)}).` : "Tendance haussière.";
+// ---------- Une page ----------
+function build({ id, tab, name, icon: sign }) {
+  const [what, know, placeholder] = TOLD[id], sec = $("#page-" + tab) || el("section", "page");
+  sec.id = "page-" + tab;
+  sec.classList.add("market-page");
+  sec.dataset.title = name;
+  const head = el("div", "card market-head"), top = el("div", "card-head"), title = el("h2", "with-icon"), figures = kpis(KPIS);
+  title.append(icon(sign), el("span", "", name));
+  top.append(title, el("span", "sub market-sub"));
+  head.append(top, el("p", "hint", what), el("p", "sub market-know", know), figures);
+  const list = browser({ name: tab, label: `Rechercher : ${name}`, placeholder, view: "cards" });
+  sec.prepend(head, list.root);
+  if (!sec.isConnected) $("#pages").append(sec);
+  return { id, sec, figures, list };
 }
-
-function makeCard(page, r, k) {
-  const card = el("article", "card asset market");
-  card.dataset.code = r.code;
-  card.style.animationDelay = (k * 25) + "ms";
-  card.tabIndex = 0;
-  card.setAttribute("role", "button");
-  card.setAttribute("aria-label", `${r.name} : ouvrir le graphique`);
-  const top = el("div", "row");
-  top.append(el("span", "tk", short(r)), el("span", "chg"));
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "spark");
-  svg.setAttribute("viewBox", "0 0 200 42");
-  svg.setAttribute("preserveAspectRatio", "none");
-  const bottom = el("div", "row");
-  bottom.append(el("span", "tags"), el("span", "sub vol"));
-  card.append(top, el("span", "name", r.name), el("span", "px"), svg, el("p", "why"), bottom);
-  const open = () => openDetail({ kind: "market", code: r.code, title: r.name, label: short(r) });
-  card.addEventListener("click", open);
-  card.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
-  page.grid.append(card);
-  return card;
-}
-
 async function render(page) {
-  const d = await api(`/api/markets?class=${page.cls.tab}&window=${win}`);
-  page.rows = d.rows;
-  const known = new Set(d.rows.map((r) => r.code));
-  $$(".asset", page.grid).forEach((c) => { if (!known.has(c.dataset.code)) c.remove(); });
-  d.rows.forEach((r, k) => {
-    const card = page.grid.querySelector(`[data-code="${r.code}"]`) || makeCard(page, r, k);
-    card.querySelector(".px").textContent = fpx(r.close);
-    const ch = change(r), chg = card.querySelector(".chg");
-    chg.textContent = ch == null ? "–" : `${ch >= 0 ? "▲" : "▼"} ${fpct(ch)}`;
-    chg.className = "chg " + ((ch || 0) >= 0 ? "up" : "down");
-    chg.title = `Variation sur ${WINDOWS.find((w) => w[0] === win)[1]}`;
-    const svg = card.querySelector(".spark");
-    if (svg.dataset.win !== win) {
-      delete svg.dataset.drawn;                    // nouvelle durée : la courbe se retrace
-      svg.classList.remove("reveal");
-      void svg.getBoundingClientRect();
-      svg.dataset.win = win;
-    }
-    fillSpark(svg, r.spark || []);
-    card.querySelector(".tags").replaceChildren(...[
-      el("span", "tag " + (r.trend ? "up" : "down"), r.trend ? "Tendance haussière" : "Tendance baissière"),
-      r.signal && el("span", "tag watch", "Signal d'achat"),
-      r.positions.length && el("span", "tag held", "En portefeuille fictif"),
-      r.binance && el("span", "tag muted", `Sur Binance : ${token(r)}`)].filter(Boolean));
-    card.querySelector(".why").textContent = reading(r);
-    card.querySelector(".vol").textContent = r.date ? `Séance du ${fdate(r.date)}` : "";
-  });
-  if (!d.rows.length) {
-    const empty = page.grid.querySelector(".market-empty") || el("p", "card market-empty", "");
-    empty.textContent = d.error ? `Lecture ratée : ${d.error} (nouvel essai dans 6 h).` : "Pas encore lus : première lecture avec le noyau de savoir (une fois par jour).";
-    page.grid.replaceChildren(empty);
-  } else $$(".market-empty", page.grid).forEach((n) => n.remove());
-  const count = (fn) => d.rows.filter(fn).length;
-  const kpi = { count: d.rows.length, trend: count((r) => r.trend), signal: count((r) => r.signal), held: count((r) => r.positions.length) };
-  $$("[data-kpi]", page.sec).forEach((box) => { box.querySelector("strong").textContent = String(kpi[box.dataset.kpi]); });
-  const last = d.rows.map((r) => r.date).filter(Boolean).sort().pop();
-  $(".market-sub", page.sec).textContent = (last ? `séance du ${fdate(last)}` : "pas encore lus")
-    + (d.fetched_at ? ` · lus le ${fdate(d.fetched_at)}` : "") + (d.missing.length ? ` · illisibles : ${d.missing.join(", ")}` : "");
-  arrange(page);
+  const d = await readValues(page.id), s = d.sections.find((x) => x.id === page.id);
+  drawKpis(page.figures, s);
+  $(".market-sub", page.sec).textContent = s.day ? `clôtures du ${fdate(s.day)}` : "pas encore lues";
+  page.list.update(d.rows, d.error ? `Lecture ratée : ${d.error}.` : UNREAD);
   if (d.error && d.rows.length) toast(`Marchés : dernière lecture ratée (${d.error}), derniers cours gardés.`, "err");
 }
 
-CLASSES.forEach(buildPage);
+SECTIONS.forEach((section) => {
+  const page = build(section);
+  if (section.id !== "crypto") { register(section.tab, () => render(page), 60); return; }
+  // Cryptos : toutes, ou celles que le bot achète pour de vrai (un essai aujourd'hui).
+  const bot = $("#bot-cryptos"), views = segGroup("Voir", [["all", "Toutes les cryptos"], ["bot", "Celles du bot"]], "cview", prefs.get("cryptos:view", "all"));
+  const line = el("div", "toolbar crypto-views"), chosen = () => prefs.get("cryptos:view", "all") === "bot";
+  const turn = () => {
+    bot.hidden = !chosen();
+    page.list.root.hidden = chosen();
+    $$("button", views).forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.cview === "bot") === chosen())));
+  };
+  const both = () => Promise.all([render(page), chosen() ? renderAssets() : null]);
+  $$("button", views).forEach((b) => b.addEventListener("click", () => {
+    prefs.set("cryptos:view", b.dataset.cview);
+    turn();
+    withLoader(`Cryptos : ${b.textContent}…`, both);
+  }));
+  line.append(views);
+  page.list.root.before(line);
+  turn();
+  register(section.tab, both, 15);
+});

@@ -1,13 +1,17 @@
 // Panneau TrendGuard : fenêtre de détail d'un graphique. Une crypto :
-// graphique d'analyse (analyse.js) ; le capital, le régime et un marché hors
-// cryptos : leur courbe et un panneau. Période et zoom (zoom.js) : la période choisie glisse avec
-// le temps ; pour une crypto, l'unité de temps suit la période. Réglages
-// gardés d'une ouverture à l'autre.
+// graphique d'analyse (analyse.js) ; le capital, le régime et une autre
+// valeur : leur courbe et un panneau. À droite, la même fiche pour toute valeur
+// (règle du bot, où l'acheter, somme minimale, votre portefeuille fictif).
+// Période et zoom (zoom.js) : la période choisie glisse avec le temps ; pour
+// une crypto, l'unité de temps suit la période. Réglages gardés d'une ouverture
+// à l'autre.
 
 import { $, $$, api, el, fdate, fpct, fpx, fR, fusd, nf, prefs, toast, up, withLoader } from "./core.js";
 import { buyMarkersOn, candleData, COLORS, legend, uniq } from "./charts.js";
 import { AssetChart, DEFAULT_IDS, EquityChart, MAX_COLORS, MAX_PANES, PRESETS, RegimeChart, renderIndicatorMenu, technicalReading } from "./analyse.js";
 import { S } from "./etat.js";
+import { money } from "./somme.js";
+import { isCrypto, isRegional, missing, precise, RULE, short, tone, why } from "./valeurs.js";
 import { daysFor, intervalFor, IV_NAME, labelOf, limitFor, TimeZoom } from "./zoom.js";
 
 // Une crypto : graphique d'analyse (js/analyse.js : prix, indicateurs,
@@ -223,6 +227,13 @@ export function openDetail(spec) {
   withLoader("Chargement du graphique…", loadDetail, "detail-loader");
   D.timer = setInterval(loadDetail, spec.kind === "market" ? 300000 : 10000);   // un marché : une clôture par jour
 }
+// La fenêtre d'une valeur, quelle que soit sa section. Une action de la BRVM
+// n'a pas encore d'historique à dessiner : sa page la montre.
+export function openValue(r) {
+  if (isRegional(r)) { location.hash = "#brvm"; return; }
+  openDetail(isCrypto(r) ? { kind: "asset", asset: r.code }
+    : { kind: "market", code: r.code, title: [short(r), precise(r)].filter(Boolean).join(" · "), label: short(r) });
+}
 export function restyleDetail() {
   if (!D || !D.view) return;
   D.view.destroy();
@@ -235,6 +246,21 @@ export function restyleDetail() {
 function stats(rows) {
   $("#detail-stats").replaceChildren(...rows.flatMap(([k, v, cls]) => (k == null ? [el("dd", "wide", v)]
     : [el("dt", "", k), el("dd", cls || "", v)])));
+}
+// La fiche commune à toutes les valeurs (/api/values, avec « où » et « pourquoi »).
+function sheet(v) {
+  if (!v) return [];
+  const left = missing(v), colors = { up: "up", down: "down", warn: "warn" }, held = v.position;
+  const away = (x) => fpct(x, 1).replace(" %", "\u00a0%"), rows = [      // jamais « % » seul à la ligne
+    ["Règle du bot", RULE[v.buying][1], colors[RULE[v.buying][0]] || ""], [null, why(v)]];
+  if (v.level) rows.push(["Cours à dépasser", `${fpx(v.level)} (${away(left)})`]);
+  if (v.stop) rows.push(["Stop d'un achat du jour", `${fpx(v.stop)} (${away(-v.stop_pct)})`]);
+  if (v.fees_pct != null) rows.push(["Frais, en part du risque", `${nf(0).format(v.fees_pct)} %`]);
+  rows.push(["Somme minimale", v.need == null ? "–" : money(v.need)], ["Où l'acheter", v.where || "hors de portée"]);
+  if (v.why) rows.push([null, `Suivie seulement : ${v.why}.`]);
+  rows.push(["Dans votre choix de sections", v.mine && v.need != null ? "oui" : "non"], ["Position fictive", held ? fpct(held.pnl_pct) : "aucune", held ? tone(held.pnl_pct) : ""]);
+  if (held) rows.push([null, `Achat fictif le ${fdate(held.since)} à ${fpx(held.entry)}, stop à ${fpx(held.stop)}, ${nf(1).format(held.weight_pct)} % du capital.`]);
+  return rows;
 }
 async function loadDetail() {
   if (!D || !D.view) return;
@@ -255,12 +281,12 @@ async function loadDetail() {
         rows.push(["Prix d'achat", fpx(p.entry)], ["Stop de clôture", fpx(p.stop)], ["Stop catastrophe", fpx(p.disaster)],
           ["Résultat", fpct(px ? (px / p.entry - 1) * 100 : null), px >= p.entry ? "up" : "down"],
           ["En R (≈)", fR(px && p.risk ? (px - p.entry) * p.qty / p.risk : null)], ["Achat le", fdate(p.entry_date)]);
-      } else rows.push(["Position", "aucune"]);
+      } else rows.push(["Position du bot", "aucune"]);
       const buys = d.markers.filter((m) => m.type === "buy");
       rows.push(["Achats du bot visibles", String(buys.length)]);
       if (buys.length) rows.push(["Dernier achat", `${fdate(buys[buys.length - 1].date)} à ${fpx(buys[buys.length - 1].price)}`]);
       if (d.stale) rows.push(["Données", "en retard (réseau)", "warn"]);
-      stats(rows);
+      stats([...rows, ...sheet(d.value)]);
       renderTech();
       if (!indMenu.hidden) renderMenu();
     } else if (spec.kind === "equity") {
@@ -279,33 +305,17 @@ async function loadDetail() {
     } else if (spec.kind === "market") {
       const m = await api(`/api/market?code=${encodeURIComponent(spec.code)}`);
       if (!D || D.view !== view) return;
-      const r = m.detail, pos = (r.positions || [])[0], ch = r.changes || {};
+      const r = m.detail, pos = m.value && m.value.position, ch = r.changes || {};
       view.update({ points: m.points, sma: m.sma, markers: [], position: pos ? { entry: pos.entry, stop: pos.stop } : null });
       const dir = (v) => (v == null ? "" : v >= 0 ? "up" : "down");
       // Valeurs courtes à droite ; une phrase longue passe sous son libellé (« wide »).
-      const rows = [["Cours", fpx(r.close)], ["Séance", fdate(r.date)],
+      stats([["Cours", `${fpx(r.close)}${m.value ? " " + m.value.unit : ""}`], ["Séance", fdate(r.date)],
         ["Sur 1 mois", fpct(ch["1m"]), dir(ch["1m"])], ["Sur 3 mois", fpct(ch["3m"]), dir(ch["3m"])], ["Sur 1 an", fpct(ch["1y"]), dir(ch["1y"])],
         ["Plus haut sur un an", fpx(r.high_1y)], ["Plus bas sur un an", fpx(r.low_1y)],
         [`Moyenne ${m.sma} séances`, fpx(r.sma)], ["Écart à la moyenne", fpct(r.gap_pct), r.trend ? "up" : "down"],
-        ["Tendance", r.trend ? "haussière" : "baissière", r.trend ? "up" : "down"],
-        [`Cassure (${m.breakout_n} séances)`, r.breakout == null ? "–" : fpx(r.breakout)],
-        ["Cours face à la cassure", fpct(r.breakout_gap_pct), dir(r.breakout_gap_pct)],
         ["Momentum 90 séances", r.mom == null ? "–" : `${nf(2).format(r.mom)} · ${r.mom > 0 ? "favorable" : "défavorable"}`, r.mom == null ? "" : r.mom > 0 ? "up" : "down"],
         ["Volatilité", r.vol_pct == null ? "–" : `${nf(2).format(r.vol_pct)} % / séance`],
-        ["Stop d'un achat du jour", r.stop == null ? "–" : `${fpx(r.stop)} (${fpct((r.stop / r.close - 1) * 100)})`],
-        ["Signal de la règle", r.signal ? "achat possible" : "aucun", r.signal ? "up" : ""],
-        [null, r.signal ? "Au-dessus de son plus haut des 30 séances, momentum positif, tendance haussière : la règle achèterait aujourd'hui (argent fictif)."
-          : r.trend ? "Tendance haussière : la règle achètera si le cours dépasse son plus haut des 30 séances précédentes."
-            : "Sous sa moyenne de 150 séances : la règle n'achète pas."]];
-      (r.positions || []).forEach((p) => rows.push(["Position fictive", fpct(p.pnl_pct), dir(p.pnl_pct)],
-        [null, `${p.book} : achat à ${fpx(p.entry)}, stop à ${fpx(p.stop)}.`]));
-      rows.push(["Portefeuille fictif", (r.books || []).length ? "suivi" : "aucun"],
-        [null, (r.books || []).length ? `${r.books.join(" et ")} : la règle y joue ce marché en argent fictif.`
-          : "Suivi pour information seulement : il n'entre dans aucun portefeuille fictif (études docs/MULTI_ACTIFS.md et docs/MARCHES_AJOUTES.md)."],
-        ["Où le trader", r.binance ? "Binance (fictif)" : "courtier requis"],
-        [null, r.binance ? `${r.binance} : suivi en argent fictif, aucun ordre réel.` : "Aucun ordre réel sur ce marché : il faudrait un courtier."],
-        ["Source", `Yahoo Finance (${r.symbol})`]);
-      stats(rows);
+        ...sheet(m.value), ["Source", `Yahoo Finance (${r.symbol})`]]);
     } else {
       const reg = await api("/api/regime");
       if (!D || D.view !== view) return;

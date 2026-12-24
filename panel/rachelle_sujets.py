@@ -40,6 +40,7 @@ NEEDS: Dict[str, Tuple[str, ...]] = {
 GENERAL = frozenset({"asset", "universe", "crypto_market", "finance", "bourses", "analyse", "regle", "trend", "breakout",
                      "atr", "volume"})
 
+NEWS = ("actualite", "actualites", "nouvelles", "news", "headlines")
 OPINION = ("prix", "cours", "vaut", "valeur", "penses", "pensez", "pense", "avis", "analyse", "analyser",
            "opinion", "tendance", "fiche", "infos", "point sur", "parle moi", "parlez moi", "price", "worth",
            "think", "analysis", "outlook")
@@ -114,6 +115,8 @@ def match(message: str, lang: str = "fr", ctx: Optional[Dict[str, Any]] = None) 
         scores["asset"] += 1 if "alerts" in other or (other and not opinion) else 4 + (5 if opinion else 0)
     if others:
         _weigh_values(others, opinion, commodity, scores)
+    if (named or others or sections_texte.sections_in(message)) and any(f" {w} " in text for w in NEWS):
+        scores["news"] = 1 + max(scores.values())     # « actualités de Toyota », « nouvelles de l'or »
     order = {tid: i for i, (tid, *_rest) in enumerate(TOPICS)}
     ranked = sorted(((s, -order[t], t) for t, s in scores.items() if s), reverse=True)
     return [(s, tid) for s, _o, tid in ranked]

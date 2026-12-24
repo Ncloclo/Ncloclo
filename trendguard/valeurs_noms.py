@@ -49,12 +49,12 @@ _MORE_CRYPTOS: Dict[str, Tuple[str, ...]] = {
     "render": ("render token",), "1000sats": ("sats ordinals",), "psg": ("paris saint germain",), "bar": ("fc barcelona",)}
 # Les autres marchés, tels qu'on les dit en français et en anglais.
 SPOKEN: Dict[str, Tuple[str, ...]] = {
-    "eurusd": ("euro", "euro dollar"), "gbpusd": ("livre", "livre sterling", "pound", "pound sterling"),
+    "eurusd": ("euro", "euro dollar"), "gbpusd": ("livre", "livre sterling", "pound", "pound sterling", "sterling"),
     "usdjpy": ("yen", "yen japonais", "japanese yen"), "usdchf": ("franc suisse", "swiss franc"),
-    "audusd": ("dollar australien", "australian dollar"), "usdcad": ("dollar canadien", "canadian dollar"),
+    "audusd": ("dollar australien", "australian dollar"), "usdcad": ("dollar canadien", "canadian dollar", "huard", "loonie"),
     "nzdusd": ("dollar neo zelandais", "new zealand dollar"),
-    "dxy": ("dollar", "dollar americain", "dollar index", "us dollar", "indice dollar"),
-    "fx_xof": ("franc cfa", "cfa", "fcfa", "cfa franc"), "fx_cny": ("yuan", "renminbi"),
+    "dxy": ("dollar", "dollar americain", "dollar index", "us dollar", "indice dollar", "billet vert", "greenback"),
+    "fx_xof": ("franc cfa", "cfa", "fcfa", "cfa franc"), "fx_cny": ("yuan", "renminbi"), "fx_inr": ("roupie", "rupee"),
     "sp500": ("sp500", "sp 500", "s p"), "nasdaq100": ("nasdaq",), "cac40": ("cac", "cac40"), "dow": ("dow",),
     "ftse": ("ftse",), "nikkei": ("nikkei",), "stoxx50": ("eurostoxx 50", "eurostoxx", "stoxx 50"),
     "stoxx600": ("stoxx 600",), "russell2000": ("russell",), "nifty": ("nifty",), "ibex": ("ibex",),
@@ -99,6 +99,21 @@ ENGLISH: Dict[str, str] = dict(x.split(":", 1) for x in (
     "|monde:MSCI World fund (ACWI)|emergents:MSCI Emerging Markets fund (EEM)|puces:Chip makers fund (SMH)"
     "|logiciels:US software fund (IGV)|memoires:Computer memory fund (DRAM)|ia:AI and technology fund (ARTY)"
     "|chinetech:Chinese technology fund (KSTR)|bresilpetites:Brazil small caps fund (EWZS)|gr_athex:Athens general index (Greece)"
+    "|sp500:S&P 500 (United States)|nasdaq100:Nasdaq 100 (United States)|dow:Dow Jones (United States)"
+    "|russell2000:Russell 2000 (United States)|nasdaqcomp:Nasdaq Composite (United States)|cac40:CAC 40 (France)|dax:DAX (Germany)"
+    "|nikkei:Nikkei 225 (Japan)|ftse:FTSE 100 (United Kingdom)|ftsemib:FTSE MIB (Italy)|ibex:IBEX 35 (Spain)"
+    "|shanghai:Shanghai Composite (China)|hangseng:Hang Seng (Hong Kong)|hscei:Hang Seng China Enterprises (Hong Kong)"
+    "|nifty:Nifty 50 (India)|bovespa:Bovespa (Brazil)|stoxx600:Stoxx Europe 600 (Europe)|euronext100:Euronext 100 (Europe)"
+    "|at_atx:ATX (Austria)|be_bel20:BEL 20 (Belgium)|dk_omxc25:OMX Copenhagen 25 (Denmark)|fi_omxh25:OMX Helsinki 25 (Finland)"
+    "|ie_iseq:ISEQ (Ireland)|il_ta35:TA-35 (Israel)|nl_aex:AEX (Netherlands)|no_obx:OBX (Norway)|se_omxs30:OMX Stockholm 30 (Sweden)"
+    "|ch_smi:SMI (Switzerland)|au_asx200:S&P/ASX 200 (Australia)|nz_nzx50:S&P/NZX 50 (New Zealand)|sg_sti:STI (Singapore)"
+    "|cl_ech:MSCI Chile fund (ECH)|co_colcap:COLCAP fund (Colombia)|mx_ipc:IPC (Mexico)|pe_epu:MSCI Peru fund (EPU)"
+    "|kw_kwt:MSCI Kuwait fund (KWT)|pl_epol:MSCI Poland fund (EPOL)|qa_qat:MSCI Qatar fund (QAT)|sa_ksa:MSCI Saudi Arabia fund (KSA)"
+    "|za_jse:FTSE/JSE All Share (South Africa)|tr_bist100:BIST 100 (Turkey)|ae_uae:MSCI United Arab Emirates fund (UAE)"
+    "|id_jci:Jakarta Composite (Indonesia)|kr_kospi:KOSPI (South Korea)|my_klci:FTSE Bursa Malaysia KLCI (Malaysia)"
+    "|ph_ephe:MSCI Philippines fund (EPHE)|tw_taiex:TAIEX (Taiwan)|th_thd:MSCI Thailand fund (THD)|ee_omxt:OMX Tallinn (Estonia)"
+    "|lv_omxr:OMX Riga (Latvia)|lt_omxv:OMX Vilnius (Lithuania)|vn_vn30:VN30 fund (Vietnam)|ar_argt:MSCI Argentina fund (ARGT)"
+    "|us_nya:NYSE Composite (United States)|cn_szse:SZSE Component (China, Shenzhen)|in_sensex:Sensex (India)"
     ).split("|"))
 _CURRENCY = dict(x.split(":") for x in (
     "DKK:Danish krone|ILS:Israeli shekel|NOK:Norwegian krone|SEK:Swedish krona|HKD:Hong Kong dollar|SGD:Singapore dollar"
@@ -115,13 +130,35 @@ _CURRENCY = dict(x.split(":") for x in (
     "|PYG:Paraguayan guarani|BOB:Bolivian boliviano|CRC:Costa Rican colon|DOP:Dominican peso|GTQ:Guatemalan quetzal"
     ).split("|"))
 ENGLISH.update({f"fx_{c.lower()}": f"USD/{c} ({name})" for c, name in _CURRENCY.items()})
+# Les monnaies des grandes paires, en toutes lettres : (français, anglais).
+_MONEY = {"EUR": ("euro", "euro"), "GBP": ("livre sterling", "pound sterling"), "JPY": ("yen", "Japanese yen"),
+          "CHF": ("franc suisse", "Swiss franc"), "AUD": ("dollar australien", "Australian dollar"),
+          "CAD": ("dollar canadien", "Canadian dollar"), "NZD": ("dollar néo-zélandais", "New Zealand dollar")}
+_PAIRS = ("eurusd gbpusd usdjpy usdchf audusd usdcad nzdusd eurgbp eurjpy eurchf eurcad euraud eurnzd eursek eurnok eurpln eurtry "
+          "gbpjpy gbpchf gbpaud gbpcad audjpy audcad audnzd cadjpy chfjpy nzdjpy").split()
+
+
+def _in_words(pair: str) -> Tuple[str, str]:
+    """« eurusd » → « euro » ; « eurgbp » → « euro contre livre sterling »."""
+    sides = [_MONEY.get(c) or (me.CURRENCY_NAME[c], _CURRENCY[c]) for c in (pair[:3].upper(), pair[3:].upper()) if c != "USD"]
+    return " contre ".join(s[0] for s in sides), " against ".join(s[1] for s in sides)
+
+
+ENGLISH.update({p: f"{p[:3]}/{p[3:]}".upper() + f" ({_in_words(p)[1]})" for p in _PAIRS})
+# Ce qui précise un nom français que ses seules lettres ne disent pas : « EUR/USD (euro) », « CAC 40 (France) ».
+PRECISE: Dict[str, str] = {
+    **{p: _in_words(p)[0] for p in _PAIRS},
+    **dict.fromkeys(("sp500", "nasdaq100", "dow", "russell2000", "nasdaqcomp"), "États-Unis"),
+    "cac40": "France", "dax": "Allemagne", "nikkei": "Japon", "ftse": "Royaume-Uni", "ftsemib": "Italie", "ibex": "Espagne",
+    "shanghai": "Chine", "hangseng": "Hong Kong", "hscei": "Hong Kong", "nifty": "Inde", "bovespa": "Brésil",
+    "stoxx600": "Europe", "euronext100": "Europe"}
 
 # Noms qui sont aussi des mots courants : annoncés, ou avec leur majuscule au milieu d'une phrase.
 _EVERYDAY = frozenset(a_plat(w) for w in (
     "3m|affirm|alphabet|amp|argent|arm|auction|band|beam|big time|block|blur|booking|boundless|carrefour|circle|civic|coca"
     "|coherent|compound|cosmos|curve|cyber|dash|dogs|dollar|dow|dusk|espresso|essence|flow|flux|four|gala|gram|gravity"
     "|harmony|hive|holo|iota|iq|joe|jupiter|just|kite|linea|lista|livre|lucid|mais|mantra|mega|memecoin|meta|midnight|mina"
-    "|mira|momentum|movement|nano|neo|night|ontology|opinion|optimism|or|oracle|orange|orca|pepe|pixels|plasma|plume|portal"
+    "|mira|momentum|movement|nano|near|neo|night|numeraire|ontology|opinion|optimism|or|oracle|orange|orca|pepe|pixels|plasma|plume|portal"
     "|predict|pound|quant|re|render|ronin|russell|s p|safran|saga|scroll|sentient|shell|sign|sky|sonic|space and time|spark"
     "|stacks|strategy|succinct|sun|super|sushi|synapse|take two|target|tensor|terra|test|the graph|the sandbox|threshold"
     "|total|treasure|treehouse|turbo|turtle|tutorial|ups|usual|vale|venus|verge|walrus|wax|woo|wormhole|zoom|dex|cow|won"
@@ -133,7 +170,14 @@ _NOT_SYMBOLS = frozenset((
     "act adx ai all an and app api as at auto bank be bot by cat city cost crm de dis do el en enso era et eu fil form ftt g gas "
     "gmt go good gps hd hit home hot ia id if il in ipc is it la le les lite long low ma me mega meme met mo ms my net new no "
     "not now of ok on one op open or og os ou pc people pm re red sc sent shop short so spot stop super team test the to tu tv "
-    "uk un up us ue vix we wen win yes").split())
+    "uae uk un up us ue vix we wen win yes ksa qat").split())
+# Des expressions où le mot n'est pas la valeur : la loi « GENIUS Act », un « meme coin » quelconque.
+_EXPRESSIONS = frozenset(("genius act", "euro zone", "euro area", *(
+    f"meme {w}" for w in ("coin", "coins", "token", "tokens", "crypto", "cryptos"))))
+_THE = frozenset("le du au the".split())             # « le dollar recule » : la monnaie ; « 90 dollars » : un prix
+_QUOTED = frozenset(("dow", "dow jones"))           # aussi une agence de presse : « polled by Dow Jones »
+_QUOTES = frozenset("by par to told from selon".split())
+_NUMBERS = frozenset(("four",))                      # « Four crypto insiders » : un nombre, pas la crypto Four
 _SAFE_LOWER = frozenset((                            # symboles que l'on écrit souvent en minuscules
     "eth ada icp aave avax tao shib doge hbar arb nvda aapl msft amzn googl tsla axs egld gala imx fet inj").split())
 # Ce qui annonce une valeur, et les petits mots permis entre les deux.
@@ -146,7 +190,7 @@ _SMALL = frozenset("de du des d l la le les un une sur the of a an for on in".sp
 _AFTER = frozenset("monte montent baisse baissent grimpe chute progresse recule vaut cote rises falls rising falling".split())
 _STOCK = frozenset("action actions titre titres stock stocks share shares".split())
 _COIN = frozenset("crypto cryptos jeton jetons token tokens coin".split())
-_KIND = frozenset("action titre stock share crypto jeton token coin".split())      # « orange action », « home crypto »
+_KIND = frozenset("action titre stock share shares crypto jeton token coin".split())      # « orange action », « home crypto »
 
 
 class Word(NamedTuple):
@@ -253,13 +297,22 @@ def _index(table: Tuple[Tuple[str, str, str, str, str, str], ...]) -> Dict[str, 
 def _announced(words: Sequence[Word], i: int) -> FrozenSet[str]:
     """Les mots qui annoncent une valeur juste avant la place `i`, petits mots
     sautés, ou son genre juste après (« home crypto »)."""
-    said: Set[str] = {w.flat for w in words[i + 1:i + 2] if w.flat in _KIND}
+    after = words[i + 1].flat if i + 1 < len(words) else ""
+    common = words[i].flat in _NUMBERS or f"{words[i].flat} {after}" in _EXPRESSIONS
+    said: Set[str] = {after} if after in _KIND and not common else set()
     for w in reversed(words[max(0, i - 5):i]):
         if w.flat in _ANNOUNCES:
             said.add(w.flat)
         elif w.flat not in _SMALL:
             break
     return frozenset(said)
+
+
+def _titled(words: Sequence[Word]) -> bool:
+    """Un titre de presse à l'anglaise (« Bitcoin Trades Near $47K ») : chaque
+    mot y porte une majuscule, elle ne prouve donc rien."""
+    long = [w for w in words if len(w.flat) > 3 and w.flat.isalpha()]
+    return len(long) > 4 and sum(w.raw[:1].isupper() for w in long) > 0.7 * len(long)
 
 
 def _counts(alias: Alias, words: Sequence[Word], i: int, loud: bool, section: Mapping[str, str], listed: bool) -> bool:
@@ -273,29 +326,35 @@ def _counts(alias: Alias, words: Sequence[Word], i: int, loud: bool, section: Ma
         return w.flat not in _SMALL
     if all(section[k] == "forex" for k in alias.keys) and (before.isdigit() or before in ("en", "in", "mille", "million", "millions")):
         return False                                 # « 50 000 FCFA », « le prix de l'or en dollar »
-    said = _announced(words, i)
+    said, after = _announced(words, i), words[i + n].flat if i + n < len(words) else ""
+    if not said and f"{w.flat} {after}" in _EXPRESSIONS:
+        return False
     if alias.symbol:
         if w.flat in _SMALL:                         # « prix de Toyota » n'est pas John Deere (DE)
             return bool(said) and w.raw.isupper() and not loud
         if len(w.flat) < 2:
             return bool(said & (_STOCK | _COIN)) and w.raw.isupper()
+        shown = w.raw.isupper() and any(c.isalpha() for c in w.raw) and not loud
+        if w.flat in _NOT_SYMBOLS:                   # « Dollar Index at 106 » : pas la crypto AT ; « cours de at » : si
+            return bool(said) and (shown or len(words) < 5)
         if said or w.flat in _SAFE_LOWER:
             return True
-        if w.flat in _NOT_SYMBOLS:
-            return False
-        shown = w.raw.isupper() and any(c.isalpha() for c in w.raw) and not loud
         return shown or (len(w.flat) > 2 and not re.search(r"[aeiouy0-9]", w.flat))
     name = " ".join(alias.words)
-    if name == "or":
-        return before in ("cours", "prix", "valeur", "tendance", "l", "acheter")
+    if name == "or":                                 # « L'or recule », « Or : la baisse continue »
+        return before in ("cours", "prix", "valeur", "tendance", "l", "acheter") or (
+            w.raw == "Or" and w.first and i + 1 < len(words) and words[i + 1].first)
+    if name == "euro" and before == "zone":
+        return False
     if name == "mais" and "ï" in w.raw.lower():
         return True
     if name in _ANNOUNCED:
         return bool(said)
-    if name not in _EVERYDAY:
+    if name in _QUOTED and before in _QUOTES:
+        return False
+    if name not in _EVERYDAY or (name == "dollar" and before in _THE):
         return True
-    after = words[i + n].flat if i + n < len(words) else ""
-    return bool(said) or after in _AFTER or (w.raw[:1].isupper() and not w.first and not loud and name != "mais")
+    return bool(said) or after in _AFTER or (w.raw[:1].isupper() and not w.first and not loud and name != "mais" and not _titled(words))
 
 
 def _matches(alias: Alias, words: Sequence[Word], i: int) -> bool:
@@ -336,6 +395,8 @@ def article(r: Mapping[str, Any]) -> Tuple[str, str]:
     if section == "bonds":
         return "Obligation (finance)", "Bond (finance)"
     if section == "forex":
+        if code in _PAIRS and code not in _PAGES:            # deux monnaies face à face : aucune page à elles
+            return "Marché des changes", "Currency pair"
         return _PAGES.get(code) or (full.partition(" (")[2].rstrip(")") or full, english.partition(" (")[2].rstrip(")") or english)
     kind = {acces.CRYPTO: ("cryptomonnaie", "cryptocurrency"), "stocks": ("entreprise", "company"),
             "commodities": ("matière première", "commodity"), "indices": ("indice boursier", "stock index")}[section]

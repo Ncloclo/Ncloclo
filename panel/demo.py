@@ -486,6 +486,9 @@ class DemoData:
         kept = {**{a + acces.QUOTE: s for a, s in DemoData._cryptos.items()}, **dict(self._multi_close().items())}
         return sparks_view(keys, window, lambda key: kept.get(key, pd.Series(dtype=float)))
 
+    def rows(self) -> List[Dict[str, Any]]:
+        return self._everything()["rows"]
+
     def overview(self) -> Dict[str, Any]:
         return brief(self._everything())
 
@@ -563,7 +566,7 @@ class DemoData:
                             brvm_cache="")
 
     def market_info(self, code: str, days: int = 0) -> Dict[str, Any]:
-        return dict(market_view(code, self._multi_close(), days), value=self.value(code))
+        return market_view(code, self._multi_close(), days, self.value(code))
 
     def levier(self) -> Dict[str, Any]:
         """Étude du levier d'exemple (même forme que BotData.levier), jugée par
@@ -679,17 +682,19 @@ DEMO_NEWS = (
     ("crypto", "en", "Cointelegraph", "Chainlink expands its oracle network to three new blockchains", ["link"], []),
     ("crypto", "fr", "Cryptoast", "Un protocole DeFi victime d'un piratage, Aave suspend un marché par précaution",
      ["aave"], ["hack"]),
-    ("finance", "en", "CNBC", "Oil slips as supply worries ease; gold holds near its highs", [], []),
+    ("commodities", "en", "CNBC", "Oil slips as supply worries ease; gold holds near its highs", [], []),
     ("crypto", "en", "Decrypt", "Ethereum layer-2 activity hits a new all-time high", ["eth"], []),
-    ("finance", "fr", "Google Actualités", "Le CAC 40 termine en hausse, porté par le luxe et les banques", [], []),
+    ("indices", "fr", "Google Actualités", "Le CAC 40 termine en hausse, porté par le luxe et les banques", [], []),
+    ("stocks", "fr", "Google Actualités", "Toyota relève ses objectifs de ventes, son action grimpe à Tokyo", [], []),
     ("crypto", "fr", "Journal du Coin", "Litecoin : le nombre d'adresses actives grimpe de 12 % sur un mois", ["ltc"], []),
-    ("finance", "en", "CNBC", "Treasury yields rise after stronger-than-expected jobs data", [], ["macro"]),
+    ("bonds", "en", "CNBC", "Treasury yields rise after stronger-than-expected jobs data", [], ["macro"]),
     ("crypto", "en", "CoinDesk", "Stablecoin supply climbs above a new record as trading volumes recover", [],
      ["stablecoin"]),
     ("crypto", "fr", "Cryptoast", "Polkadot : la feuille de route 2027 dévoilée", ["dot"], []),
-    ("finance", "fr", "Le Monde", "Le dollar recule face à l'euro après les propos de la Fed", [], ["macro"]),
+    ("forex", "fr", "Le Monde", "Le dollar recule face à l'euro après les propos de la Fed", [], ["macro"]),
+    ("stocks", "fr", "Google Actualités", "BRVM : Sonatel et Ecobank portent la séance à Abidjan", [], []),
     ("crypto", "en", "Decrypt", "Stellar partners with a payments firm for cross-border transfers", ["xlm"], []),
-    ("finance", "en", "CNBC", "Tech stocks lead Nasdaq to a fresh record close", [], []),
+    ("indices", "en", "CNBC", "Tech stocks lead Nasdaq to a fresh record close", [], []),
 )
 DEMO_QUOTES = (("sp500", "S&P 500", "", 7743.0, 0.42), ("nasdaq", "Nasdaq", "", 27068.0, 0.81),
                ("dow", "Dow Jones", "", 51828.0, 0.12), ("cac40", "CAC 40", "", 8077.0, -0.35),

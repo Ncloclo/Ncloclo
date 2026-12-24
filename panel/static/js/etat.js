@@ -62,12 +62,21 @@ function renderStatus() {
   $("#auto-sub").textContent = busy ? label : S.state === "restarting" ? "Relance après une erreur" : running ? "Automatisation en marche" : "Démarrer l'automatisation";
   btn.setAttribute("aria-label", running ? "Arrêter l'automatisation du bot" : "Démarrer l'automatisation du bot");
   $("#logout-btn").hidden = !S.password;
-  // Onglet Positions : nombre de positions ouvertes.
+  renderBadge();
+}
+// Onglet Positions : celles de l'essai du bot et celles de vos sections.
+let fictional = 0;
+function renderBadge() {
+  const n = ((S && S.positions) || 0) + fictional;
   $$('[data-badge="pos"]').forEach((badge) => {
-    badge.textContent = String(S.positions || 0);
-    badge.hidden = !S.positions;
-    badge.title = `${S.positions || 0} position${S.positions > 1 ? "s" : ""} ouverte${S.positions > 1 ? "s" : ""}`;
+    badge.textContent = String(n);
+    badge.hidden = !n;
+    badge.title = `${n} position${n > 1 ? "s" : ""} ouverte${n > 1 ? "s" : ""}`;
   });
+}
+export function countFictional(n) {
+  fictional = n;
+  renderBadge();
 }
 function confirmLive() {
   const dlg = $("#confirm");

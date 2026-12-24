@@ -21,6 +21,7 @@
   <symbol id="i-charts" viewBox="0 0 24 24"><path d="M3 3v18h18v-2H5V3zm4 12 4-5 3 3 5-7 1.6 1.2-6.4 9-3-3-2.6 3.3z"/></symbol>
   <symbol id="i-coins" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m1 15.9V19h-2v-1.1a4 4 0 0 1-3-3.4h2a2 2 0 0 0 2 1.5c1.2 0 2-.6 2-1.4 0-.9-.7-1.3-2.3-1.7-2-.5-3.5-1.2-3.5-3 0-1.5 1.2-2.6 2.8-2.9V5h2v1.1a3.6 3.6 0 0 1 2.8 3.2h-2c-.1-.8-.8-1.3-1.8-1.3-1.1 0-1.8.5-1.8 1.2 0 .8.8 1.2 2.4 1.6 2 .5 3.4 1.3 3.4 3.1 0 1.6-1.3 2.7-3 3"/></symbol>
   <symbol id="i-sections" viewBox="0 0 24 24"><path d="M11 2v9H2a9 9 0 0 1 9-9zm2 0a9 9 0 0 1 9 9h-9zM2 13h9v9a9 9 0 0 1-9-9zm11 0h9a9 9 0 0 1-9 9z"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M3 4.5h3.2v3.2H3zm5.4.6H21v2H8.4zM3 10.4h3.2v3.2H3zm5.4.6H21v2H8.4zM3 16.3h3.2v3.2H3zm5.4.6H21v2H8.4z"/></symbol>
   <symbol id="i-pos" viewBox="0 0 24 24"><path d="M4 4h16v4H4zm0 6h16v4H4zm0 6h10v4H4z"/></symbol>
   <symbol id="i-watch" viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7m0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8m0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4"/></symbol>
   <symbol id="i-log" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zm9 1.5V8h3.5zM8 11h8v1.6H8zm0 3.2h8v1.6H8zm0 3.2h5v1.6H8z"/></symbol>
@@ -60,32 +61,34 @@
       <img src="icon.svg" alt="" width="30" height="30">
       <div><strong>TrendGuard</strong><span id="brand-mode">Panneau de contrôle</span></div>
     </div>
-    <!-- Menu rangé par usage, en cinq groupes titrés : le bot (vos sections, ses
-         cryptos et leurs graphiques), la veille et les analyses, les marchés mondiaux (une
-         page par classe d'actifs, puis les pays), les bourses et les courtiers,
-         les réglages et outils (Paiement juste sous Réglages). L'info-bulle
-         d'un onglet dit ce que contient sa page : elle s'écrit sous son titre. -->
+    <!-- Menu rangé par usage, en cinq groupes titrés : le bot (vos sections, toutes
+         les valeurs, vos positions), les six sections au même titre (une page
+         chacune, sur le même modèle), la veille et les analyses, les pays, les
+         bourses et les courtiers, les réglages et outils (Paiement juste sous
+         Réglages). L'info-bulle d'un onglet dit ce que contient sa page : elle
+         s'écrit sous son titre. -->
     <div class="tabs" id="tabs">
       <p class="tab-group" aria-hidden="true">Mon bot</p>
-      <a class="tab" href="#dash" data-tab="dash" title="Capital, régime du marché et décisions du bot"><svg><use href="#i-dash"/></svg><span>Tableau de bord</span></a>
-      <a class="tab" href="#sections" data-tab="sections" title="Cryptos, devises, matières premières, indices, actions, obligations : votre choix, la somme minimale selon le nombre, leur portefeuille fictif"><svg><use href="#i-sections"/></svg><span>Sections</span></a>
-      <a class="tab" href="#positions" data-tab="positions" title="Positions ouvertes, trades clos et analyse du portefeuille"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" id="tab-pos" data-badge="pos" hidden></span></a>
-      <a class="tab" href="#assets" data-tab="assets" title="Les cryptos que le bot trade : courbes, détails, sélection"><svg><use href="#i-coins"/></svg><span>Cryptos</span></a>
-      <a class="tab" href="#charts" data-tab="charts" title="Capital, régime BTC et cryptos en direct : moyennes, RSI, MACD, volume"><svg><use href="#i-charts"/></svg><span>Graphiques</span></a>
+      <a class="tab" href="#dash" data-tab="dash" title="Les six sections au même titre, vos deux portefeuilles et ce que le bot prépare"><svg><use href="#i-dash"/></svg><span>Tableau de bord</span></a>
+      <a class="tab" href="#sections" data-tab="sections" title="Quelles sections ouvrir, combien de valeurs dans chacune, et la somme minimale qu'il faut"><svg><use href="#i-sections"/></svg><span>Vos sections</span></a>
+      <a class="tab" href="#values" data-tab="values" title="Chaque crypto, devise, matière première, indice, action et obligation : cours, tendance, règle du bot, somme minimale"><svg><use href="#i-list"/></svg><span>Toutes les valeurs</span></a>
+      <a class="tab" href="#positions" data-tab="positions" title="Positions et trades de vos sections, puis de l'essai du bot, avec leur analyse"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" id="tab-pos" data-badge="pos" hidden></span></a>
+      <a class="tab" href="#charts" data-tab="charts" title="Vos deux portefeuilles et une grande valeur de chaque section, en courbes et en bougies"><svg><use href="#i-charts"/></svg><span>Graphiques</span></a>
       <a class="tab" href="#log" data-tab="log" title="Ce que fait le bot, ligne par ligne, en direct"><svg><use href="#i-log"/></svg><span>Journal</span></a>
+      <p class="tab-group" aria-hidden="true">Les six sections</p>
+      <a class="tab" href="#assets" data-tab="assets" title="Bitcoin, ether, solana… toutes les cryptos de Binance, et celles que le bot peut acheter"><svg><use href="#i-coins"/></svg><span>Cryptos</span></a>
+      <a class="tab" href="#forex" data-tab="forex" title="Euro, livre, yen, naira, rand… face au dollar"><svg><use href="#i-fx"/></svg><span>Devises</span></a>
+      <a class="tab" href="#commodities" data-tab="commodities" title="Or, argent, pétrole, gaz, cuivre, café, cacao, blé…"><svg><use href="#i-gold"/></svg><span>Matières premières</span></a>
+      <a class="tab" href="#indices" data-tab="indices" title="S&amp;P 500, Nasdaq 100, CAC 40, DAX, Nikkei 225… et leurs fonds cotés"><svg><use href="#i-index"/></svg><span>Indices</span></a>
+      <a class="tab" href="#stocks" data-tab="stocks" title="Nvidia, Apple, TotalEnergies, LVMH, Sonatel… d'Amérique, d'Europe, d'Asie et d'Afrique"><svg><use href="#i-stock"/></svg><span>Actions</span></a>
+      <a class="tab" href="#bonds" data-tab="bonds" title="Obligations d'États et d'entreprises, par des fonds cotés"><svg><use href="#i-bond"/></svg><span>Obligations</span></a>
       <p class="tab-group" aria-hidden="true">Veille et analyses</p>
-      <a class="tab" href="#news" data-tab="news" title="Capitalisation crypto, marchés financiers, plus fortes variations et actualités"><svg><use href="#i-news"/></svg><span>Actualités</span></a>
+      <a class="tab" href="#news" data-tab="news" title="Marchés financiers, meilleure et pire valeur de chaque section, et actualités"><svg><use href="#i-news"/></svg><span>Actualités</span></a>
       <a class="tab" href="#watch" data-tab="watch" title="Climat du marché, alertes et agenda, avis des IA, sources jugées, études du bot"><svg><use href="#i-watch"/></svg><span>Veille</span></a>
       <a class="tab" href="#analyst" data-tab="analyst" title="Matières premières : régime, experts, probabilité, invalidation, calibration"><svg><use href="#i-mind"/></svg><span>Analyste</span></a>
       <a class="tab" href="#videos" data-tab="videos" title="Chercher sur YouTube ou coller un lien, lire au bon moment, garder vos moments clés"><svg><use href="#i-video"/></svg><span>Vidéos</span></a>
-      <p class="tab-group" aria-hidden="true">Marchés mondiaux</p>
-      <a class="tab" href="#commodities" data-tab="commodities" title="Or, argent, pétrole, gaz naturel, cuivre"><svg><use href="#i-gold"/></svg><span>Matières premières</span></a>
-      <a class="tab" href="#forex" data-tab="forex" title="Euro, livre, yen, franc suisse… face au dollar"><svg><use href="#i-fx"/></svg><span>Devises</span></a>
-      <a class="tab" href="#indices" data-tab="indices" title="S&amp;P 500, Nasdaq 100, Dow Jones, CAC 40, DAX…"><svg><use href="#i-index"/></svg><span>Indices</span></a>
-      <a class="tab" href="#stocks" data-tab="stocks" title="Nvidia, Apple, TotalEnergies, LVMH…"><svg><use href="#i-stock"/></svg><span>Actions</span></a>
-      <a class="tab" href="#bonds" data-tab="bonds" title="Obligations d'État américaines (fonds cotés)"><svg><use href="#i-bond"/></svg><span>Obligations</span></a>
-      <a class="tab" href="#countries" data-tab="countries" title="Chaque pays classé (MSCI), son indice, sa devise, ses chiffres (Banque mondiale)"><svg><use href="#i-globe"/></svg><span>Pays du monde</span></a>
       <p class="tab-group" aria-hidden="true">Bourses et courtiers</p>
+      <a class="tab" href="#countries" data-tab="countries" title="Chaque pays classé (MSCI), son indice, sa devise, ses chiffres (Banque mondiale)"><svg><use href="#i-globe"/></svg><span>Pays du monde</span></a>
       <a class="tab" href="#exchanges" data-tab="exchanges" title="Les grandes places de cotation : séance, indices, régulateur, accès depuis votre pays"><svg><use href="#i-clock"/></svg><span>Bourses du monde</span></a>
       <a class="tab" href="#brvm" data-tab="brvm" title="Bourse régionale de l'UEMOA, à Abidjan : indices et actions"><svg><use href="#i-candle"/></svg><span>BRVM</span></a>
       <a class="tab" href="#brokers" data-tab="brokers" title="Courtiers et plateformes : comptes démo, cours comparés, annuaire"><svg><use href="#i-plug"/></svg><span>Courtiers</span></a>
@@ -97,9 +100,9 @@
     <!-- Téléphone : quatre raccourcis et le menu complet -->
     <div class="tab-bar">
       <a class="bar-tab" href="#dash" data-tab="dash"><svg><use href="#i-dash"/></svg><span>Tableau</span></a>
+      <a class="bar-tab" href="#values" data-tab="values"><svg><use href="#i-list"/></svg><span>Valeurs</span></a>
+      <a class="bar-tab" href="#sections" data-tab="sections"><svg><use href="#i-sections"/></svg><span>Sections</span></a>
       <a class="bar-tab" href="#positions" data-tab="positions"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" data-badge="pos" hidden></span></a>
-      <a class="bar-tab" href="#assets" data-tab="assets"><svg><use href="#i-coins"/></svg><span>Cryptos</span></a>
-      <a class="bar-tab" href="#charts" data-tab="charts"><svg><use href="#i-charts"/></svg><span>Graphiques</span></a>
       <button class="bar-tab" id="menu-btn" type="button" aria-expanded="false" aria-controls="tabs" aria-label="Menu : toutes les pages"><svg><use href="#i-menu"/></svg><span>Menu</span></button>
     </div>
     <p class="side-note" id="side-note">Données du bot sur ce PC · cours Binance publics · graphiques <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView</a></p>
@@ -109,7 +112,7 @@
     <header class="top">
       <div class="top-title">
         <h1 id="page-title">Tableau de bord</h1>
-        <p class="page-sub" id="page-sub">Capital, régime du marché et décisions du bot</p>
+        <p class="page-sub" id="page-sub">Les six sections au même titre, vos deux portefeuilles et ce que le bot prépare</p>
         <div class="top-meta">
           <span class="pill" id="st-pill"><i></i><span>Connexion…</span></span>
           <span class="badge" id="mode-badge">—</span>
@@ -134,22 +137,41 @@
           <span class="ticker-view"><span class="ticker-track" id="d-ticker-track"><span class="ticker-group"><span class="t-item">Chargement des actualités…</span></span></span></span>
           <span class="ticker-more" aria-hidden="true">Tout voir ›</span>
         </a>
-        <div class="hero card">
-          <div class="hero-num">
-            <span class="label">Capital du bot</span>
+        <div class="card" id="d-all">
+          <div class="card-head"><h2>Toutes les valeurs, au même titre</h2><span class="sub" id="d-all-sub"></span></div>
+          <input type="search" class="find-value" id="d-search" placeholder="Chercher une valeur : or, bitcoin, Toyota, naira…" aria-label="Chercher une valeur parmi toutes">
+          <ul class="found" id="d-found" hidden></ul>
+          <div class="six" id="d-six"></div>
+        </div>
+        <div class="grid-2">
+          <div class="card wallet" id="d-fictif">
+            <div class="card-head"><h2>Vos sections <span class="badge paper">FICTIF</span></h2><a class="link" href="#sections">Changer votre choix</a></div>
+            <strong class="big num" id="d-trial">—</strong>
+            <span class="sub" id="d-trial-sub"></span>
+            <span class="sub" id="d-trial-local" hidden></span>
+            <div class="hero-chart" id="d-trial-chart" role="img" aria-label="Évolution du portefeuille de vos sections" hidden></div>
+            <dl class="dl" id="d-trial-facts"></dl>
+          </div>
+          <div class="card wallet" id="d-essai">
+            <div class="card-head"><h2>Essai du bot, sur ses cryptos</h2><a class="link" href="#assets">Ses cryptos</a></div>
             <strong class="big num" id="d-equity">—</strong>
             <span class="sub" id="d-equity-sub"></span>
             <span class="sub" id="d-equity-local" hidden></span>
-          </div>
-          <div class="hero-side" id="d-equity-side">
-            <div class="hero-chart" id="d-equity-chart" role="img" aria-label="Évolution du capital"></div>
+            <div class="hero-side" id="d-equity-side">
+              <div class="hero-chart" id="d-equity-chart" role="img" aria-label="Évolution du capital"></div>
+            </div>
+            <dl class="dl">
+              <dt>Positions</dt><dd id="d-slots">—</dd>
+              <dt>Marché des cryptos</dt><dd><strong id="d-regime">—</strong> <span class="sub" id="d-regime-sub"></span></dd>
+              <dt>Baisse depuis le plus haut</dt><dd><strong class="num" id="d-dd">—</strong> <span class="sub" id="d-dd-sub"></span></dd>
+            </dl>
           </div>
         </div>
-        <div class="kpis">
+        <div class="kpis by-six">
+          <button class="kpi card" type="button" id="d-up-card"><span class="label">Valeurs en hausse</span><strong class="num" id="d-up">—</strong><span class="sub" id="d-up-sub"></span></button>
+          <button class="kpi card" type="button" id="d-signals-card"><span class="label">Achats possibles</span><strong class="num" id="d-signals">—</strong><span class="sub" id="d-signals-sub"></span></button>
           <div class="kpi card"><span class="label">Positions</span><strong class="num" id="d-pos">—</strong><span class="sub" id="d-pos-sub"></span></div>
-          <div class="kpi card"><span class="label">Régime BTC</span><strong id="d-regime">—</strong><span class="sub" id="d-regime-sub"></span></div>
           <div class="kpi card"><span class="label">Prochaine décision</span><strong class="num" id="d-next">—</strong><span class="sub">00:02 UTC chaque jour</span></div>
-          <div class="kpi card"><span class="label">Baisse depuis le plus haut</span><strong class="num" id="d-dd">—</strong><span class="sub" id="d-dd-sub"></span></div>
           <div class="kpi card"><span class="label">Dernier cycle <span class="badge fresh" id="d-fresh" hidden></span></span><strong class="num" id="d-cycle">—</strong><span class="sub" id="d-cycle-sub"></span></div>
           <div class="kpi card"><span class="label">Veille du marché</span><strong id="d-watch">—</strong><span class="sub" id="d-watch-sub"></span></div>
         </div>
@@ -164,17 +186,19 @@
           </div>
           <p class="a-regime" id="a-regime"></p>
           <ul class="a-advice" id="a-advice" aria-label="Conseils"></ul>
-          <p class="sub a-note" id="a-note">Probabilités indicatives, calculées avec les cours du moment et la volatilité de chaque crypto. Les règles ne changent pas : c'est la clôture de 00:00 UTC qui décide.</p>
+          <p class="sub a-note" id="a-note">Probabilités indicatives, calculées avec l'agitation habituelle de chaque valeur. Les règles ne changent pas : c'est la clôture qui décide.</p>
         </div>
         <div class="card mind" id="d-mind-card">
           <div class="card-head">
             <h2 class="mind-title"><svg><use href="#i-mind"/></svg>Ce que pense le bot <span class="think" aria-hidden="true"><i></i><i></i><i></i></span></h2>
             <span class="sub" id="d-mind-day"></span>
           </div>
-          <ul class="mind-lines" id="d-mind" aria-live="polite"></ul>
-          <div class="radar" id="d-radar"></div>
-          <details class="mind-history">
-            <summary>Raisonnements des jours précédents</summary>
+          <ul class="mind-lines thoughts" id="d-thoughts" aria-live="polite"></ul>
+          <details class="mind-history" id="d-mind-more">
+            <summary>En détail : les cryptos de son essai</summary>
+            <ul class="mind-lines" id="d-mind"></ul>
+            <div class="radar" id="d-radar"></div>
+            <h3 class="sec-title">Jours précédents</h3>
             <ol id="d-mind-history"></ol>
           </details>
         </div>
@@ -194,30 +218,38 @@
 
       <!-- Marchés et actualités -->
       <section class="page" id="page-news" data-title="Marchés et actualités">
-        <div class="kpis">
-          <div class="kpi card"><span class="label">Capitalisation crypto</span><strong class="num" id="n-cap">—</strong><span class="sub" id="n-cap-sub"></span></div>
-          <div class="kpi card"><span class="label">Dominance du bitcoin</span><strong class="num" id="n-dom">—</strong><span class="sub" id="n-dom-sub"></span></div>
-          <div class="kpi card"><span class="label">Peur &amp; Avidité (crypto)</span><strong id="n-fng">—</strong><span class="gauge" id="n-gauge" aria-hidden="true"><i></i></span><span class="sub" id="n-fng-sub"></span></div>
-          <div class="kpi card"><span class="label">Volume crypto 24 h</span><strong class="num" id="n-vol">—</strong><span class="sub" id="n-vol-sub"></span></div>
-        </div>
         <div class="card">
           <div class="card-head"><h2>Marchés financiers</h2><span class="sub" id="n-q-sub"></span></div>
           <div class="quote-grid" id="n-quotes"></div>
         </div>
         <div class="grid-2">
-          <div class="card"><div class="card-head"><h2>Cryptos du bot : plus fortes hausses</h2><span class="sub">24 h</span></div><ol class="movers" id="n-up"></ol></div>
-          <div class="card"><div class="card-head"><h2>Cryptos du bot : plus fortes baisses</h2><span class="sub">24 h</span></div><ol class="movers" id="n-down"></ol></div>
+          <div class="card"><div class="card-head"><h2>La plus forte hausse de chaque section</h2><span class="sub">dernière séance</span></div><ol class="movers" id="n-up"></ol></div>
+          <div class="card"><div class="card-head"><h2>La plus forte baisse de chaque section</h2><span class="sub">dernière séance</span></div><ol class="movers" id="n-down"></ol></div>
         </div>
         <div class="card">
-          <div class="card-head"><h2>Actualités crypto et finance</h2><span class="sub" id="n-sub"></span></div>
+          <div class="card-head"><h2>Marché des cryptos, en chiffres</h2></div>
+          <div class="kpis">
+            <div class="kpi"><span class="label">Capitalisation</span><strong class="num" id="n-cap">—</strong><span class="sub" id="n-cap-sub"></span></div>
+            <div class="kpi"><span class="label">Dominance du bitcoin</span><strong class="num" id="n-dom">—</strong><span class="sub" id="n-dom-sub"></span></div>
+            <div class="kpi"><span class="label">Peur &amp; Avidité</span><strong id="n-fng">—</strong><span class="gauge" id="n-gauge" aria-hidden="true"><i></i></span><span class="sub" id="n-fng-sub"></span></div>
+            <div class="kpi"><span class="label">Volume sur 24 h</span><strong class="num" id="n-vol">—</strong><span class="sub" id="n-vol-sub"></span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Actualités de toutes les valeurs</h2><span class="sub" id="n-sub"></span></div>
           <div class="toolbar">
             <div class="tool-group">
               <span class="tool-label" id="tl-news">Afficher</span>
               <div class="seg" role="group" aria-labelledby="tl-news">
                 <button type="button" data-news="all" aria-pressed="true">Toutes</button>
-                <button type="button" data-news="crypto" aria-pressed="false">Crypto</button>
-                <button type="button" data-news="finance" aria-pressed="false">Finance</button>
-                <button type="button" data-news="bot" aria-pressed="false">Cryptos du bot</button>
+                <button type="button" data-news="mine" aria-pressed="false" title="Vos choix, vos positions et les cryptos du bot">Vos valeurs</button>
+                <button type="button" data-news="crypto" aria-pressed="false">Cryptos</button>
+                <button type="button" data-news="forex" aria-pressed="false">Devises</button>
+                <button type="button" data-news="commodities" aria-pressed="false">Matières premières</button>
+                <button type="button" data-news="indices" aria-pressed="false">Indices</button>
+                <button type="button" data-news="stocks" aria-pressed="false">Actions</button>
+                <button type="button" data-news="bonds" aria-pressed="false">Obligations</button>
+                <button type="button" data-news="economy" aria-pressed="false">Économie</button>
               </div>
             </div>
             <div class="tool-group">
@@ -228,7 +260,7 @@
                 <option value="en">Anglais</option>
               </select>
             </div>
-            <input type="search" id="news-search" placeholder="Rechercher (Fed, bitcoin, ETF…)" aria-label="Rechercher une actualité">
+            <input type="search" id="news-search" placeholder="Rechercher (Fed, or, Toyota, bitcoin…)" aria-label="Rechercher une actualité">
           </div>
           <ol class="news-list" id="n-list"></ol>
           <p class="sub" id="n-sources"></p>
@@ -237,12 +269,12 @@
 
       <!-- Graphiques -->
       <section class="page" id="page-charts" data-title="Graphiques en temps réel">
-        <p class="hint">Mis à jour automatiquement. La période choisie glisse avec le temps ; − et + zooment chaque graphique, ↺ le recadre. Cliquez sur un graphique pour l'ouvrir en détail : unités de temps, bougies ou Heikin Ashi, indicateurs (moyennes, Bollinger, Ichimoku, RSI, MACD, volume…), règle du bot, lecture technique, zoom à la molette.</p>
+        <p class="hint">Vos deux portefeuilles, une valeur de chaque section, vos positions, et toutes celles que vous ajoutez. La période choisie glisse avec le temps ; − et + zooment chaque graphique, ↺ le recadre. Cliquez sur un graphique pour l'ouvrir en détail.</p>
         <div class="toolbar">
           <div class="tool-group">
             <span class="tool-label" id="tl-cwin">Période</span>
             <div class="seg" id="charts-windows" role="group" aria-labelledby="tl-cwin">
-              <button type="button" data-cwin="auto" aria-pressed="true" title="Chaque graphique à sa durée : capital sur 90 jours, régime sur un an, position depuis son achat">Auto</button>
+              <button type="button" data-cwin="auto" aria-pressed="true" title="Chaque graphique à sa durée : capital sur 90 jours, marchés sur un an, position depuis son achat">Auto</button>
               <button type="button" data-cwin="1d" aria-pressed="false" title="Les 24 dernières heures">24 h</button>
               <button type="button" data-cwin="7d" aria-pressed="false" title="Les 7 derniers jours">7 j</button>
               <button type="button" data-cwin="1m" aria-pressed="false" title="Le dernier mois">1 mois</button>
@@ -250,12 +282,17 @@
               <button type="button" data-cwin="1y" aria-pressed="false" title="La dernière année">1 an</button>
             </div>
           </div>
+          <input type="search" id="charts-search" placeholder="Ajouter un graphique : or, yen, Toyota…" aria-label="Ajouter le graphique d'une valeur">
         </div>
+        <ul class="found" id="charts-found" hidden></ul>
         <div class="chart-grid" id="chart-grid"></div>
       </section>
 
       <!-- Cryptos -->
-      <section class="page" id="page-assets" data-title="Cryptos suivies">
+      <section class="page" id="page-assets" data-title="Cryptos">
+        <!-- Toutes les cryptos : ajoutées au-dessus par marches.js, comme les cinq
+             autres sections ; ici, celles que l'essai du bot peut acheter. -->
+        <div class="page-part" id="bot-cryptos" hidden>
         <div class="card sel-card" id="sel-card">
           <div class="card-head"><h2>Cryptos que le bot peut acheter</h2><strong class="sel-count" id="sel-count">—</strong></div>
           <div class="seg sel-mode" role="group" aria-label="Mode de sélection des cryptos">
@@ -300,17 +337,31 @@
           <input type="search" id="asset-search" placeholder="Rechercher (BTC, Cardano…)" aria-label="Rechercher une crypto">
         </div>
         <div class="asset-grid" id="asset-grid"></div>
+        </div>
       </section>
 
       <!-- Positions -->
       <section class="page" id="page-positions" data-title="Positions et trades">
+        <div class="page-part">
+        <h2 class="page-section">Vos sections, en argent fictif</h2>
+        <div class="card">
+          <div class="card-head"><h2>Positions ouvertes</h2><span class="sub" id="sp-sub"></span></div>
+          <div class="scroll-x" tabindex="0"><table id="sp-table" class="two-lines"></table></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>Trades clos</h2><span class="sub" id="st-sub"></span></div>
+          <div class="scroll-x" tabindex="0"><table id="st-table" class="two-lines"></table></div>
+        </div>
+        </div>
+        <div class="page-part">
+        <h2 class="page-section">Essai du bot, sur ses cryptos</h2>
         <div class="card">
           <div class="card-head"><h2>Positions ouvertes</h2><span class="sub" id="p-sub"></span></div>
-          <div class="scroll-x" tabindex="0"><table id="p-table"></table></div>
+          <div class="scroll-x" tabindex="0"><table id="p-table" class="two-lines"></table></div>
         </div>
         <div class="card">
           <div class="card-head"><h2>Trades clos</h2><span class="sub" id="t-sub"></span></div>
-          <div class="scroll-x" tabindex="0"><table id="t-table"></table></div>
+          <div class="scroll-x" tabindex="0"><table id="t-table" class="two-lines"></table></div>
         </div>
         <div class="card" id="a-card" hidden>
           <div class="card-head"><h2>Analyse du portefeuille</h2><span class="sub" id="a-sub"></span></div>
@@ -320,6 +371,7 @@
           <h3 class="sec-title">Tests de résistance</h3>
           <div class="scroll-x" tabindex="0"><table id="a-stress"></table></div>
           <p class="sub">Une mesure, pas une prévision : ce que coûteraient des chocs extrêmes aux positions du moment, calculé à chaque décision. Aucune de ces analyses ne passe d'ordre.</p>
+        </div>
         </div>
       </section>
 
