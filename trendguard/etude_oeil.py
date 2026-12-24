@@ -23,6 +23,7 @@ from . import documents, figures, modeles
 from .etude_carnet import Notebook
 from .etude_lecture import SEEN, Line, lines_of, norm_of, seconds, stamp_of
 from .etude_motifs import concepts
+from .systeme import quiet
 
 DESCRIBED = 3                        # images décrites par le modèle de vision, au plus
 VISION_SIDE = 1280                   # pixels : au-delà, l'image déborde du contexte du modèle local
@@ -72,7 +73,7 @@ class Eye:
     ce qui n'a pas pu être lu."""
 
     def __init__(self, env: Dict[str, str], book: Notebook, tell: Callable[[str], None], notes: List[str],
-                 run: Callable[..., Any] = subprocess.run, post: Optional[Callable[..., Any]] = None):
+                 run: Callable[..., Any] = quiet, post: Optional[Callable[..., Any]] = None):
         self.env, self.book, self.tell, self.notes, self.run, self.post = env, book, tell, notes, run, post
         self.have = documents.tools(env)
 

@@ -112,11 +112,12 @@ LISTS = re.compile(r"(?:listes?|lists?)\b")     # « Liste des pays par PIB » n
 ARTICLES = frozenset("le la les l un une des du de d au aux the a an of".split())
 SEARCH_WORDS = 5               # mots cherchés sur le web pour une question, au plus
 # Ce que dit une phrase qui définit : « est un… », « désigne », « is, in finance, a… » ; et ce qui peut précéder la chose
-# définie : ses autres noms entre parenthèses, « En bourse, … », « Le terme… ».
+# définie : ses autres noms entre parenthèses, « En bourse, … », « Le terme… » ; pas une date (« En 2016, les ETF
+# représentent… » dit un chiffre, pas ce qu'ils sont).
 IS_A = re.compile(r"\b(?:(?:est|sont|is|are)(?:\s*,[^,]{1,60},)?\s+(?:(?:un|une|le|la|l|les|des|du|a|an|the|one|ce)\b|"
                   r"(?:defini|considere|define|considered)\w*)|designe\w*|signifie\w*|consiste\w*|correspond\w*|"
                   r"represente\w*|mesure\w*|means?|refers?|denotes?|describes?|consists?|measures?)\b")
-BEFORE_IT = re.compile(r"\([^)]*\)|^\W*(?:en|dans|in|on|sur)\b[^,]{0,60},|\b(?:terme|mot|sigle|acronyme|expression|notion|"
+BEFORE_IT = re.compile(r"\([^)]*\)|^\W*(?:en|dans|in|on|sur)\b[^,\d]{0,60},|\b(?:terme|mot|sigle|acronyme|expression|notion|"
                        r"term|word|acronym)\b")
 
 

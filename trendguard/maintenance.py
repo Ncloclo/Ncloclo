@@ -38,6 +38,7 @@ from .systeme import (
     Check,
     Deps,
     UnreadableState,
+    changed_files,
     chk,
     ci_status,
     git,
@@ -194,6 +195,14 @@ def startup_check(root: str, deps: Deps) -> Tuple[bool, str]:
     return True, ""
 
 
+def _go_back(deps: Deps, root: str, head: str) -> None:
+    """Remet la version précédente en gardant vos réglages de l'éditeur,
+    modifiés sur ce PC. Si git refuse (la nouvelle version les changeait
+    aussi), tout revient à la version précédente : le bot d'abord."""
+    if git(deps, root, "reset", "--keep", "--quiet", head) is None:
+        git(deps, root, "reset", "--hard", "--quiet", head)
+
+
 def running_again(gcfg: Any, since: float, port: int) -> Tuple[bool, str]:
     """Après le redémarrage : le bot reprend-il ses cycles, et le panneau
     répond-il ? (7 minutes au plus)"""
@@ -231,12 +240,12 @@ def update(gcfg: Any, deps: Deps, root: str, port: int = 8765,
     pas. Retour automatique à la version précédente en cas de problème."""
     label = "Mise à jour du bot"
     gh = gh or deps.http_json or github_json
-    changed = git(deps, root, "status", "--porcelain", "--untracked-files=no")
+    changed = changed_files(deps, root)
     if changed is None:
         return chk(label, None, "git absent : mises à jour manuelles")
-    if changed.strip():
-        return chk(label, None, "en attente : des fichiers du bot sont modifiés sur ce PC "
-                                "(une intervention est en cours)")
+    if changed:
+        return chk(label, None, f"en attente : des fichiers du bot sont modifiés sur ce PC ({', '.join(changed[:3])}"
+                                + (" …" if len(changed) > 3 else "") + ") : une intervention est en cours")
     branch = (git(deps, root, "rev-parse", "--abbrev-ref", "HEAD") or "").strip()
     slug = repo_slug(deps, root)
     if not branch or branch == "HEAD" or not slug:
@@ -278,7 +287,7 @@ def update(gcfg: Any, deps: Deps, root: str, port: int = 8765,
         return chk(label, None, "installation refusée par git : installation manuelle")
     ok, why = (check or startup_check)(root, deps)
     if not ok:
-        git(deps, root, "reset", "--hard", "--quiet", head)
+        _go_back(deps, root, head)
         return chk(label, False, f"nouvelle version refusée par le contrôle de démarrage ({why}) : "
                                  "version précédente gardée",
                    "Demandez une correction de la mise à jour.")
@@ -286,7 +295,7 @@ def update(gcfg: Any, deps: Deps, root: str, port: int = 8765,
     (restart or _restart)(gcfg)
     good, why = (health or running_again)(gcfg, since, port)
     if not good:
-        git(deps, root, "reset", "--hard", "--quiet", head)
+        _go_back(deps, root, head)
         (restart or _restart)(gcfg)
         return chk(label, False, f"nouvelle version défaillante ({why}) : retour automatique à la "
                                  "version précédente",

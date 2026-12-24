@@ -84,6 +84,9 @@ au vert :
 5. en cas de problème à l'une de ces étapes, retour automatique à la version
    précédente, et le rapport le signale.
 
+Les réglages de l'éditeur (`.vscode/`), que VS Code réécrit seul, ne comptent
+pas comme une modification du bot, et un retour en arrière les garde.
+
 **Jamais installé** : un changement publié sans votre validation (ce PC garde
 vos clés Binance : c'est la seule porte d'entrée du code, et le rapport vous
 alerte si un tel changement apparaît), une version dont les contrôles échouent,

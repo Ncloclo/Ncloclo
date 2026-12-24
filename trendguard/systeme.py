@@ -43,16 +43,25 @@ def chk(label: str, ok: Optional[bool], detail: str, reco: str = "", action: str
     return {"label": label, "ok": ok, "detail": detail, "reco": reco, "action": action}
 
 
-def run(cmd: List[str], cwd: Optional[str] = None, env: Optional[Dict[str, str]] = None,
-        timeout: int = 60) -> subprocess.CompletedProcess:
-    """Commande système sans fenêtre, sortie texte capturée."""
-    if cmd and os.path.basename(cmd[0]).lower() in ("powershell", "powershell.exe"):
-        env = autonomy.powershell_env(env)
-    kw: Dict[str, Any] = {"cwd": cwd, "env": env, "capture_output": True, "text": True,
-                          "timeout": timeout, "encoding": "utf-8", "errors": "replace"}
+def quiet(cmd: List[str], **kw: Any) -> subprocess.CompletedProcess:
+    """`subprocess.run` pour tout programme que lance le bot ou le panneau :
+    jamais de fenêtre. Le panneau n'a pas de console (pythonw) ; un programme
+    y ouvrait la sienne, noire, à l'écran, et ce que Ruff écrivait s'y
+    perdait (24/12/2026). Un Python part par python.exe : sa console, cachée,
+    sert aussi aux programmes qu'il lance à son tour."""
     if os.name == "nt":
-        kw["creationflags"] = autonomy.CREATE_NO_WINDOW
-    return subprocess.run(cmd, **kw)
+        kw.setdefault("creationflags", autonomy.CREATE_NO_WINDOW)
+    return subprocess.run([autonomy.console_python(cmd[0]), *cmd[1:]], **kw)
+
+
+def run(cmd: List[str], cwd: Optional[str] = None, env: Optional[Dict[str, str]] = None,
+        timeout: int = 60, input: Optional[str] = None) -> subprocess.CompletedProcess:
+    """Commande système sans fenêtre : le texte qu'elle reçoit (`input`) et
+    celui qu'elle rend sont en UTF-8, jamais dans le codage de Windows."""
+    if os.path.basename(cmd[0]).lower() in ("powershell", "powershell.exe"):
+        env = autonomy.powershell_env(env)
+    return quiet(cmd, cwd=cwd, env=env, input=input, capture_output=True, text=True, timeout=timeout,
+                 encoding="utf-8", errors="replace")
 
 
 @dataclass
@@ -256,9 +265,8 @@ def top_programs(deps: Optional[Deps] = None, n: int = 3) -> Optional[List[Tuple
     if not sys.platform.startswith("win"):
         return None
     try:
-        out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, encoding="oem",
-                             errors="replace", timeout=30,
-                             creationflags=getattr(autonomy, "CREATE_NO_WINDOW", 0)).stdout
+        out = quiet(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, encoding="oem", errors="replace",
+                    timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     acc: Dict[str, List[float]] = {}
@@ -346,10 +354,13 @@ def ci_status(gh: Callable[[str], Any], slug: str, sha: str) -> Tuple[Optional[b
     return (True if runs and len(done) == len(runs) else None), []
 
 
-def changed_files(status: str) -> List[str]:
-    """Fichiers suivis modifiés sur ce PC (« git status --porcelain »), sans
-    les réglages de l'éditeur : VS Code les réécrit seul, le bot ne les lit
-    pas."""
+def changed_files(deps: Deps, root: str) -> Optional[List[str]]:
+    """Fichiers suivis par git et modifiés sur ce PC, sans les réglages de
+    l'éditeur : VS Code les réécrit seul, le bot ne les lit pas. None si git
+    ne répond pas."""
+    status = git(deps, root, "status", "--porcelain", "--untracked-files=no")
+    if status is None:
+        return None
     names = [line[3:].strip() for line in status.splitlines() if line.strip()]
     return [n for n in names if not n.startswith(EDITOR_DIR)]
 

@@ -61,6 +61,7 @@ maintenant » :
 | Fichiers à relire | la raison de chacun (outil à installer, Ollama à ouvrir), puis « Relire » dans l'Atelier |
 | Réussite aux exercices sous 60 % | leçons ou documents plus précis |
 | Fichiers modifiés hors commit | les garder par un commit ou les annuler |
+| Contrôle impossible (Ruff ou git sans réponse) | dit « non vérifié », jamais « aucune remarque » |
 
 Une proposition écartée ne revient pas tant que le constat ne change pas.
 

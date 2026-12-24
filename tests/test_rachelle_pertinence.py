@@ -152,6 +152,8 @@ def test_how_close_a_page_is_to_a_question(question, title, close):
     ("C'est quoi un ETF ?", "En bourse, un ETF est un fonds coté.", True), ("C'est quoi un ETF ?", "Le terme ETF désigne un fonds.", True),
     ("C'est quoi un ETF ?", "L'inconvénient d'un ETF est le risque de contrepartie.", False),
     ("C'est quoi un ETF ?", "Bitcoin struggled as ETF outflows neared $2 billion.", False),
+    ("C'est quoi un ETF ?", "En 2016, les ETF représentent mondialement 3400 milliards de dollars.", False),
+    ("What is an ETF?", "In 2016, ETFs represented 3 trillion dollars and are a large market.", False),
     ("C'est quoi le swing trading ?", "Le swing trading est, en bourse, une méthode spéculative.", True),
     ("C'est quoi le ratio de Sharpe ?", "Le ratio de Sharpe mesure l'écart de rentabilité d'un portefeuille.", True),
     ("What is a stop-loss order?", "A stop-loss order is an order placed with a broker.", True),

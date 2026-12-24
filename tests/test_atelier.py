@@ -17,10 +17,12 @@ import pytest
 
 import trendguard_bot as tg
 from panel import assistant as pa
-from panel import editeur
+from panel import conseiller, editeur
 from panel import server as ps
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
+from trendguard import assimilation as asm
 from trendguard import documents as doc
+from trendguard import systeme
 
 # ---------- Lecture des fichiers ----------
 
@@ -287,6 +289,54 @@ def test_the_editor_checks_commits_and_undoes(repo, tmp_path):
     assert _log(repo)[0].startswith("Atelier : annulation de « valeur à 2 »")
     with pytest.raises(ValueError, match="déjà annulée"):
         ed.undo(eid)
+
+
+def test_the_adviser_really_fixes_a_file_with_accents(repo, tmp_path):
+    """Vrais Ruff et git. Dans le codage de Windows, Ruff refusait tout fichier
+    qui porte un accent, et « Appliquer » répondait « déjà appliquée »."""
+    tool = repo / "trendguard" / "outil.py"
+    tool.write_text('"""Réglages → risque."""\nimport os\n\nNOM = "été ✓"\n', encoding="utf-8", newline="")
+    subprocess.run(["git", "commit", "-qam", "avant"], cwd=repo, check=True, capture_output=True)
+    for folder in conseiller.RUFF_DIRS:
+        (repo / folder).mkdir(exist_ok=True)
+    learner = asm.Learner(doc.Library(str(tmp_path / "lib")), {"TG_LLM_DB": str(tmp_path / "llm.db")}, pause=0)
+    adv = conseiller.Advisor(learner, editeur.Editor(repo, journal=str(tmp_path / "journal")), root=repo)
+    [remark] = adv._ruff()
+    assert remark["code"] == "F401"
+    adv.save({"proposals": {"p1": {"id": "p1", "kind": "qualité", "title": "Ruff : 1 remarque(s) dans trendguard/outil.py",
+                                   "path": "trendguard/outil.py", "fix": "ruff", "status": "nouvelle"}},
+              "answers": [], "questions": {}})
+    r = adv.apply("p1")
+    assert r["ok"], r
+    assert tool.read_bytes().decode("utf-8") == '"""Réglages → risque."""\n\nNOM = "été ✓"\n'
+    assert _log(repo)[0] == "Atelier : Conseiller : Ruff : 1 remarque(s) dans trendguard/outil.py"
+    assert adv._ruff() == [] and adv.view()["proposals"][0]["status"] == "appliquée"
+
+
+def test_a_page_left_open_does_not_launch_git_again_and_again(repo, tmp_path):
+    """La page redemande l'état de l'éditeur toutes les 15 secondes."""
+    launched = []
+
+    def run(cmd, **kw):
+        launched.append(cmd[1:])
+        return systeme.run(cmd, **kw)
+    ed = editeur.Editor(tmp_path, journal=str(tmp_path / "journal"), run=run)
+    assert not ed.available()[0] and not ed.available()[0] and len(launched) == 2      # pas de dépôt : redemandé
+    ed = editeur.Editor(repo, journal=str(tmp_path / "journal"), run=run)
+    launched.clear()
+    assert [ed.available() for _ in range(5)] == [(True, "")] * 5 and launched == [["rev-parse", "--is-inside-work-tree"]]
+
+
+def test_a_check_cut_short_keeps_nothing_and_says_so(repo, tmp_path):
+    def slow(cmd, **kw):
+        if "ruff" in cmd:
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        return systeme.run(cmd, **kw)
+    ed = editeur.Editor(repo, journal=str(tmp_path / "journal"), run=slow)
+    f = ed.read("trendguard/outil.py")
+    r = ed.save(f["path"], f["content"] + "AUTRE = 2\n", "essai", f["sha"])
+    assert not r["ok"] and r["checks"][0].endswith("arrêté sans avoir fini, au bout de 120 secondes")
+    assert ed.read("trendguard/outil.py")["content"] == f["content"] and len(_log(repo)) == 1
 
 
 def test_the_editor_never_writes_the_real_money_guards_or_outside_the_repo(repo, tmp_path):

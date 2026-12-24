@@ -398,15 +398,38 @@ d'une règle commune qui dise de quoi parle une question.
   l'écart un quart d'heure, même rouvert, et l'apprentissage usait les trois
   lectures permises d'un document sans rien lire. Le bot dit maintenant
   « ouvrez Ollama », attend, et s'en ressert dès qu'il rouvre.
-- **Une réponse simple arrive deux fois plus vite** : 0,25 seconde au lieu de
-  0,54 (24/12/2026). Chaque question demandait au panneau s'il répondait, et
-  Windows perdait 0,3 seconde sur une adresse où rien n'écoute. Juste après un
+- **Une réponse simple arrive trois fois plus vite** : 0,25 seconde au lieu de
+  0,8, mesuré le 24/12/2026 sur une copie des données, verrous tenus comme
+  quand le bot tourne. Chaque question demandait au panneau s'il répondait, et
+  Windows perdait 0,3 seconde sur une adresse où rien n'écoute ; elle vérifiait
+  cinq fois que le bot tournait, avec une pause à chaque fois. Juste après un
   apprentissage, toutes les vingt minutes, elle attendait aussi que toute la
-  bibliothèque soit relue : 1,9 seconde, contre 0,3 en ne relisant que le
+  bibliothèque soit relue : 2 à 4 secondes, contre 0,3 en ne relisant que le
   document changé. Mêmes résultats sur 1 384 recherches.
 - Une leçon ajoutée depuis le terminal sert dès la question suivante, et non
   plus à la prochaine lecture de la liste.
 - Une erreur de Python s'affichait quand le web ne trouvait rien.
+
+### Un panneau sans console, ce qu'aucun essai ne voyait
+
+Le panneau tourne sans console, pour ne laisser aucune fenêtre à l'écran. Un
+programme qu'il lançait sans précaution ouvrait la sienne, et ce qu'il écrivait
+s'y perdait. Les essais, lancés d'un terminal, ne pouvaient pas le voir : c'est
+le bot en service, regardé vivre, qui l'a montré le 24 décembre.
+
+| Dans le vrai panneau | Avant | Maintenant |
+| --- | --- | --- |
+| Page Atelier laissée ouverte | une fenêtre noire toutes les 15 secondes | aucune |
+| Étude d'une vidéo | une fenêtre noire par image, jusqu'à 36 | aucune |
+| « Appliquer », dans le Conseiller | bloqué deux minutes, sans rien corriger | fait en une seconde |
+| Le même bouton, sur un fichier qui porte un accent | « déjà appliquée », à tort | corrigé |
+| Diagnostic de chaque jour | Ruff muet, compté « aucune remarque » | ses remarques, ou « non vérifié » |
+| Mise à jour de la nuit | jamais installée : les réglages que VS Code réécrit passaient pour une intervention en cours | installée, et ces réglages gardés |
+
+- **Une seule façon de lancer un programme** (`systeme.run` pour du texte,
+  `systeme.quiet` pour des octets) ; neuf fichiers le faisaient chacun à leur
+  façon. `tests/test_structure.py` refuse toute autre, et
+  `tests/test_sans_fenetre.py` lance Ruff comme le vrai panneau.
 
 ### Contrôle de types
 
@@ -420,7 +443,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Mesure | Avant | Après |
 | --- | --- | --- |
 | Modules Python | 178 | 197 |
-| Lignes (hors tests) | 74 522 | 77 385 |
+| Lignes (hors tests) | 74 522 | 77 423 |
 | Plus gros fichier hors `v29` | `contrats.py`, 2 696 lignes | `orchestre.py`, 1 578 lignes |
 | Fonction la plus longue | 248 lignes | 156 lignes, gardée exprès |
 | Fonction la plus complexe | 140 branches | 63 branches |
@@ -428,7 +451,7 @@ en marche (`pyproject.toml`, `[tool.mypy]`).
 | Noms jamais utilisés | 1 | 0 |
 | Noms utilisés par les seuls tests | 10 | 3, exprès |
 | Noms importés de seconde main | 3 | 0 |
-| Fonctions de test | 1 208 | 1 335 |
+| Fonctions de test | 1 208 | 1 345 |
 
 | Avant | Maintenant |
 | --- | --- |

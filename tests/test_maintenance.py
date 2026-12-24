@@ -6,6 +6,8 @@ en arrière ; redémarrage prévu du bot par son superviseur."""
 
 import logging
 import os
+import shutil
+import subprocess
 import time
 from types import SimpleNamespace
 
@@ -17,6 +19,7 @@ import v29
 from trendguard import autonomy
 from trendguard import maintenance as mt
 from trendguard import report as rp
+from trendguard import systeme as sy
 from trendguard.systeme import CHECKS_WORKFLOW, Deps, chk, ci_status
 
 
@@ -169,7 +172,7 @@ def test_update_installs_only_what_the_owner_validated(tmp_path):
 
 @pytest.mark.parametrize("kw,expect", [
     ({"git": Git(new=())}, "version à jour"),
-    ({"git": Git(dirty=" M trendguard/bot.py\n")}, "modifiés sur ce PC"),
+    ({"git": Git(dirty=" M .vscode/settings.json\n M trendguard/bot.py\n")}, "modifiés sur ce PC (trendguard/bot.py) :"),
     ({"git": Git(fetch_ok=False)}, "GitHub injoignable"),
     ({"git": Git(ff=False)}, "ne prolonge pas"),
     ({"gh": gh_factory(ci=None)}, "contrôles GitHub en cours"),
@@ -187,11 +190,68 @@ def test_update_rolls_back_a_faulty_version(tmp_path):
     git = Git()
     c, restarts = _update(tmp_path, git, gh_factory(), check=(False, "chargement impossible"))
     assert c["ok"] is False and "version précédente gardée" in c["detail"]
-    assert ["reset", "--hard", "--quiet", "aaa1111"] in git.calls and restarts == []
+    assert ["reset", "--keep", "--quiet", "aaa1111"] in git.calls and restarts == []
     git = Git()
     c, restarts = _update(tmp_path, git, gh_factory(), health=(False, "le bot ne reprend pas ses cycles"))
     assert c["ok"] is False and "retour automatique" in c["detail"]
-    assert ["reset", "--hard", "--quiet", "aaa1111"] in git.calls and len(restarts) == 2
+    assert ["reset", "--keep", "--quiet", "aaa1111"] in git.calls and len(restarts) == 2
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="git absent")
+def test_the_settings_of_the_editor_neither_block_an_update_nor_get_lost(tmp_path):
+    """Vrai git. VS Code réécrit .vscode/settings.json tout seul : le rapport
+    de la nuit y voyait « une intervention en cours », et rien ne s'installait
+    jamais. Un retour en arrière garde ces réglages, sauf si la nouvelle
+    version les changeait aussi : le bot d'abord."""
+    pub, pc = tmp_path / "publie", tmp_path / "pc"
+
+    def git(root, *args):
+        return subprocess.run(["git", *args], cwd=root, check=True, capture_output=True, text=True,
+                              encoding="utf-8").stdout.strip()
+
+    def write(root, code, editor):
+        (root / ".vscode").mkdir(exist_ok=True)
+        (root / "bot.py").write_text(code, encoding="utf-8")
+        (root / ".vscode" / "settings.json").write_text(editor, encoding="utf-8")
+
+    def here():
+        return (pc / "bot.py").read_text(encoding="utf-8"), (pc / ".vscode" / "settings.json").read_text(encoding="utf-8")
+    pub.mkdir()
+    git(pub, "init", "-q", "-b", "principale")
+    for root in (pub, pc):
+        if root is pc:
+            git(tmp_path, "clone", "-q", str(pub), str(pc))
+        for key, value in (("user.email", "essai@example.invalid"), ("user.name", "Essai"), ("core.autocrlf", "false")):
+            git(root, "config", key, value)
+        if root is pub:
+            write(pub, "v1", "publié")
+            git(pub, "add", ".")
+            git(pub, "commit", "-qm", "v1")
+    first = git(pc, "rev-parse", "HEAD")
+    write(pc, "v1", "à moi")                                            # ce que VS Code fait seul
+    write(pub, "v2", "publié")
+    git(pub, "commit", "-qam", "v2")
+
+    def run(cmd, **kw):
+        return proc("https://github.com/Ncloclo/Ncloclo.git\n") if cmd[1:3] == ["remote", "get-url"] else sy.run(cmd, **kw)
+
+    def update(check):
+        return mt.update(_g(tmp_path), Deps(run=run), str(pc), gh=gh_factory(), check=lambda root, deps: check,
+                         restart=lambda gc: None, health=lambda gc, since, port: (True, ""), supervised=lambda gc: True)
+    c = update((False, "chargement impossible"))
+    assert c["ok"] is False and here() == ("v1", "à moi") and git(pc, "rev-parse", "HEAD") == first
+    assert update((True, ""))["ok"] is True and here() == ("v2", "à moi")
+    # La nouvelle version change aussi ces réglages, et l'éditeur les réécrit pendant l'installation.
+    git(pc, "checkout", "-q", "--", ".vscode")
+    second = git(pc, "rev-parse", "HEAD")
+    write(pub, "v3", "publié, nouveau")
+    git(pub, "commit", "-qam", "v3")
+
+    def rewritten(root, deps):
+        write(pc, "v3", "à moi")
+        return False, "chargement impossible"
+    c = mt.update(_g(tmp_path), Deps(run=run), str(pc), gh=gh_factory(), check=rewritten, supervised=lambda gc: True)
+    assert c["ok"] is False and here() == ("v2", "publié") and git(pc, "rev-parse", "HEAD") == second
 
 
 def test_planned_restart_is_not_a_crash(tmp_path):

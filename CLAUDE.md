@@ -375,7 +375,8 @@ quatrième diagnostic). Règles désormais suivies partout :
   `qualite.heavy_volume`).
 - État du code (23/12/2026) : une version est jugée par le seul flux
   `checks.yml`, terminé (`systeme.ci_status`) ; les fichiers modifiés se lisent
-  par `systeme.changed_files`, sans `.vscode/` (réécrit par l'éditeur).
+  par `systeme.changed_files`, sans `.vscode/` (réécrit par l'éditeur ; la mise
+  à jour de nuit, qui le comptait, ne s'installait jamais sur ce PC).
 
 ### Code rangé et réglages (23/12/2026)
 
@@ -662,6 +663,12 @@ Veille ; jamais appliqué : le bot trade au comptant, sans moteur d'emprunt.
   (`autonomy.gui_python`). Un programme console lancé « caché » ouvre une
   fenêtre vide sous Windows 11 (Windows Terminal), et la fermer arrête le
   programme.
+- **Le panneau n'a pas de console** : une commande qu'il lance passe par
+  `systeme.run` (texte, en UTF-8) ou `systeme.quiet` (octets), jamais par
+  `subprocess` directement (`tests/test_structure.py` le refuse). Sinon elle
+  ouvre une fenêtre noire et sa sortie se perd. Les essais, lancés d'un
+  terminal, ne le voient pas : essayer aussi avec `pythonw`
+  (`tests/test_sans_fenetre.py`).
 - **Bot paper** : `.venv\Scripts\python trendguard_bot.py run`. État : `status`.
   Panneau : `panel` (<http://127.0.0.1:8765>).
 - **Rejeu sur l'historique réel** : `trendguard_bot.py replay --data data
@@ -670,7 +677,8 @@ Veille ; jamais appliqué : le bot trade au comptant, sans moteur d'emprunt.
   Rapport principal : `trendguard_bot.py strategy research --data data`.
 - **Contrôles** : `.venv\Scripts\python -m pytest tests -q`,
   `.venv\Scripts\python -m ruff check .` et `.venv\Scripts\python -m mypy`
-  (types, réglés dans `pyproject.toml` ; la CI les lance aussi).
+  (types, réglés dans `pyproject.toml`). La CI lance les deux premiers, pas
+  les types : `just check` sur le PC les vérifie.
 - **Tests navigateur** (panneau et page d'animation) : dans Chromium et Google
   Chrome (`tests/web/playwright.config.js`, deux projets ; la CI lance les
   deux). Sur le PC : `just install` (installe aussi `node_modules` et le

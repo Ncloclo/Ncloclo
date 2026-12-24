@@ -36,7 +36,7 @@ import subprocess
 import sys
 import threading
 import time
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from trendguard import assimilation as asm
 from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
@@ -121,11 +121,11 @@ def harmonize(answers: Dict[str, str], n: int = 7) -> str:
 
 class Advisor:
     """Le conseiller : réponses approfondies, auto-diagnostic, propositions
-    et questions du bot. `run` lance une commande (remplaçable dans les
-    tests) ; `editor` applique une proposition validée."""
+    et questions du bot. `run` lance une commande (systeme.run, remplaçable
+    dans les tests) ; `editor` applique une proposition validée."""
 
     def __init__(self, learner: Any, editor: Any = None, root: pathlib.Path = ROOT,
-                 run: Callable[..., Any] = subprocess.run, clock: Callable[[], float] = _now):
+                 run: Callable[..., Any] = systeme.run, clock: Callable[[], float] = _now):
         self.learner = learner
         self.lib = learner.lib
         self.editor = editor
@@ -286,22 +286,16 @@ class Advisor:
     # Auto-diagnostic et propositions
     # ══════════════════════════════════════════════════════════════════
 
-    def _ruff(self) -> List[Dict[str, Any]]:
+    def _ruff(self) -> Optional[List[Dict[str, Any]]]:
+        """Les remarques de Ruff ; None s'il n'a rien rendu : sans remarque, il
+        écrit une liste vide."""
         try:
             r = self.run([sys.executable, "-m", "ruff", "check", "--output-format=json", *RUFF_DIRS],
-                         cwd=str(self.root), capture_output=True, text=True, timeout=300)
-            items = json.loads(r.stdout or "[]")
+                         cwd=str(self.root), timeout=300)
+            items = json.loads(r.stdout or "")
         except (OSError, ValueError, subprocess.SubprocessError):
-            return []
-        return items if isinstance(items, list) else []
-
-    def _git_changes(self) -> List[str]:
-        try:
-            r = self.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=str(self.root),
-                         capture_output=True, text=True, timeout=60)
-        except (OSError, subprocess.SubprocessError):
-            return []
-        return systeme.changed_files(r.stdout or "")
+            return None
+        return items if isinstance(items, list) else None
 
     def review(self) -> Dict[str, Any]:
         """Le diagnostic du bot sur lui-même : chaque constat devient une
@@ -312,7 +306,11 @@ class Advisor:
             found.append({"id": _id(kind, title, path), "kind": kind, "title": title, "why": why,
                           "advice": advice, "path": path, "fix": fix})
         by_file: Dict[str, List[Dict[str, Any]]] = {}
-        for it in self._ruff():
+        remarks = self._ruff()
+        if remarks is None:
+            add("qualité", "Qualité du code non vérifiée", "Ruff n'a rien rendu : absent, ou arrêté en route",
+                "Installer les outils du projet (just install), puis relancer le diagnostic.")
+        for it in remarks or []:
             rel = os.path.relpath(str(it.get("filename") or ""), str(self.root)).replace("\\", "/")
             by_file.setdefault(rel, []).append(it)
         for rel, items in sorted(by_file.items()):
@@ -344,8 +342,11 @@ class Advisor:
         if s["accuracy"] is not None and s["accuracy"] < 60:
             add("apprentissage", f"Réussite aux exercices : {s['accuracy']} %", "moins de 60 % sur 7 jours",
                 "Ajoutez des leçons sur les sujets ratés, ou des documents plus précis.")
-        changed = self._git_changes()
-        if changed:
+        changed = systeme.changed_files(systeme.Deps(run=self.run), str(self.root))
+        if changed is None:
+            add("code", "État du dépôt non vérifié", "git n'a pas répondu",
+                "Relancer le diagnostic ; si cela dure, vérifier que git est installé.")
+        elif changed:
             add("code", f"{len(changed)} fichier(s) modifié(s) hors commit", ", ".join(changed[:6]),
                 "Les garder par un commit (ou les annuler) : le code en service doit être connu.")
         desk = etude.Analyzer(self.lib)
@@ -449,10 +450,15 @@ class Advisor:
             f = self.editor.read(p["path"])
             if f.get("protected"):
                 raise ValueError("fichier en lecture seule (argent réel) : aucune modification")
-            r = self.run([sys.executable, "-m", "ruff", "check", "--fix", "--stdin-filename", p["path"], "-"],
-                         cwd=str(self.root), input=f["content"], capture_output=True, text=True, timeout=120)
+            try:
+                r = self.run([sys.executable, "-m", "ruff", "check", "--fix", "--stdin-filename", p["path"], "-"],
+                             cwd=str(self.root), input=f["content"], timeout=120)
+            except (OSError, subprocess.SubprocessError) as x:
+                raise ValueError(f"Ruff n'a pas répondu ({type(x).__name__}) : rien n'a changé")
             fixed = r.stdout or ""
-            if not fixed.strip() or fixed == f["content"]:
+            if not fixed.strip():
+                raise ValueError("Ruff n'a pas pu lire ce fichier : rien n'a changé")
+            if fixed == f["content"]:
                 raise ValueError("Ruff n'a rien corrigé : la proposition est peut-être déjà appliquée")
             res = self.editor.save(p["path"], fixed, f"Conseiller : {p['title']}", f["sha"])
             if res.get("ok"):

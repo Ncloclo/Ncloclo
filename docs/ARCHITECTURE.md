@@ -135,7 +135,7 @@ tests, qui ont le leur : un test qui ouvre un fichier du bot échoue
 | `report_health.py` | santé du fond et de la forme : panneau, bot, disque et mémoire du PC, journal, stratégie, compétences, code |
 | `report_render.py` | mise en page du rapport : texte, résumé court, page de l'e-mail |
 | `maintenance.py` | recommandations appliquées seules : veille du PC, mises à jour validées par le propriétaire |
-| `systeme.py` | accès au système partagé : commandes, git, GitHub, réglages de Windows, bibliothèques installées, disque et mémoire, serveur qui écoute sur ce PC (`listens`) ; seul lecteur de l'état du bot en dehors de lui (`read_state` ; illisible : `UnreadableState`, la raison et quoi faire) |
+| `systeme.py` | accès au système partagé : programmes lancés sans fenêtre (`run` pour du texte, `quiet` pour des octets : le panneau n'a pas de console), git, GitHub, réglages de Windows, bibliothèques installées, disque et mémoire, serveur qui écoute sur ce PC (`listens`) ; seul lecteur de l'état du bot en dehors de lui (`read_state` ; illisible : `UnreadableState`, la raison et quoi faire) |
 | `environnement.py` | environnement propre du bot (dossier `.venv`) : commande relancée dedans s'il est complet, un seul fil de calcul, Python du démarrage avec l'ordinateur |
 | `commun.py` | petites fonctions communes, sans état (nombre ou rien, JSON strict, moments d'une série, séance du jour, donnée récente) : une seule écriture de chacune |
 | `markdown.py` | rapports en Markdown : mise en forme du dépôt, fins de ligne LF, affichage |
