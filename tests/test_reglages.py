@@ -194,6 +194,7 @@ def test_a_setting_changed_since_the_start_of_the_bot_is_told(monkeypatch, tmp_p
                    encoding="utf-8")
     row = rph.applied_check(started)
     assert row["ok"] is False and "ARRÊTER, puis sur AUTO" in row["reco"]
+    assert "un nouvel essai commencera, et le compte de ses 60 jours repartira de zéro" in row["reco"]
     assert row["detail"] == ("le bot n'applique pas encore le fichier .env : TG_UNIVERSE (3 cryptos au lieu de 2 cryptos), "
                              "TG_PAPER_CAPITAL (200 au lieu de 500), TG_EVOLUTION (oui au lieu de non)")
     assert rph.applied_check(None)["detail"] == rph.NOT_CHECKED                   # état illisible : pas « conforme »
@@ -202,13 +203,14 @@ def test_a_setting_changed_since_the_start_of_the_bot_is_told(monkeypatch, tmp_p
     assert rph.applied_check(started)["ok"] is True
     # Même nombre de cryptos, pas les mêmes ; une ligne effacée revient à la valeur par défaut.
     env.write_text("TG_PAPER_CAPITAL=500\nTG_UNIVERSE=BTC,SOL\nTG_EVOLUTION=non\n", encoding="utf-8")
-    assert rph.applied_check(started)["detail"].endswith(": TG_UNIVERSE")
+    row = rph.applied_check(started)
+    assert row["detail"].endswith(": TG_UNIVERSE") and "nouvel essai" not in row["reco"]      # même capital : l'essai continue
     env.write_text("TG_UNIVERSE=BTC,ETH\nTG_EVOLUTION=non\n", encoding="utf-8")
     assert "TG_PAPER_CAPITAL (500 au lieu de 10 000)" in rph.applied_check(started)["detail"]
     # Le panneau, lui aussi, ne lit ce fichier qu'à son ouverture.
     env.write_text("TG_PAPER_CAPITAL=500\nTG_UNIVERSE=BTC,ETH\nTG_EVOLUTION=non\n", encoding="utf-8")
     row = rph.applied_check(started, dict(old, TG_UNIVERSE="BTC,ETH", TG_EVOLUTION="non"))
-    assert row["ok"] is False and "session Windows" in row["reco"]
+    assert row["ok"] is False and "session Windows" in row["reco"] and "nouvel essai" not in row["reco"]
     assert row["detail"] == "le panneau n'applique pas encore le fichier .env : TG_PAPER_CAPITAL (200 au lieu de 500)"
 
 
