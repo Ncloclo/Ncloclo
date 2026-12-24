@@ -1,11 +1,12 @@
 # Exécution réelle par paliers (étape 17 du prompt maître)
 
 Le moteur d'exécution réelle de TrendGuard est v29 (gestion des ordres,
-protection, rapprochement avec Binance), éprouvé par ses tests sur un faux
-Binance fidèle. L'étape 17 l'a examiné point par point et ajouté ce qui manquait
-pour aller au réel prudemment : des paliers, des plafonds pour les premiers
-mois, la mesure de la qualité des exécutions. Aucune promotion automatique :
-seul un réglage que vous changez fait monter d'un palier.
+protection, rapprochement avec Binance). Ses tests l'éprouvent sur un faux
+Binance, avec le vrai connecteur (réseau remplacé), et par une coupure du
+courant ou du réseau à chaque requête. L'étape 17 l'a examiné point par point et
+ajouté ce qui manquait pour aller au réel prudemment : des paliers, des plafonds
+pour les premiers mois, la mesure de la qualité des exécutions. Aucune promotion
+automatique : seul un réglage que vous changez fait monter d'un palier.
 
 ```text
 ombre → paper → réel simulé (testnet) → réel contrôlé → production limitée → production
@@ -17,7 +18,9 @@ palier »), v29 ([`v29/execution.py`](../v29/execution.py),
 [`v29/reconciliation.py`](../v29/reconciliation.py)). Tests :
 [`tests/test_deploiement.py`](../tests/test_deploiement.py),
 [`tests/test_live_execution.py`](../tests/test_live_execution.py),
-[`tests/test_live_planned.py`](../tests/test_live_planned.py).
+[`tests/test_live_planned.py`](../tests/test_live_planned.py),
+[`tests/test_connecteur.py`](../tests/test_connecteur.py),
+[`tests/test_coupures.py`](../tests/test_coupures.py).
 
 ```text
 python trendguard_bot.py deploiement                         # palier, portes, 60 critères

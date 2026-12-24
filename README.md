@@ -843,7 +843,9 @@ plus haut repart du capital actuel et le risque par achat reste divisé par deux
 pendant 90 jours. Une seule fois par an : un deuxième arrêt dans l'année attend
 votre décision. Pour le lever sans attendre, arrêtez le bot puis lancez `python
 trendguard_bot.py resume` : la commande est refusée tant que le bot tourne, car
-il réécrirait son état au cycle suivant.
+il réécrirait son état au cycle suivant. En réel, elle relance aussi les achats
+d'une paire arrêtée (une vente d'urgence refusée par Binance, par exemple) ;
+`status` et la décision du jour nomment ces paires et la raison.
 
 **Une seule instance par compte Binance.** Un verrou empêche deux bots de
 partager la même base sur une même machine. Il ne peut rien contre deux

@@ -84,6 +84,13 @@ def test_constraints_live_in_the_database():
     assert j.record_order(key, "aave", "BUY", 0.05, 200.0, "paper", "FILLED", decision_id=f"D-{DAY}",
                           risk_check_id=d.risk_check_id, authorization_id=a.authorization_id) == oid
     assert j.counts()["fin_orders"] == 1 and j.counts()["fin_executions"] == 1       # aucun doublon
+    late = lambda status, qty: j.record_order(  # noqa: E731
+        "k1", "aave", "BUY", qty, 200.0, "live", status, decision_id=f"D-{DAY}", risk_check_id=d.risk_check_id,
+        authorization_id=a.authorization_id)
+    assert late("SENT", 0.05) == late("FILLED", 0.04) == late("SENT", 0.05)          # confirmé après une coupure
+    row = j.conn.execute("SELECT o.status, o.qty, x.qty AS done FROM fin_orders o JOIN fin_executions x "
+                         "ON x.order_id = o.id WHERE o.idempotency_key='k1'").fetchall()
+    assert [tuple(r) for r in row] == [("FILLED", 0.04, 0.04)] and j.verify()["ok"]
     with pytest.raises(sqlite3.IntegrityError):                  # un achat sans contrôle du risque
         j.record_order("k2", "aave", "BUY", 0.05, 200.0, "paper", "FILLED")
     with pytest.raises(sqlite3.IntegrityError):

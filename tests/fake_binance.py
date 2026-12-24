@@ -517,7 +517,9 @@ class FakeBinance:
         filled = o["filled"]
         return {
             "id": o["id"], "clientOrderId": o["cid"],
-            "status": _CCXT_STATUS[o["status"]], "type": o["type"].lower(),
+            "status": _CCXT_STATUS[o["status"]],
+            # ccxt ne garde que « market » ou « limit » ; le type exact est dans `info`.
+            "type": "market" if o["type"] in ("MARKET", "STOP_LOSS", "TAKE_PROFIT") else "limit",
             "side": o["side"], "amount": o["amount"], "filled": filled,
             "remaining": o["amount"] - filled, "price": o["price"],
             "stopPrice": o["stop"], "triggerPrice": o["stop"],

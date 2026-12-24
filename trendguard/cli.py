@@ -821,7 +821,8 @@ def _print_replay(args: argparse.Namespace) -> int:
 
 
 def _status(gcfg: GuardConfig, resume: bool) -> int:
-    """État du portefeuille ; `resume` lève aussi l'arrêt d'urgence."""
+    """État du portefeuille ; `resume` lève aussi l'arrêt d'urgence et relance
+    les paires arrêtées (réel), sauf un ordre encore sans réponse de Binance."""
     locks: List[v29.ProcessLock] = []
     if resume:
         # resume modifie l'état : interdit pendant que le bot tourne (il
@@ -843,6 +844,18 @@ def _status(gcfg: GuardConfig, resume: bool) -> int:
         state["peak_equity"] = state.get("last_equity")
         store.set_kv(TrendGuardBot.STATE_KEY, state)
         print("✅ Arrêt d'urgence levé (plus haut du capital remis au niveau actuel).")
+    stopped = []
+    for base in gcfg.universe:
+        key = f"ctx:{base}/{gcfg.quote}"
+        ctx = store.load_context(key=key)
+        if ctx is None or not ctx.risk.halted:
+            continue
+        if resume and not ctx.pending_order:
+            v29.clear_halt(ctx)
+            store.save_context(ctx, gcfg.run_mode, key=key)
+            print(f"✅ Achats relancés sur {base}.")
+        else:
+            stopped.append(f"{base} : {v29.halt_text(ctx)}")
     trades = state.get("trades", [])
     wins = [t for t in trades if t["pnl"] > 0]
     money = lambda v: f"{fr(float(v), ',.2f')} {gcfg.quote}" if v is not None else "–"  # noqa: E731
@@ -854,6 +867,8 @@ def _status(gcfg: GuardConfig, resume: bool) -> int:
     print(f"Plus haut          : {money(state.get('peak_equity'))}")
     print("Arrêt d'urgence    : " + (f"DÉCLENCHÉ — {state.get('halt_reason')}"
                                      if state.get("halted") else "prêt, non déclenché"))
+    for line in stopped:
+        print(f"Paire arrêtée      : {line}")
     print(f"Trades clos        : {len(trades)} (gagnants : {len(wins)})")
     if trades:
         print(f"R moyen            : {fr(sum(t['r'] for t in trades) / len(trades), '+.2f')} R")

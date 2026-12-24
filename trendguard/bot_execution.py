@@ -6,9 +6,10 @@ Partie de la classe TrendGuardBot (bot.py), qui en hérite.
 """
 from __future__ import annotations
 
+import contextlib
 import time
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Iterator, Optional, Tuple
 
 import ccxt
 
@@ -43,22 +44,65 @@ class ExecutionMixin:
         for s in self.slots.values():
             if not (s.ctx.position.in_position or s.ctx.pending_order):
                 continue
-            before = self._closed_count(s)
-            opened, bought = s.ctx.position.opened_at, s.ctx.position.buy_price
-            info = self._live_info(s)
             try:
-                s.eng.resolve_pending(s.ctx)
-                if s.ctx.position.in_position:
-                    px = s.ex.get_ticker()["last"]
-                    s.eng.maintain_protection(s.ctx, px)
+                with self._noted(s):
+                    s.eng.resolve_pending(s.ctx)
+                    if s.ctx.position.in_position:
+                        px = s.ex.get_ticker()["last"]
+                        s.eng.maintain_protection(s.ctx, px)
             except ccxt.NetworkError as e:
                 self.logger.warning(f"[PROT] {s.symbol} : réseau ({type(e).__name__}) "
                                     f"→ nouvel essai au prochain cycle")
             except Exception as e:
                 self.logger.exception(f"[PROT] {s.symbol} : {e}")
             finally:
-                self._harvest_live_trade(s, before, "EXCHANGE_STOP", opened, bought, info)
                 self._save_slot(s)
+
+    @contextlib.contextmanager
+    def _noted(self, s: Slot, reason: str = "EXCHANGE_STOP",
+               sent: Optional[Dict[str, Any]] = None) -> Iterator[None]:
+        """Réel : ce que Binance exécute pendant ce bloc (achat, même confirmé
+        après une coupure ; vente décidée, ou faite par le stop) entre aussitôt
+        dans l'historique, même si le bloc finit par une panne. `sent` : l'achat
+        envoyé (plan, trace) ; sinon, celui gardé avec l'ordre en suspens."""
+        p, t0, just_sent = s.ctx.position, time.perf_counter(), sent is not None
+        held, opened, bought = p.in_position, p.opened_at, p.buy_price
+        sold, info = self._closed_count(s), self._live_info(s)
+        sent = sent or (s.ctx.pending_order or {}).get("extra")
+        try:
+            yield
+        finally:
+            if not held and (s.ctx.position.in_position or self._closed_count(s) > sold):
+                self._opened(s, sent, (time.perf_counter() - t0) * 1000 if just_sent else None)
+                opened = self._now.isoformat()
+                if sent:
+                    info = {"qty": sent["plan"]["qty"], "risk": sent["plan"]["risk_quote"],
+                            "stop": sent["plan"]["stop"], "regime": sent["regime"], "trace": sent["trace"]}
+            self._harvest_live_trade(s, sold, reason, opened, bought, info)
+
+    def _opened(self, s: Slot, sent: Optional[Dict[str, Any]], latency_ms: Optional[float]) -> None:
+        """Achat réel exécuté : historique, journal financier et qualité
+        d'exécution. Position reprise chez Binance (base perdue) : le plan
+        d'origine n'existe plus, seul l'achat est noté."""
+        a, p = s.base.lower(), s.ctx.position
+        if sent:
+            plan, trace = sent["plan"], sent["trace"]
+            price, qty = p.buy_price or plan["exec_price"], p.amount_held or plan["qty"]
+            unit = p.cost_basis or price
+            self.state.setdefault("entry_regimes", {})[a] = sent["regime"]
+            self.state.setdefault("entry_traces", {})[a] = trace
+            p.highest_close, p.soft_stop = plan["ref_price"], plan["stop"]
+            self._bought(a, plan, trace, self._now, qty=qty, price=price, fees=max(0.0, unit - price) * qty)
+            self._record_buy(a, self._now, price, qty, unit * qty, plan["risk_quote"], sent["note"])
+            if sent["note"]:
+                learning.note_deferral(self._learning(), "bought", sent["gain"])
+            self.state["qualite_execution"] = deploiement.note_quality(
+                self.state.get("qualite_execution"), a, float(plan["ref_price"]), float(price), latency_ms)
+        elif p.in_position:
+            self._record_buy(a, self._now, p.buy_price, p.amount_held, p.cost_basis * p.amount_held,
+                             p.risk_quote_initial, "repris de Binance")
+        self._save_slot(s)
+        self._save_state()
 
     def _maintain_paper(self) -> None:
         """Paper : simulation du stop catastrophe exchange en intrajournalier.
@@ -170,12 +214,9 @@ class ExecutionMixin:
             return self._exit_done(a)
         if s is None or not s.ctx.position.in_position:
             return self._exit_done(a)
-        before = self._closed_count(s)
-        opened, bought = s.ctx.position.opened_at, s.ctx.position.buy_price
-        info = self._live_info(s)
         ref = s.ex.get_ticker()["bid"]
-        s.eng.close_position(s.ctx, f"TREND_{reason}", ref)
-        self._harvest_live_trade(s, before, reason, opened, bought, info)
+        with self._noted(s, reason):
+            s.eng.close_position(s.ctx, f"TREND_{reason}", ref)
         self._save_slot(s)
         if s.ctx.position.in_position:
             return self._exit_due(a, reason, "vente non confirmée par Binance")
@@ -556,40 +597,25 @@ class ExecutionMixin:
                 learning.note_deferral(self._learning(), "bought", ruse_gain)
             self._save_state()
             return plan
-        sent_at = time.perf_counter()
-        res = s.eng.enter_planned(
-            s.ctx, plan["qty"], plan["exec_price"], sl_abs=disaster,
-            tp_abs=plan["ref_price"] * 100,
-            meta={"module": "trendguard", "soft_stop": plan["stop"],
-                  "risk_per_unit": plan["risk_quote"] / plan["qty"],
-                  "equity": equity, "eff_risk_pct": self.p.risk_pct * 100,
-                  "score": int(plan["mom"] * 10)},
-            candle_ts=int(now.timestamp() * 1000))
-        latency_ms = (time.perf_counter() - sent_at) * 1000
-        if res == v29.EntryResult.OPENED:
-            self.state.setdefault("entry_regimes", {})[a] = (self.state.get("regime_detail") or {}).get("texte")
-            self.state.setdefault("entry_traces", {})[a] = trace
-            s.ctx.position.highest_close = plan["ref_price"]
-            s.ctx.position.soft_stop = plan["stop"]
-            p = s.ctx.position
-            self._bought(a, plan, trace, now, qty=p.amount_held or plan["qty"],
-                         price=p.buy_price or plan["exec_price"],
-                         fees=max(0.0, ((p.cost_basis or p.buy_price or 0.0) - (p.buy_price or 0.0))
-                                  * (p.amount_held or 0.0)))
-            self._record_buy(a, now, p.buy_price or plan["exec_price"], p.amount_held or plan["qty"],
-                             (p.cost_basis or p.buy_price) * (p.amount_held or plan["qty"]),
-                             plan["risk_quote"], "différé" if deferred else "")
-            if deferred:
-                learning.note_deferral(self._learning(), "bought", ruse_gain)
-            self.state["qualite_execution"] = deploiement.note_quality(
-                self.state.get("qualite_execution"), a, float(plan["ref_price"]),
-                float(p.buy_price or plan["exec_price"]), latency_ms)
-        else:
-            self._audit("ordre.achat", a, f"non exécuté ({getattr(res, 'name', res)})", now=now,
+        sent = {"plan": plan, "trace": trace, "note": "différé" if deferred else "", "gain": ruse_gain,
+                "regime": (self.state.get("regime_detail") or {}).get("texte")}
+        with self._noted(s, sent=sent):
+            res = s.eng.enter_planned(
+                s.ctx, plan["qty"], plan["exec_price"], sl_abs=disaster,
+                tp_abs=plan["ref_price"] * 100,
+                meta={"module": "trendguard", "soft_stop": plan["stop"],
+                      "risk_per_unit": plan["risk_quote"] / plan["qty"],
+                      "equity": equity, "eff_risk_pct": self.p.risk_pct * 100,
+                      "score": int(plan["mom"] * 10), "extra": sent},
+                candle_ts=int(now.timestamp() * 1000))
+        if res != v29.EntryResult.OPENED:
+            waiting = bool(s.ctx.pending_order)       # noté « exécuté » s'il est confirmé plus tard
+            self._audit("ordre.achat", a, "sans réponse de Binance" if waiting else
+                        f"non exécuté ({getattr(res, 'name', res)})", now=now,
                         authorization=trace["authorization_id"], correlation_id=trace["decision_id"],
                         causation_id=trace["risk_check_id"])
             self._journal("record_order", trace["key"], a, "BUY", plan["qty"], plan["exec_price"],
-                          self.g.run_mode, "SENT" if res == v29.EntryResult.ORDER_SENT else "REJECTED",
+                          self.g.run_mode, "SENT" if waiting else "REJECTED",
                           decision_id=trace["decision_id"], risk_check_id=trace["risk_check_id"],
                           authorization_id=trace["authorization_id"], stop=plan["stop"],
                           reason=str(getattr(res, "name", res)), at=now.isoformat())

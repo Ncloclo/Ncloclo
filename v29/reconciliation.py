@@ -100,7 +100,9 @@ def _recover_position(ctx: BotContext, cfg: Config, ex: ExchangeAdapter,
     if sl is None:
         sl = ex.round_price(buy_px * (1 - cfg.max_sl_dist_pct), "down")
     risk_unit = max(buy_px - sl, buy_px * 0.005)
-    if tp is None or tp <= sl:
+    if cfg.stop_only_protection:
+        tp = ex.round_price(buy_px * 100, "up")      # pas d'objectif de gain, comme à l'achat (TrendGuard)
+    elif tp is None or tp <= sl:
         tp = ex.round_price(buy_px + 2 * risk_unit, "up")
     if amount * buy_px < ex.min_notional():
         logger.warning("[RECON] protection orpheline sur quantité négligeable")

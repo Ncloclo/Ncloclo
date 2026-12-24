@@ -480,16 +480,21 @@ class Journal:
                      reason: str = "", fees: float = 0.0, at: Optional[str] = None) -> str:
         """Un ordre et, s'il est exécuté, son exécution, dans la même
         transaction. Idempotent : une clé déjà vue renvoie l'ordre existant
-        sans rien écrire de plus."""
-        row = self.conn.execute("SELECT id FROM fin_orders WHERE idempotency_key=?", (key,)).fetchone()
-        if row:
+        sans rien écrire de plus, sauf un ordre resté sans réponse de Binance
+        (« SENT ») et confirmé depuis."""
+        row = self.conn.execute("SELECT id, status FROM fin_orders WHERE idempotency_key=?", (key,)).fetchone()
+        if row and not (row["status"] == "SENT" and status == "FILLED"):
             return row["id"]
-        oid = f"O-{uuid.uuid4().hex[:16]}"
+        oid = row["id"] if row else f"O-{uuid.uuid4().hex[:16]}"
         at = at or _now()
         with self._tx():
-            self.conn.execute("INSERT INTO fin_orders VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                              (oid, decision_id, risk_check_id, authorization_id, key, asset, side, float(qty),
-                               float(price), stop, mode, status, reason or None, at))
+            if row:
+                self.conn.execute("UPDATE fin_orders SET qty=?, price=?, status=? WHERE id=?",
+                                  (float(qty), float(price), status, oid))
+            else:
+                self.conn.execute("INSERT INTO fin_orders VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                  (oid, decision_id, risk_check_id, authorization_id, key, asset, side, float(qty),
+                                   float(price), stop, mode, status, reason or None, at))
             if status == "FILLED":
                 self.conn.execute("INSERT INTO fin_executions VALUES (?,?,?,?,?,?)",
                                   (f"X-{uuid.uuid4().hex[:16]}", oid, float(qty), float(price),

@@ -17,7 +17,8 @@ de chaque achat), [`trendguard/porte_examen.py`](../trendguard/porte_examen.py)
 [`tests/test_porte_examen.py`](../tests/test_porte_examen.py),
 [`tests/test_contrats.py`](../tests/test_contrats.py),
 [`tests/test_live_execution.py`](../tests/test_live_execution.py),
-[`tests/test_live_planned.py`](../tests/test_live_planned.py).
+[`tests/test_live_planned.py`](../tests/test_live_planned.py),
+[`tests/test_coupures.py`](../tests/test_coupures.py).
 
 ```text
 python trendguard_bot.py porte                        # examen du jour (50 critères, chaos de 10 000 demandes)

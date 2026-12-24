@@ -184,7 +184,8 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             foreign = []
             for s in self.slots.values():
                 try:
-                    v29.reconcile(s.ctx, s.cfg, s.ex, self.logger, s.eng)
+                    with self._noted(s):            # achat ou vente faits pendant que le bot était arrêté
+                        v29.reconcile(s.ctx, s.cfg, s.ex, self.logger, s.eng)
                 except Exception as e:
                     self.logger.critical(f"[BOOT] reconcile {s.symbol} KO: {e}")
                     return False
@@ -1105,6 +1106,8 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                          f"par deux jusqu'au {jour(until)}.")
         if self.state.get("halted") and self.state.get("resume_note"):
             extra.append(f"Arrêt d'urgence : {self.state['resume_note']}.")
+        extra.extend(f"{s.base} : {v29.halt_text(s.ctx)}." for s in self.slots.values()
+                     if self.live and s.ctx.risk.halted)
         cm = self.state.get("comite") or {}
         if cm.get("day") == day and cm.get("views"):
             extra.append("Comité d'agents (consultatif, la règle décide) : "
