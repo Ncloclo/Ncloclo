@@ -20,7 +20,9 @@ Comment les nombres comptent. Chaque section choisie a sa propre poche, toutes
 
 Deux montants : avec les stops du jour, et « jours agités », la somme qui
 suffisait 95 % des jours depuis un an (les stops s'éloignent quand un marché
-s'agite). Information seulement : aucune décision du bot n'en dépend.
+s'agite). Avec elle, chaque marché devient achetable, pas tous à la fois : une
+poche tient de quatre à six positions (25 % du capital au plus chacune, 6 % de
+risque cumulé). Information seulement : aucune décision du bot n'en dépend.
 """
 
 from __future__ import annotations
@@ -61,6 +63,11 @@ def needed(close: np.ndarray, vol: np.ndarray, p: ts.TrendParams, order: float =
     return need, share, np.asarray(unit / entry)
 
 
+def name_of(key: str) -> str:
+    """Le nom d'un marché : le symbole d'une crypto, le nom des autres."""
+    return key.removesuffix(acces.QUOTE).upper() if key.endswith(acces.QUOTE) else ma.NAME.get(key, key)
+
+
 def _state(key: str, access: acces.Access, last: Dict[str, float], filters: Dict[str, Dict[str, float]],
            p: ts.TrendParams) -> str:
     """Pourquoi ce marché ne compte pas, ou « » s'il compte."""
@@ -94,8 +101,7 @@ def rows(frame: sr.Frame, filters: Optional[Dict[str, Dict[str, float]]] = None,
         cost = market.params.fee + market.params.slippage
         out.append({
             "key": key, "code": key.removesuffix(acces.QUOTE), "section": market.section,
-            "name": key.removesuffix(acces.QUOTE).upper() if market.section == acces.CRYPTO else ma.NAME.get(key, key),
-            "kind": access.kind, "symbol": access.symbol, "also": access.also, "state": state,
+            "name": name_of(key), "kind": access.kind, "symbol": access.symbol, "also": access.also, "state": state,
             "close": last["close"] if np.isfinite(last["close"]) else None,
             "up": bool(frame.allowed[key][-1]),
             "signal": bool(frame.allowed[key][-1] and ts.entry_signal(last, p)),
@@ -145,20 +151,23 @@ def reach(table: Sequence[Dict[str, Any]], capital: float, sections: Sequence[st
     return {k: (sum(r[field] <= share for r in usable(table, k, field)), len(usable(table, k, field))) for k in sections}
 
 
-def ladder(table: Sequence[Dict[str, Any]], section: str) -> List[Dict[str, Any]]:
-    """Le tableau d'une section : pour 1, 2, 3, 5… marchés jusqu'à tous, la
-    poche nécessaire et le marché qui la fixe."""
-    calm, rough = usable(table, section), usable(table, section, "rough")
-    counts = [n for n in STEPS if n < len(calm)] + ([len(calm)] if calm else [])
-    return [{"n": n, "need": calm[n - 1]["need"], "limit": calm[n - 1]["name"], "rough": rough[n - 1]["rough"]}
-            for n in counts]
+def grid(table: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Le tableau « selon le nombre » : pour 1, 2, 3, 5… marchés par section
+    (0 : tous), la poche que demande chaque section (absente si elle compte
+    moins de marchés) et la somme pour toutes à la fois, en poches égales."""
+    lists = {k: (usable(table, k), usable(table, k, "rough")) for k, _n in acces.SECTIONS}
+    most = max((len(calm) for calm, _rough in lists.values()), default=0)
+    out = []
+    for n in [s for s in STEPS if s < most] + ([0] if most else []):
+        cells = {}
+        for section, (calm, rough) in lists.items():
+            if calm and n <= len(calm):
+                at = (n or len(calm)) - 1
+                cells[section] = {"count": at + 1, "need": calm[at]["need"], "limit": calm[at]["name"],
+                                  "rough": rough[at]["rough"]}
+        counts = {k: n or most for k in lists}
+        calm_all, rough_all = estimate(table, counts), estimate(table, counts, "rough")
+        out.append({"n": n, "cells": cells, "total": calm_all["total"], "limit": calm_all["limit"],
+                    "rough": rough_all["total"]})
+    return out
 
-
-def at_once(frame: sr.Frame, keys: Sequence[str], money: float, p: Optional[ts.TrendParams] = None) -> int:
-    """Combien de ces marchés une poche tiendrait en même temps s'ils
-    donnaient tous leur signal le même jour : la règle du bot appliquée telle
-    quelle (8 positions, 6 % de risque cumulé, 25 % par position, argent
-    disponible)."""
-    snap = {k: {"close": float(frame.cols[k]["close"][-1]), "vol": float(frame.cols[k]["vol"][-1]), "prior_high": 0.0,
-                "mom": 1.0, "age": ts.TrendParams().min_history, "vol30": ma.LIQUID} for k in keys if k in frame.cols}
-    return len(sr.plan_by_turns({}, snap, money, money, 1.0, frame.markets, p or ts.TrendParams()))

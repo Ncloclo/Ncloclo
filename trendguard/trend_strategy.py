@@ -665,8 +665,8 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
                     continue
                 qty = min(plan["qty"], plan["risk_quote"] / unit,
                           max(cash, 0.0) / (entry * (1 + p.fee)))
-                if qty * entry < 10:
-                    continue
+                if qty * entry < 10:                 # l'ancien minimum, gardé ici seulement : les études
+                    continue                         # publiées (COUTS, MULTI_ACTIFS…) ont été mesurées avec lui
                 plan = dict(plan, qty=qty, entry=entry, cost=qty * entry * (1 + p.fee),
                             risk_quote=qty * unit)
             cash -= plan["cost"]

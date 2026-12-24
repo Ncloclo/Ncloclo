@@ -53,6 +53,55 @@ def test_download_and_load_keep_one_file_per_market(tmp_path):
     assert set(ma.download(str(tmp_path), broken, codes=["or"], pause=0)) == {"or"}
 
 
+def test_a_short_or_holed_answer_never_erases_what_was_read(tmp_path):
+    """Yahoo rend parfois une réponse d'une seule séance, ou vide celles des derniers jours (coton et une dizaine
+    d'indices, 23/12/2026) : l'historique gardé ne perd rien, et le marché est relu."""
+    path, answers = [100.0 + i % 7 for i in range(300)], {}
+
+    def fetch(url):
+        return _chart(next(v for k, v in answers.items() if k in url))
+
+    def read(late=None):
+        return ma.download(str(tmp_path), fetch, codes=["coton", "nikkei"], pause=0, late=late)
+    answers.update({"CT%3DF": path, "N225": path})
+    assert read() == {}
+    answers.update({"CT%3DF": path[:1], "N225": path[:-2] + [None, None]})
+    late = []
+    errors = read(late)
+    assert set(errors) == {"coton"} and "réponse incomplète (1 séances au lieu de 300)" in errors["coton"]
+    assert late == ["nikkei"]
+    kept = ma.load(str(tmp_path), ["coton", "nikkei"])
+    assert list(kept["coton"]) == list(kept["nikkei"]) == path                 # rien de perdu
+    answers.update({"CT%3DF": path + [120.0], "N225": path[:-2] + [130.0, 131.0]})
+    assert read(late := []) == {} and late == []
+    kept = ma.load(str(tmp_path), ["coton", "nikkei"])
+    assert kept["coton"].iloc[-1] == 120.0 and list(kept["nikkei"].dropna())[-2:-1] == [131.0]     # la vraie clôture l'emporte
+    answers.update({"CT%3DF": [x / 2 for x in path] + [None], "N225": path})
+    assert read() == {}                                                          # division par deux : cours recalculés
+    assert ma.load(str(tmp_path), ["coton"])["coton"].iloc[-1] == path[-1] / 2
+
+
+def test_late_markets_are_read_again_alone_a_few_hours_later(tmp_path):
+    calls, holed = [], True
+
+    def fetch(url):
+        calls.append(url)
+        return _chart(_trend(900, 0.0005, 5) + ([None] if holed and "N225" in url else []))
+    memory = _Memory()
+    book = ma.refresh(memory, NOW, fetch, str(tmp_path), 100.0, pause=0)
+    assert book["late"] == ["nikkei"] and book["unread"] == []
+    calls.clear()
+    ma.refresh(memory, NOW + timedelta(hours=2), fetch, str(tmp_path), 100.0, pause=0)
+    assert calls == []
+    for k in range(1, 6):                                                         # toujours vide : trois fois au plus
+        book = ma.refresh(memory, NOW + timedelta(hours=3 * k), fetch, str(tmp_path), 100.0, pause=0)
+    assert len(calls) == ma.LATE_TRIES and all("N225" in url for url in calls) and len(book["rows"]) > 90
+    holed = False
+    calls.clear()
+    book = ma.refresh(memory, NOW + timedelta(days=1), fetch, str(tmp_path), 100.0, pause=0)
+    assert len(calls) > 90 and book["late"] == [] and book["late_tries"] == 0      # le lendemain : tous
+
+
 def test_the_rule_uses_each_market_own_trend_and_cheaper_real_costs():
     idx = pd.bdate_range("2016-01-04", periods=1400, tz="UTC")
     close = pd.DataFrame({"sp500": _trend(1400, 0.0008, 1), "eurusd": _trend(1400, -0.0006, 2)}, index=idx)

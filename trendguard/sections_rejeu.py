@@ -192,14 +192,22 @@ def replay(frame: Frame, start: str, end: str, capital: float, chosen: Chosen, m
     return ts.backtest(shell, None, free, start, end, capital=capital, pre=(frame.cols, always), hooks=hooks)
 
 
-def pockets(frame: Frame, start: str, end: str, capital: float, chosen: Chosen, sections: Sequence[str],
-            p: Optional[ts.TrendParams] = None) -> ts.PortfolioResult:
+def pocket_parts(frame: Frame, start: str, end: str, capital: float, chosen: Chosen, sections: Sequence[str],
+                 p: Optional[ts.TrendParams] = None) -> Dict[str, ts.PortfolioResult]:
     """Une poche séparée par section, de même taille au départ, jamais
-    rééquilibrée : la somme de leurs portefeuilles."""
-    parts = []
+    rééquilibrée : le portefeuille de chacune."""
+    parts = {}
     for section in sections:
         inside = {a for a, m in frame.markets.items() if m.section == section}
-        parts.append(replay(frame, start, end, capital / len(sections), lambda i, _in=inside: chosen(i) & _in, p=p))
+        parts[section] = replay(frame, start, end, capital / len(sections),
+                                lambda i, _in=inside: chosen(i) & _in, p=p)
+    return parts
+
+
+def pockets(frame: Frame, start: str, end: str, capital: float, chosen: Chosen, sections: Sequence[str],
+            p: Optional[ts.TrendParams] = None) -> ts.PortfolioResult:
+    """Toutes les poches ensemble : la somme de leurs portefeuilles."""
+    parts = list(pocket_parts(frame, start, end, capital, chosen, sections, p).values())
     equity = sum(r.equity for r in parts[1:]) + parts[0].equity
     trades = sorted((t for r in parts for t in r.trades), key=lambda t: t["exit_date"])
     held = sum(r.exposure * r.equity for r in parts[1:]) + parts[0].exposure * parts[0].equity
