@@ -59,6 +59,7 @@ UPDATES_MAX_DAYS = 45           # sans mise à jour de sécurité de Windows : �
 ENCRYPTION = {1: (True, "actif (BitLocker ou chiffrement de l'appareil)"),
               3: (True, "en cours d'activation"), 6: (True, "actif"),
               2: (None, "INACTIF")}
+Requirements = Dict[str, Tuple[str, List[str]]]    # nom → (version, exigences déclarées)
 PINS_FILE = "requirements-docker.txt"       # versions testées des bibliothèques
 AUDIT_TIMEOUT = 300
 LIBRARY_RECO = ("Mettez les bibliothèques du bot à jour (README ▸ « Bibliothèques du bot »), "
@@ -501,15 +502,12 @@ def needed_fix(installed: str, flaws: List[Dict[str, Any]]) -> Optional[str]:
     return needed
 
 
-def blockers(name: str, fix: str, requirements: Dict[str, Tuple[str, List[str]]]
-             ) -> List[Tuple[str, str, str]]:
-    """Bibliothèques dont une exigence exclut la version corrigée :
-    [(nom, version, exigence)]. ccxt, par exemple, épingle chacune des
-    siennes à une version exacte."""
+def requiring(name: str, requirements: Requirements) -> List[Tuple[str, str, Any]]:
+    """Bibliothèques qui en exigent une autre, options non demandées à part :
+    [(nom, version, exigence)]."""
     try:
         from packaging.requirements import InvalidRequirement, Requirement
         from packaging.utils import canonicalize_name
-        from packaging.version import InvalidVersion, Version
     except ImportError:
         return []
     target, out = canonicalize_name(name), []
@@ -517,35 +515,83 @@ def blockers(name: str, fix: str, requirements: Dict[str, Tuple[str, List[str]]]
         for raw in requires:
             try:
                 req = Requirement(raw)
-                if canonicalize_name(req.name) != target or (
-                        req.marker is not None and not req.marker.evaluate({"extra": ""})):
-                    continue
-                if req.specifier and not req.specifier.contains(Version(fix), prereleases=True):
-                    out.append((dist, version, f"{req.name}{req.specifier}"))
-            except (InvalidRequirement, InvalidVersion):
+            except InvalidRequirement:
                 continue
+            if canonicalize_name(req.name) == target and (
+                    req.marker is None or req.marker.evaluate({"extra": ""})):
+                out.append((dist, version, req))
     return out
 
 
-def _upstream(dist: str, name: str, fix: str, deps: Deps) -> Tuple[Optional[str], bool]:
-    """(dernière version publiée de `dist`, accepte-t-elle la correction ?)."""
+def blockers(name: str, fix: str, requirements: Requirements) -> List[Tuple[str, str, str]]:
+    """Bibliothèques dont une exigence exclut la version corrigée :
+    [(nom, version, exigence)]. ccxt, par exemple, épingle chacune des
+    siennes à une version exacte."""
+    asking = requiring(name, requirements)
+    if not asking:
+        return []
+    from packaging.version import InvalidVersion, Version
+    try:
+        fixed = Version(fix)
+    except InvalidVersion:
+        return []
+    return [(dist, version, f"{req.name}{req.specifier}") for dist, version, req in asking
+            if req.specifier and not req.specifier.contains(fixed, prereleases=True)]
+
+
+def _latest(dist: str, deps: Deps) -> Tuple[Optional[str], List[str]]:
+    """(dernière version publiée d'une bibliothèque, ses exigences) ; pas de
+    version quand PyPI est injoignable : rien n'est alors affirmé."""
     fetch = deps.extra.get("pypi") or (_pypi_json if deps.run is _run else None)
     try:
-        info = fetch(dist)["info"] if fetch else None
-    except Exception:              # PyPI injoignable : rien n'est affirmé
-        info = None
-    if not info:
-        return None, False
-    latest = info.get("version")
-    return latest, not blockers(name, fix, {dist: (latest, info.get("requires_dist") or [])})
+        info = fetch(dist)["info"] if fetch else {}
+    except Exception:
+        info = {}
+    return info.get("version"), info.get("requires_dist") or []
+
+
+def _freed(name: str, installed: Requirements, deps: Deps) -> List[str]:
+    """Nouvelles versions qui se passent d'une bibliothèque : [« ccxt 4.5.98 »].
+    Vide tant qu'une seule de celles qui l'exigent en a encore besoin, ou que
+    rien d'installé ne l'exige."""
+    out: List[str] = []
+    for dist, version in {d: v for d, v, _ in requiring(name, installed)}.items():
+        latest, requires = _latest(dist, deps)
+        if not latest or latest == version or requiring(name, {dist: (latest, requires)}):
+            return []
+        out.append(f"{dist} {latest}")
+    return out
+
+
+def _flaw(name: str, version: str, flaws: List[Dict[str, Any]], installed: Requirements,
+          deps: Deps) -> Tuple[bool, str]:
+    """Une bibliothèque qui a une faille connue : (à corriger maintenant ?,
+    ce qu'en dit le rapport)."""
+    fix = needed_fix(version, flaws)
+    if fix is None:
+        freed = _freed(name, installed, deps)
+        if not freed:
+            return False, f"{name} {version} (aucune correction publiée)"
+        return True, (f"{name} {version} (aucune correction publiée, mais {' et '.join(freed)} "
+                      + ("ne l'exige plus" if len(freed) == 1 else "ne l'exigent plus")
+                      + " : la mise à jour faite, désinstallez-la)")
+    blocking = blockers(name, fix, installed)
+    if not blocking:
+        return True, f"{name} {version} (corrigée en {fix})"
+    dist, dist_version, need = blocking[0]
+    latest, requires = _latest(dist, deps)
+    if latest and latest != dist_version and not blockers(name, fix, {dist: (latest, requires)}):
+        return True, f"{name} {version} (corrigée en {fix}, que {dist} {latest} accepte)"
+    return False, (f"{name} {version} (corrigée en {fix}, mais {dist} {dist_version}"
+                   + (", sa dernière version," if latest == dist_version else "") + f" exige {need})")
 
 
 def audit_check(root: str, deps: Deps, requirements: Optional[str] = None) -> Check:
     """Failles connues (pip-audit) des bibliothèques installées là où tourne
     le bot, ou d'une liste de versions (`requirements`, comme sur GitHub).
-    À corriger quand la correction peut s'installer ; simple information
-    quand une bibliothèque épinglée l'empêche encore, jusqu'à ce que sa
-    nouvelle version publiée l'accepte."""
+    À corriger quand la correction peut s'installer, ou quand la bibliothèque
+    qui exigeait la fautive s'en passe désormais ; simple information sinon,
+    jusqu'au jour où une nouvelle version publiée le permet."""
     label = "Failles connues des bibliothèques"
     cmd = [sys.executable, "-m", "pip_audit", "--progress-spinner", "off", "--desc", "off", "-f", "json"]
     try:
@@ -559,29 +605,13 @@ def audit_check(root: str, deps: Deps, requirements: Optional[str] = None) -> Ch
         found = json.loads(text[text.index("{"):])["dependencies"]
     except (ValueError, KeyError, TypeError):
         return chk(label, None, "vérification impossible (réseau ?)")
-    installed = _requirements_of(deps)
+    installed = _requirements_of(deps) or {}
     now: List[str] = []
     later: List[str] = []
     for lib in found:
-        if not lib.get("vulns"):
-            continue
-        name, version = lib.get("name", "?"), lib.get("version", "?")
-        fix = needed_fix(version, lib["vulns"])
-        if fix is None:
-            later.append(f"{name} {version} (aucune correction publiée)")
-            continue
-        blocking = blockers(name, fix, installed) if installed else []
-        if not blocking:
-            now.append(f"{name} {version} (corrigée en {fix})")
-            continue
-        dist, dist_version, need = blocking[0]
-        latest, accepts = _upstream(dist, name, fix, deps)
-        if accepts and latest and latest != dist_version:
-            now.append(f"{name} {version} (corrigée en {fix}, que {dist} {latest} accepte)")
-        else:
-            later.append(f"{name} {version} (corrigée en {fix}, mais {dist} {dist_version}"
-                         + (", sa dernière version," if latest == dist_version else "")
-                         + f" exige {need})")
+        if lib.get("vulns"):
+            ready, said = _flaw(lib.get("name", "?"), lib.get("version", "?"), lib["vulns"], installed, deps)
+            (now if ready else later).append(said)
     if now:
         listed = now + later
         return chk(label, False, f"{len(listed)} sur {len(found)} : " + ", ".join(listed[:6])

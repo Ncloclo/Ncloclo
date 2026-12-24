@@ -731,8 +731,11 @@ versions testées et sans faille connue, et dit quoi faire sinon. Il ne les
 installe jamais lui-même. Une faille qu'une bibliothèque empêche encore de
 corriger (ccxt exige des versions exactes de ses propres bibliothèques) est
 signalée sans alarme, jusqu'au jour où sa nouvelle version accepte la
-correction : le rapport le dit alors. `python trendguard_bot.py rapport failles`
-fait le même contrôle sur les versions testées ; c'est celui de GitHub.
+correction, ou se passe de la bibliothèque fautive : le rapport le dit alors.
+Dans ce second cas, la fautive reste installée après la mise à jour :
+désinstallez-la (`.venv\Scripts\python -m pip uninstall orjson`, par exemple).
+`python trendguard_bot.py rapport failles` fait le même contrôle sur les
+versions testées ; c'est celui de GitHub.
 
 ### Utilisation
 
