@@ -95,6 +95,13 @@ Internet, échoue (`tests/conftest.py`).
 | `flux.py` | offre de stablecoins (DefiLlama), pour l'agent flux du comité (information seulement) |
 | `derives.py` | contrats à terme perpétuels de Binance (API publique, sans clé) : positionnement des spéculateurs, pour l'agent dérivés du comité (poids nul, information) |
 | `multi_actifs.py` | tous les marchés hors cryptos (Yahoo) : règle sur les séances réelles de chaque marché, suivi quotidien après la clôture de New York, portefeuille en argent fictif, indicateurs de marché (VIX, dollar, taux), indices et devises des pays, données des pages du panneau |
+| `acces.py` | où s'achète chaque marché des six sections (cryptos, devises, matières premières, indices, actions, obligations) : jeton de Binance, fonds coté, lot de change ou titre entier, frais et plus petit ordre (`docs/SECTIONS.md`) |
+| `capital_minimum.py` | la somme minimale d'un marché, d'une section et d'un choix : l'inverse exact de la taille calculée par le bot, une poche égale par section, stops du jour et jours agités |
+| `sections.py` | votre choix de sections, de marchés et de capital fictif, daté, à côté du verrou du bot ; jamais l'essai du bot |
+| `sections_rejeu.py` | la règle du bot rejouée sur toutes les sections (sa boucle, par crochets) : partages du capital, poches séparées et égales |
+| `sections_suivi.py` | suivi quotidien des sections : bougies des cryptos complétées (`data_sections/`), une ligne par marché, portefeuille fictif rejoué |
+| `sections_texte.py` | vos sections en phrases, en français et en anglais : lire une question (nombres, marchés, montant), y répondre |
+| `sections_vue.py` | vos sections montrées : page du panneau et commande `sections` |
 | `pays.py` | les 87 pays classés par MSCI (revue 2026), leur indice, leur devise, et la Banque mondiale (API ouverte, relue chaque semaine) |
 | `brvm.py` | la BRVM (Abidjan) : ses deux pages publiques lues après chaque séance, historique construit par le bot (data_brvm/) |
 | `profil.py` | votre profil : pays, fuseau horaire et monnaie (TG_PAYS, TG_FUSEAU, TG_DEVISE), noms et fuseaux des 249 pays (base des fuseaux, sans réseau) ; langues officielles (CLDR), groupes de fuseaux alias, ville la plus proche d'une position (villes.tsv.gz, GeoNames) |
@@ -235,7 +242,8 @@ Internet, échoue (`tests/conftest.py`).
 | `static/js/navigation.js` | onglets, titre et sous-titre de la page (l'info-bulle de son onglet), rafraîchissement de la page affichée |
 | `static/js/detail.js` | fenêtre de détail d'un graphique |
 | `static/js/connexion.js` | mot de passe du panneau |
-| `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, cryptos, positions, veille, journal, réglages) ; `marches.js` : une page par classe d'actifs hors cryptos (matières premières, devises, indices, actions, obligations) ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
+| `static/js/somme.js` | la somme minimale dans le navigateur : la règle de `capital_minimum.py`, recalculée à chaque nombre écrit, en USDT ou dans la monnaie du profil |
+| `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, cryptos, positions, veille, journal, réglages) ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `marches.js` : une page par classe d'actifs hors cryptos (matières premières, devises, indices, actions, obligations) ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, bouton « Approfondir », pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
 | `static/js/geo.js` | pays de l'appareil : fuseau horaire, langue ou position (« Me localiser ») |
@@ -309,6 +317,7 @@ lecture seule. Une étude mesure ; elle ne change jamais une règle.
 | `combinaisons.py`, `meilleurs.py`, `greffes.py` | d'autres stratégies, les meilleurs suiveurs de tendance, les idées classiques (`COMBINAISONS.md`, `MEILLEURS.md`, `GREFFES.md`) |
 | `univers_crypto.py`, `binance_hors_cryptos.py` | plus de cryptos ? les actions et l'or de Binance ? (`UNIVERS_CRYPTO.md`, `BINANCE_HORS_CRYPTOS.md`) |
 | `multi_actifs.py`, `marches_ajoutes.py`, `pays.py` | la règle hors des cryptos (`MULTI_ACTIFS.md`, `MARCHES_AJOUTES.md`, `PAYS.md`) |
+| `sections.py` | toutes les sections au même titre : quel partage du capital, et avec quelle somme ? (`SECTIONS_ETUDE.md`) |
 | `commun.py` | leurs données, leurs options et l'écriture du rapport, une fois pour toutes |
 | `diagnostic_code.py` | mesures de la structure du code (`DIAGNOSTIC_CODE.md`) |
 | `villes.py` | refait la table des villes du panneau (GeoNames) |
@@ -328,6 +337,7 @@ recopier :
 | palier de risque rejoué pas à pas, arrêt d'urgence levé seul (`research/palier.py`) | `risk_scale` |
 | idées des meilleurs suiveurs de tendance : cible de volatilité, filtres, renforts, cash rémunéré (`research/meilleurs.py`) | `risk_scale`, `choose`, `add_on`, `cash_yield` |
 | variantes de tendance et de régime (`trendguard/strategy_lab.py`) | paramètres et régime |
+| toutes les sections au même titre (`trendguard/sections_rejeu.py`, `research/sections.py`) | `plan`, `sell`, `exec_cost` |
 | idées de vos vidéos et documents, greffées une à une (`trendguard/greffes.py`, `research/greffes.py`) | `choose`, `sell`, `take_profit`, paramètres |
 
 Seules les stratégies aux règles différentes (rotation et retour à la
@@ -424,7 +434,9 @@ trendguard_bot.py ─► trendguard
   de l'argent réel ne s'ouvre qu'avec ses mots d'origine. Un message nomme le
   réglage, jamais sa valeur : ce peut être un secret. Le bot garde dans son
   état ceux qu'il applique (`reglages.applied`, sans aucune clé) : comparés au
-  fichier `.env`, ils disent ce qui attend un redémarrage.
+  fichier `.env`, ils disent ce qui attend un redémarrage. Hors du bot, la
+  liste des cryptos se lit par `reglages.as_applied` : celles qu'il suit
+  vraiment, jamais celles d'un fichier pas encore appliqué.
 - **Secrets** : jamais écrits dans un journal ni affichés ; saisie masquée
   seulement (`set-keys`, `set-panel-password`, `alerts configurer`,
   `watch set-key`).

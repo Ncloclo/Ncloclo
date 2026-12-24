@@ -38,6 +38,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from . import autonomy
 from . import trend_strategy as ts
 from .commun import as_number
 from .market_watch import last_try, refresh_book, site_error
@@ -221,31 +222,61 @@ LIQUID = 1e12
 COSTS = {"Matières premières": 0.0005, "Devises": 0.0001, "Indices": 0.0002, "Obligations": 0.0002,
          "Actions": 0.0005}
 
+HELD_DAYS = 10                       # clôture déjà lue que Yahoo rend vide ensuite : gardée ces jours-là
+
 Fetch = Callable[[str], bytes]
 
 
 def parse_chart(raw: bytes) -> pd.Series:
-    """Clôtures journalières d'une réponse Yahoo (jour de la place de
-    cotation) ; vide si la réponse est illisible."""
+    """Chaque séance d'une réponse Yahoo (jour de la place de cotation), vide
+    (NaN) quand sa clôture manque."""
     res = ((json.loads(raw).get("chart") or {}).get("result") or [None])[0]
     if not res:
         return pd.Series(dtype=float)
     off = int((res.get("meta") or {}).get("gmtoffset") or 0)
     closes = ((res.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
-    rows = {datetime.fromtimestamp(int(t) + off, timezone.utc).date(): float(c)
-            for t, c in zip(res.get("timestamp") or [], closes) if c is not None and c > 0}
+    rows = {datetime.fromtimestamp(int(t) + off, timezone.utc).date(): float(c) if c and c > 0 else np.nan
+            for t, c in zip(res.get("timestamp") or [], closes)}
     s = pd.Series(rows, dtype=float).sort_index()
     s.index = pd.DatetimeIndex(s.index).tz_localize("UTC")
     return s
 
 
+def _read(path: str) -> pd.Series:
+    """L'historique gardé d'un marché ; vide s'il n'y en a pas."""
+    if not os.path.exists(path):
+        return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
+    s = pd.read_csv(path, parse_dates=["date"]).set_index("date")["close"].astype(float)
+    s.index = pd.DatetimeIndex(s.index).tz_localize("UTC") if s.index.tz is None else s.index
+    return s
+
+
+def completed(kept: pd.Series, new: pd.Series) -> pd.Series:
+    """L'historique relu, sans rien perdre de ce qui était déjà lu. Yahoo rend
+    parfois vide une séance des derniers jours, ou une réponse d'une seule
+    séance (23/12/2026 : le coton réduit à une ligne, une dizaine d'indices en
+    retard de deux séances). Une réponse bien plus courte que l'historique est
+    refusée ; une clôture récente devenue vide est gardée, sauf si les cours
+    ont été recalculés depuis (division d'une action)."""
+    if len(new) < min(ts.TrendParams().min_history, 0.9 * len(kept)):
+        raise ValueError(f"réponse incomplète ({len(new)} séances au lieu de {len(kept)})")
+    lost = kept.index.difference(new.index)
+    lost = lost[lost > max(kept.index[-1], new.index[-1]) - pd.Timedelta(days=HELD_DAYS)] if len(lost) else lost
+    common = kept.index.intersection(new.index)[-5:]
+    if not len(lost) or not len(common) or abs(float((new[common] / kept[common]).median()) - 1) > 0.01:
+        return new
+    return pd.concat([new, kept[lost]]).sort_index()
+
+
 def download(cache: str, fetch: Fetch, codes: Optional[List[str]] = None,
              start: str = START, pause: float = 1.0,
-             symbols: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+             symbols: Optional[Dict[str, str]] = None, late: Optional[List[str]] = None) -> Dict[str, str]:
     """Télécharge l'historique journalier de chaque actif dans `cache`
     (un fichier par actif : date, clôture). `symbols` : {code : symbole
     Yahoo} pour des actifs hors de l'univers. Rend {code: erreur} pour ceux
-    qui ont échoué ; un échec n'arrête pas les autres."""
+    qui ont échoué ; un échec n'arrête pas les autres, et leur fichier reste
+    tel quel. `late` reçoit les actifs dont la dernière séance n'a pas encore
+    de clôture chez Yahoo."""
     os.makedirs(cache, exist_ok=True)
     p1 = int(pd.Timestamp(start, tz="UTC").timestamp())
     p2 = int(time.time())
@@ -254,10 +285,13 @@ def download(cache: str, fetch: Fetch, codes: Optional[List[str]] = None,
     for code in codes or list(symbols or {}) or [c for c, *_ in UNIVERSE]:
         url = CHART.format(sym=urllib.parse.quote(known[code]), p1=p1, p2=p2)
         try:
-            s = parse_chart(fetch(url))
-            if s.empty:
+            path, days = os.path.join(cache, f"{code}.csv"), parse_chart(fetch(url))
+            if days.dropna().empty:
                 raise ValueError("historique vide")
-            s.rename("close").to_frame().to_csv(os.path.join(cache, f"{code}.csv"), index_label="date")
+            s = completed(_read(path), days.dropna())
+            autonomy.write_text(path, s.rename("close").to_frame().to_csv(index_label="date", lineterminator="\n"))
+            if late is not None and pd.isna(days.iloc[-1]):
+                late.append(code)
         except Exception as e:
             errors[code] = site_error(e)
         if pause:
@@ -272,10 +306,7 @@ def load(cache: str, codes: Optional[List[str]] = None) -> pd.DataFrame:
     for code in codes or [c for c, *_ in UNIVERSE]:
         path = os.path.join(cache, f"{code}.csv")
         if os.path.exists(path):
-            df = pd.read_csv(path, parse_dates=["date"])
-            s = df.set_index("date")["close"].astype(float)
-            s.index = pd.DatetimeIndex(s.index).tz_localize("UTC") if s.index.tz is None else s.index
-            series[code] = s
+            series[code] = _read(path)
     if not series:
         return pd.DataFrame()
     close = pd.DataFrame(series).sort_index()
@@ -290,28 +321,28 @@ def sessions(close: pd.Series) -> pd.Series:
     return s[s.ne(s.shift())]
 
 
-def own_trend(close: pd.DataFrame, n: int = REGIME_N) -> Dict[str, np.ndarray]:
+def own_trend(close: pd.DataFrame, n: int = REGIME_N, limit: int = FILL_LIMIT) -> Dict[str, np.ndarray]:
     """Régime de chaque actif : clôture au-dessus de sa moyenne de `n`
     séances réelles (connue le jour même, à la clôture, comme le régime BTC),
-    reporté sur les jours où sa place est fermée."""
+    reporté sur les jours où sa place est fermée (`limit` lignes au plus)."""
     out = {}
     for a in close.columns:
         s = sessions(close[a])
         up = (s > s.rolling(n, min_periods=n).mean()).astype(float)
-        out[a] = up.reindex(close.index).ffill(limit=FILL_LIMIT).fillna(0.0).to_numpy() > 0.5
+        out[a] = up.reindex(close.index).ffill(limit=limit).fillna(0.0).to_numpy() > 0.5
     return out
 
 
-def features(close: pd.DataFrame, p: ts.TrendParams) -> Dict[str, Dict[str, np.ndarray]]:
+def features(close: pd.DataFrame, p: ts.TrendParams, limit: int = FILL_LIMIT) -> Dict[str, Dict[str, np.ndarray]]:
     """Indicateurs de la règle pour chaque actif, calculés sur ses seules
-    séances puis reportés sur le calendrier commun ; un jour où sa place est
-    fermée, aucune cassure n'est possible. Le filtre de liquidité est
-    toujours franchi (volume supposé LIQUID)."""
+    séances puis reportés sur le calendrier commun (`limit` lignes au plus) ;
+    un jour où sa place est fermée, aucune cassure n'est possible. Le filtre de
+    liquidité est toujours franchi (volume supposé LIQUID)."""
     out = {}
     for a in close.columns:
         s = sessions(close[a])
         f = ts.asset_features(s, p, pd.Series(LIQUID, index=s.index))
-        g = f.reindex(close.index).ffill(limit=FILL_LIMIT)
+        g = f.reindex(close.index).ffill(limit=limit)
         g.loc[~close.index.isin(s.index), "prior_high"] = np.inf
         out[a] = {k: g[k].to_numpy(dtype=float) for k in ("close", "vol", "prior_high", "mom", "age", "vol30")}
     return out
@@ -368,6 +399,7 @@ def summary(close: pd.DataFrame) -> List[Dict[str, Any]]:
 
 KEY = "multi_actifs"                # méta du noyau de savoir
 RETRY_HOURS = 6                     # après une panne
+LATE_HOURS, LATE_TRIES = 3, 3       # séance encore vide, ou marché illisible : relu seul, trois fois par jour au plus
 CURVE_POINTS = 120                  # points de la courbe gardés pour le panneau
 
 
@@ -383,13 +415,25 @@ def read_mark(now: datetime) -> datetime:
 
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, après la clôture de New York (un cours lu
-    en pleine séance n'est pas une clôture) ; six heures après une panne."""
+    en pleine séance n'est pas une clôture) ; six heures après une panne ;
+    trois heures après, les seuls marchés en retard (_late)."""
     when = last_try(book)
     if when is None:
         return True
+    hours = (now - when).total_seconds() / 3600
     if book.get("error"):
-        return (now - when).total_seconds() >= 3600 * RETRY_HOURS
-    return when < read_mark(now)
+        return hours >= RETRY_HOURS
+    return when < read_mark(now) or (
+        bool(_late(book, now)) and int(book.get("late_tries") or 0) < LATE_TRIES and hours >= LATE_HOURS)
+
+
+def _late(book: Any, now: datetime) -> List[str]:
+    """Les marchés à relire seuls : la lecture du jour est faite, mais Yahoo
+    n'avait pas encore leur dernière séance, ou n'a pas répondu pour eux."""
+    when = last_try(book)
+    if when is None or book.get("error") or when < read_mark(now):
+        return []
+    return [c for c in book.get("late") or [] if c in SYMBOL]
 
 
 def portfolio(close: pd.DataFrame, start: str, capital: float, binance: bool = False) -> Dict[str, Any]:
@@ -422,16 +466,20 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
     """Relit tous les marchés hors cryptos une fois par jour (dans `cache`),
     note l'état de chacun pour la règle et rejoue le portefeuille fictif
     depuis son premier jour. Une panne est notée, jamais bloquante ; un
-    marché illisible n'empêche pas les autres."""
+    marché illisible n'empêche pas les autres, et ceux dont la séance manquait
+    encore sont relus seuls quelques heures plus tard."""
+    again = [] if force else _late(memory.get(KEY), now)
 
     def read(book: Dict[str, Any]) -> None:
-        errors = download(cache, fetch, codes=ALL_CODES + INDICATOR_CODES + CURRENCY_CODES, pause=pause,
-                          symbols=SYMBOL)
+        late: List[str] = []
+        errors = download(cache, fetch, codes=again or ALL_CODES + INDICATOR_CODES + CURRENCY_CODES, pause=pause,
+                          symbols=SYMBOL, late=late)
         close = load(cache, ALL_CODES)
         if close.empty:
             raise ValueError("aucun historique lisible")
         start = book.get("start") or now.date().isoformat()
         book.update(fetched_at=book["tried_at"], error="", start=start, unread=sorted(errors),
+                    late=sorted({*late, *errors}), late_tries=int(book.get("late_tries") or 0) + 1 if again else 0,
                     rows=summary(close), portfolio=portfolio(close, start, float(capital)),
                     binance=portfolio(close, start, float(capital), binance=True),
                     macro=macro_view(load(cache, INDICATOR_CODES + ["dxy"])))

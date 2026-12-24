@@ -14,17 +14,24 @@ import numpy as np
 import pandas as pd
 
 from trendguard import (
+    acces,
     analyste,
     attribution,
     bourses,
     brvm,
+    capital_minimum,
     courtiers,
+    devise,
     evenements,
     levier,
     multi_actifs,
     paiements,
     pays,
     profil,
+    sections,
+    sections_rejeu,
+    sections_suivi,
+    sections_vue,
     stress,
 )
 from trendguard.texte import fr
@@ -144,6 +151,7 @@ class DemoData:
     def __init__(self, market: DemoMarket):
         self.market = market
         self._sel = {"mode": "auto", "manual": []}     # sélection auto : les 21
+        self._chosen: List[Dict[str, Any]] = []        # sections : aucun choix enregistré
         now = datetime.now(timezone.utc)
         self._entry = {a: (now - timedelta(days=2 + i)).isoformat() for i, a in enumerate(HELD)}
 
@@ -160,6 +168,7 @@ class DemoData:
         eq = 10_000 + 180 * math.sin(time.time() / 600) + 420
         return {"last_decision_day": (datetime.now(timezone.utc) - timedelta(days=1)).date().isoformat(),
                 "last_equity": round(eq, 2), "start_equity": 10_000.0, "peak_equity": 10_650.0,
+                "devise": devise.view("XOF", eq, 10_000.0, devise.XOF_PER_EUR / 1.16, None, 0.02, 0.0),
                 "halted": False, "last_regime_bull": self.market.regime()[0]["bull"], "risk_mult": 1.0,
                 "last_cycle_ts": time.time() - 20,
                 "uptime": self._uptime(),
@@ -427,6 +436,39 @@ class DemoData:
 
     def brokers(self) -> Dict[str, Any]:
         return courtiers.view(self._brokers_book(), self._brokers_multi(), {})
+
+    _sections: Optional[Dict[str, Any]] = None
+
+    def _sections_book(self) -> Dict[str, Any]:
+        """Le carnet de vos sections, rempli par les vraies fonctions du suivi
+        quotidien sur des cours d'exemple : un essai ouvert il y a trois mois."""
+        if DemoData._sections is None:
+            idx = pd.date_range(end=pd.Timestamp.now(tz="UTC").normalize() - pd.Timedelta(days=1), periods=900, freq="D")
+            cols = {}
+            for k, (a, px) in enumerate(BASE_PRICES.items()):
+                rng = np.random.default_rng(300 + k)
+                walk = np.cumsum((0.0014 if k % 4 else 0.0004) + rng.normal(0, 0.018 + 0.002 * (k % 9), len(idx)))
+                cols[a] = px * np.exp(walk - walk[-1])
+            close = pd.DataFrame(cols, index=idx)
+            frame = sections_rejeu.build(close, pd.DataFrame(5e7, index=idx, columns=close.columns),
+                                         self._multi_close()[acces.codes()])
+            since = (idx[-1] - pd.Timedelta(days=90)).date().isoformat()
+            universe = [{"day": since, "cryptos": list(BASE_PRICES)}]
+            DemoData._sections = {
+                "day": idx[-1].date().isoformat(), "since": since, "choices": [], "table": capital_minimum.rows(frame),
+                "trial": sections_suivi.follow(frame, sections.trials([], since)[0], universe)}
+        return DemoData._sections
+
+    def sections(self) -> Dict[str, Any]:
+        told = {"history": self._chosen, "unreadable": False}
+        return sections_vue.view(self._sections_book(), told, list(BASE_PRICES))
+
+    def save_sections(self, wanted: Any, capital: Any) -> Dict[str, Any]:
+        """Un choix gardé en mémoire : comme le vrai panneau, le portefeuille
+        fictif le suit à la lecture suivante, qui n'a pas lieu en démonstration."""
+        base, now = sections.current(self._chosen), datetime.now(timezone.utc)
+        self._chosen = [sections.asked(wanted, capital, base, list(BASE_PRICES), now)]
+        return self.sections()
 
     _analyste: Optional[Dict[str, Any]] = None
 

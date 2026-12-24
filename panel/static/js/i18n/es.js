@@ -4,6 +4,7 @@
 export default {
   "Mon bot": "Mi bot",
   "Tableau de bord": "Panel principal",
+  "Sections": "Secciones",
   "Positions": "Posiciones",
   "Journal": "Registro",
   "Courtiers": "Brókers",

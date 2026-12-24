@@ -6,7 +6,7 @@
 // clair et suit aussi le zoom à la molette, au doigt ou à la souris. Un
 // rafraîchissement ne défait jamais un zoom.
 
-import { el, locale } from "./core.js";
+import { el, icon, locale } from "./core.js";
 
 const DAY = 86400;
 // [clé, libellé, durée en secondes] ; « Tout » : toute la courbe chargée.
@@ -212,15 +212,12 @@ export function zoomBar(keys) {
     windows.setAttribute("aria-label", "Période affichée");
   }
   const label = el("span", "zoom-range", "—");
-  const button = (icon, text) => {
+  const button = (name, text) => {
     const b = el("button", "icon-btn small");
     b.type = "button";
     b.title = text;
     b.setAttribute("aria-label", text);
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", "#" + icon);
-    svg.append(use);
-    b.append(svg);
+    b.append(icon(name));
     return b;
   };
   const zoomOut = button("i-zoom-out", "Dézoomer : voir plus de temps");

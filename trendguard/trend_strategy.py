@@ -482,6 +482,12 @@ class BacktestHooks:
     # jamais l'abaisser. None : les seules ventes du bot.
     sell: Optional[Callable[[int, Dict[str, Holding], Dict[str, Dict[str, float]]],
                             List[Tuple[str, str]]]] = None
+    # Achats du jour choisis autrement que par plan_entries (trendguard/
+    # sections_rejeu.py : les sections à tour de rôle) : (indice du jour,
+    # positions, instantané, capital, cash, multiplicateur du risque) → achats,
+    # déjà au coût réel de chaque marché. None : plan_entries (la boucle du bot).
+    plan: Optional[Callable[[int, Dict[str, Holding], Dict[str, Dict[str, float]], float, float, float],
+                            List[Dict[str, Any]]]] = None
 
 
 def _add_on(holdings: Dict[str, Holding], snap: Dict[str, Dict[str, float]],
@@ -642,12 +648,13 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
         if hooks.add_on is not None:
             cash = _add_on(holdings, snap, adds, hooks.add_on, equity, cash, mult, p)
         eligible = snap if hooks.choose is None else hooks.choose(i, snap)
-        plans = plan_entries(holdings, eligible, bull, equity, cash, p, mult)
+        plans = (plan_entries(holdings, eligible, bull, equity, cash, p, mult) if hooks.plan is None
+                 else hooks.plan(i, holdings, eligible, equity, cash, mult))
         if hooks.filter_plans is not None:
             plans = hooks.filter_plans(i, plans, holdings, equity)
         for plan in plans:
             a = plan["asset"]
-            if hooks.exec_cost is not None:
+            if hooks.exec_cost is not None and hooks.plan is None:
                 # Prix d'achat réel (écart et profondeur du carnet) ; comme le
                 # bot en paper réaliste, la quantité baisse si l'achat coûte
                 # plus que prévu : le risque ne dépasse jamais celui prévu.
@@ -658,8 +665,8 @@ def backtest(close: pd.DataFrame, volume: Optional[pd.DataFrame], p: TrendParams
                     continue
                 qty = min(plan["qty"], plan["risk_quote"] / unit,
                           max(cash, 0.0) / (entry * (1 + p.fee)))
-                if qty * entry < 10:
-                    continue
+                if qty * entry < 10:                 # l'ancien minimum, gardé ici seulement : les études
+                    continue                         # publiées (COUTS, MULTI_ACTIFS…) ont été mesurées avec lui
                 plan = dict(plan, qty=qty, entry=entry, cost=qty * entry * (1 + p.fee),
                             risk_quote=qty * unit)
             cash -= plan["cost"]

@@ -2,7 +2,7 @@
 // de sa courbe, zoom.js), indicateurs clés, raisonnement du bot,
 // anticipation de la prochaine clôture, positions et alertes.
 
-import { $, api, countUp, el, fage, fdate, fdur, fmax2, fpct, fpx, ftime, fusd, LWC, nf, prefs, up } from "../core.js";
+import { $, api, countUp, el, fage, fdate, fdur, flocal, fmax2, fpct, fpx, ftime, fusd, LWC, nf, prefs, up } from "../core.js";
 import { buyMarkersOn, COLORS, LIVE, makeChart, uniq } from "../charts.js";
 import { refreshStatus, S } from "../etat.js";
 import { register } from "../navigation.js";
@@ -46,8 +46,7 @@ function renderLocalMoney(d) {
   const node = $("#d-equity-local");
   if (!node) return;
   if (!d || !d.code || d.code === "USDT" || d.equity == null) { node.hidden = true; return; }
-  const digits = d.decimals != null ? d.decimals : d.code === "FCFA" ? 0 : 2;
-  const money = (v) => nf(digits).format(v) + " " + (d.label || d.code);
+  const money = (v) => flocal(d, v);
   node.textContent = `≈ ${money(d.equity)} · retrait complet : ${money(d.withdraw_net)} nets `
     + `(${fpct(d.gain_net_pct, 1)}, frais de change ${nf(1).format(d.change_cost * 100)} %, `
     + `impôt ${nf(0).format(d.tax_rate * 100)} %)`;

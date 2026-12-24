@@ -22,7 +22,7 @@ GitHub (Playwright).
 | analyser | analyse du portefeuille, lecture du marché, raisonnement, centre de sécurité |
 | simuler (sans effet) | prochaine clôture (probabilités) |
 | recommander | une question à Rachelle (elle explique, n'agit pas) |
-| modifier (contrôlé) | démarrer ou arrêter le bot, choisir les cryptos, démarrage avec l'ordinateur, tester les alertes, lancer ou envoyer le rapport, session |
+| modifier (contrôlé) | démarrer ou arrêter le bot, choisir les cryptos, choisir vos sections et leur capital fictif, démarrage avec l'ordinateur, tester les alertes, lancer ou envoyer le rapport, session |
 | exécuter (action réelle) | **aucune** : le panneau ne passe jamais un ordre |
 
 Chaque commande « modifier » passe par le moteur d'autorisation (étape 15) ;

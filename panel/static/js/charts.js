@@ -48,6 +48,12 @@ export function makeChart(box, extra, logo = true, fit = true) {
 export function dropChart(c) {
   if (c) { charts.delete(c); c.remove(); }
 }
+// Courbe verte au-dessus de `price`, rouge en dessous.
+export const baseline = (up, down, width = 2, price = 0) => ({
+  baseValue: { type: "price", price }, lineWidth: width, topLineColor: up, bottomLineColor: down,
+  topFillColor1: up === "transparent" ? up : up + "44", topFillColor2: up === "transparent" ? up : up + "05",
+  bottomFillColor1: down + "05", bottomFillColor2: down + "44",
+});
 // Point qui bat au dernier prix (courbes en ligne, en zone, de base).
 export const LIVE = { lastPriceAnimation: LWC ? LWC.LastPriceAnimationMode.Continuous : 0 };
 export const COLORS = () => ({ up: cssVar("--up"), down: cssVar("--down"), accent: cssVar("--accent"), ink: cssVar("--ink"), muted: cssVar("--muted"), warn: cssVar("--warn"), sma: "#eb6834" });

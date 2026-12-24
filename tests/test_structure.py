@@ -5,7 +5,7 @@ import pathlib
 
 from research import diagnostic_code as dc
 from trendguard.markdown import format_markdown
-from trendguard.texte import decimales_prix, fr, fr_plain, jour, jour_heure, prix, quantite
+from trendguard.texte import decimales_prix, en, fr, fr_plain, jour, jour_heure, prix, quantite
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PROJECT = {"trendguard", "panel", "research", "v29"}
@@ -117,6 +117,7 @@ def test_french_numbers_come_from_one_function():
 
 def test_french_number_writing():
     assert fr(1234.5, ",.1f") == "1 234,5" and fr(-0.5) == "−0,50" and fr(2.1, "+.1f") == "+2,1"
+    assert [en(1234.5, ",.1f"), en(-0.5), en(-0.04, "+.1f")] == ["1,234.5", "−0.50", "+0.0"]      # Rachelle en anglais
     # Un nombre arrondi à zéro n'a pas de signe : jamais « −0,0 % ».
     assert [fr(-0.001, ".1f"), fr(-0.04, "+.1f"), fr(-0.06, ".1f"), fr(float("-inf"), ".1f")] == [
         "0,0", "+0,0", "−0,1", "−inf"]

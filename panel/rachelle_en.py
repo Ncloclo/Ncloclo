@@ -7,7 +7,6 @@ A topic without an English text is answered in French, saying so."""
 
 from __future__ import annotations
 
-import re
 import unicodedata
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -15,11 +14,13 @@ from trendguard import analyste, paiements, report_render
 from trendguard.devise import XOF_PER_EUR
 from trendguard.sauvegarde import KEEP
 from trendguard.texte import decimales_prix, jour
+from trendguard.texte import en as english
 
 from .rachelle_commun import (
-    AMOUNT_ASKED,
     NAME,
     AssetFacts,
+    about_sections,
+    amount_asked,
     asset_facts,
     asset_label,
     assets_named,
@@ -47,6 +48,7 @@ LOST = ("I can't tell you right now: part of my data cannot be read ({what}), an
 DATA_NAMES = {
     "state": "bot state", "status": "bot state", "news": "news and markets", "bourses": "world stock exchanges",
     "assets": "crypto prices", "trades": "closed trades", "btc_since": "bitcoin price", "analyste": "commodities analyst",
+    "sections": "your sections",
     "courtiers": "brokers", "reasoning": "reasoning of the day", "positions": "positions", "anticipation": "anticipation",
     "security": "security centre", "report": "daily report", "expert": "expert diagnosis", "modeles": "AI models",
     "rachelle": "my agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
@@ -55,20 +57,21 @@ OPENERS = ("With pleasure!", "Of course!", "Very good question!", "Gladly!")
 CLOSERS = ("Don't hesitate if you have another question.", "I remain at your disposal.",
            "Can I help you with anything else?")
 SUGGESTIONS = ["What is the bot's goal?", "What will the bot do tonight?", "How is the crypto market doing?",
-               "Am I safe?", "How do I pay in my country?", "What about the stock market?", "Connect my phone",
+               "Am I safe?", "What is the minimum amount for 5 cryptos and 2 currencies?",
+               "How do I pay in my country?", "What about the stock market?", "Connect my phone",
                "How do I use the panel?", "Create my access (password)", "What is a stop?"]
 
 
 def num(v: Any, d: int = 2) -> str:
     try:
-        return f"{float(v):,.{d}f}"
+        return english(float(v), f",.{d}f")
     except (TypeError, ValueError):
         return "–"
 
 
 def pc(v: Any, d: int = 1) -> str:
     try:
-        return f"{float(v):+.{d}f}%"
+        return english(float(v), f"+.{d}f") + "%"
     except (TypeError, ValueError):
         return "–"
 
@@ -509,6 +512,10 @@ def a_selection(ctx: Dict[str, Any]) -> str:
             + (f"\nCurrently: {mode}, {n} buyable crypto(s) out of {total}." if sel else ""))
 
 
+def a_sections(ctx: Dict[str, Any]) -> str:
+    return about_sections(ctx, "en", dict(NAMES, **MARKETS))
+
+
 def a_watch(ctx: Dict[str, Any]) -> str:
     return ("**Watch**: every hour, and just before each decision, the bot reads Binance's official announcements "
             "(a crypto that Binance delists is no longer bought) and, if AIs are configured, their opinion on "
@@ -564,6 +571,10 @@ NAMES = {"or": "Gold", "argent": "Silver", "platine": "Platinum", "palladium": "
          "aluminium": "Aluminium", "brent": "Brent crude", "wti": "WTI crude", "gaz": "Natural gas",
          "essence": "Gasoline", "fioul": "Heating oil (diesel)", "ble": "Wheat", "mais": "Corn", "soja": "Soybeans",
          "cafe": "Coffee", "sucre": "Sugar", "coton": "Cotton"}
+# The markets of the other sections whose French name is not the usual one.
+MARKETS = {"dxy": "US dollar index (DXY)", "tlt": "US Treasuries over 20 years (TLT)",
+           "ief": "US Treasuries 7-10 years (IEF)", "shy": "US Treasuries 1-3 years (SHY)",
+           "tsm": "TSMC (US certificate)"}
 REGIMES = {"tendance_haussiere": "uptrend", "tendance_baissiere": "downtrend", "range": "range (no direction)",
            "volatilite_haute": "high volatility", "choc": "shock"}
 DIRECTIONS = {"haussier": "higher", "baissier": "lower", "neutre": "no clear direction"}
@@ -876,20 +887,13 @@ def a_conversion(ctx: Dict[str, Any]) -> str:
                      f"rate of {jour(d.get('at'))}).")
     if d.get("rate") and d.get("code") not in (None, "USDT", "USD", "FCFA", "XOF"):
         lines.append(f"- 1 USDT ≈ {float(d['rate']):,.2f} {d.get('label') or d['code']}.")
-    m = AMOUNT_ASKED.search(ctx.get("message", "") or "")
-    if m and eurusd:
-        raw = re.sub(r"[ \u00a0\u202f]", "", m.group(1))
-        raw = raw.replace(",", ".") if re.fullmatch(r"\d+,\d{1,2}", raw) else raw.replace(",", "")
-        try:
-            v = float(raw)
-        except ValueError:
-            v = 0.0
-        unit = m.group(2).lower()
-        if v > 0 and unit in ("$", "usdt", "usd", "dollar", "dollars"):
+    v, unit = amount_asked(ctx.get("message", ""), "en")
+    if v and eurusd:
+        if unit == "USD":
             lines.append(f"- {v:,.2f} dollars ≈ {v * XOF_PER_EUR / eurusd:,.0f} CFA francs ≈ {v / eurusd:,.2f} euros.")
-        elif v > 0 and unit in ("€", "euro", "euros"):
+        elif unit == "EUR":
             lines.append(f"- {v:,.2f} euros = {v * XOF_PER_EUR:,.0f} CFA francs ≈ {v * eurusd:,.2f} dollars.")
-        elif v > 0:
+        else:
             lines.append(f"- {v:,.0f} CFA francs ≈ {v / XOF_PER_EUR:,.2f} euros ≈ {v / XOF_PER_EUR * eurusd:,.2f} "
                          "dollars.")
     if not eurusd:
@@ -942,7 +946,8 @@ EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "anticipation": a_anticipation, "status": a_status, "crypto_market": a_crypto_market, "finance": a_finance,
     "news": a_news, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
-    "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection, "watch": a_watch,
+    "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection,
+    "sections": a_sections, "watch": a_watch,
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
     "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,
@@ -1018,6 +1023,8 @@ KEYS: Dict[str, Tuple[str, ...]] = {
                "what to buy", "invest"),
     "sell": ("sell", "selling", "sold", "sale", "sales", "take profit", "profits", "gains", "when does it sell"),
     "selection": ("selection", "select", "choose cryptos", "most profitable", "tick", "untick"),
+    "sections": ("my sections", "all sections", "asset class", "asset classes", "minimum capital", "minimum amount",
+                 "minimum investment", "minimum deposit", "starting capital", "how many markets"),
     "watch": ("watch", "~ai", "announcements", "delisting", "delisted", "blocked"),
     "stop": ("stop", "stop loss", "trailing stop", "catastrophe stop"),
     "breakout": ("breakout", "new high"),

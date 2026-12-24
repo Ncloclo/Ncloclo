@@ -688,6 +688,8 @@ TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
          "evolution": ("evolution", "évolution encadrée : [statut] | examen | quotidien | revenir | regles"),
          "rapport": ("report", "rapport quotidien, sécurité et diagnostic : [dernier] | maintenant | quotidien"),
          "savoir": ("collecte", "noyau de savoir : [bilan] | collecter"),
+         "sections": ("sections_vue", "vos sections en argent fictif (cryptos, devises, matières premières, indices, "
+                                      "actions, obligations) : [etat] | minimum [crypto=5 devises=2…] | avec 200 | lire"),
          "bibliotheque": ("bibliotheque", "bibliothèque de recherche (arXiv q-fin) : [pistes] | lire"),
          "levier": ("levier", "levier étudié par le bot (jamais appliqué) : [statut] | etude"),
          "bourses": ("bourses", "bourses du monde (information) : [etat] | lire"),

@@ -10,7 +10,8 @@ import unicodedata
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 from trendguard import market_watch as mw
-from trendguard import profil
+from trendguard import profil, sections_texte
+from trendguard.devise import XOF_PER_EUR
 from trendguard.texte import fr
 
 NAME = "Rachelle"
@@ -178,4 +179,40 @@ def asset_facts(ctx: Dict[str, Any]) -> List[AssetFacts]:
             for a in assets_named(ctx.get("message", ""), ctx)[:3]]
 
 
-AMOUNT_ASKED = re.compile(r"(\d[\d \u00a0\u202f]*(?:[.,]\d+)?)\s*(\$|€|usdt|usd|dollars?|euros?|fcfa|francs? cfa|cfa|xof)", re.I)
+AMOUNT_ASKED = re.compile(r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d[\d \u00a0\u202f]*(?:[.,]\d+)?)\s*"
+                          r"(\$|€|usdt|usd|dollars?|euros?|fcfa|francs? cfa|cfa|xof)", re.I)
+
+
+def amount_asked(message: str, lang: str = "fr") -> Tuple[float, str]:
+    """Le montant d'une question et sa monnaie : « 50 000 FCFA » → (50 000,
+    « XOF ») ; (0, « ») sans montant. Hors du français, « 1,000 » vaut mille."""
+    m = AMOUNT_ASKED.search(message or "")
+    if not m:
+        return 0.0, ""
+    raw, unit = re.sub(r"[ \u00a0\u202f]", "", m.group(1)), m.group(2).lower()
+    raw = raw.replace(",", "") if lang != "fr" and not re.fullmatch(r"\d+,\d{1,2}", raw) else raw.replace(",", ".")
+    try:
+        value = float(raw)
+    except ValueError:                        # « 1,000.50 » écrit à l'anglaise dans une question en français
+        value = float(raw.replace(".", "", raw.count(".") - 1))
+    return value, "USD" if unit in ("$", "usdt", "usd", "dollar", "dollars") else "EUR" if unit[0] in "€e" else "XOF"
+
+
+def about_sections(ctx: Dict[str, Any], lang: str, names: Optional[Dict[str, str]] = None) -> str:
+    """Rachelle : vos sections, dans la langue demandée. La somme minimale pour
+    des nombres ou des marchés, ce que permet un montant (« 50 000 FCFA »,
+    converti au cours du bot), sinon l'essentiel (trendguard/sections_texte.py).
+    `names` : le nom de certains marchés dans cette langue, par code."""
+    message, seen = str(ctx.get("message") or ""), ctx.get("sections") or {}
+    d = (ctx.get("status") or {}).get("devise") or {}
+    value, unit = amount_asked(message, lang)
+    said = AMOUNT_ASKED.search(message)
+    if unit != "USD":
+        eurusd = float(d.get("eurusdt") or 0.0)
+        value = value / (1.0 if unit == "EUR" else XOF_PER_EUR) * eurusd
+    own = d.get("rate") and d.get("code") not in (None, "USDT", "USD")
+    voice = sections_texte.Voice(lang, *((float(d["rate"]), str(d.get("label") or d["code"]), int(d.get("decimals", 2)))
+                                         if own else ()))
+    rows = [dict(r, name=(names or {}).get(r["code"], r["name"])) for r in seen.get("rows") or []]
+    return sections_texte.answer(dict(seen, rows=rows), message, voice, assets_named(message, ctx), value,
+                                 said[0] if said and unit != "USD" else "")

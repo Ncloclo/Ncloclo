@@ -219,6 +219,13 @@ panneau de contrôle ») :
   et des ventes) cochées au départ, à cocher ou décocher soi-même ; le bot
   n'achète que les cryptos cochées. Une crypto décochée
   déjà détenue reste gérée jusqu'à sa vente ;
+- **Sections** (menu Mon bot) : cryptos, devises, matières premières, indices,
+  actions et obligations au même titre. La somme minimale selon le nombre de
+  marchés de chacune, en USDT ou dans votre monnaie ; votre choix de sections et
+  de marchés ; leur portefeuille fictif, une poche égale par section ; où
+  s'achète chaque marché. L'essai du bot n'est pas touché, et l'étude le dit :
+  tout réunir a moins rapporté que les cryptos seules, avec des baisses bien
+  plus petites ([`docs/SECTIONS.md`](docs/SECTIONS.md)) ;
 - **Matières premières**, **Devises**, **Indices**, **Actions** et
   **Obligations** : une page par classe d'actifs, sur le modèle de la page
   Cryptos (61 marchés suivis chaque jour, clôtures de Yahoo Finance, dont 26

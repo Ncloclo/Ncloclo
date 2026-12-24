@@ -4,7 +4,7 @@
 // plateformes et l'annuaire des courtiers. Démonstration seulement : un
 // compte réel est refusé, aucun ordre n'est envoyé.
 
-import { $, $$, api, el, fpct, fpx, locale, nf, table } from "../core.js";
+import { $, $$, api, el, fpct, fpx, locale, nf, segGroup, table } from "../core.js";
 import { register } from "../navigation.js";
 
 // État d'un compte : [libellé, couleur de l'étiquette]
@@ -33,22 +33,6 @@ const when = (iso) => {
   const d = iso ? new Date(iso) : null;
   return d && !isNaN(d) ? d.toLocaleString(locale(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "–";
 };
-
-function seg(items, attr, current, label) {
-  const group = el("div", "tool-group"), lab = el("span", "tool-label", label), box = el("div", "seg");
-  lab.id = `bl-${attr}`;
-  box.setAttribute("role", "group");
-  box.setAttribute("aria-labelledby", lab.id);
-  items.forEach(([key, text]) => {
-    const b = el("button", "", text);
-    b.type = "button";
-    b.dataset[attr] = key;
-    b.setAttribute("aria-pressed", String(key === current));
-    box.append(b);
-  });
-  group.append(lab, box);
-  return group;
-}
 
 function card(title, sub, ...body) {
   const c = el("div", "card"), head = el("div", "card-head");
@@ -83,7 +67,7 @@ function wrapped(id) {
     el("p", "hint", "Les positions du portefeuille fictif hors cryptos (la règle du bot sur l'or, les devises, les indices et les obligations), recopiées au même poids sur chaque compte de démonstration branché. Rien n'est envoyé : les ordres de démonstration attendront un premier essai réussi sur votre compte."),
     wrapped("br-mirror"));
   const tools = el("div", "toolbar");
-  tools.append(seg([["all", "Toutes"], ["gaps", "Écarts notables"]], "brgap", "all", "Afficher"));
+  tools.append(segGroup("Afficher", [["all", "Toutes"], ["gaps", "Écarts notables"]], "brgap", "all"));
   const prices = card("Cours des cryptos du bot sur d'autres plateformes", "br-prices-sub", tools, wrapped("br-prices"),
     el("p", "sub br-platforms"));
   const dtools = el("div", "toolbar");
@@ -94,7 +78,7 @@ function wrapped(id) {
   search.type = "search";
   search.placeholder = "Rechercher (Exness, Bybit…)";
   search.setAttribute("aria-label", "Rechercher un courtier ou une plateforme");
-  dtools.append(seg(KINDS, "brkind", kind, "Type"), demo, search);
+  dtools.append(segGroup("Type", KINDS, "brkind", kind), demo, search);
   const dir = card("Annuaire des courtiers", "br-count", dtools, wrapped("br-directory"),
     el("p", "hint", "Disponibilité depuis votre pays (réglage TG_PAYS du bot) : rien n'est affirmé sans source. Vérifiez-la sur le site de chaque courtier avant d'ouvrir un compte. Frais des plateformes crypto : barème de base indiqué par la bibliothèque CCXT."));
   sec.append(head, accounts, mirror, prices, dir);

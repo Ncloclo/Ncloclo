@@ -143,15 +143,14 @@ def _db(path):
 def test_database_backup_is_verified_and_rotated(tmp_path):
     db = tmp_path / "trendguard_paper.db"
     _db(db)
-    (tmp_path / "trendguard_paper.selection.json").write_text("{}", encoding="utf-8")
+    for kept in ("selection", "sections"):                       # vos choix, à côté de la base
+        (tmp_path / f"trendguard_paper.{kept}.json").write_text("{}", encoding="utf-8")
     dest = tmp_path / "sauvegardes"
     for day in ("2026-09-28", "2026-09-29", "2026-09-30"):
         c = sauvegarde.backup_database(str(db), str(dest), day, keep=2)
     assert c["ok"] is True and "intégrité vérifiée" in c["detail"] and c["action"]
-    assert sorted(os.listdir(dest)) == ["trendguard_paper-2026-09-29.db",
-                                        "trendguard_paper-2026-09-29.selection.json",
-                                        "trendguard_paper-2026-09-30.db",
-                                        "trendguard_paper-2026-09-30.selection.json"]
+    assert sorted(os.listdir(dest)) == [f"trendguard_paper-{day}.{kind}" for day in ("2026-09-29", "2026-09-30")
+                                        for kind in ("db", "sections.json", "selection.json")]
     assert sauvegarde.check_database(str(db))["ok"] is True
     assert sy.read_state(str(db)) == {"halted": False}
 

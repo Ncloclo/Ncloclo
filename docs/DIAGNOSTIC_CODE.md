@@ -454,6 +454,9 @@ le fichier en demandait 21 depuis un jour. Rien ne le disait.
   les anciens réglages de celui qui le lance. Si le capital fictif change, la
   ligne prévient : un nouvel essai commence, et le compte de ses 60 jours, exigé
   par la porte du réel, repart de zéro.
+- **Les cryptos montrées** par le panneau et par la commande `sections` sont
+  celles que le bot suit. Le panneau, relancé après lui, lisait déjà le
+  nouveau fichier : il n'en montrait et n'en laissait cocher que 21.
 
 ### Sources du savoir : ce que le journal a montré
 

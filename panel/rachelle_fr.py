@@ -15,9 +15,10 @@ from trendguard.sauvegarde import KEEP
 from trendguard.texte import fr, fr_plain, jour, prix
 
 from .rachelle_commun import (
-    AMOUNT_ASKED,
     NAME,
     AssetFacts,
+    about_sections,
+    amount_asked,
     asset_facts,
     asset_label,
     assets_named,
@@ -69,7 +70,7 @@ LOST = ("Je ne peux pas vous le dire pour l'instant : une de mes données ne se 
 DATA_NAMES = {
     "state": "état du bot", "status": "état du bot", "news": "actualités et marchés", "bourses": "bourses du monde",
     "assets": "cours des cryptos", "trades": "trades clos", "btc_since": "cours du bitcoin",
-    "analyste": "analyste des matières premières", "courtiers": "courtiers", "reasoning": "raisonnement du jour",
+    "analyste": "analyste des matières premières", "sections": "vos sections", "courtiers": "courtiers", "reasoning": "raisonnement du jour",
     "positions": "positions", "anticipation": "anticipation", "security": "centre de sécurité",
     "report": "rapport quotidien", "expert": "diagnostic expert", "modeles": "modèles d'IA", "rachelle": "mes agents",
     "chantiers": "feuille de route", "acceptation": "acceptation du paper", "deploiement": "paliers du réel"}
@@ -88,6 +89,7 @@ CLOSERS = ("N'hésitez pas si vous avez une autre question.",
 
 SUGGESTIONS = ["Quel est l'objectif du bot ?", "Que va faire le bot ce soir ?",
                "Comment va le marché crypto ?", "Suis-je en sécurité ?",
+               "Quelle somme minimale pour 5 cryptos et 2 devises ?",
                "Comment payer dans mon pays ?", "Et la bourse ?", "Connecter mon téléphone",
                "Configurer mon téléphone",
                "Comment utiliser le panneau ?", "Créer mon accès (mot de passe)",
@@ -627,6 +629,10 @@ def a_selection(ctx: Dict[str, Any]) -> str:
             "toutes.")
 
 
+def a_sections(ctx: Dict[str, Any]) -> str:
+    return about_sections(ctx, "fr")
+
+
 def a_watch(ctx: Dict[str, Any]) -> str:
     return ("**Veille** : toutes les heures, et juste avant chaque décision, le bot lit les annonces "
             "officielles de Binance (une crypto que Binance retire n'est plus achetée) et, si des IA sont "
@@ -1049,20 +1055,15 @@ def a_conversion(ctx: Dict[str, Any]) -> str:
                      f"dollar, cours de Binance du {jour(d.get('at'))}).")
     if d.get("rate") and d.get("code") not in (None, "USDT", "USD", "FCFA", "XOF"):
         lines.append(f"- 1 USDT ≈ {fr(float(d['rate']), ',.2f')} {d.get('label') or d['code']}.")
-    m = AMOUNT_ASKED.search(ctx.get("message", "") or "")
-    if m and eurusd:
-        try:
-            v = float(re.sub(r"[ \u00a0\u202f]", "", m.group(1)).replace(",", "."))
-        except ValueError:
-            v = 0.0
-        unit = m.group(2).lower()
-        if v > 0 and unit in ("$", "usdt", "usd", "dollar", "dollars"):
+    v, unit = amount_asked(ctx.get("message", ""))
+    if v and eurusd:
+        if unit == "USD":
             lines.append(f"- {fr_plain(v)} dollars ≈ {fr(v * XOF_PER_EUR / eurusd, ',.0f')} francs CFA ≈ "
                          f"{fr(v / eurusd, ',.2f')} euros.")
-        elif v > 0 and unit in ("€", "euro", "euros"):
+        elif unit == "EUR":
             lines.append(f"- {fr_plain(v)} euros = {fr(v * XOF_PER_EUR, ',.0f')} francs CFA ≈ "
                          f"{fr(v * eurusd, ',.2f')} dollars.")
-        elif v > 0:
+        else:
             lines.append(f"- {fr_plain(v)} francs CFA ≈ {fr(v / XOF_PER_EUR, ',.2f')} euros ≈ "
                          f"{fr(v / XOF_PER_EUR * eurusd, ',.2f')} dollars.")
     if not eurusd:
@@ -1296,6 +1297,11 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("selection", ("selection", "selectionner", "cocher", "decocher", "auto selection",
                    "choisir les cryptos", "10 cryptos", "plus rentables", "rentable", "rentables",
                    "cryptos du bot"), a_selection, [{"label": "Cryptos ▸ sélection", "href": "#assets"}]),
+    ("sections", ("section", "sections", "mes sections", "choix de section", "choix des sections", "classe d actifs",
+                  "classes d actifs", "toutes les classes d actifs", "au meme titre", "somme minimale",
+                  "sommes minimales", "capital minimum", "capital minimal", "capital necessaire", "montant minimum",
+                  "montant minimal", "mise minimale", "avec combien commencer", "combien pour commencer",
+                  "combien de marches"), a_sections, [{"label": "Vos sections", "href": "#sections"}]),
     ("stop", ("stop", "stop loss", "stop suiveur", "stop catastrophe", "trailing"), _gloss("stop"), []),
     ("breakout", ("cassure", "breakout", "plus haut"), _gloss("breakout"), []),
     ("regime", ("regime", "moyenne 150", "haussier", "baissier", "marche haussier", "marche baissier"),

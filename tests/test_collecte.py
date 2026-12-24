@@ -54,8 +54,8 @@ def test_every_source_is_read_once_and_its_failure_has_its_own_words(quiet_texts
     """Toutes les sources en panne à la fois : une ligne chacune, et la lecture se termine."""
     def down(*_a, **_k):
         raise OSError("hors ligne")
-    names = ("evenements", "bibliotheque", "flux", "multi_actifs", "cot", "enso", "analyste", "brvm", "bourses",
-             "courtiers", "pays")
+    names = ("evenements", "bibliotheque", "flux", "multi_actifs", "sections_suivi", "cot", "enso", "analyste", "brvm",
+             "bourses", "courtiers", "pays")
     for name in names:
         monkeypatch.setattr(getattr(collecte, name), "refresh", down)
     said = []

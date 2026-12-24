@@ -12,6 +12,7 @@
 //   connexion.js   mot de passe du panneau
 //   assistant.js   Rachelle ; rapport.js : rapport quotidien, sécurité
 //   etudes.js      ce que le bot étudie (carte de l'Atelier)
+//   somme.js       somme minimale selon le nombre de marchés (page Sections)
 //   i18n.js        langue du panneau (dictionnaires i18n/*.js, traduction de
 //                  l'appareil) ; geo.js : pays de l'appareil ; langue.js : choix
 //   pages/*.js     une page par onglet, qui s'enregistre elle-même ; marches.js :
@@ -25,6 +26,7 @@ import { currentTab, menuOpen, refreshTab, route, setMenu, tick } from "./js/nav
 import { handleDetailEscape, restyleDetail } from "./js/detail.js";
 import { showLogin } from "./js/connexion.js";
 import "./js/pages/tableau.js";
+import "./js/pages/sections.js";
 import "./js/pages/actualites.js";
 import { flashBuy } from "./js/pages/graphiques.js";
 import "./js/pages/cryptos.js";

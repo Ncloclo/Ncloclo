@@ -20,6 +20,7 @@
   <symbol id="i-dash" viewBox="0 0 24 24"><path d="M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z"/></symbol>
   <symbol id="i-charts" viewBox="0 0 24 24"><path d="M3 3v18h18v-2H5V3zm4 12 4-5 3 3 5-7 1.6 1.2-6.4 9-3-3-2.6 3.3z"/></symbol>
   <symbol id="i-coins" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m1 15.9V19h-2v-1.1a4 4 0 0 1-3-3.4h2a2 2 0 0 0 2 1.5c1.2 0 2-.6 2-1.4 0-.9-.7-1.3-2.3-1.7-2-.5-3.5-1.2-3.5-3 0-1.5 1.2-2.6 2.8-2.9V5h2v1.1a3.6 3.6 0 0 1 2.8 3.2h-2c-.1-.8-.8-1.3-1.8-1.3-1.1 0-1.8.5-1.8 1.2 0 .8.8 1.2 2.4 1.6 2 .5 3.4 1.3 3.4 3.1 0 1.6-1.3 2.7-3 3"/></symbol>
+  <symbol id="i-sections" viewBox="0 0 24 24"><path d="M11 2v9H2a9 9 0 0 1 9-9zm2 0a9 9 0 0 1 9 9h-9zM2 13h9v9a9 9 0 0 1-9-9zm11 0h9a9 9 0 0 1-9 9z"/></symbol>
   <symbol id="i-pos" viewBox="0 0 24 24"><path d="M4 4h16v4H4zm0 6h16v4H4zm0 6h10v4H4z"/></symbol>
   <symbol id="i-watch" viewBox="0 0 24 24"><path d="M12 5c5 0 9 4.5 10 7-1 2.5-5 7-10 7S3 14.5 2 12c1-2.5 5-7 10-7m0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8m0 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4"/></symbol>
   <symbol id="i-log" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zm9 1.5V8h3.5zM8 11h8v1.6H8zm0 3.2h8v1.6H8zm0 3.2h5v1.6H8z"/></symbol>
@@ -58,14 +59,15 @@
       <img src="icon.svg" alt="" width="30" height="30">
       <div><strong>TrendGuard</strong><span id="brand-mode">Panneau de contrôle</span></div>
     </div>
-    <!-- Menu rangé par usage, en cinq groupes titrés : le bot (ses cryptos et
-         leurs graphiques), la veille et les analyses, les marchés mondiaux (une
+    <!-- Menu rangé par usage, en cinq groupes titrés : le bot (vos sections, ses
+         cryptos et leurs graphiques), la veille et les analyses, les marchés mondiaux (une
          page par classe d'actifs, puis les pays), les bourses et les courtiers,
          les réglages et outils (Paiement juste sous Réglages). L'info-bulle
          d'un onglet dit ce que contient sa page : elle s'écrit sous son titre. -->
     <div class="tabs" id="tabs">
       <p class="tab-group" aria-hidden="true">Mon bot</p>
       <a class="tab" href="#dash" data-tab="dash" title="Capital, régime du marché et décisions du bot"><svg><use href="#i-dash"/></svg><span>Tableau de bord</span></a>
+      <a class="tab" href="#sections" data-tab="sections" title="Cryptos, devises, matières premières, indices, actions, obligations : votre choix, la somme minimale selon le nombre, leur portefeuille fictif"><svg><use href="#i-sections"/></svg><span>Sections</span></a>
       <a class="tab" href="#positions" data-tab="positions" title="Positions ouvertes, trades clos et analyse du portefeuille"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" id="tab-pos" data-badge="pos" hidden></span></a>
       <a class="tab" href="#assets" data-tab="assets" title="Les cryptos que le bot trade : courbes, détails, sélection"><svg><use href="#i-coins"/></svg><span>Cryptos</span></a>
       <a class="tab" href="#charts" data-tab="charts" title="Capital, régime BTC et cryptos en direct : moyennes, RSI, MACD, volume"><svg><use href="#i-charts"/></svg><span>Graphiques</span></a>
@@ -185,6 +187,7 @@
           </div>
         </div>
         <button class="wide-btn" type="button" data-go="charts"><svg><use href="#i-charts"/></svg>Afficher tous les graphiques en temps réel</button>
+        <button class="wide-btn" type="button" data-go="sections"><svg><use href="#i-sections"/></svg>Choisir vos sections et voir la somme minimale</button>
       </section>
 
       <!-- Marchés et actualités -->

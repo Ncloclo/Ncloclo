@@ -45,6 +45,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/brokers"): ("READ", "courtiers et plateformes (démonstration seulement)"),
     ("GET", "/api/exchanges"): ("READ", "bourses du monde"),
     ("GET", "/api/analyste"): ("ANALYZE", "analyste des matières premières (information, aucun ordre)"),
+    ("GET", "/api/sections"): ("READ", "vos sections, leur portefeuille fictif et la somme minimale"),
     ("GET", "/api/geo"): ("READ", "pays, fuseaux et langues officielles (l'appareil choisit sa langue)"),
     ("GET", "/api/geo/locate"): ("READ", "ville la plus proche d'une position (rien n'est gardé)"),
     ("GET", "/api/payments"): ("READ", "moyens de paiement d'un pays (information seulement)"),
@@ -57,6 +58,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("POST", "/api/assistant"): ("RECOMMEND", "question à Rachelle (elle explique, n'agit pas)"),
     ("POST", "/api/bot/start"): ("MODIFY", "démarrer le bot"), ("POST", "/api/bot/stop"): ("MODIFY", "arrêter le bot"),
     ("POST", "/api/selection"): ("MODIFY", "choisir les cryptos"),
+    ("POST", "/api/sections"): ("MODIFY", "choisir vos sections et leur capital (argent fictif)"),
     ("POST", "/api/autostart"): ("MODIFY", "démarrage avec l'ordinateur"),
     ("POST", "/api/alerts/test"): ("MODIFY", "tester les alertes"),
     ("POST", "/api/report/run"): ("MODIFY", "lancer le rapport"), ("POST", "/api/report/send"): ("MODIFY", "envoyer le rapport"),
@@ -98,6 +100,7 @@ TOPIC_SOURCES = {
     "sante": "rapport quotidien et plan de contrôle", "rachelle": "état mesuré des IA (trendguard/modeles.py)",
     "capacites": "outils de lecture de ce PC (trendguard/documents.py)",
     "conversion": "monnaie du profil (trendguard/devise.py)",
+    "sections": "vos sections et leur somme minimale (trendguard/sections_suivi.py)",
 }
 
 

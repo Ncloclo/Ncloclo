@@ -35,6 +35,8 @@ from . import (
     multi_actifs,
     pays,
     savoir,
+    sections_suivi,
+    sections_vue,
 )
 from .config import load_guard_config_from_env
 from .market_watch import http_get
@@ -79,6 +81,12 @@ def _markets(memory: savoir.Memory, now: datetime, gcfg: Any) -> Iterator[str]:
     book = multi_actifs.refresh(memory, now, lambda url: http_get(url, 60), _cache("data_multi"), gcfg.paper_capital)
     yield from _outcome("marchés hors cryptos", book, now, lambda b: (
         f"{len(b.get('rows') or [])} marchés lus, portefeuille fictif {fr(b['portfolio']['equity'], ',.2f')} USDT"))
+
+
+def _sections(memory: savoir.Memory, now: datetime, gcfg: Any) -> Iterator[str]:
+    book = sections_suivi.refresh(memory, now, gcfg, _cache(sections_suivi.CACHE), _cache("data_multi"),
+                                  lambda url: http_get(url, 60))
+    yield from _outcome("vos sections", book, now, sections_vue.journal)
 
 
 def _funds(memory: savoir.Memory, now: datetime, gcfg: Any) -> Iterator[str]:
@@ -135,6 +143,7 @@ READINGS: Tuple[Tuple[Reading, str], ...] = (                       # lecture, c
     (_research, "bibliothèque de recherche illisible"),             # arXiv : des pistes, une fois par jour
     (_stablecoins, "flux de stablecoins illisibles"),               # DefiLlama, une fois par jour
     (_markets, "marchés hors cryptos illisibles"),                  # Yahoo et portefeuille fictif, une fois par jour
+    (_sections, "sections illisibles"),                             # bougies de Binance, une fois par jour, après minuit UTC
     (_funds, "rapport COT illisible"),                              # CFTC, une fois par jour
     (_climate, "climat (ENSO) illisible"),                          # NOAA, une fois par semaine
     (_commodities, "analyste en panne"),                            # une analyse par nouvelle séance
