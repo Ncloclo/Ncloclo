@@ -49,7 +49,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from . import autonomy, cursus, documents, modeles
+from . import autonomy, cursus, documents, modeles, youtube
 from . import market_watch as mw
 from .modele_local import gives_way, local_json, resting, unasked, up
 from .reglages import spending_limit
@@ -65,7 +65,6 @@ EXERCISES = 20                      # questions reposées par cycle, au plus
 PASS = 0.6                          # part des mots de la réponse retrouvés pour réussir
 WEB_CALLS_DAY = 200                 # lectures du web par jour, au plus
 DAY_IS_FULL = f"plafond de {WEB_CALLS_DAY} lectures du web par jour atteint"
-YOUTUBE_DAY = 90                    # recherches YouTube par jour (quota gratuit : 100)
 BUDGET_USD_DAY = Decimal("1")       # IA en ligne : plafond par jour (TG_ATELIER_BUDGET_USD_JOUR)
 WEB_SEARCH_USD = Decimal("0.05")    # recherches web de Claude : 5 au plus, comptées 0,01 $ chacune
 WEB_READ_TOKENS = 30_000            # pages qu'elles lui font lire, réservées d'avance sur le budget
@@ -84,8 +83,6 @@ WIKI_FR = "https://fr.wikipedia.org/w/api.php?"
 WIKI_EN = "https://en.wikipedia.org/w/api.php?"
 ARXIV = "https://export.arxiv.org/api/query?"
 QFIN = "(" + " OR ".join(f"cat:q-fin.{c}" for c in ("CP", "EC", "GN", "MF", "PM", "PR", "RM", "ST", "TR")) + ")"
-YOUTUBE = "https://www.googleapis.com/youtube/v3/search?"
-VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 SENTENCE = re.compile(r"(?<=[.!?…])\s+")
 Keep = Callable[[str, str], Any]    # (titre, texte) : cette trouvaille parle-t-elle du sujet ?
 
@@ -135,8 +132,11 @@ class Learner:
 
     def __init__(self, lib: Any, env: Optional[Dict[str, str]] = None,
                  fetch: Optional[Callable[[str], bytes]] = None,
-                 clock: Callable[[], float] = time.time, pause: float = PAUSE):
+                 clock: Callable[[], float] = time.time, pause: float = PAUSE,
+                 videos: Optional[youtube.Client] = None):
         self.lib = lib
+        # Le compteur et les fiches YouTube sont ceux de tout le bot ; des réglages donnés à part (essais) ont les leurs.
+        self.videos = videos or youtube.Client(None if env is None else "", env)
         self.env = os.environ if env is None else env
         self.fetch = fetch or (lambda url: _get(url))
         self.clock = clock
@@ -365,9 +365,8 @@ class Learner:
             found += self.wikipedia("en", WIKI_EN, [en_query, " ".join(terms[:2])], e["id"], day, keep)[0]
         # en anglais : le titre anglais compte comme mot du sujet
         found += self.arxiv(en_query, e["id"], day, about(kw + (documents.words(en_query) if english else [])))
-        key = (self.env.get("YOUTUBE_API_KEY") or "").strip()
-        if key and day["youtube"] < YOUTUBE_DAY:
-            found += self._youtube(notions[0] if notions else " ".join(terms), key, e["id"], day, keep)
+        if self.videos.key():
+            found += self._youtube(notions[0] if notions else " ".join(terms), e["id"], day, keep)
         query = (notions[0] if notions else " ".join(terms)) + (f" / {en_query}" if english else "")
         if not found and self.missed:
             self.tomorrow(st, e, "researched_at")
@@ -426,27 +425,30 @@ class Learner:
                                  f"{p['title']}\n\n{p['summary']}\n\nSource : {p['link']}", source, p["link"])
         return len(papers)
 
-    def _youtube(self, query: str, key: str, source: str, day: Dict[str, Any], keep: Keep) -> int:
+    def _youtube(self, query: str, source: str, day: Dict[str, Any], keep: Keep) -> int:
+        """Des vidéos sur la notion (titre, chaîne, description, moments
+        écrits par l'auteur), sur la part du jour de l'Atelier."""
         try:
-            got = json.loads(self._read(YOUTUBE + urllib.parse.urlencode(
-                {"part": "snippet", "type": "video", "maxResults": 5, "q": query, "key": key}), day, "youtube"))
-        except Exception:                       # jamais l'adresse dans un message : elle porte la clé
-            self.miss("YouTube sans réponse")
+            sheets = self.videos.search(query, who="atelier", n=5)
+        except youtube.Unavailable as x:
+            if x.code != "part":                # part du jour faite : le web suffit, la recherche n'est pas à refaire
+                self.miss("YouTube sans réponse")
             return 0
-        n = 0
-        for item in got.get("items") or []:
-            vid = str((item.get("id") or {}).get("videoId") or "")
-            sn = item.get("snippet") or {}
-            if not VIDEO_ID.fullmatch(vid) or not sn.get("title"):
-                continue
-            if not keep(str(sn["title"]), str(sn.get("description") or "")):
-                continue
-            url = "https://www.youtube.com/watch?v=" + vid
-            self.lib.add_derived("youtube", f"YouTube : {sn['title'][:140]}",
-                                 f"{sn['title']}\nChaîne : {sn.get('channelTitle', '')}\n\n"
-                                 f"{sn.get('description', '')}\n\nVidéo : {url}", source, url)
-            n += 1
-        return n
+        day["youtube"] += 1
+        good = [v for v in sheets if v["title"] and keep(v["title"], v["text"])]
+        for v in good:
+            url, marks = youtube.url(v["id"]), "\n".join(f"{youtube.clock(m['t'])} {m['label']}" for m in v["chapters"])
+            self.lib.add_derived("youtube", f"YouTube : {v['title'][:140]}",
+                                 f"{v['title']}\nChaîne : {v['channel']}\n\n{v['text']}\n\n{marks}\n\nVidéo : {url}", source, url)
+        return len(good)
+
+    def expire(self) -> int:
+        """Retire ce qui vient de YouTube depuis plus de 30 jours : sa règle.
+        La recherche suivante du document le remplace. Rend le nombre retiré."""
+        self.videos.tidy()
+        old = [e["id"] for e in self.lib.entries() if e.get("kind") == "youtube"
+               and self.clock() - float(e.get("read_at") or 0) > youtube.KEPT]
+        return sum(1 for eid in old if self.lib.remove(eid))
 
     def prune(self, st: Dict[str, Any], source: Optional[str] = None) -> int:
         """Retire les trouvailles du web (pages, articles, vidéos) qui ne
@@ -613,6 +615,7 @@ class Learner:
             return {"done": [], "busy": True}
         try:
             st, now = self.state(), self.clock()
+            self.expire()
             done = self.repair(st)
             for msg in done:
                 self.note(st, msg)
@@ -693,7 +696,7 @@ class Learner:
                 "web_today": int(d.get("web", 0)), "usd_today": str(d.get("usd", "0")),
                 "budget": str(budget(self.env)), "share": share_mode(self.env),
                 "local": has_local, "down": has_local and not up(self.env), "rest": resting(self.env, self.clock()),
-                "youtube": bool((self.env.get("YOUTUBE_API_KEY") or "").strip()), "clouds": clouds,
+                "youtube": bool(self.videos.key()), "clouds": clouds,
                 "last_cycle": st.get("last_cycle"), "every_minutes": CYCLE_MINUTES,
                 "cursus": cursus.progress(st.get("cursus") or {}, self.clock()),
                 "log": list(reversed(st["log"][-8:]))}

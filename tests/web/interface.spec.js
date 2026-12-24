@@ -25,7 +25,7 @@ test("onglets rangés par usage, nombre de positions sur l'onglet", async ({ pag
   // Le bot (ses cryptos, leurs graphiques), la veille, les marchés mondiaux (une page par classe
   // d'actifs, puis les pays), les bourses et courtiers, puis Réglages, Paiement juste en dessous.
   await expect(page.locator(".tab")).toHaveText(["Tableau de bord", "Sections", /^Positions/, "Cryptos", "Graphiques", "Journal",
-    "Actualités", "Veille", "Analyste",
+    "Actualités", "Veille", "Analyste", "Vidéos",
     "Matières premières", "Devises", "Indices", "Actions", "Obligations", "Pays du monde",
     "Bourses du monde", "BRVM", "Courtiers",
     "Réglages", "Paiement", "Atelier"]);

@@ -190,6 +190,7 @@ export default {
   "Vérifiez le nom du bénéficiaire avant de confirmer un envoi : un paiement mobile envoyé ne se rattrape pas.": "Prüfen Sie den Namen des Empfängers, bevor Sie eine Überweisung bestätigen: Gesendetes Mobile Money lässt sich nicht zurückholen.",
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "Bevorzugen Sie in Ihrem Land zugelassene Dienste und deren offizielle Apps; vergleichen Sie die Gebühren (Wechsel, Abhebung, Versand), bevor Sie senden.",
   "Analyste": "Analyst",
+  "Vidéos": "Videos",
   "Analyste des matières premières": "Rohstoff-Analyst",
   "Atelier": "Werkstatt",
 };

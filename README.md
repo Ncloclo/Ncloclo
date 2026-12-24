@@ -265,6 +265,9 @@ panneau de contrôle ») :
   notée à son échéance et calibrée par des prévisions d'entraînement ; avec une
   IA activée, le prompt complet lui est envoyé. Information seulement
   ([`docs/ANALYSTE.md`](docs/ANALYSTE.md)) ;
+- **Vidéos** (menu Veille et analyses) : chercher sur YouTube avec votre clé
+  (`trendguard_bot.py videos cle`), lire une vidéo au bon moment, garder vos
+  moments clés ([`docs/VIDEOS.md`](docs/VIDEOS.md)).
 - **Paiement** (menu, sous Réglages) : les moyens de payer, d'être payé et
   d'envoyer de l'argent dans le pays de l'appareil et sa zone (paiement
   mobile, cartes de débit et prépayées, passerelles en ligne, banque, envoi

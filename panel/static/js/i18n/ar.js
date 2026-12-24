@@ -190,6 +190,7 @@ export default {
   "Vérifiez le nom du bénéficiaire avant de confirmer un envoi : un paiement mobile envoyé ne se rattrape pas.": "تحقق من اسم المستفيد قبل تأكيد أي تحويل: الدفعة المرسلة عبر الهاتف لا يمكن استرجاعها.",
   "Préférez les services agréés dans votre pays et leurs applications officielles ; comparez les frais (change, retrait, envoi) avant d'envoyer.": "فضّل الخدمات المرخّصة في بلدك وتطبيقاتها الرسمية؛ وقارن الرسوم (الصرف، السحب، الإرسال) قبل الإرسال.",
   "Analyste": "المحلل",
+  "Vidéos": "مقاطع الفيديو",
   "Analyste des matières premières": "محلل المواد الأولية",
   "Atelier": "الورشة",
 };

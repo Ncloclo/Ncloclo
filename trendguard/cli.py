@@ -701,6 +701,8 @@ TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
          "atelier": ("documents", "atelier, votre bibliothèque lue sur ce PC sans IA en ligne : [etat] | ajouter "
                                   "<fichiers ou dossiers> [--note] | lecon <q> <r> | texte <titre> <texte> | "
                                   "chercher <mots> | relire | etudier <élément> (treize agents) | idees"),
+         "videos": ("videos", "vidéos YouTube, avec votre clé (information) : cle (saisie masquée) | chercher <mots> | "
+                              "moments [mots]"),
          "formateur": ("formateur_securite", "formateur sécurité, cours défensif (éducatif) : [programme] | <leçon> | --out"),
          "courtiers": ("courtiers", "courtiers et plateformes, démonstration seulement : [etat] | annuaire | cours "
                                     "| verifier | set-key <mt5|alpaca|testnet>"),

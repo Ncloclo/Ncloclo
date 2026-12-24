@@ -74,10 +74,11 @@ le bot fait un cycle :
    dont 11 PDF sur 12, n'avaient été résumés que par des extraits, sans
    retour.
 2. **Chercher des cas semblables**, avec les seuls mots-clés : Wikipédia
-   (français, anglais), arXiv et, avec une clé `YOUTUBE_API_KEY` (gratuite,
-   console Google Cloud, API YouTube Data v3), les vidéos YouTube : titre,
-   chaîne, description et lien. Aucune vidéo n'est téléchargée (conditions de
-   YouTube). Au plus 200 lectures du web et 90 recherches YouTube par jour,
+   (français, anglais), arXiv et, avec votre clé YouTube
+   ([VIDEOS.md](VIDEOS.md)), les vidéos YouTube : titre, chaîne, description,
+   moments écrits et lien, retirés au bout de 30 jours. Aucune vidéo n'est
+   téléchargée (conditions de YouTube). Au plus 200 lectures du web et 40
+   recherches YouTube par jour,
    une seconde entre deux lectures. Recherches refaites chaque semaine.
    Depuis le 21/12/2026, la recherche part des **notions** comprises par le
    modèle local (« gestion du risque »), à défaut des mots-clés, et une

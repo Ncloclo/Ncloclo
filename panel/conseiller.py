@@ -371,7 +371,7 @@ class Advisor:
                               "clé et leur prix dans .env.", "aucune IA en ligne avec un prix déclaré")
             if not s["youtube"]:
                 self.ask_user(st, "Voulez-vous que je cherche aussi des vidéos YouTube ? Il faut une clé "
-                              "YOUTUBE_API_KEY (gratuite).", "pas de clé YouTube")
+                              "gratuite : la page « Vidéos » dit comment la donner.", "pas de clé YouTube")
             st["review_at"] = self.clock()
             self.save(st)
         return {"ok": True, "message": f"Diagnostic fait : {len(found)} proposition(s).", "count": len(found)}
