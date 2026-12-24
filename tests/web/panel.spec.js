@@ -182,6 +182,37 @@ test("Rachelle : ses agents approfondissent, avec leur itinéraire", async ({ pa
   expect(errors).toEqual([]);
 });
 
+test("Rachelle : conversation continue avec le modèle local", async ({ page }) => {
+  const errors = watchErrors(page);
+  await page.goto(BASE + "/#dash");
+  await page.locator("#chat-fab").click();
+  const bar = page.locator(".chat-local");
+  await expect(bar).toContainText("éteint");                               // en démonstration, à votre demande
+  await bar.locator(".switch").click();
+  await expect(bar).toContainText("prêt");
+  const log = page.locator("#chat-log");
+  await page.locator("#chat-input").fill("Comment va le bot ?");
+  await page.locator("#chat-input").press("Enter");
+  const first = log.locator(".msg.bot", { has: page.locator(".msg-facts") }).first();
+  await expect(first.locator(".msg-facts")).toHaveAttribute("open", "");   // la réponse exacte, en attendant
+  await expect(first.locator(".bubble")).toContainText("Ceci est une démonstration", { timeout: 15_000 });
+  await expect(first.locator(".msg-facts")).not.toHaveAttribute("open", "");
+  await expect(first.locator(".local-end")).toContainText("il peut se tromper", { timeout: 15_000 });
+  await page.locator("#chat-input").fill("Et demain, que fera le bot ?");  // la suite, puis « Arrêter »
+  await page.locator("#chat-input").press("Enter");
+  await log.locator(".chip.stop").click();
+  await expect(log.locator(".local-end").last()).toContainText("Arrêté");
+  await page.reload();                                                     // l'échange se retrouve
+  await page.locator("#chat-fab").click();
+  await expect(log.locator(".msg.user")).toHaveCount(2);
+  await expect(log.locator(".local-end")).toHaveCount(2);
+  await page.locator("#chat-clear").click();
+  await expect(log.locator(".msg")).toHaveCount(1);
+  await bar.locator(".switch").click();
+  await expect(bar).toContainText("éteint");
+  expect(errors).toEqual([]);
+});
+
 test("état du bot illisible : dit en haut de la page, le reste s'affiche, et tout revient seul", async ({ page }) => {
   const errors = watchErrors(page);
   const said = "La base du bot ne se lit pas (fichier abîmé). Arrêtez le bot (python trendguard_bot.py stop), puis "
@@ -410,10 +441,10 @@ test("positions, veille, journal, réglages et thème", async ({ page }) => {
   await expect(page.locator("#s-bot dt").first()).toBeVisible();
   const sw = page.locator("#s-autostart");
   await expect(sw).toBeChecked();
-  await page.locator("label.switch").click();                      // démarrage avec l'ordinateur
+  await page.locator("#page-settings label.switch").click();                      // démarrage avec l'ordinateur
   await expect(sw).not.toBeChecked();
   await expect(page.locator(".toast").last()).toContainText("désactivé");
-  await page.locator("label.switch").click();
+  await page.locator("#page-settings label.switch").click();
   await expect(sw).toBeChecked();
   await page.locator('[data-theme-set="light"]').click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

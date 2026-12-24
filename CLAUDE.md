@@ -274,7 +274,7 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
   météo), agents en parallèle : faits du bot, cerveau du bot (ses autres
   analyses), vos documents, actualités, Wikipédia/arXiv, YouTube, pièces
   jointes ; IA locale (dossier de 4 500 caractères, 600 jetons) et IA en
-  ligne approuvées ; vérificateur phrase par phrase (`orchestre.check`),
+  ligne approuvées ; vérificateur phrase par phrase (`verificateur.check`),
   correcteur, fusion, auditeur. Itinéraire affiché dans le chat
   (`/api/assistant/job`). Invites `rachelle` 2.0.0 et `rachelle_fusion`
   1.0.0.
@@ -295,6 +295,14 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
   ce qui définit d'abord ; sinon l'actualité d'abord. Les adresses des sources
   passent le garde-fou (`redact(texte, adresses)`) : presque toutes celles des
   actualités ressemblent à une clé. Une IA n'en reçoit que le numéro.
+- Conversation continue avec le modèle local (24/12/2026, demande de
+  l'utilisateur) : `panel/dialogue.py`, interrupteur dans le chat,
+  `/api/assistant/talk`. Ollama s'ouvre seul quand la personne écrit
+  (`trendguard/ollama.py`), jamais pour une lecture de fond. On n'ajoute qu'à la
+  fin de la conversation (le modèle ne relit rien) ; les calculs sont faits par
+  le code (`dialogue_calculs.py`) ; chaque phrase est vérifiée avant d'être
+  montrée. Rien n'est écrit sur le disque, rien n'agit. Changer l'invite :
+  nouvelle version de `rachelle_dialogue`.
 - Modèle local : une question à la fois (`modele_local.conversation`), la
   suivante attend son tour. Ollama fermé (`modele_local.up`) est dit
   (`modeles.LOCAL_DOWN`) et ne compte ni comme un échec du modèle, ni comme une

@@ -62,6 +62,7 @@ test.describe("appareil au Nigeria", () => {
     await expect(sec.locator(".pay-method", { hasText: "Paystack" })).toContainText("online payment gateway");
     await page.locator("#chat-fab").click();
     await expect(page.locator("#chat-log .msg.bot").first()).toContainText("I'm Rachelle");
+    await expect(page.locator("#chat-input")).toHaveAttribute("placeholder", "Write your message to Rachelle…");
     await page.locator("#chat-input").fill("How do I pay in my country?");
     await page.locator("#chat-send").click();
     await expect(page.locator("#chat-log .msg.bot").last()).toContainText("Paying and getting paid in Nigeria", { timeout: 15_000 });

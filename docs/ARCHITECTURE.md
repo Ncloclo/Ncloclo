@@ -126,6 +126,7 @@ Internet, échoue (`tests/conftest.py`).
 | `etude_professeur.py` | le professeur : ce que la source ne dit pas, les notions hors de la liste, les liens entre sources, la leçon |
 | `etude_carnet.py` | le carnet d'une étude : chaque réponse d'un outil lent gardée sous l'empreinte de ce qui l'a produite, pour reprendre sans tout relire |
 | `modele_local.py` | le modèle local écouté au fil de sa réponse : une réponse coupée est gardée et refermée, une question de Rachelle passe avant les lectures de fond ; Ollama est-il ouvert (`up`), le modèle se repose-t-il (`resting`) |
+| `ollama.py` | Ollama sur ce PC : l'ouvrir sans fenêtre quand vous parlez au modèle local, charger celui-ci, dire s'il est en mémoire |
 | `formateur_securite.py` | formateur sécurité : cours défensif (éducatif) tiré des ouvrages fournis, chaque leçon reliée à une protection mesurée par `cyber.py` ; jamais offensif, aucune bibliothèque réseau |
 | `cot.py` | positionnement des fonds : rapport COT de la CFTC (API publique, chaque jour), indice COT sur 3 ans, avis de l'expert positionnement de l'analyste aux extrêmes (information seulement) |
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
@@ -229,6 +230,9 @@ Internet, échoue (`tests/conftest.py`).
 | `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
 | `news.py` | actualités et marchés du panneau |
 | `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, bibliothèque, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
+| `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
+| `dialogue.py` | conversation continue avec le modèle local : ce qu'il lit de chaque message, ses phrases vérifiées avant d'être montrées, l'arrêt, l'oubli |
+| `dialogue_calculs.py` | les calculs d'un message, faits par le code pour le modèle local |
 | `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |

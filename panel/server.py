@@ -70,6 +70,7 @@ from .conseiller import Advisor
 from .control import BotControl
 from .data import BotData, _ts
 from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
+from .dialogue import Dialogue
 from .editeur import Editor
 from .market import INTERVALS, Market
 from .news import NewsHub
@@ -535,7 +536,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         r = self.assistant.reply(body.get("message"), body.get("history"), self.assistant_context,
                                  lang=lang, country=str(body.get("country") or "")[:2],
                                  message_en=body.get("message_en"), files=[str(f)[:40] for f in files[:5]],
-                                 deep=body.get("deep") is True)
+                                 deep=body.get("deep") is True, talk=body.get("talk") is True)
         if isinstance(r, dict) and r.get("answer") and not r.get("refused"):
             st, _lost = known_state(self.data.state)
             r["why"] = interface.why(r, st or {}, lang=lang)   # « Pourquoi ? » : d'où vient la réponse
@@ -715,6 +716,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/news": self.news_view,
             "/api/assistant": lambda: self.assistant.info(q("lang", "fr")),
             "/api/assistant/job": lambda: self.assistant.job(q("id")),
+            "/api/assistant/talk": lambda: self.assistant.talk(q("id")),
             "/api/anticipation": self.anticipation_view,
             "/api/security": self.security_view,
             "/api/report": self.report_view,
@@ -734,6 +736,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/sections": lambda: self.data.save_sections(body.get("sections"), body.get("capital")),
             "/api/autostart": lambda: reply(self.control.set_autostart(body.get("enabled") is True)),
             "/api/alerts/test": lambda: self._test_alerts(body),
+            "/api/assistant/talk": lambda: self.assistant.steer(body),
             "/api/report/run": self._run_report,
             "/api/report/send": self._send_report,
             "/api/atelier/upload": lambda: self.atelier_upload(body),
@@ -779,6 +782,7 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/selection": "SELECT_CRYPTOS", "/api/sections": "SELECT_SECTIONS",
                 "/api/autostart": "START_STOP_BOT",
                 "/api/alerts/test": "TEST_ALERTS", "/api/report/run": "RUN_REPORT", "/api/report/send": "RUN_REPORT",
+                "/api/assistant/talk": "ANALYZE",
                 "/api/atelier/upload": "TEACH_BOT", "/api/atelier/note": "TEACH_BOT",
                 "/api/atelier/lesson": "TEACH_BOT", "/api/atelier/remove": "TEACH_BOT",
                 "/api/atelier/retry": "TEACH_BOT", "/api/atelier/cycle": "TEACH_BOT",
@@ -1004,7 +1008,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
         market = DemoMarket()
         return PanelApp(gcfg, DemoData(market), market, DemoControl(), None, True,
                         password, loopback, lan_urls, news=DemoNews(),
-                        assistant=Assistant(None, None, Orchestra(demo=True)))
+                        assistant=Assistant(None, None, Orchestra(demo=True), Dialogue(demo=True)))
     from trendguard import alerts
     market = Market(quote=gcfg.quote)
     library = documents.Library()
@@ -1018,7 +1022,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
     return PanelApp(gcfg, data, market, BotControl(gcfg),
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=followed),
-                    assistant=Assistant(ai, library, Orchestra(ai, library)),
+                    assistant=Assistant(ai, library, Orchestra(ai, library), Dialogue(ai)),
                     library=library, editor=editor, runner=assimilation.Runner(learner, studies=studies),
                     advisor=advisor, studies=studies)
 

@@ -60,6 +60,7 @@ def match(message: str, lang: str = "fr") -> List[Tuple[int, str]]:
     text = f" {plain(message)} "
     raw = unicodedata.normalize("NFKC", message or "").lower()
     named = assets_named(message)
+    apart = f" {plain(AMOUNT_ASKED.sub(' ', message or ''))} "     # « 200 USDT » : une somme, pas une question sur l'USDT
     scores: Dict[str, int] = {}
     for tid, keys, _fn, _acts in TOPICS:
         score = 0
@@ -74,7 +75,7 @@ def match(message: str, lang: str = "fr") -> List[Tuple[int, str]]:
         for k in keys:
             weak = k.startswith("~")                  # mot trop général : poids faible
             k = k.lstrip("~")
-            if f" {k} " in text:
+            if f" {k} " in (apart if tid == "stablecoin" else text):
                 score += 1 if weak else 2 + k.count(" ") * 2   # une expression pèse plus
         scores[tid] = score
     if named:

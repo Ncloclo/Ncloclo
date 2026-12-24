@@ -4,12 +4,11 @@ conversation passe avant les lectures de fond. Aucun modèle n'est appelé."""
 
 import contextlib
 import http.client
-import io
+import http.server
 import json
 import socket
 import threading
 import time
-import urllib.error
 
 import pytest
 
@@ -32,6 +31,33 @@ def server(*rows, sent=None):
             sent.append((req.full_url, json.loads(req.data), timeout))
         return contextlib.nullcontext(iter(rows))
     return opener
+
+
+@contextlib.contextmanager
+def ollama(answer):
+    """Un vrai petit serveur de ce PC : `answer(envoi)` écrit sa réponse.
+    Rend son adresse."""
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            answer(self)
+
+        def log_message(self, *args):
+            pass
+    with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as srv:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            yield f"http://127.0.0.1:{srv.server_address[1]}/v1/chat/completions"
+        finally:
+            srv.shutdown()
+
+
+def reply(h, *rows, status=200):
+    h.send_response(status)
+    h.end_headers()
+    for row in rows:
+        h.wfile.write(row)
+        h.wfile.flush()
 
 
 def ticks(*values):
@@ -122,12 +148,59 @@ def test_a_cut_answer_to_rachelle_keeps_its_whole_sentences():
 
 
 def test_a_refused_request_and_a_server_error_are_said():
-    def refuse(req, timeout):
-        raise urllib.error.HTTPError(URL, 404, "x", {}, io.BytesIO(b"model not found"))
-    with pytest.raises(mw.HttpError, match="model not found"):
-        ml.listen(URL, {}, 10, refuse)
+    with ollama(lambda h: reply(h, b"model not found", status=404)) as url:
+        with pytest.raises(mw.HttpError, match="model not found"):
+            ml.listen(url, {}, 10)
+    with pytest.raises(ConnectionError):                                       # fermé depuis
+        ml.listen(url, {}, 10)
     with pytest.raises(RuntimeError, match="plus de mémoire"):
         ml.listen(URL, {}, 10, server(b'data: {"error": "plus de m\\u00e9moire"}\n'))
+
+
+# ---------- Cesser d'attendre ----------
+
+def test_a_real_answer_is_heard_word_by_word():
+    heard = []
+    with ollama(lambda h: reply(h, piece("Bon"), piece("jour."), piece("", "stop"), b"data: [DONE]\n")) as url:
+        got = ml.listen(url, {"model": "m"}, 10, hear=heard.append)
+    assert got == ("Bonjour.", (None, None), True) and heard == ["Bon", "Bonjour."]
+
+
+def test_stop_is_heard_even_while_the_model_reads():
+    """Tant que le modèle lisait la demande (jusqu'à une minute), rien
+    n'arrivait, et « Arrêter » attendait son premier mot."""
+    asked, left, gone = threading.Event(), threading.Event(), threading.Event()
+
+    def reads(h):
+        asked.set()
+        with contextlib.suppress(OSError):
+            h.connection.settimeout(10)
+            if not h.connection.recv(1):                                       # la ligne est coupée : le modèle s'arrête
+                gone.set()
+    with ollama(reads) as url:
+        threading.Thread(target=lambda: asked.wait(10) and left.set(), daemon=True).start()
+        start = time.monotonic()
+        with pytest.raises(ml.Interrupted):
+            ml.listen(url, {}, 60, leave=left.is_set)
+        assert time.monotonic() - start < 5
+        assert gone.wait(5)
+
+
+def test_a_stopped_answer_keeps_its_whole_sentences():
+    said = []
+
+    def ask(*rows, stop):
+        """Arrêtée dès que `stop` est écrit."""
+        return ml.post(URL, {}, {}, 10, server(*rows), leave=lambda: any(stop in t for t in said),
+                       hear=said.append)["choices"][0]["message"]["content"]
+    assert ask(piece("Une phrase. "), piece("Une au"), piece("tre"), stop="Une au") == "Une phrase. […]"
+    assert said == ["Une phrase. ", "Une phrase. Une au"]
+    said.clear()
+    with pytest.raises(ml.Interrupted):                                        # rien d'entier : rien à garder
+        ask(piece("Une phr"), piece("ase."), stop="Une phr")
+    said.clear()
+    assert ask(piece("Fini."), piece("", "stop"), b"data: [DONE]\n", stop="Fini.") == "Fini. […]"
+    assert ml.whole_part("Une phrase. Une au") == "Une phrase." and ml.whole_part("Une au") == ""
 
 
 # ---------- Rachelle d'abord ----------
@@ -180,6 +253,36 @@ def test_two_questions_in_a_row_take_turns_and_waiting_has_an_end():
         served.append("seconde")
     asked.join(10)
     assert served == ["première", "servie", "seconde"] and ml._TALKS == [0] and not ml._MODEL.locked()
+
+
+def test_what_nobody_asked_for_waits_until_the_talk_is_over(monkeypatch):
+    """Une lecture de fond entre deux messages ferait perdre au modèle le fil
+    de la conversation ; ce qui est demandé passe entre deux messages."""
+    whole = server(piece("lue"), piece("", "stop"))
+    done = []
+
+    def alone():
+        with ml.unasked():
+            done.append(ml.gives_way())
+            done.append(ml.background(URL, {}, 10, whole)[0])
+    assert ml.engaged() == 0 and not ml.gives_way()
+    ml.engage()
+    assert ml.TALK_LASTS - 5 < ml.engaged() <= ml.TALK_LASTS and not ml.gives_way()
+    assert ml.background(URL, {}, 10, whole)[0] == "lue"                       # une image jointe, « Étudier » : tout de suite
+    reading = threading.Thread(target=alone, daemon=True)
+    reading.start()
+    until(lambda: done)
+    time.sleep(0.05)
+    assert done == [True] and reading.is_alive()
+    ml.disengage()                                                             # « Effacer »
+    reading.join(10)
+    assert done == [True, "lue"] and not getattr(ml._MINE, "unasked", False)
+    monkeypatch.setattr(ml, "TALK_LASTS", 0.05)                                # quinze minutes sans un mot : de même
+    monkeypatch.setattr(ml, "GLANCE", 0.01)
+    done.clear()
+    ml.engage()
+    alone()
+    assert done == [True, "lue"] and ml.engaged() == 0
 
 
 def test_the_conversation_is_over_even_after_an_error():

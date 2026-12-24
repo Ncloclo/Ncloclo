@@ -52,10 +52,12 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/watch"): ("READ", "veille"), ("GET", "/api/reasoning"): ("ANALYZE", "raisonnement du bot"),
     ("GET", "/api/news"): ("READ", "actualités"), ("GET", "/api/assistant"): ("READ", "accueil de Rachelle"),
     ("GET", "/api/assistant/job"): ("READ", "réponse approfondie de Rachelle (itinéraire de ses agents)"),
+    ("GET", "/api/assistant/talk"): ("READ", "conversation avec le modèle local de ce PC (où il en est)"),
     ("GET", "/api/anticipation"): ("SIMULATE", "prochaine clôture (probabilités, sans effet)"),
     ("GET", "/api/security"): ("ANALYZE", "centre de sécurité"), ("GET", "/api/report"): ("READ", "rapport"),
     ("GET", "/api/log"): ("READ", "journal du bot"), ("GET", "/api/interface"): ("READ", "commandes et état global"),
     ("POST", "/api/assistant"): ("RECOMMEND", "question à Rachelle (elle explique, n'agit pas)"),
+    ("POST", "/api/assistant/talk"): ("RECOMMEND", "arrêter, effacer ou préparer la conversation avec le modèle local"),
     ("POST", "/api/bot/start"): ("MODIFY", "démarrer le bot"), ("POST", "/api/bot/stop"): ("MODIFY", "arrêter le bot"),
     ("POST", "/api/selection"): ("MODIFY", "choisir les cryptos"),
     ("POST", "/api/sections"): ("MODIFY", "choisir vos sections et leur capital (argent fictif)"),
@@ -159,7 +161,9 @@ def why(reply: Dict[str, Any], st: Dict[str, Any], now: Optional[datetime] = Non
         age = f["cycle"]["age_s"]
         label = FRESH_EN[f["cycle"]["state"]] + (f" (last cycle {age / 60:.0f} min ago)" if age is not None else "")
         return rachelle_en.why(src, label, [TOPIC_SOURCES[t] for t in reply.get("topics") or [] if t in TOPIC_SOURCES])
-    out = ["répondu par " + ("une IA, vérifiée (montants inventés refusés)" if src not in ("local", "")
+    out = ["répondu par " + ("le modèle local de ce PC, à partir de la réponse écrite de Rachelle ; chaque phrase vérifiée "
+                             "avant d'être montrée, il peut encore se tromper ; rien ne sort de ce PC" if src == "modele"
+                             else "une IA, vérifiée (montants inventés refusés)" if src not in ("local", "")
                              else "Rachelle sur ce PC, sans IA (règles écrites)")]
     f = freshness_view(st, now)
     out.append(f"fraîcheur de l'état du bot : {f['cycle']['label']}" + (f" (dernier cycle il y a {fr(f['cycle']['age_s'] / 60, '.0f')} "

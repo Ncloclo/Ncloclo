@@ -13,8 +13,13 @@ avait déjà écrit était perdu. Ici :
 - sa longueur est vraiment bornée : le modèle ne peut pas tourner en rond ;
 - une demande à la fois : la suivante attend son tour ici, hors du délai de sa
   réponse, et non dans la file d'Ollama ;
+- ce qu'il lira sûrement se lit d'avance (`glance`), pendant que vous écrivez ;
 - la conversation passe d'abord : une lecture de fond (étude, apprentissage)
-  s'arrête quand Rachelle a besoin de lui, puis reprend ;
+  s'arrête quand Rachelle a besoin de lui, puis reprend ; celle que personne
+  n'a demandée (`unasked`) attend même la fin d'une conversation continue
+  (`engaged`), dont le modèle garde le fil en mémoire ;
+- on peut cesser d'attendre à tout moment (« Arrêter », une question qui
+  arrive), même pendant que le modèle lit et n'écrit encore rien ;
 - quand ses lectures de fond n'aboutissent plus, il se repose (`resting`) :
   insister ralentirait le PC pour rien ;
 - Ollama fermé (`up`), les lectures de fond attendent qu'il rouvre.
@@ -29,10 +34,10 @@ import http.client
 import json
 import os
 import re
+import socket
 import sqlite3
 import threading
 import time
-import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
@@ -46,14 +51,20 @@ CUT = "coupee"                       # marque d'une réponse JSON coupée (déla
 REST = 3600.0                        # repos après une lecture perdue ; doublé à chaque perte de suite
 REST_MAX = 6 * 3600.0
 LOST = modeles.LOCAL_TIMEOUT / 2     # un échec plus bref ne coûte rien au PC : pas de repos
+TALK_LASTS = 15 * 60.0               # une conversation est tenue pour finie 15 minutes après son dernier message
+GLANCE = 0.2                         # secondes entre deux « faut-il encore attendre ? »
 Tokens = Tuple[Optional[int], Optional[int]]
 _TURN = threading.Condition()
 _TALKS = [0]                         # conversations qui attendent le modèle local, ou qui l'occupent
+_SPOKE = [0.0]                       # dernier signe de vie d'une conversation continue (0 : aucune)
 _MODEL = threading.Lock()            # une demande à la fois : attendre n'use pas son délai
+_READS = [0]                         # demandes faites au modèle depuis que ce programme tourne
+_MINE = threading.local()            # lectures que personne n'a demandées, dans ce fil (`unasked`)
 
 
-class Interrupted(Exception):
-    """La conversation a besoin du modèle local : la lecture de fond s'arrête."""
+class Interrupted(modeles.Stopped):
+    """On n'attend plus la réponse : la conversation a besoin du modèle
+    local, ou la personne a appuyé sur « Arrêter »."""
 
 
 class Busy(Exception):
@@ -92,6 +103,52 @@ def resting(env: Optional[Dict[str, str]] = None, now: Optional[float] = None) -
     return until if until > (time.time() if now is None else now) else 0.0
 
 
+def engage() -> None:
+    """Une conversation continue donne signe de vie : message reçu, réponse
+    finie. Le modèle en garde le fil : une autre lecture entre deux messages
+    l'obligerait à tout relire (20 s et plus sur ce PC)."""
+    with _TURN:
+        _SPOKE[0] = time.monotonic()
+
+
+def disengage() -> None:
+    """La conversation continue est effacée : les lectures de fond reprennent."""
+    with _TURN:
+        _SPOKE[0] = 0.0
+        _TURN.notify_all()
+
+
+def engaged() -> float:
+    """Les secondes avant qu'une conversation continue soit tenue pour finie ;
+    0 s'il n'y en a pas."""
+    return max(0.0, _SPOKE[0] + TALK_LASTS - time.monotonic()) if _SPOKE[0] else 0.0
+
+
+def reads() -> int:
+    """Combien de demandes ce programme a faites au modèle local : un nombre
+    qui a changé dit qu'il a lu autre chose, et perdu le fil d'avant."""
+    return _READS[0]
+
+
+def gives_way() -> bool:
+    """Ce fil lit-il sans qu'on le lui ait demandé, pendant une conversation
+    continue ? Il fait alors autre chose, ou attend."""
+    return getattr(_MINE, "unasked", False) and engaged() > 0
+
+
+@contextlib.contextmanager
+def unasked() -> Iterator[None]:
+    """Les lectures faites ici, dans ce fil, personne ne les a demandées
+    (apprentissage continu, étude automatique) : elles attendent aussi la fin
+    d'une conversation continue. Une image jointe, « Étudier » ou « Apprendre
+    maintenant » passent, elles, entre deux messages."""
+    _MINE.unasked = True
+    try:
+        yield
+    finally:
+        _MINE.unasked = False
+
+
 @contextlib.contextmanager
 def conversation(patience: float = modeles.LOCAL_TIMEOUT) -> Iterator[None]:
     """Le temps d'une question à Rachelle : la lecture de fond en cours rend le
@@ -115,28 +172,67 @@ def conversation(patience: float = modeles.LOCAL_TIMEOUT) -> Iterator[None]:
             _TURN.notify_all()
 
 
+def _never() -> bool:
+    return False
+
+
+@contextlib.contextmanager
+def _dial(req: urllib.request.Request, timeout: float, leave: Callable[[], bool] = _never) -> Iterator[Any]:
+    """La réponse du serveur, ligne à ligne. Tant que le modèle lit la demande
+    (jusqu'à une minute sur ce PC), rien n'arrive, et une question ou
+    « Arrêter » attendaient son premier mot : la ligne est désormais coupée
+    dès que `leave()` est vrai, ce qui arrête aussi le modèle."""
+    at = urllib.parse.urlsplit(req.full_url)
+    line = (http.client.HTTPSConnection if at.scheme == "https" else http.client.HTTPConnection)(
+        at.hostname or "", at.port, timeout=timeout)
+    over = threading.Event()
+
+    def watch(plug: socket.socket) -> None:
+        while not over.wait(GLANCE):
+            if leave():
+                with contextlib.suppress(OSError):     # déjà fermée : rien à couper
+                    plug.shutdown(socket.SHUT_RDWR)
+                return
+    try:
+        line.connect()
+        threading.Thread(target=watch, args=(line.sock,), name="modele-local-ligne", daemon=True).start()
+        line.request("POST", at.path or "/", body=req.data, headers=dict(req.header_items()))
+        answer = line.getresponse()
+        if answer.status != 200:
+            raise mw.HttpError(answer.status, answer.read(300).decode("utf-8", "replace"))
+        yield answer
+    finally:
+        over.set()
+        line.close()
+
+
 def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOUT,
-           opener: Callable[..., Any] = urllib.request.urlopen, clock: Callable[[], float] = time.monotonic,
-           leave: Callable[[], bool] = lambda: False) -> Tuple[str, Tokens, bool]:
+           opener: Optional[Callable[..., Any]] = None, clock: Callable[[], float] = time.monotonic,
+           leave: Callable[[], bool] = _never, hear: Callable[[str], None] = lambda text: None
+           ) -> Tuple[str, Tokens, bool]:
     """La réponse d'un serveur compatible (« chat/completions »), reçue mot à
-    mot : (texte, (jetons lus, écrits) s'ils sont donnés, entière ?). Passé
+    mot : (texte, (jetons lus, écrits) s'ils sont donnés, entière ?).
+    `hear(texte)` est appelé à chaque mot, avec tout ce qui est écrit. Passé
     `timeout` secondes, ou si le serveur s'arrête, ce qui est arrivé est
     rendu ; rien d'arrivé : TimeoutError, ou ConnectionError s'il s'est
-    arrêté. `leave()` vrai : Interrupted."""
+    arrêté. `leave()` vrai : Interrupted, même avant le premier mot. `opener`
+    remplace la ligne (essais)."""
     data = json.dumps(dict(body, stream=True, stream_options={"include_usage": True})).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"User-Agent": mw.UA, "Content-Type": "application/json"})
     out: List[str] = []
     usage: Dict[str, Any] = {}
-    whole = late = False
+    whole = late = ended = False
+    _READS[0] += 1
     end = clock() + timeout
     try:
-        with opener(req, timeout=timeout) as answer:
+        with (opener(req, timeout=timeout) if opener else _dial(req, timeout, leave)) as answer:
             for raw in answer:
-                if leave():
+                if leave() and not ended:
                     raise Interrupted                  # la connexion fermée arrête aussi le modèle
                 row = raw.decode("utf-8", "replace").strip()
                 if row == "data: [DONE]":
+                    ended = True
                     break
                 if row.startswith("data:"):
                     piece = json.loads(row[5:])
@@ -144,31 +240,43 @@ def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOU
                         raise RuntimeError(str(piece["error"])[:200])
                     usage = piece.get("usage") or usage
                     for choice in piece.get("choices") or []:
-                        out.append(str((choice.get("delta") or {}).get("content") or ""))
+                        word = str((choice.get("delta") or {}).get("content") or "")
                         whole = whole or choice.get("finish_reason") == "stop"
+                        ended = ended or bool(choice.get("finish_reason"))
+                        if word:
+                            out.append(word)
+                            hear("".join(out))
                 if clock() >= end:
                     late = True
                     break
-    except urllib.error.HTTPError as e:
-        raise mw.HttpError(e.code, e.read()[:300].decode("utf-8", "replace")) from None
     except TimeoutError:                               # plus rien n'arrive : ce qui est écrit suffit peut-être
         late = True
     except (ConnectionError, http.client.IncompleteRead):        # Ollama fermé en route : de même
         pass
+    if leave() and not ended:                          # la ligne vient d'être coupée ici : ce n'est pas une panne
+        raise Interrupted
     text = "".join(out)
-    if not text and not whole:                         # fermé après 76 s sans un mot, il passait pour trop lent (23/12/2026)
+    if not text and not whole and not ended:           # fermé après 76 s sans un mot, il passait pour trop lent (23/12/2026)
         raise TimeoutError("timed out") if late else ConnectionError("connexion fermée sans réponse")
     return text, (usage.get("prompt_tokens"), usage.get("completion_tokens")), whole
 
 
+def _my_turn(timeout: float = modeles.LOCAL_TIMEOUT) -> None:
+    """Une lecture de fond attend que Rachelle n'ait plus besoin du modèle ;
+    si personne ne l'a demandée, que la conversation continue soit finie."""
+    with _TURN:
+        _TURN.wait_for(lambda: _TALKS[0] == 0, timeout=timeout)
+        while gives_way():
+            _TURN.wait(max(GLANCE, engaged()))
+
+
 def background(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOUT,
-               opener: Callable[..., Any] = urllib.request.urlopen,
+               opener: Optional[Callable[..., Any]] = None,
                clock: Callable[[], float] = time.monotonic) -> Tuple[str, Tokens, bool]:
     """`listen` pour une lecture de fond : elle attend son tour, et recommence
     quand une conversation l'a interrompue."""
     while True:
-        with _TURN:
-            _TURN.wait_for(lambda: _TALKS[0] == 0, timeout=timeout)
+        _my_turn(timeout)
         with _MODEL:
             if _TALKS[0]:                              # une question vient d'arriver : à elle d'abord
                 continue
@@ -181,30 +289,56 @@ def background(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TI
 _END = re.compile(r"(?<!\d)[.!?…](?=\s|$)|\d[.!?…](?=\s)")     # « 1. » en fin de texte : un nombre coupé, peut-être
 
 
-def whole_sentences(text: str) -> str:
-    """Une réponse coupée en route, arrêtée à la fin de sa dernière phrase (ou
-    ligne) entière et marquée « […] » ; un titre resté sans texte est retiré.
-    "" si rien d'entier n'est arrivé."""
+def whole_part(text: str) -> str:
+    """Un texte en train de s'écrire, arrêté à la fin de sa dernière phrase
+    (ou ligne) entière ; un titre resté sans texte est retiré. "" si rien
+    d'entier n'est arrivé."""
     *lines, last = text.rstrip().split("\n")
     ends = [m.end() for m in _END.finditer(last)]
     cut = last[:ends[-1]] if ends else ""
     lines.append("" if cut.count("**") % 2 else cut)   # coupée au milieu d'un passage en gras
     while lines and (not lines[-1].strip() or re.fullmatch(r"\*\*[^*]+\*\*\s*:?|#+ .*", lines[-1].strip())):
         lines.pop()
-    return "\n".join(lines).rstrip() + " […]" if lines else ""
+    return "\n".join(lines).rstrip()
+
+
+def whole_sentences(text: str) -> str:
+    """Une réponse coupée en route : ses phrases entières, marquées « […] »."""
+    kept = whole_part(text)
+    return kept + " […]" if kept else ""
 
 
 def post(url: str, payload: Dict[str, Any], _headers: Dict[str, str], timeout: float = modeles.LOCAL_TIMEOUT,
-         opener: Callable[..., Any] = urllib.request.urlopen,
-         clock: Callable[[], float] = time.monotonic) -> Dict[str, Any]:
+         opener: Optional[Callable[..., Any]] = None, clock: Callable[[], float] = time.monotonic,
+         leave: Callable[[], bool] = _never, hear: Callable[[str], None] = lambda text: None) -> Dict[str, Any]:
     """Une demande au modèle local, comme `market_watch.http_post_json`, mais
-    écoutée mot à mot : passé le délai ou la longueur permise, la réponse
-    garde ses phrases entières (`whole_sentences`)."""
-    text, (read, written), whole = listen(url, payload, timeout, opener, clock)
+    écoutée mot à mot (`hear`) : passé le délai ou la longueur permise, la
+    réponse garde ses phrases entières (`whole_sentences`). Arrêtée par la
+    personne (`leave`), elle garde de même ce qui est écrit ; rien d'écrit :
+    Interrupted, qui n'est pas un échec du modèle."""
+    heard = [""]
+
+    def note(text: str) -> None:
+        heard[0] = text
+        hear(text)
+    try:
+        text, (read, written), whole = listen(url, payload, timeout, opener, clock, leave, note)
+    except Interrupted:
+        text, read, written, whole = heard[0], None, None, False
+        if not whole_part(text):
+            raise
     text = text if whole else whole_sentences(text)
     if not text and not whole:
         raise TimeoutError("timed out")
     return {"choices": [{"message": {"content": text}}], "usage": {"prompt_tokens": read, "completion_tokens": written}}
+
+
+def glance(url: str, payload: Dict[str, Any], _headers: Dict[str, str], timeout: float = modeles.LOCAL_TIMEOUT,
+           leave: Callable[[], bool] = _never) -> Dict[str, Any]:
+    """Une lecture d'avance : le modèle lit la demande et la garde en
+    mémoire ; le jeton qu'il écrit pour finir n'est pas une réponse."""
+    _word, (read, written), _whole = listen(url, payload, timeout, leave=leave)
+    return {"choices": [{"message": {"content": ""}}], "usage": {"prompt_tokens": read, "completion_tokens": written}}
 
 
 def mended(text: str) -> Tuple[Optional[Dict[str, Any]], bool]:
@@ -260,6 +394,7 @@ def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str,
     if provider is None:
         return None
     part = text[:int(modeles.local_context(env) * modeles.CHARS_PER_TOKEN * SHARE)]
+    _my_turn()                                         # attendre avant l'appel : la trace mesure la lecture, pas l'attente
 
     def call(m: modeles.ModelManifest) -> Tuple[str, Tokens]:
         body = {"model": m.model, "max_tokens": limit, "response_format": {"type": "json_object"},

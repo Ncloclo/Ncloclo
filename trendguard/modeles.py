@@ -76,6 +76,7 @@ RACHELLE_CLAUDE_MODEL = "claude-sonnet-5-5"    # Rachelle répond vite (PANEL_AS
 CLAUDE_WEB_SEARCH = {"type": "web_search_20260318", "name": "web_search", "max_uses": 5}
 SEARCH_BY_TOOL = ("claude",)     # IA qui cherchent sur le web quand on le leur demande
 UNAVAILABLE = "MODEL_UNAVAILABLE"
+STOPPED = "STOPPED"              # arrêtée par la personne, avant la première phrase
 SECRET_LIKE = (re.compile(r"\bsk-[A-Za-z0-9_\-]{16,}"),
                re.compile(r"\b(?=[A-Za-z0-9_\-+=]*\d)(?=[A-Za-z0-9_\-+=]*[A-Za-z])[A-Za-z0-9_\-+=]{32,}"),
                re.compile(r"(?i)\b(mot de passe|password|api[ _-]?key|secret)\s*[:=]\s*\S{6,}"))
@@ -151,9 +152,11 @@ PROMPTS: Tuple[PromptVersion, ...] = (
     PromptVersion("rachelle", "1.0.0", "9f29d5a69fae", "DEPRECATED", "panel/assistant.py",
                   "texte, montants vérifiés (remplacée le 22/12/2026 par l'orchestre)"),
     PromptVersion("rachelle", "2.0.0", "314caea1810e", "ACTIVE", "panel/orchestre.py",
-                  "texte sourcé [n], vérifié phrase par phrase (orchestre.check)"),
+                  "texte sourcé [n], vérifié phrase par phrase (verificateur.check)"),
     PromptVersion("rachelle_fusion", "1.0.0", "492a4534eda3", "ACTIVE", "panel/orchestre.py",
-                  "texte fusionné, vérifié phrase par phrase (orchestre.check)"),
+                  "texte fusionné, vérifié phrase par phrase (verificateur.check)"),
+    PromptVersion("rachelle_dialogue", "1.0.0", "594de37f69a4", "ACTIVE", "panel/dialogue.py",
+                  "deux à quatre phrases, chacune vérifiée avant d'être montrée (verificateur.sift, dialogue.unsaid)"),
     PromptVersion("banc", "2.0.0", "ba4b78a4e40b", "ACTIVE", "trendguard/modeles.py", "un mot ou un nombre"),
     PromptVersion("analyste", "1.2.0", "8674f9a6ba11", "ACTIVE", "trendguard/prompts/trendguard_v1_2.md",
                   "JSON (§9.1), demandes d'outils et bloc mémoire, contrôlés par trendguard/analyste_ia.py"),
@@ -569,11 +572,13 @@ class Route:
 
 def route(models: Sequence[ModelManifest], privacy: str, ledger: Ledger, budget_left: int,
           needs: Sequence[str] = ("texte",), prefer: Sequence[str] = ("claude",), policy: str = "defaut",
-          cost_left: Optional[Decimal] = None) -> Route:
+          cost_left: Optional[Decimal] = None, insist: bool = False) -> Route:
     """Modèles candidats, du meilleur au moins bon, et pourquoi les autres
     sont écartés (non configuré, non approuvé au banc, confidentialité,
     capacité, disjoncteur, budgets). Classement : note de la politique de
-    l'usage, puis préférence déclarée, puis ordre du registre."""
+    l'usage, puis préférence déclarée, puis ordre du registre. `insist` : une
+    personne parle au modèle de ce PC ; des lectures de fond trop longues
+    (disjoncteur ouvert un quart d'heure) ne la privent pas de réponse."""
     ok, refused, why = [], {}, {}
     for order, m in enumerate(models):
         h = ledger.health(m.provider)
@@ -584,7 +589,7 @@ def route(models: Sequence[ModelManifest], privacy: str, ledger: Ledger, budget_
             refused[m.provider] = f"confidentialité {privacy} : fournisseur extérieur interdit"
         elif not set(needs) <= set(m.capabilities):
             refused[m.provider] = "capacité absente"
-        elif h["breaker"] == "OPEN":
+        elif h["breaker"] == "OPEN" and not (insist and m.kind == "LOCAL"):
             refused[m.provider] = "disjoncteur ouvert (échecs répétés)"
         elif m.kind == "CLOUD" and budget_left <= 0:
             refused[m.provider] = "budget de jetons du jour épuisé"
@@ -613,6 +618,11 @@ class Rejected(Exception):
     """Réponse refusée par la vérification (montant inventé, sortie hors schéma…)."""
 
 
+class Stopped(Exception):
+    """La personne n'attend plus la réponse : ni une réussite, ni un échec du
+    modèle. Rien n'est inscrit, et le disjoncteur ne bouge pas."""
+
+
 @dataclass
 class Execution:
     """Résultat d'une demande : la réponse vérifiée, ou MODEL_UNAVAILABLE
@@ -638,14 +648,14 @@ def _tokens(raw: Any) -> Tuple[Optional[int], Optional[int]]:
 def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callable[[ModelManifest], Any],
             env: Optional[Dict[str, str]] = None, ledger: Optional[Ledger] = None,
             base_privacy: str = "PUBLIC", models: Optional[Sequence[ModelManifest]] = None,
-            verify: Optional[Callable[[str], str]] = None) -> Execution:
+            verify: Optional[Callable[[str], str]] = None, insist: bool = False) -> Execution:
     """Appelle le meilleur modèle permis ; une réponse est vérifiée
     (`verify` rend la raison d'un rejet, ou "") ; en cas d'échec ou de rejet,
     le suivant (repli tracé : modèle d'origine, raison, modèle de repli).
     `prompt` est (identifiant, texte fixe de l'invite) ; `call(manifest)`
     renvoie (texte, (jetons d'entrée, de sortie)). Aucun modèle :
     MODEL_UNAVAILABLE, l'appelant donne sa réponse intégrée (mode dégradé
-    sûr) ; jamais un modèle non permis à la place."""
+    sûr) ; jamais un modèle non permis à la place. `insist` : voir `route`."""
     env = os.environ if env is None else env
     own = ledger is None
     ledger = ledger or Ledger(env.get("TG_LLM_DB") or DEFAULT_DB)
@@ -661,7 +671,7 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
         cost_left = None if limit is None else limit - (ledger.cost_since(day0) or Decimal(0))
         known = {m.provider: m for m in (registry(env) if models is None else models)}
         r = route(list(known.values()), privacy, ledger, budget, policy=purpose if purpose in POLICIES else "defaut",
-                  cost_left=cost_left)
+                  cost_left=cost_left, insist=insist)
         attempts: List[Dict[str, Any]] = [{"provider": p, "refused": why} for p, why in r.refused.items()
                                           if "non configuré" not in why]
         digest = prompt_version(user_text)
@@ -681,6 +691,9 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
                 problem = verify(text) if verify else ""
                 if problem:
                     raise Rejected(problem)
+            except Stopped:
+                attempts.append({"provider": name, "stopped": True})
+                return Execution(False, attempts=attempts, request_id=request_id, code=STOPPED)
             except Exception as e:
                 why = (f"réponse rejetée : {e}" if isinstance(e, Rejected)
                        else local_error(e) if m.kind == "LOCAL" else mw.friendly_error(e))
@@ -710,6 +723,11 @@ def execute(purpose: str, prompt: Tuple[str, str], user_text: str, call: Callabl
 # calcul simple (116 s contre 2 s mesurés le 20/12/2026). Ollama ignore
 # l'option pour un modèle qui ne réfléchit pas.
 LOCAL_NO_THINKING = {"reasoning_effort": "none"}
+# Ses phrases, plus posées que dans ses réglages d'origine (température 1,
+# mots déjà dits pénalisés de 1,5), qui lui faisaient fuir les mots simples :
+# « L'attendu est simplement que cette condition change ». Même justesse au
+# banc (88 %), un peu plus vite (24/12/2026).
+LOCAL_STEADY = {"temperature": 0.4, "presence_penalty": 0.0}
 # Un résumé en JSON d'un modèle de 9 milliards de paramètres sur ce processeur
 # prend plus d'une minute : le modèle local a 5 minutes (apprentissage en fond).
 LOCAL_TIMEOUT = 300.0
@@ -788,7 +806,7 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
         return text, tokens
     body: Dict[str, Any] = {"model": model, "messages": [{"role": "system", "content": system}] + messages}
     if provider.name == "local":
-        body.update(LOCAL_NO_THINKING)
+        body.update(LOCAL_NO_THINKING, **LOCAL_STEADY)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     if limit:
