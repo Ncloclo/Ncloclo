@@ -1,10 +1,10 @@
-// Panneau TrendGuard, page « Cryptos » : les cryptos suivies (21 par défaut,
-// plus si TG_UNIVERSE en ajoute), leur courbe (24 h, 48 h, 7 jours ou un mois,
-// au choix) et le choix des cryptos que le bot peut acheter.
+// Panneau TrendGuard, page « Cryptos », vue « Celles du bot » : les cryptos de
+// l'essai principal (TG_UNIVERSE, 21 par défaut), leur courbe (24 h, 48 h,
+// 7 jours ou un mois, au choix), pourquoi le bot les retient ou non, et le choix
+// de celles qu'il peut acheter. Toutes les autres : marches.js.
 
 import { $, $$, api, CANDIDATE, el, fpct, fpx, fR, flashValue, fvol, prefs, STATUS, toast, up, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
-import { register } from "../navigation.js";
 import { openDetail } from "../detail.js";
 
 let assetFilter = "all";
@@ -158,7 +158,7 @@ $$("[data-sel-all]").forEach((b) => b.addEventListener("click", () => {
   presetSelection(all ? "Sélection : toutes les cryptos…" : "Sélection : aucune crypto…", "manual",
     all ? ASSETS.map((a) => a.asset) : []);
 }));
-async function renderAssets() {
+export async function renderAssets() {
   const v = selVersion;
   const d = await api("/api/assets");
   ASSETS = d.assets;
@@ -221,5 +221,3 @@ async function renderAssets() {
   arrangeAssets();
   if (d.stale) toast("Cours Binance momentanément indisponibles : dernières valeurs affichées.", "err");
 }
-
-register("assets", renderAssets, 15);

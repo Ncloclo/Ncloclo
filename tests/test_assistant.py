@@ -4,7 +4,7 @@
 import pytest
 
 from panel import assistant as asst
-from panel import rachelle_commun, rachelle_en, rachelle_fr, rachelle_garde, rachelle_sujets
+from panel import rachelle_commun, rachelle_fr, rachelle_garde, rachelle_presse, rachelle_sujets
 
 ALLOWED = {
     "Quel est l'objectif du bot ?": "objectives",
@@ -294,7 +294,7 @@ def test_news_and_night_report_follow_the_question():
     assert "Le bitcoin recule" in crypto["answer"] and "CAC 40" not in crypto["answer"]
     every = rachelle_sujets.local_answer("Quelles sont les dernières actualités ?", {"news": news})["answer"]
     assert "CAC 40" in every and "Le bitcoin recule" in every
-    assert rachelle_en.news_kind("latest stock market news") == "finance"
+    assert rachelle_presse.kind_of("latest stock market news") == "finance"
     assert rachelle_sujets.match("Résume le rapport de cette nuit")[0][1] == "report"
     assert rachelle_sujets.match("Que va faire le bot cette nuit ?")[0][1] == "anticipation"
     assert rachelle_sujets.match("Summarize last night's report", "en")[0][1] == "report"

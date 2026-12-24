@@ -1,11 +1,12 @@
-# Vos sections : tous les marchés au même titre
+# Vos sections : votre choix, et la somme minimale
 
 Demande de l'utilisateur du 24/12/2026 : ne plus se limiter au bitcoin.
 Cryptos, devises, matières premières, indices, actions et obligations « au même
 titre », avec le choix des sections, et la somme minimale selon le nombre de
-marchés de chacune.
+valeurs de chacune. Ce que le panneau dit de chaque valeur :
+[`VALEURS.md`](VALEURS.md).
 
-- **Page « Sections »** du panneau (menu Mon bot) : combien il faut, votre
+- **Page « Vos sections »** du panneau (menu Mon bot) : combien il faut, votre
   choix, leur portefeuille fictif, où acheter, ce que dit l'étude.
 - **Rachelle** : « quelle somme minimale pour 5 cryptos et 2 devises ? »,
   « avec 50 000 FCFA, que puis-je acheter ? », « combien faut-il pour l'or ? ».
@@ -17,42 +18,46 @@ sur ses cryptos, seul chemin vers l'argent réel (`docs/DEPLOIEMENT_REEL.md`).
 ## La somme minimale
 
 À chaque achat, la règle ne risque que 1 % du capital jusqu'au stop, et ne met
-pas plus de 25 % du capital dans un marché. Plus un marché est agité, plus son
-stop est loin, plus l'achat est petit. Or un ordre trop petit est refusé
+pas plus de 25 % du capital dans une valeur. Plus une valeur est agitée, plus
+son stop est loin, plus l'achat est petit. Or un ordre trop petit est refusé
 (5 USDT chez Binance, à l'achat comme à la revente), et un lot de change ne se
-coupe pas. La somme minimale d'un marché est celle où l'achat passe tout juste :
-l'inverse exact de la taille calculée par le bot
+coupe pas. La somme minimale d'une valeur est celle où l'achat passe tout
+juste : l'inverse exact de la taille calculée par le bot
 (`trendguard/capital_minimum.py`).
 
 Chaque section ouverte reçoit une poche, toutes égales. Donc :
 
-- un marché de plus dans une section n'ajoute rien, sauf s'il est plus exigeant
-  que les autres : c'est lui qui fixe la taille de la poche ;
+- une valeur de plus dans une section n'ajoute rien, sauf si elle est plus
+  exigeante que les autres : c'est elle qui fixe la taille de la poche ;
 - une section de plus ajoute une poche entière ;
 - **somme minimale = nombre de sections × la poche la plus exigeante.**
 
-Aux clôtures du 23/12/2026, en USDT, avec les 46 cryptos du bot paper. Les
+Aux clôtures du 23/12/2026, en USDT, sur toutes les valeurs achetables. Les
 montants bougent chaque jour avec les stops : la page a ceux du jour.
 
-| Marchés par section | Cryptos | Devises | Matières premières | Indices | Actions | Obligations | Les six ensemble |
+| Valeurs par section | Cryptos | Devises | Matières premières | Indices | Actions | Obligations | Les six ensemble |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 22 | 22 | 22 | 22 | 22 | 22 | **132** |
-| 2 | 44 | 22 | 22 | 22 | 24 | 22 | **260** |
-| 3 | 44 | 22 | 22 | 22 | 30 | 22 | **262** |
-| 5 | 44 | 2 152 | 25 | 22 | 38 | – | 12 909 |
-| 10 | 51 | – | 42 | 22 | 72 | – | 24 000 |
-| 20 | 60 | – | – | 22 | – | – | 24 000 |
-| tous | 216 (33) | 4 000 (8) | 75 (13) | 41 (50) | 321 (15) | 22 (3) | 24 000 |
+| 1 | 22 | 22 | 22 | 22 | 22 | 22 | **131** |
+| 2 | 44 | 22 | 22 | 22 | 22 | 22 | **259** |
+| 3 | 44 | 22 | 22 | 22 | 22 | 22 | **262** |
+| 5 | 44 | 2 156 | 25 | 22 | 22 | 22 | 12 936 |
+| 10 | 49 | 2 790 | 37 | 22 | 22 | 22 | 16 740 |
+| 20 | 57 | 4 000 | – | 22 | 22 | – | 24 000 |
+| 30 | 95 | 4 285 | – | 22 | 22 | – | 25 710 |
+| 50 | – | – | – | 25 | 22 | – | 30 720 |
+| 100 | – | – | – | – | 34 | – | 30 720 |
+| toutes | 1 100 (41) | 5 120 (40) | 60 (14) | 62 (60) | 322 (194) | 22 (18) | 30 720 |
 
-Entre parenthèses : le nombre de marchés achetables de la section.
+Entre parenthèses : le nombre de valeurs achetables de la section. « – » : elle
+en compte moins ; sa poche garde alors toutes les siennes.
 
-- **Quatre paires de change coûtent bien plus que tout le reste** (yen, franc
-  suisse, dollars canadien et néo-zélandais) : un lot de 1 000 unités, sans
-  levier. Sans elles, toutes les sections tiennent dans quelques centaines de
-  dollars. La page le dit : « bien moins cher : 4 au lieu de 5 ».
-- **Jours agités** : quand un marché s'agite, son stop s'éloigne et l'achat
+- **Les devises par lot coûtent bien plus que tout le reste** : 36 des 40
+  s'achètent par lot de 1 000 unités, sans levier, soit 2 000 à 5 000 USDT à
+  elles seules. Quatre s'achètent en fonds, pour 22 USDT. La page le dit :
+  « bien moins cher : 4 au lieu de 5 ».
+- **Jours agités** : quand une valeur s'agite, son stop s'éloigne et l'achat
   rétrécit. La page donne aussi la somme qui suffisait 95 % des jours depuis un
-  an : 176 USDT au lieu de 132 pour un marché par section.
+  an : 176 USDT au lieu de 131 pour une valeur par section.
 - **Achetable ne veut pas dire tout à la fois** : une poche tient de quatre à
   six positions.
 - **Les frais fixes d'un courtier ne sont pas comptés.** Binance Stocks prend au
@@ -63,22 +68,22 @@ Entre parenthèses : le nombre de marchés achetables de la section.
 
 ## Où s'achète chaque section
 
-Un seul accès est retenu par marché, celui que les frais ne ruinent pas
+Un seul accès est retenu par valeur, celui que les frais ne ruinent pas
 (`trendguard/acces.py`, vérifié le 24/12/2026).
 
-| Section | Suivis | Achetables | Accès retenu | Frais comptés, par côté |
+| Section | Suivies | Achetables | Accès retenu | Frais comptés, par côté |
 | --- | --- | --- | --- | --- |
-| Cryptos | 46 | 33 | Binance | 0,2 % |
-| Devises | 8 | 8 | fonds cotés à New York (euro, livre, dollar australien, indice du dollar) ; change en lots de 0,01 (les quatre autres) | 0,05 % ; 0,01 % |
-| Matières premières | 17 | 13 | jeton PAXG de Binance (or) ; fonds cotés à New York | 0,2 % ; 0,05 % |
-| Indices | 56 | 50 | fonds cotés à New York | 0,05 % |
-| Actions | 17 | 15 | jetons « bStocks » de Binance ; deux titres cotés à New York | 0,2 % ; 0,05 % |
-| Obligations | 3 | 3 | fonds cotés à New York (TLT, IEF, SHY) | 0,05 % |
+| Cryptos | 388 | 41 | Binance | 0,2 % |
+| Devises | 93 | 40 | fonds cotés à New York (4 : euro, livre, dollar australien, indice du dollar) ; change en lots de 0,01 (36) | 0,05 % ; 0,01 % ou plus |
+| Matières premières | 33 | 14 | jeton PAXG de Binance (or) ; fonds cotés à New York (12) ; un fonds de Londres (cacao) | 0,2 % ; 0,05 % |
+| Indices | 72 | 60 | fonds cotés à New York | 0,05 % |
+| Actions | 259 | 194 | jetons « bStocks » de Binance (88) ; titres cotés à New York (105) ; LVMH à l'unité | 0,2 % ; 0,05 % |
+| Obligations | 21 | 18 | fonds cotés à New York | 0,05 % |
 
-- **Suivis mais jamais achetés, même en fictif** : ceux sans accès connu en
-  petite somme (aluminium, café, coton, fioul, six indices), et les cryptos trop
-  récentes (moins de 250 séances) ou trop peu échangées (moins de 5 millions de
-  dollars par jour), comme pour le bot.
+- **Suivies mais jamais achetées, même en fictif** : celles sans accès connu en
+  petite somme (aluminium, café, coton, franc CFA, actions de la BRVM hors
+  SGI…), et celles trop récentes (moins de 250 séances) ou trop peu échangées
+  (cryptos à moins de 5 millions de dollars par jour), comme pour le bot.
 - **Obligations, argent, pétrole, la plupart des devises** : rien au comptant
   sur Binance. Son seul jeton d'obligations est un fonds à levier (écarté).
 - **L'euro et sept fonds d'indices** existent aussi en jetons sur Binance, mais
@@ -90,16 +95,20 @@ Un seul accès est retenu par marché, celui que les frais ne ruinent pas
 
 ## Votre choix et le portefeuille fictif
 
-- **Une section** : ouverte ou fermée ; « Tous » ses marchés, ou « Je choisis ».
-  Au départ, les six sont ouvertes, avec 1 000 USDT fictifs.
+- **Une section** : ouverte ou fermée. Dedans, **Étudiées** (au départ : les
+  valeurs de l'étude, dont 46 cryptos), **Toutes**, ou
+  **Je choisis**. Au départ, les six sont ouvertes, avec 1 000 USDT fictifs.
+- **Toutes n'est pas mieux** : la même règle, avec les 388 cryptos, a perdu
+  depuis 2023 ([`TOUTES_LES_VALEURS.md`](TOUTES_LES_VALEURS.md)). Élargir n'a
+  servi que les devises et les matières premières.
 - **Un choix est daté** : il vaut à partir de la clôture du jour (minuit UTC),
   jamais pour les jours d'avant.
 - **Changer les sections ouvertes ou le capital** ouvre un nouvel essai ;
-  l'ancien est gardé avec son résultat. Cocher un marché n'en ouvre pas ; un
-  marché décoché déjà détenu reste géré jusqu'à sa vente.
+  l'ancien est gardé avec son résultat. Cocher une valeur n'en ouvre pas ; une
+  valeur décochée déjà détenue reste gérée jusqu'à sa vente.
 - **Chaque jour après minuit UTC**, avec le noyau de savoir, le portefeuille est
   rejoué depuis le premier jour de l'essai, avec la règle gelée du bot : mêmes
-  cassures, mêmes stops, 1 % de la poche risqué par position. Chaque marché suit
+  cassures, mêmes stops, 1 % de la poche risqué par position. Chaque valeur suit
   son propre régime ; les cryptos, celui de BTC, comme le bot.
 - **Un cours qui manque** : le dernier connu est gardé sept jours au plus, et
   redemandé. Une place fermée garde le sien quinze jours au plus.
@@ -107,8 +116,8 @@ Un seul accès est retenu par marché, celui que les frais ne ruinent pas
 ## Ce que dit l'étude
 
 `docs/SECTIONS_ETUDE.md` (`python -m research.sections`), protocole écrit avant
-les mesures. Sans les actions, dont le passé est flatté (choisies parmi les plus
-grandes d'aujourd'hui) :
+les mesures, sur les valeurs étudiées. Sans les actions, dont le passé est
+flatté (choisies parmi les plus grandes d'aujourd'hui) :
 
 | Portefeuille | 2018-2022, par an | Pire baisse | 2023 → 22/11/2026, par an | Pire baisse |
 | --- | --- | --- | --- | --- |

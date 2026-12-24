@@ -35,6 +35,7 @@ from . import multi_actifs as ma
 from . import trend_strategy as ts
 
 CLOSED_DAYS = 15                     # jours de fermeture d'une place, au plus (fêtes d'Asie comprises)
+MAJORS = ("eurusd", "gbpusd", "audusd", "nzdusd", "usdcad", "usdchf", "usdjpy")     # la monnaie des lots de change
 STRONGEST, TURNS, EQUAL, POCKETS = "momentum", "tour", "part", "poches"
 SHARES: Tuple[Tuple[str, str], ...] = (
     (STRONGEST, "capital commun, au plus fort momentum (le classement du bot)"),
@@ -68,12 +69,13 @@ class Frame:
     markets: Dict[str, Market] = field(default_factory=dict)
 
 
-def market_of(key: str, p: ts.TrendParams, eurusd: Optional[float] = None) -> Market:
-    """Les conditions d'un marché, d'après son accès retenu."""
+def market_of(key: str, p: ts.TrendParams, rates: Optional[Dict[str, float]] = None) -> Market:
+    """Les conditions d'un marché, d'après son accès retenu. `rates` : ce que
+    valent les monnaies en dollars (acces.dollars)."""
     access = acces.reference(key)
-    fixed = acces.smallest_lot(key, access, 0.0, eurusd)
+    fixed = acces.smallest_lot(key, access, 0.0, rates)
     return Market(key, acces.section_of(key), acces.params_at(access, p), lot=fixed,
-                  lot_per_close=acces.smallest_lot(key, access, 1.0, eurusd) - fixed)
+                  lot_per_close=acces.smallest_lot(key, access, 1.0, rates) - fixed)
 
 
 def build(crypto: pd.DataFrame, volume: pd.DataFrame, others: pd.DataFrame,
@@ -94,9 +96,8 @@ def build(crypto: pd.DataFrame, volume: pd.DataFrame, others: pd.DataFrame,
         for a, c in ma.features(raw, p, limit=CLOSED_DAYS).items():
             out[a] = {k: v[keep] for k, v in c.items()}
             allowed[a] = trend[a][keep]
-    eur = others["eurusd"].dropna() if "eurusd" in others.columns else pd.Series(dtype=float)
-    rate = float(eur.iloc[-1]) if len(eur) else None
-    return Frame(index, out, allowed, regime, {a: market_of(a, p, rate) for a in out})
+    rates = acces.dollars({c: float(others[c].dropna().iloc[-1]) for c in MAJORS if c in others and others[c].notna().any()})
+    return Frame(index, out, allowed, regime, {a: market_of(a, p, rates) for a in out})
 
 
 def _sized(m: Market, s: Dict[str, float], risk_quote: float, equity: float, cash: float,
@@ -113,7 +114,7 @@ def _sized(m: Market, s: Dict[str, float], risk_quote: float, equity: float, cas
             return None
         p = dataclasses.replace(p, max_position_pct=min(p.max_position_pct, room / equity))
     sized = ts.size_position(entry, unit, risk_quote, equity, cash, p)
-    if sized is None or sized[0] * entry < m.least(s["close"]):
+    if sized is None or not sized[0] * entry >= m.least(s["close"]):          # plus petit achat inconnu (NaN) : refusé
         return None
     qty, cost = sized
     return {"asset": m.key, "qty": qty, "ref_price": s["close"], "entry": entry, "stop": stop, "vol": s["vol"],

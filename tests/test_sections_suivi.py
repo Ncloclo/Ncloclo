@@ -14,7 +14,7 @@ from test_panel import _cfg
 from test_sections import CRYPTOS, IDS, ask, markets, pair
 
 import v29
-from trendguard import cli, sections, systeme
+from trendguard import cli, cryptos, sections, systeme
 from trendguard import multi_actifs as ma
 from trendguard import sections_suivi as su
 from trendguard import sections_texte as tx
@@ -52,6 +52,10 @@ class World:
         return kept, VOLUME.reindex(kept.index)[[a]], {}
 
     def get(self, url):
+        if url == cryptos.ASSETS_URL:
+            rows = (("BTC", "Bitcoin", []), ("ETH", "Ethereum", []), ("XRP", "XRP", []), ("PAXG", "PAX Gold", ["tCommodities"]),
+                    ("NVDAB", "NVIDIA (bStocks)", ["bStocks"]))
+            return json.dumps({"data": [{"assetCode": c, "assetName": n, "tags": tags} for c, n, tags in rows]}).encode()
         self.minimums += 1
         return json.dumps({"symbols": [pair(a) for a in ("BTC", "ETH", "XRP", "PAXG", "NVDAB")]}).encode()
 
@@ -67,15 +71,16 @@ def world(tmp_path):
 def test_the_first_reading_opens_a_trial_and_the_next_day_values_it(world):
     book = world.read(DAY)
     assert book["error"] == "" and book["day"] == "2026-08-31" and book["since"] == "2026-09-01"
-    assert [a for a, _s in world.asked] == ["btc", "eth", "xrp"]
+    assert sorted(a for a, _s in world.asked) == ["btc", "eth", "xrp"] and book["names"]["btc"] == "Bitcoin"
     assert {r["key"] for r in book["table"]} == {"btc/usdt", "eth/usdt", "xrp/usdt", *OTHERS.columns}
     trial = book["trial"]
     assert (trial["until"], trial["equity"], trial["positions"]) == ("", sections.CAPITAL, [])     # rien d'antidaté
+    assert trial["closed"] == []
     assert "première décision à la clôture" in tx.trial_text(trial)
     world.asked.clear()
     assert world.read(DAY + timedelta(hours=9)) == book and not world.asked                         # une fois par jour
     later = world.read(DAY + timedelta(days=60))
-    assert world.asked == [(a, "2026-08-31") for a in CRYPTOS]                                      # seulement ce qui manque
+    assert sorted(world.asked) == [(a, "2026-08-31") for a in CRYPTOS]                              # seulement ce qui manque
     trial = later["trial"]
     assert trial["start"] == "2026-09-01" and trial["until"] == later["day"] == "2026-10-30"
     assert [p["section"] for p in trial["pockets"]] == IDS and len(trial["curve"]) == 60
@@ -85,6 +90,17 @@ def test_the_first_reading_opens_a_trial_and_the_next_day_values_it(world):
     btc = CLOSE["btc"]
     assert trial["btc_pct"] == pytest.approx((btc["2026-10-30"] / btc["2026-09-01"] - 1) * 100)
     assert world.minimums == 2                                                                       # chaque semaine, pas chaque jour
+
+
+def test_the_closed_trades_tell_their_result(world):
+    """La page « Positions et ventes » : chaque vente du portefeuille fictif, la plus récente d'abord."""
+    world.read(DAY - timedelta(days=300))
+    trial = world.read(DAY + timedelta(days=60))["trial"]
+    assert 0 < len(trial["closed"]) <= su.CLOSED and trial["trades"] >= len(trial["closed"])
+    assert [t["until"] for t in trial["closed"]] == sorted((t["until"] for t in trial["closed"]), reverse=True)
+    one = trial["closed"][0]
+    assert set(one) == {"key", "code", "section", "name", "since", "until", "entry", "exit", "pnl", "pnl_pct", "r", "reason"}
+    assert one["since"] < one["until"] and one["pnl_pct"] == pytest.approx((one["exit"] / one["entry"] - 1) * 100)
 
 
 def test_the_trial_is_the_replay_of_the_rule_and_heals_with_the_prices(world):
@@ -110,7 +126,7 @@ def test_another_choice_archives_the_trial_and_opens_a_new_one(world):
     assert book["trial"]["sections"] == ["crypto", "bonds"] and book["trial"]["until"] == ""
     old, = book["archives"]
     assert (old["start"], old["end"], old["until"], old["capital"]) == ("2026-09-01", "2026-09-30", "2026-09-30", 1_000.0)
-    assert "curve" not in old and not sv.view(book, sections.read_choices(world.g), CRYPTOS)["pending"]
+    assert not {"curve", "closed"} & set(old) and not sv.view(book, sections.read_choices(world.g), CRYPTOS)["pending"]
     book = world.read(DAY + timedelta(days=45))
     assert book["trial"]["until"] == "2026-10-15" and [p["section"] for p in book["trial"]["pockets"]] == ["crypto", "bonds"]
     assert book["archives"] == [old]                                          # l'essai terminé ne bouge plus
@@ -161,7 +177,7 @@ def test_other_cryptos_in_the_settings_do_not_rewrite_the_past(world):
     world.g.universe = ("BTC", "XRP")
     book = world.read(DAY + timedelta(days=31))
     assert [u["cryptos"] for u in book["universes"]] == [["btc", "eth"], ["btc", "xrp"]]
-    assert {r["code"] for r in book["table"] if r["section"] == "crypto"} == {"btc", "xrp"}
+    assert {r["code"] for r in book["table"] if r["section"] == "crypto"} == {"btc", "eth", "xrp"}      # toutes suivies
     assert dict(map(tuple, book["trial"]["curve"]))["2026-09-30"] == dict(map(tuple, before["curve"]))["2026-09-30"]
 
 
@@ -203,7 +219,10 @@ def test_the_page_shows_the_six_sections_side_by_side(seen):
     assert seen["grid"][0]["n"] == 1 and set(seen["grid"][0]["cells"]) == set(IDS)
     where = {r["key"]: r["where"] for r in seen["rows"]}
     assert where["btc/usdt"] == "Binance (BTC)" and where["cac40"] == "fonds EWQ, coté à New York"
-    assert where["usdjpy"] == "change USDJPY, 0,01 lot" and where["mc"] == "titre LVMUY, coté à New York"
+    assert where["usdjpy"] == "change USDJPY, 0,01 lot" and where["mc"] == "titre entier LVMUY"
+    assert seen["known"]["crypto"] == CRYPTOS and {"or", "cacao"} <= set(seen["known"]["commodities"])
+    assert "or" in seen["studied"]["commodities"] and "cacao" not in seen["studied"]["commodities"]
+    assert seen["sections"][0]["study"] == {"auto": [1.77, 0.75], "all": [1.0, 0.04]}
     assert json.loads(json.dumps(seen, allow_nan=False)) == json.loads(json.dumps(seen))
     empty = sv.view(None, {"history": [], "unreadable": False}, CRYPTOS)
     assert empty["rows"] == [] and empty["grid"] == [] and empty["trial"] is None and not empty["pending"]

@@ -5,6 +5,7 @@ import dataclasses
 import json
 import logging
 import os
+import socket
 import sqlite3
 import threading
 import time
@@ -12,6 +13,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
@@ -23,7 +25,7 @@ from panel.control import BotControl
 from panel.data import BotData
 from panel.market import Market
 from test_trendguard import SIM_FROM, make_bot, run_days, synthetic_market
-from trendguard import anticipation, autonomy, cli, report_health
+from trendguard import acces, anticipation, autonomy, cli, report_health
 from trendguard.config import BadSettings
 
 
@@ -37,6 +39,7 @@ def _cfg(tmp_path, **kw):
 @pytest.fixture
 def demo_server(tmp_path):
     app = ps.build_app(_cfg(tmp_path), demo=True)
+    app.data.values()                    # les 520 valeurs d'exemple, calculées une fois : avant toute requête à délai
     httpd = ps.serve(app, "127.0.0.1", 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}", app
@@ -107,9 +110,12 @@ def test_assistant_endpoint_guard_and_rate_limit(demo_server):
     assert r["refused"] and "votre sécurité" in r["answer"]
     # Sans l'en-tête du panneau : refusé (CSRF), comme les autres actions.
     assert _req(base + "/api/assistant", method="POST", headers={"X-TrendGuard": "0"})[0] == 403
-    codes = [_json(base + "/api/assistant", method="POST", body={"message": "stop"})[0]
-             for _ in range(ps.CHAT_PER_MINUTE)]
-    assert codes[-1] == 429                              # 20 questions par minute au plus
+    # 20 questions par minute au plus, que le PC soit rapide ou non.
+    asked = len(app._chat_times)
+    app._chat_times.extend([time.time()] * (ps.CHAT_PER_MINUTE - asked))
+    assert asked == 3 and _json(base + "/api/assistant", method="POST", body={"message": "stop"})[0] == 429
+    app._chat_times.popleft()
+    assert _json(base + "/api/assistant", method="POST", body={"message": "stop"})[0] == 200
 
 
 def test_unreadable_data_does_not_silence_rachelle(demo_server, monkeypatch):
@@ -178,8 +184,13 @@ def test_selection_endpoint_and_sells_on_charts(demo_server):
 def test_news_endpoint(demo_server):
     base, _ = demo_server
     code, n = _json(base + "/api/news")
-    assert code == 200 and len(n["items"]) == 16 and not n["loading"]
-    assert n["movers"]["up"][0]["change_pct"] >= n["movers"]["down"][0]["change_pct"]
+    assert code == 200 and len(n["items"]) == 18 and not n["loading"]
+    told = {i["title"]: i for i in n["items"]}
+    oil = next(i for t, i in told.items() if t.startswith("Oil slips"))          # chaque article dit de quoi il parle
+    assert [v["key"] for v in oil["values"]] == ["brent", "or"] and oil["sections"] == ["commodities"] and oil["mine"] is True
+    assert {s for i in n["items"] for s in i["sections"]} == set(acces.SECTION_NAME)
+    best = {s["id"]: s["best"] for s in _json(base + "/api/overview")[1]["sections"]}       # la plus forte hausse de chaque section
+    assert set(best) == set(acces.SECTION_NAME) and best["stocks"]["pct"] > 0
     assert len(n["markets"]["quotes"]) == 10 and n["markets"]["fear_greed"]["value"] == 74
     assert set(n["held"]) == {"aave", "ada", "icp", "link", "ltc", "xlm"}
 
@@ -673,6 +684,9 @@ class _Data:
     def holdings(self, st=None):
         return []
 
+    def value(self, key):
+        return {"key": key, "close": 101.0} if key == "eth/usdt" else None
+
 
 def test_capital_curve_starts_with_the_bot_and_shows_its_first_buys(tmp_path):
     data = _Data()
@@ -728,8 +742,10 @@ def test_detailed_chart_gets_the_bot_rule_levels(tmp_path):
             return [[today + i * 3600, 1.0, 2.0, 0.5, 101.0, 10.0] for i in range(limit)], False
 
     app = ps.PanelApp(_cfg(tmp_path), _Data(), M(), None)
-    assert "strategy" not in app.candles("eth", "1h", 48)
-    s = app.candles("eth", "1h", 48, levels=True)["strategy"]
+    assert not {"strategy", "value"} & set(app.candles("eth", "1h", 48))
+    detail = app.candles("eth", "1h", 48, levels=True)
+    assert detail["value"] == {"key": "eth/usdt", "close": 101.0}             # sa fiche, celle de toutes les valeurs
+    s = detail["strategy"]
     p = evolution.params_for(app.g)
     assert (s["breakout_n"], s["atr_n"], s["init_stop_atr"], s["mom_n"]) == \
         (p.breakout_n, p.atr_n, p.init_stop_atr, p.mom_n)
@@ -866,3 +882,19 @@ def test_security_center_flags_an_exposed_key_in_service(tmp_path, monkeypatch):
     assert row()["ok"] is False and "LA CLÉ EN SERVICE A ÉTÉ MONTRÉE" in row()["detail"]
     monkeypatch.setenv("BINANCE_API_KEY", "N" * 64)
     assert row()["ok"] is True and "jamais été montrée" in row()["detail"]
+
+
+def test_many_devices_can_open_the_panel_at_once():
+    """Deux appareils ouvrent le panneau : une quarantaine de fichiers chacun.
+    Avec la file de cinq connexions de Python, Windows refusait les autres et
+    la page restait vide."""
+    srv = ps.PanelServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    held = []
+    try:
+        for _ in range(40):                       # personne n'est encore servi : la file se remplit
+            held.append(socket.create_connection(srv.server_address, timeout=2))
+        assert len(held) == 40
+    finally:
+        for s in held:
+            s.close()
+        srv.server_close()

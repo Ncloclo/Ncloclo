@@ -101,7 +101,13 @@ export const fvol = (v) => (v == null ? "–" : v >= 1e9 ? nf(2).format(v / 1e9)
 export const up = (s) => (s || "").toUpperCase();
 // Date et heure dans la langue du panneau ; l'année en entier, comme les
 // rapports et Rachelle (trendguard/texte.jour : « 21/12/2026 »).
-export const dfmt = (opts) => new Intl.DateTimeFormat(locale(), opts);
+// Un format gardé par langue et par options : en créer un à chaque date coûte cher.
+const dates = new Map();
+export const dfmt = (opts) => {
+  const key = locale() + JSON.stringify(opts);
+  if (!dates.has(key)) dates.set(key, new Intl.DateTimeFormat(locale(), opts));
+  return dates.get(key);
+};
 export const fdate = (iso) => {
   const d = iso ? new Date(iso) : null;
   if (!d || isNaN(d)) return "–";
@@ -237,10 +243,12 @@ export function countUp(node, value, fmt) {
 export const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
 // ---------- Tableaux ----------
-// `tk` : première colonne écrite comme un symbole (BTC, ETH…) ; false pour un texte.
-export function table(node, head, rows, onRow, empty = "Rien à afficher.", tk = true) {
-  const thead = el("thead"), tr = el("tr");
-  head.forEach((h) => { const th = el("th", "", h); th.scope = "col"; tr.append(th); });
+// Une cellule est un texte ou un élément. `tk` : première colonne écrite comme
+// un symbole (BTC, ETH…) ; false pour un nom. `wide` : numéros des colonnes
+// qu'un téléphone ne montre pas (la fiche de la ligne les donne).
+export function table(node, head, rows, onRow, empty = "Rien à afficher.", tk = true, wide = []) {
+  const thead = el("thead"), tr = el("tr"), hidden = (j) => (wide.includes(j) ? "wide-only " : "");
+  head.forEach((h, j) => { const th = el("th", hidden(j).trim(), h); th.scope = "col"; tr.append(th); });
   thead.append(tr);
   const tb = el("tbody");
   if (!rows.length) {
@@ -251,7 +259,11 @@ export function table(node, head, rows, onRow, empty = "Rien à afficher.", tk =
   }
   rows.forEach(({ cells, cls, key }) => {
     const r = el("tr", onRow ? "click" : "");
-    cells.forEach((c, j) => r.append(el("td", (j === 0 && tk ? "tk " : "") + ((cls && cls[j]) || ""), c)));
+    cells.forEach((c, j) => {
+      const td = el("td", (hidden(j) + (j === 0 && tk ? "tk " : "") + ((cls && cls[j]) || "")).trim());
+      td.append(c ?? "");
+      r.append(td);
+    });
     if (onRow) {
       r.tabIndex = 0;
       r.addEventListener("click", () => onRow(key));

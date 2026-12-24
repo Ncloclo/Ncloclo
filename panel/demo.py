@@ -20,6 +20,7 @@ from trendguard import (
     bourses,
     brvm,
     capital_minimum,
+    catalogue,
     courtiers,
     devise,
     evenements,
@@ -34,15 +35,31 @@ from trendguard import (
     sections_vue,
     stress,
 )
+from trendguard.market_watch import ASSET_NAMES
 from trendguard.texte import fr
 
-from .data import geo_locate, market_view, markets_view, merge_buys, reasoning_view
+from .data import (
+    brief,
+    geo_locate,
+    market_view,
+    merge_buys,
+    one_section,
+    one_value,
+    reasoning_view,
+    sparks_view,
+)
 from .market import INTERVALS
 
 BASE_PRICES = {"btc": 84400.0, "eth": 2690.0, "bnb": 780.0, "xrp": 0.58, "ada": 0.254,
                "doge": 0.118, "trx": 0.27, "link": 14.1, "ltc": 72.5, "bch": 410.0,
                "xlm": 0.216, "etc": 19.2, "zec": 48.0, "dash": 31.0, "neo": 9.4, "xtz": 0.71,
                "algo": 0.19, "dot": 4.2, "uni": 8.9, "aave": 155.0, "icp": 3.2}
+# D'autres cryptos de Binance, suivies sans être achetées par le bot : (cours, nom).
+FOLLOWED = {"sol": (120.0, "Solana"), "shib": (0.0000071, "SHIBA INU"), "pepe": (0.0000043, "Pepe"), "near": (1.62, "NEAR Protocol"),
+            "sui": (1.48, "Sui"), "hype": (31.0, "Hyperliquid"), "tao": (285.0, "Bittensor"), "ena": (0.21, "Ethena"),
+            "arb": (0.19, "Arbitrum"), "wif": (0.38, "dogwifhat"), "jup": (0.2, "Jupiter"), "inj": (4.6, "Injective"),
+            "hbar": (0.11, "Hedera"), "fet": (0.2, "Artificial Superintelligence Alliance"), "wld": (0.5, "Worldcoin")}
+SHOWN = {**BASE_PRICES, **{a: px for a, (px, _name) in FOLLOWED.items()}}       # cours de toutes les cryptos d'exemple
 HELD = ("aave", "ada", "icp", "link", "ltc", "xlm")
 # Raisonnement d'exemple : pourquoi le bot n'achète pas les autres cryptos.
 WHY = {"btc": ("wait", "Pas de cassure : il lui faut +3,8 % pour dépasser son plus haut de 30 jours", 3.8),
@@ -66,12 +83,12 @@ WHY = {"btc": ("wait", "Pas de cassure : il lui faut +3,8 % pour dépasser son p
 def _walk(asset: str, interval_s: int, n: int, end: int) -> List[List[float]]:
     rnd = random.Random(f"{asset}:{interval_s}")
     vol = 0.004 * math.sqrt(interval_s / 3600)
-    px = BASE_PRICES.get(asset, 10.0) * 0.9
+    px = SHOWN.get(asset, 10.0) * 0.9
     rows = []
     for i in range(n):
         t = end - (n - 1 - i) * interval_s
         o = px
-        px = max(1e-6, px * (1 + rnd.gauss(0.00003 * interval_s / 3600, vol)))
+        px *= max(0.01, 1 + rnd.gauss(0.00003 * interval_s / 3600, vol))
         hi, lo = max(o, px) * (1 + abs(rnd.gauss(0, vol / 2))), min(o, px) * (1 - abs(rnd.gauss(0, vol / 2)))
         rows.append([t, o, hi, lo, px, rnd.uniform(500, 5000)])
     # Dernière bougie « en cours » : bouge avec l'horloge.
@@ -80,7 +97,7 @@ def _walk(asset: str, interval_s: int, n: int, end: int) -> List[List[float]]:
     last[4] = last[1] * wiggle
     last[2], last[3] = max(last[2], last[4]), min(last[3], last[4])
     # Raccord au prix de référence de l'actif.
-    k = BASE_PRICES.get(asset, 10.0) / rows[-1][4] * wiggle
+    k = SHOWN.get(asset, 10.0) / rows[-1][4] * wiggle
     return [[r[0]] + [v * k for v in r[1:5]] + [r[5]] for r in rows]
 
 
@@ -94,6 +111,9 @@ class DemoMarket:
                       "high": max(r[2] for r in rows[-24:]), "low": min(r[3] for r in rows[-24:]),
                       "volume_quote": 5e6 + 1e8 * random.Random(b).random()}
         return out, False
+
+    def everything(self) -> Tuple[Dict[str, Tuple[float, Optional[float]]], bool]:
+        return {b: (r["price"], r["change_pct"]) for b, r in self.tickers(list(SHOWN))[0].items()}, False
 
     def klines(self, base: str, interval: str = "1h", limit: int = 300) -> Tuple[List[List[float]], bool]:
         step = INTERVALS[interval]
@@ -348,25 +368,13 @@ class DemoData:
         if self._multi is None:
             idx = pd.bdate_range(end=pd.Timestamp.now(tz="UTC").normalize(), periods=1400)
             cols = {}
-            for k, code in enumerate(multi_actifs.ALL_CODES + multi_actifs.CURRENCY_CODES):
+            for k, code in enumerate(multi_actifs.ALL_CODES):
                 rng = np.random.default_rng(100 + k)
                 base = {"Devises": 1.1, "Obligations": 95.0}.get(multi_actifs.CATEGORY.get(code, "Devises"),
                                                                   80.0 + 40 * (k % 7))
                 cols[code] = base * np.exp(np.cumsum((0.0006 if k % 3 else -0.0004) + rng.normal(0, 0.009, len(idx))))
             DemoData._multi = pd.DataFrame(cols, index=idx)
         return DemoData._multi
-
-    def _multi_book(self) -> Dict[str, Any]:
-        """L'or détenu dans les deux portefeuilles fictifs (exemple)."""
-        px = float(self._multi_close()["or"].iloc[-1])
-        pos = {"code": "or", "name": multi_actifs.NAME["or"], "category": "Matières premières",
-               "entry": round(px * 0.94, 2), "stop": round(px * 0.9, 2), "price": px, "pnl_pct": (1 / 0.94 - 1) * 100,
-               "weight_pct": 12.0}
-        return {"fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "error": "",
-                "portfolio": {"positions": [pos]}, "binance": {"positions": [dict(pos)]}}
-
-    def markets(self, key: str, window: str = "1y") -> Dict[str, Any]:
-        return markets_view(key, self._multi_close(), self._multi_book(), window)
 
     def countries(self, window: str = "1y") -> Dict[str, Any]:
         """Pays du monde d'exemple : vrai classement, chiffres de la Banque
@@ -438,6 +446,7 @@ class DemoData:
         return courtiers.view(self._brokers_book(), self._brokers_multi(), {})
 
     _sections: Optional[Dict[str, Any]] = None
+    _cryptos: Optional[pd.DataFrame] = None
 
     def _sections_book(self) -> Dict[str, Any]:
         """Le carnet de vos sections, rempli par les vraies fonctions du suivi
@@ -445,19 +454,49 @@ class DemoData:
         if DemoData._sections is None:
             idx = pd.date_range(end=pd.Timestamp.now(tz="UTC").normalize() - pd.Timedelta(days=1), periods=900, freq="D")
             cols = {}
-            for k, (a, px) in enumerate(BASE_PRICES.items()):
+            for k, (a, px) in enumerate(SHOWN.items()):
                 rng = np.random.default_rng(300 + k)
                 walk = np.cumsum((0.0014 if k % 4 else 0.0004) + rng.normal(0, 0.018 + 0.002 * (k % 9), len(idx)))
                 cols[a] = px * np.exp(walk - walk[-1])
-            close = pd.DataFrame(cols, index=idx)
-            frame = sections_rejeu.build(close, pd.DataFrame(5e7, index=idx, columns=close.columns),
-                                         self._multi_close()[acces.codes()])
+            close, others = pd.DataFrame(cols, index=idx), self._multi_close()[acces.codes()]
+            DemoData._cryptos = close
+            volume = pd.DataFrame(5e7, index=idx, columns=close.columns)
+            volume["wif"] = 2e6                                                       # trop peu échangée : suivie seulement
+            frame = sections_rejeu.build(close, volume, others)
             since = (idx[-1] - pd.Timedelta(days=90)).date().isoformat()
             universe = [{"day": since, "cryptos": list(BASE_PRICES)}]
+            names = {**{a: ASSET_NAMES[a][0].title() for a in BASE_PRICES}, **{a: n for a, (_px, n) in FOLLOWED.items()}}
             DemoData._sections = {
-                "day": idx[-1].date().isoformat(), "since": since, "choices": [], "table": capital_minimum.rows(frame),
+                "day": idx[-1].date().isoformat(), "since": since, "choices": [], "names": names,
+                "table": catalogue.complete(capital_minimum.rows(frame), close, volume, others, names),
                 "trial": sections_suivi.follow(frame, sections.trials([], since)[0], universe)}
         return DemoData._sections
+
+    def _everything(self, live: bool = False) -> Dict[str, Any]:
+        book = self._sections_book()
+        seen = catalogue.view(book, self.market.everything()[0] if live else None, catalogue.regional(self._brvm_book(), ""))
+        return sections_vue.marked(seen, book, {"history": self._chosen, "unreadable": False}, list(BASE_PRICES))
+
+    def values(self, section: str = "") -> Dict[str, Any]:
+        return one_section(self._everything(live=True), section)
+
+    def sparks(self, keys: str, window: str = "1y") -> Dict[str, Any]:
+        """Les courbes des cartes : les cours d'exemple qui font le catalogue."""
+        self._sections_book()
+        kept = {**{a + acces.QUOTE: s for a, s in DemoData._cryptos.items()}, **dict(self._multi_close().items())}
+        return sparks_view(keys, window, lambda key: kept.get(key, pd.Series(dtype=float)))
+
+    def rows(self) -> List[Dict[str, Any]]:
+        return self._everything()["rows"]
+
+    def overview(self) -> Dict[str, Any]:
+        return brief(self._everything())
+
+    def value(self, key: str) -> Optional[Dict[str, Any]]:
+        return one_value(self._everything(), key)
+
+    def followed(self) -> List[str]:
+        return sections_suivi.followed(self._sections_book(), list(BASE_PRICES))
 
     def sections(self) -> Dict[str, Any]:
         told = {"history": self._chosen, "unreadable": False}
@@ -467,7 +506,7 @@ class DemoData:
         """Un choix gardé en mémoire : comme le vrai panneau, le portefeuille
         fictif le suit à la lecture suivante, qui n'a pas lieu en démonstration."""
         base, now = sections.current(self._chosen), datetime.now(timezone.utc)
-        self._chosen = [sections.asked(wanted, capital, base, list(BASE_PRICES), now)]
+        self._chosen = [sections.asked(wanted, capital, base, self.followed(), now)]
         return self.sections()
 
     _analyste: Optional[Dict[str, Any]] = None
@@ -527,7 +566,7 @@ class DemoData:
                             brvm_cache="")
 
     def market_info(self, code: str, days: int = 0) -> Dict[str, Any]:
-        return market_view(code, self._multi_close(), self._multi_book(), days)
+        return market_view(code, self._multi_close(), days, self.value(code))
 
     def levier(self) -> Dict[str, Any]:
         """Étude du levier d'exemple (même forme que BotData.levier), jugée par
@@ -643,17 +682,19 @@ DEMO_NEWS = (
     ("crypto", "en", "Cointelegraph", "Chainlink expands its oracle network to three new blockchains", ["link"], []),
     ("crypto", "fr", "Cryptoast", "Un protocole DeFi victime d'un piratage, Aave suspend un marché par précaution",
      ["aave"], ["hack"]),
-    ("finance", "en", "CNBC", "Oil slips as supply worries ease; gold holds near its highs", [], []),
+    ("commodities", "en", "CNBC", "Oil slips as supply worries ease; gold holds near its highs", [], []),
     ("crypto", "en", "Decrypt", "Ethereum layer-2 activity hits a new all-time high", ["eth"], []),
-    ("finance", "fr", "Google Actualités", "Le CAC 40 termine en hausse, porté par le luxe et les banques", [], []),
+    ("indices", "fr", "Google Actualités", "Le CAC 40 termine en hausse, porté par le luxe et les banques", [], []),
+    ("stocks", "fr", "Google Actualités", "Toyota relève ses objectifs de ventes, son action grimpe à Tokyo", [], []),
     ("crypto", "fr", "Journal du Coin", "Litecoin : le nombre d'adresses actives grimpe de 12 % sur un mois", ["ltc"], []),
-    ("finance", "en", "CNBC", "Treasury yields rise after stronger-than-expected jobs data", [], ["macro"]),
+    ("bonds", "en", "CNBC", "Treasury yields rise after stronger-than-expected jobs data", [], ["macro"]),
     ("crypto", "en", "CoinDesk", "Stablecoin supply climbs above a new record as trading volumes recover", [],
      ["stablecoin"]),
     ("crypto", "fr", "Cryptoast", "Polkadot : la feuille de route 2027 dévoilée", ["dot"], []),
-    ("finance", "fr", "Le Monde", "Le dollar recule face à l'euro après les propos de la Fed", [], ["macro"]),
+    ("forex", "fr", "Le Monde", "Le dollar recule face à l'euro après les propos de la Fed", [], ["macro"]),
+    ("stocks", "fr", "Google Actualités", "BRVM : Sonatel et Ecobank portent la séance à Abidjan", [], []),
     ("crypto", "en", "Decrypt", "Stellar partners with a payments firm for cross-border transfers", ["xlm"], []),
-    ("finance", "en", "CNBC", "Tech stocks lead Nasdaq to a fresh record close", [], []),
+    ("indices", "en", "CNBC", "Tech stocks lead Nasdaq to a fresh record close", [], []),
 )
 DEMO_QUOTES = (("sp500", "S&P 500", "", 7743.0, 0.42), ("nasdaq", "Nasdaq", "", 27068.0, 0.81),
                ("dow", "Dow Jones", "", 51828.0, 0.12), ("cac40", "CAC 40", "", 8077.0, -0.35),

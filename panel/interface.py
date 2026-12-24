@@ -40,12 +40,14 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/positions"): ("READ", "positions"), ("GET", "/api/trades"): ("READ", "trades clos"),
     ("GET", "/api/analyse"): ("ANALYZE", "analyse du portefeuille"), ("GET", "/api/assets"): ("READ", "cryptos"),
     ("GET", "/api/candles"): ("READ", "bougies"), ("GET", "/api/regime"): ("ANALYZE", "lecture du marché"),
-    ("GET", "/api/markets"): ("READ", "marchés d'une classe d'actifs"), ("GET", "/api/market"): ("READ", "détail d'un marché"),
+    ("GET", "/api/market"): ("READ", "détail d'un marché"), ("GET", "/api/sparks"): ("READ", "courbes des cartes de valeurs"),
     ("GET", "/api/countries"): ("READ", "pays du monde"), ("GET", "/api/brvm"): ("READ", "BRVM (Abidjan)"),
     ("GET", "/api/brokers"): ("READ", "courtiers et plateformes (démonstration seulement)"),
     ("GET", "/api/exchanges"): ("READ", "bourses du monde"),
     ("GET", "/api/analyste"): ("ANALYZE", "analyste des matières premières (information, aucun ordre)"),
     ("GET", "/api/sections"): ("READ", "vos sections, leur portefeuille fictif et la somme minimale"),
+    ("GET", "/api/values"): ("READ", "toutes les valeurs suivies, avec les mêmes informations"),
+    ("GET", "/api/overview"): ("READ", "les six sections en bref, et leur portefeuille fictif"),
     ("GET", "/api/videos"): ("READ", "vidéos : clé saisie ou non, recherches restantes, vos moments clés"),
     ("POST", "/api/videos/search"): ("ANALYZE", "chercher sur YouTube, avec votre clé (information)"),
     ("POST", "/api/videos/moment"): ("MODIFY", "garder ou retirer un de vos moments clés"),
@@ -106,6 +108,7 @@ TOPIC_SOURCES = {
     "capacites": "outils de lecture de ce PC (trendguard/documents.py)",
     "conversion": "monnaie du profil (trendguard/devise.py)",
     "sections": "vos sections et leur somme minimale (trendguard/sections_suivi.py)",
+    "valeurs": "toutes les valeurs suivies (trendguard/catalogue.py)",
 }
 
 

@@ -1,5 +1,6 @@
-// Menu du panneau et pages des autres marchés (une par classe d'actifs),
-// dans un vrai navigateur, en mode démonstration (sans réseau).
+// Menu du panneau, les six pages de section (toutes sur le même modèle), les
+// pays du monde et la BRVM, dans un vrai navigateur, en mode démonstration
+// (sans réseau). La liste unique et la fiche d'une valeur : valeurs.spec.js.
 import { test, expect } from "@playwright/test";
 
 const BASE = "http://127.0.0.1:8799";
@@ -17,49 +18,77 @@ function watchErrors(page) {
   return errors;
 }
 
-// [onglet, titre de la page, nombre de marchés de la démonstration]
-const PAGES = [["commodities", "Matières premières", 17], ["forex", "Devises", 8], ["indices", "Indices boursiers", 58],
-  ["stocks", "Actions", 17], ["bonds", "Obligations", 3]];
+// [onglet, section, titre de la page]
+const PAGES = [["assets", "crypto", "Cryptos"], ["forex", "forex", "Devises"], ["commodities", "commodities", "Matières premières"],
+  ["indices", "indices", "Indices"], ["stocks", "stocks", "Actions"], ["bonds", "bonds", "Obligations"]];
+const CARDS = 48;                                                               // cartes montrées d'un coup
+const read = async (page, path) => (await page.request.get(BASE + path)).json();
 
-test("menu : une page par classe d'actifs, avec ses chiffres clés", async ({ page }) => {
+test("menu : six pages de section sur le même modèle, avec les nombres du serveur", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#dash");
   await expect(page.locator(".tab-bar")).toBeHidden();                          // grand écran : pas de barre du bas
   await expect(page.locator(".bar").first()).toBeVisible();                     // barres de progression du tableau de bord
-  for (const [tab, title, n] of PAGES) {
+  const { sections } = await read(page, "/api/overview");
+  for (const [tab, id, title] of PAGES) {
+    const sec = page.locator("#page-" + tab), s = sections.find((x) => x.id === id), cards = sec.locator(".browser .value");
     await page.locator(`#tabs .tab[data-tab="${tab}"]`).click();
     await expect(page.locator(`#tabs .tab[data-tab="${tab}"]`)).toHaveAttribute("aria-current", "page");
     await expect(page.locator("#page-title")).toHaveText(title);
-    await expect(page.locator(`#page-${tab} .market`)).toHaveCount(n);
-    await expect(page.locator(`#page-${tab} [data-kpi="count"] strong`)).toHaveText(String(n));
+    await expect(cards, tab).toHaveCount(Math.min(CARDS, s.followed));
+    await expect(sec.locator(".market-head .label")).toHaveText(["Valeurs suivies", "En hausse", "Achats possibles", "Proches d'un achat", "Votre poche fictive", "Somme minimale"]);
+    await expect(sec.locator('[data-kpi="followed"] strong')).toHaveText(String(s.followed));
+    await expect(sec.locator('[data-kpi="rising"] strong')).toHaveText(String(s.rising));
+    await expect(sec.locator('[data-kpi="signals"] strong')).toHaveText(String(s.signals.length));
+    await expect(sec.locator('[data-kpi="near"] strong')).toHaveText(String(s.near_count));
+    await expect(sec.locator('[data-kpi="pocket"] strong')).toContainText("USDT");
+    await expect(sec.locator('[data-vfilter="all"] .n')).toHaveText(String(s.followed));
+    await expect(sec.locator("[data-vfilter]")).toHaveCount(7);
+    const first = cards.first();                                                // la même carte partout
+    for (const part of [".tk", ".px", ".unit", ".why", ".tags .tag", ".vol"]) await expect(first.locator(part).first(), `${tab} ${part}`).not.toBeEmpty();
+    await expect(first.locator(".spark polyline"), tab).toHaveCount(1);
   }
   expect(errors).toEqual([]);
 });
 
-test("matières premières : cartes, filtres, courbes et détail d'un marché", async ({ page }) => {
+test("cryptos : toutes celles de Binance d'abord, celles du bot à côté", async ({ page }) => {
+  const errors = watchErrors(page), sec = page.locator("#page-assets");
+  await page.goto(BASE + "/#assets");
+  await expect(sec.locator('[data-cview="all"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#bot-cryptos")).toBeHidden();
+  await sec.locator(".value-search").fill("shiba");                             // une crypto que l'essai du bot n'achète pas
+  await sec.locator('.value[data-key="shib/usdt"]').click();
+  await expect(page.locator("#detail-title")).toHaveText("SHIB/USDT");
+  await expect(page.locator("#detail-chart canvas").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await sec.locator('[data-cview="bot"]').click();
+  await expect(page.locator("#asset-grid .asset")).toHaveCount(21);
+  await expect(sec.locator(".browser")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("matières premières : cartes, filtres, courbes et détail d'une valeur", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#commodities");
-  const sec = page.locator("#page-commodities");
-  const gold = sec.locator('.market[data-code="or"]');
-  await expect(gold.locator(".tk")).toHaveText("OR");
-  await expect(gold.locator(".tags")).toContainText("En portefeuille fictif");
-  await expect(gold.locator(".tags")).toContainText("Sur Binance : PAXG, XAUT");
+  const sec = page.locator("#page-commodities"), cards = sec.locator(".value"), gold = sec.locator('.value[data-key="or"]');
+  await expect(gold.locator(".tk")).toHaveText("Or");
+  await expect(gold.locator(".unit")).toHaveText("$ l'once");
   await expect(gold.locator(".spark polyline")).toHaveCount(1);
-  await sec.locator('[data-mfilter="binance"]').click();                        // filtre : sur Binance
-  await expect(sec.locator(".market:visible")).toHaveCount(1);
-  await sec.locator('[data-mfilter="all"]').click();
-  await sec.locator(".market-search").fill("pétrole");
-  await expect(sec.locator(".market:visible")).toHaveCount(2);                  // WTI et Brent
-  await sec.locator(".market-search").fill("");
+  const { rows } = await read(page, "/api/values?section=commodities");
+  await sec.locator('[data-vfilter="buyable"]').click();                        // filtre : celles qui s'achètent
+  await expect(cards).toHaveCount(rows.filter((r) => r.need != null).length);
+  await sec.locator('[data-vfilter="all"]').click();
+  await sec.locator(".value-search").fill("pétrole");
+  await expect(cards).toHaveCount(rows.filter((r) => /pétrole/i.test(r.full)).length);
+  await sec.locator(".value-search").fill("");
   await sec.locator('[data-mwin="5y"]').click();                                // courbes sur 5 ans
   await expect(sec.locator('[data-mwin="5y"]')).toHaveAttribute("aria-pressed", "true");
   await expect(gold.locator(".spark")).toHaveAttribute("data-win", "5y");
   await gold.click();
   await expect(page.locator("#detail")).toBeVisible();
-  await expect(page.locator("#detail-title")).toHaveText("Or (once, $)");
+  await expect(page.locator("#detail-title")).toHaveText("Or · PAXG");
   await expect(page.locator("#detail-stats")).toContainText("Moyenne 150 séances");
-  await expect(page.locator("#detail-stats")).toContainText("Portefeuille fictif hors cryptos");
-  await expect(page.locator("#detail-stats")).toContainText("Or (PAXG, XAUT) : suivi en argent fictif");
+  await expect(page.locator("#detail-stats")).toContainText("Binance (PAXG");
   await expect(page.locator("#detail-chart canvas").first()).toBeVisible();
   await expect(page.locator("#detail .asset-only").first()).toBeHidden();      // ni unité de temps, ni indicateurs
   await page.keyboard.press("Escape");
@@ -124,15 +153,15 @@ test("téléphone : quatre raccourcis et le menu complet, sans défilement horiz
   await expect(page).toHaveURL(/#forex$/);
   await expect(page.locator("#tabs")).toBeHidden();                             // le menu se referme
   await expect(page.locator("#menu-btn")).toHaveClass(/current/);               // page rangée dans le menu
-  await expect(page.locator("#page-forex .market")).toHaveCount(8);
+  await expect(page.locator("#page-forex .value").first()).toBeVisible();
   await page.locator("#menu-btn").click();
   await page.keyboard.press("Escape");                                           // Échap referme le menu
   await expect(page.locator("#tabs")).toBeHidden();
-  await page.locator('.bar-tab[data-tab="assets"]').click();
-  await expect(page.locator('.bar-tab[data-tab="assets"]')).toHaveAttribute("aria-current", "page");
+  await page.locator('.bar-tab[data-tab="values"]').click();
+  await expect(page.locator('.bar-tab[data-tab="values"]')).toHaveAttribute("aria-current", "page");
   for (const [tab] of PAGES) {
     await page.goto(`${BASE}/#${tab}`);
-    await expect(page.locator(`#page-${tab} .market`).first()).toBeVisible();
+    await expect(page.locator(`#page-${tab} .value`).first()).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, tab).toBeLessThanOrEqual(0);
   }

@@ -6,12 +6,12 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any, Dict, Iterable, List, Sequence, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from trendguard import analyste, sections_texte
 
 from . import rachelle_en as en
-from .rachelle_commun import AMOUNT_ASKED, assets_named, norm, plain
+from .rachelle_commun import AMOUNT_ASKED, assets_named, norm, plain, values_named
 from .rachelle_fr import (
     CLOSERS,
     DATA_NAMES,
@@ -34,8 +34,13 @@ NEEDS: Dict[str, Tuple[str, ...]] = {
     "performance": ("state", "status", "trades"), "anticipation": ("state", "anticipation"),
     "news": ("news",), "crypto_market": ("news",), "finance": ("news",), "report": ("report",),
     "bourses": ("bourses",), "courtiers": ("courtiers",), "analyste": ("analyste",),
-    "sections": ("sections",)}
+    "sections": ("sections",), "valeurs": ("valeurs",)}
+# Les réponses générales sur les marchés : la fiche d'une valeur nommée (Toyota,
+# la couronne suédoise, SHIB…) répond mieux, et passe devant elles.
+GENERAL = frozenset({"asset", "universe", "crypto_market", "finance", "bourses", "analyse", "regle", "trend", "breakout",
+                     "atr", "volume"})
 
+NEWS = ("actualite", "actualites", "nouvelles", "news", "headlines")
 OPINION = ("prix", "cours", "vaut", "valeur", "penses", "pensez", "pense", "avis", "analyse", "analyser",
            "opinion", "tendance", "fiche", "infos", "point sur", "parle moi", "parlez moi", "price", "worth",
            "think", "analysis", "outlook")
@@ -50,16 +55,39 @@ def sum_asked(message: str, named: Sequence[str]) -> int:
     asked = sections_texte.asks_sum(message)
     if asked or (AMOUNT_ASKED.search(message or "") and sections_texte.asks_reach(message)
                  and not re.search(r"\b(?:dois je|devrais je|should i)\b", plain(message))):      # un conseil n'est pas une somme
-        return 20 if counts or named or analyste.named(plain(message)) else 8
+        return 20 if counts or named or sections_texte.sections_in(message) or analyste.named(plain(message)) else 8
     return 8 if len(counts) > 1 and max(counts.values()) > 1 else 0
 
 
-def match(message: str, lang: str = "fr") -> List[Tuple[int, str]]:
+def _weigh_values(others: Sequence[Mapping[str, Any]], opinion: bool, commodity: bool, scores: Dict[str, int]) -> None:
+    """Une question nomme une valeur hors des cryptos du bot (`others`) : sa
+    fiche passe devant les réponses générales sur les marchés, mais derrière un
+    autre sujet nommé (« une alerte sur l'or », « les frais sur Toyota »), sauf
+    pour un cours ou un avis. Une des 17 matières premières de l'analyste
+    (`commodity`) : sa fiche, puis l'avis de l'analyste."""
+    if scores["conversion"] >= 2 and all(r["section"] == "forex" for r in others):
+        scores["valeurs"] += 1                        # « 100 dollars en euros » : une conversion
+        return
+    rest = [t for t, s in scores.items() if s >= 2 and t not in SOCIAL | GENERAL | {"valeurs", "analyste"}]
+    if "alerts" in rest or (rest and not opinion):
+        scores["valeurs"] += 1
+        if {"alerts", "advice"} & set(rest):          # « dois-je acheter de l'or ? » : la réponse prudente d'abord
+            scores["analyste"] = min(scores["analyste"], 1)
+        return
+    scores["valeurs"] += max(4 + (5 if opinion else 0), 1 + max(scores[t] for t in GENERAL))
+    if commodity:
+        scores["valeurs"] = scores["analyste"] = max(scores["valeurs"], scores["analyste"])
+
+
+def match(message: str, lang: str = "fr", ctx: Optional[Dict[str, Any]] = None) -> List[Tuple[int, str]]:
     """Sujets reconnus, du plus probable au moins probable ; hors du
-    français, les mots-clés anglais comptent aussi."""
+    français, les mots-clés anglais comptent aussi. `ctx` : les données du
+    panneau, qui disent quelles cryptos sont celles du bot et quelles valeurs
+    sont suivies."""
     text = f" {plain(message)} "
     raw = unicodedata.normalize("NFKC", message or "").lower()
-    named = assets_named(message)
+    named, others = assets_named(message, ctx), values_named(message, ctx)
+    commodity = bool(analyste.named(text.strip()))
     apart = f" {plain(AMOUNT_ASKED.sub(' ', message or ''))} "     # « 200 USDT » : une somme, pas une question sur l'USDT
     scores: Dict[str, int] = {}
     for tid, keys, _fn, _acts in TOPICS:
@@ -68,23 +96,27 @@ def match(message: str, lang: str = "fr") -> List[Tuple[int, str]]:
             keys = keys + en.KEYS.get(tid, ())
             score += sum(2 for k in en.WORLD_KEYS.get(tid, ()) if not k.isascii() and k in raw)
             keys = keys + tuple(k for k in en.WORLD_KEYS.get(tid, ()) if k.isascii())
-        if tid == "analyste" and analyste.named(text.strip()):
+        if tid == "analyste" and commodity:
             score += 10                               # une matière première nommée : l'analyste répond
         if tid == "sections":
-            score += sum_asked(message, named)
+            score += sum_asked(message, [*named, *(r["code"] for r in others)])
         for k in keys:
             weak = k.startswith("~")                  # mot trop général : poids faible
             k = k.lstrip("~")
             if f" {k} " in (apart if tid == "stablecoin" else text):
                 score += 1 if weak else 2 + k.count(" ") * 2   # une expression pèse plus
         scores[tid] = score
+    opinion = any(f" {w} " in text for w in OPINION)
     if named:
         # Une crypto citée : sa fiche, surtout pour son cours ou un avis. Un autre
         # sujet nommé passe devant (« pourquoi le bot a vendu ADA ? »), et une
         # alerte sur une crypto reste une question d'alertes.
-        opinion = any(f" {w} " in text for w in OPINION)
         other = [t for t, s in scores.items() if s >= 2 and t != "asset" and t not in SOCIAL]
         scores["asset"] += 1 if "alerts" in other or (other and not opinion) else 4 + (5 if opinion else 0)
+    if others:
+        _weigh_values(others, opinion, commodity, scores)
+    if (named or others or sections_texte.sections_in(message)) and any(f" {w} " in text for w in NEWS):
+        scores["news"] = 1 + max(scores.values())     # « actualités de Toyota », « nouvelles de l'or »
     order = {tid: i for i, (tid, *_rest) in enumerate(TOPICS)}
     ranked = sorted(((s, -order[t], t) for t, s in scores.items() if s), reverse=True)
     return [(s, tid) for s, _o, tid in ranked]
@@ -145,7 +177,7 @@ def local_answer(message: str, ctx: Dict[str, Any], lang: str = "fr") -> Dict[st
     conseil ; une question incomprise reçoit des idées de questions."""
     lang = speaks(lang)
     sugg = SUGGESTIONS if lang == "fr" else en.SUGGESTIONS
-    found = match(message, lang)
+    found = match(message, lang, ctx)
     if not found:
         text = ("Je suis désolée, je n'ai pas bien compris votre question. " + SCOPE + " Voici quelques idées :"
                 if lang == "fr" else en.NOT_UNDERSTOOD)
@@ -164,11 +196,16 @@ def local_answer(message: str, ctx: Dict[str, Any], lang: str = "fr") -> Dict[st
             and found[1][1] not in SOCIAL):
         text += "\n\n" + topic_text(found[1][1], ctx, lang)
         shown.append(found[1][1])
-    # « Dois-je acheter du bitcoin ? » : la réponse prudente, puis la fiche de la crypto.
-    if tid in ("advice", "comite") and "asset" not in shown and assets_named(message, ctx):
-        text += "\n\n" + topic_text("asset", ctx, lang)
-        shown.append("asset")
+        actions = [*actions, *(a for a in TOPIC_BY_ID[found[1][1]][3] if a not in actions)]
+    # « Dois-je acheter du bitcoin ? », « … de l'or ? » : la réponse prudente, puis la fiche de la valeur.
+    if tid in ("advice", "comite") and not {"asset", "valeurs"} & set(shown):
+        for card, named in (("valeurs", values_named(message, ctx)), ("asset", assets_named(message, ctx))):
+            if named:
+                text += "\n\n" + topic_text(card, ctx, lang)
+                shown.append(card)
+                break
     if tid not in SOCIAL and not missing(tid, ctx):
         text = polite(text, message, lang)
     return {"answer": text, "actions": actions, "topics": [t for _s, t in found[:3]], "shown": shown,
+            "named": [r["key"] for r in values_named(message, ctx)],
             "suggestions": [s for s in sugg if norm(s) != norm(message)][:4], "lang": lang}

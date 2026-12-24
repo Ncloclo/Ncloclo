@@ -53,6 +53,7 @@ const NUMBER = /^[+−-]?(?:\d+(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|0,\d+|\d+,(?:\
 const dotted = (v) => v.replace(",", ".").replace(/[ \u00a0\u202f](?=\d{3})/g, ",");
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const linked = (s) => s.includes(" ; ") || s.includes(" · ");
 function compile(dict, code) {
   const exact = new Map(), buckets = new Map(), loose = [];
   for (const [fr, out] of Object.entries(dict)) {
@@ -65,7 +66,7 @@ function compile(dict, code) {
       return "(.*?)";
     }).join("");
     const literal = fr.replace(/\{\d+\}/g, "").length;
-    const p = { rx: new RegExp("^" + src + "$", "s"), order, quoted, out, literal };
+    const p = { rx: new RegExp("^" + src + "$", "s"), order, quoted, out, literal, linked: linked(fr) };
     const head = fr.split(/\{\d+\}/)[0];
     if (head.length >= 2) {
       const k = head.slice(0, 2);
@@ -73,12 +74,16 @@ function compile(dict, code) {
       buckets.get(k).push(p);
     } else loose.push(p);
   }
-  // Le modèle le plus précis d'abord : « {0} % sur la période » avant « {0} sur {1} ».
-  for (const list of [loose, ...buckets.values()]) list.sort((a, b) => b.literal - a.literal);
-  return { exact, buckets, loose, dot: DOT.has(code) };
+  // Le modèle le plus précis d'abord, où que soit sa partie variable :
+  // « {0} : ouvrir le détail » avant « Capital {0} ».
+  const precise = (list) => list.sort((a, b) => b.literal - a.literal);
+  for (const [k, own] of buckets) buckets.set(k, precise([...own, ...loose]));
+  return { exact, buckets, loose: precise(loose), dot: DOT.has(code) };
 }
-// Un texte : son entrée exacte, une suite d'entrées (« a ; b »), ou un modèle
-// ({0}…) dont les parties variables se traduisent de la même façon. Un modèle
+// Un texte : son entrée exacte, une suite d'entrées (« a ; b », « a · b »), ou
+// un modèle ({0}…) dont les parties variables se traduisent de la même façon.
+// Le modèle écrit avec ses « ; » ou ses « · » passe avant la suite : il connaît
+// toute la phrase, la suite n'en traduirait que les morceaux connus. Un modèle
 // ne vaut que pour un texte où sa partie fixe pèse : jamais pour une phrase
 // venue des données où il ne remplacerait qu'un mot (« aucun achat tant
 // que… »), ni quand une partie variable est une phrase française que le
@@ -88,10 +93,13 @@ function lookup(c, text, depth = 0) {
   const hit = c.exact.get(text) ?? words(c, text);
   if (hit != null) return hit;
   if (depth >= DEEP) return null;
-  const list = series(c, text, " ; ", "; ", depth);
-  if (list != null) return list;
-  for (const p of [...(c.buckets.get(text.slice(0, 2)) || []), ...c.loose]) {
-    const m = p.rx.exec(text), share = p.literal / text.length;
+  if (!linked(text)) return pattern(c, text, depth, false);
+  return pattern(c, text, depth, true) ?? series(c, text, " ; ", "; ", depth)
+    ?? series(c, text, " · ", " · ", depth) ?? pattern(c, text, depth, false);
+}
+function pattern(c, text, depth, whole) {
+  for (const p of c.buckets.get(text.slice(0, 2)) || c.loose) {
+    const m = p.linked === whole && p.rx.exec(text), share = p.literal / text.length;
     if (!m || share < 0.1) continue;
     const parts = m.slice(1), said = parts.map((v) => part(c, v, depth));
     const known = said.some((v, k) => v != null && v !== parts[k]);     // une partie que le dictionnaire connaît

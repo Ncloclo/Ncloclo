@@ -19,10 +19,11 @@ data_multi/) et la règle de TrendGuard transposée, déclarée à l'avance :
   - achats seulement, sans levier ; rendements en monnaie locale (change
     supposé couvert).
 
-Information et études : le bot ne passe aucun ordre sur ces marchés. Sur
-Binance, seuls l'or tokenisé (PAXG/USDT) et l'euro (EUR/USDT) se traitent ;
-le reste demande un autre courtier. Le franc CFA (XOF) a une parité fixe avec
-l'euro (655,957) : il n'a pas de tendance à suivre.
+Information et études : le bot ne passe aucun ordre sur ces marchés (où
+chacun s'achète : acces.py). Depuis le 24/12/2026, la liste compte le plus de
+valeurs possible par section (marches_elargis.py, docs/VALEURS.md). Le franc
+CFA (XOF) a une parité fixe avec l'euro (655,957) : il n'a pas de tendance à
+suivre.
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ import json
 import os
 import time
 import urllib.parse
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -39,6 +42,7 @@ import numpy as np
 import pandas as pd
 
 from . import autonomy
+from . import marches_elargis as me
 from . import trend_strategy as ts
 from .commun import as_number
 from .market_watch import last_try, refresh_book, site_error
@@ -176,14 +180,12 @@ WORLD: Tuple[Tuple[str, str, str, str], ...] = (
     ("za_top40", "FTSE/JSE Top 40 (Afrique du Sud)", "Indices", "^J200.JO"),
 )
 # Devises des pays (cours du dollar dans chaque devise, « XXX=X » chez Yahoo),
-# pour la page des pays ; l'euro, la livre, le yen… ont déjà leur paire.
-CURRENCIES: Tuple[str, ...] = tuple(
+# pour les pages Devises et Pays ; l'euro, la livre, le yen… ont déjà leur paire.
+CURRENCIES: Tuple[str, ...] = me.CURRENCIES + tuple(
     "DKK ILS NOK SEK HKD SGD BRL CLP COP MXN PEN CZK EGP HUF KWD PLN QAR SAR ZAR TRY AED CNY INR IDR KRW "
     "MYR PHP TWD THB RON BHD ISK JOD KZT KES MUR MAD OMR RSD TND XOF BDT PKR LKR VND ARS JMD TTD LBP NGN "
     "UAH".split())
-CURRENCY_CODES = [f"fx_{c.lower()}" for c in CURRENCIES]
-# Jetons Binance d'actions cotées depuis peu (affichage ; hors de la manche Binance).
-TOKENS = {"ant": "Anthropic (ANTB)", "spcx": "SpaceX (SPCXB)"}
+_FX = tuple((f"fx_{c.lower()}", f"USD/{c} ({me.CURRENCY_NAME[c]})", "Devises", f"{c}=X") for c in CURRENCIES)
 # Indicateurs de marché, pas des marchés à trader : volatilité attendue du
 # S&P 500 et taux de l'État américain, lus chaque jour pour la veille et
 # l'agent macro du comité (information ; étude docs/MACRO.md).
@@ -192,13 +194,15 @@ INDICATORS: Tuple[Tuple[str, str, str], ...] = (
     ("us5y", "Taux US à 5 ans", "^FVX"), ("us10y", "Taux US à 10 ans", "^TNX"),
     ("us30y", "Taux US à 30 ans", "^TYX"))
 BINANCE_NAME = {c: n for c, n, _k, _s in BINANCE}
-_MARKETS = BINANCE + UNIVERSE + ADDED + WORLD  # un nom de l'univers l'emporte sur celui du jeton
-NAME = {**{c: n for c, n, _k, _s in _MARKETS}, **{c: n for c, n, _s in INDICATORS},
-        **{f"fx_{c.lower()}": f"USD/{c}" for c in CURRENCIES}}
+# Un nom de l'univers l'emporte sur celui du jeton (BINANCE d'abord).
+_MARKETS = BINANCE + UNIVERSE + ADDED + WORLD + me.MORE + _FX
+NAME = {**{c: n for c, n, _k, _s in _MARKETS}, **{c: n for c, n, _s in INDICATORS}}
 CATEGORY = {c: k for c, _n, k, _s in _MARKETS}
-SYMBOL = {**{c: s for c, _n, _k, s in _MARKETS}, **{c: s for c, _n, s in INDICATORS},
-          **{f"fx_{c.lower()}": f"{c}=X" for c in CURRENCIES}}
-ALL_CODES = list(dict.fromkeys(c for c, *_ in UNIVERSE + BINANCE + ADDED + WORLD))
+SYMBOL = {**{c: s for c, _n, _k, s in _MARKETS}, **{c: s for c, _n, s in INDICATORS}}
+# Marchés étudiés (docs/SECTIONS_ETUDE.md) : ceux que « Étudiés » permet
+# d'acheter en argent fictif ; les autres, pour l'information ou votre choix.
+STUDIED = frozenset(c for c, *_ in UNIVERSE + BINANCE + ADDED + WORLD)
+ALL_CODES = list(dict.fromkeys(c for c, *_ in UNIVERSE + BINANCE + ADDED + WORLD + me.MORE + _FX))
 INDICATOR_CODES = [c for c, *_ in INDICATORS]
 # Marchés du portefeuille fictif hors cryptos (sans les actions, voir unbiased).
 PORTFOLIO_CODES = [c for c, *_ in UNIVERSE] + ([c for c, *_ in ADDED] if ADDED_IN_PORTFOLIO else [])
@@ -223,6 +227,9 @@ COSTS = {"Matières premières": 0.0005, "Devises": 0.0001, "Indices": 0.0002, "
          "Actions": 0.0005}
 
 HELD_DAYS = 10                       # clôture déjà lue que Yahoo rend vide ensuite : gardée ces jours-là
+RECENT_DAYS = 45                     # lecture courante : ces derniers jours seulement, raccordés à l'historique gardé
+FULL_EVERY = 7                       # … et tout l'historique une fois par semaine, à tour de rôle (cours corrigés)
+READERS = 3                          # marchés lus en même temps
 
 Fetch = Callable[[str], bytes]
 
@@ -242,7 +249,7 @@ def parse_chart(raw: bytes) -> pd.Series:
     return s
 
 
-def _read(path: str) -> pd.Series:
+def read_history(path: str) -> pd.Series:
     """L'historique gardé d'un marché ; vide s'il n'y en a pas."""
     if not os.path.exists(path):
         return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
@@ -268,49 +275,81 @@ def completed(kept: pd.Series, new: pd.Series) -> pd.Series:
     return pd.concat([new, kept[lost]]).sort_index()
 
 
+def _recent(kept: pd.Series, url: Callable[[int], str], fetch: Fetch) -> Optional[Tuple[pd.Series, bool]]:
+    """L'historique gardé, complété de ses dernières séances relues seules, et
+    si la dernière n'a pas encore de clôture. None quand elles ne se
+    raccordent pas (cours recalculés, réponse vide) : tout est alors relu."""
+    days = parse_chart(fetch(url(int((kept.index[-1] - pd.Timedelta(days=RECENT_DAYS)).timestamp()))))
+    new = days.dropna()
+    common = kept.index.intersection(new.index)
+    if len(common) < 5 or abs(float((new[common] / kept[common]).median()) - 1) > 0.002:
+        return None
+    try:
+        tail = completed(kept[kept.index >= new.index[0]], new)
+    except ValueError:
+        return None
+    return pd.concat([kept[kept.index < new.index[0]], tail]), bool(pd.isna(days.iloc[-1]))
+
+
+def _read_market(cache: str, code: str, symbol: str, fetch: Fetch, start: str) -> bool:
+    """Relit un marché dans son fichier ; vrai si sa dernière séance n'a pas
+    encore de clôture. Un historique complet n'est relu en entier qu'une fois
+    par semaine : le reste du temps, ses derniers jours suffisent."""
+    path, now = os.path.join(cache, f"{code}.csv"), datetime.now(timezone.utc)
+    kept = read_history(path)
+
+    def url(since: int) -> str:
+        return CHART.format(sym=urllib.parse.quote(symbol), p1=since, p2=int(time.time()))
+    found = None
+    if len(kept) > ts.TrendParams().min_history and now - kept.index[-1] < timedelta(days=RECENT_DAYS - 15) and (
+            now.toordinal() + zlib.crc32(code.encode())) % FULL_EVERY:
+        found = _recent(kept, url, fetch)
+    if found is None:
+        days = parse_chart(fetch(url(int(pd.Timestamp(start, tz="UTC").timestamp()))))
+        if days.dropna().empty:
+            raise ValueError("historique vide")
+        found = completed(kept, days.dropna()), bool(pd.isna(days.iloc[-1]))
+    autonomy.write_text(path, found[0].rename("close").to_frame().to_csv(index_label="date", lineterminator="\n"))
+    return found[1]
+
+
 def download(cache: str, fetch: Fetch, codes: Optional[List[str]] = None,
              start: str = START, pause: float = 1.0,
              symbols: Optional[Dict[str, str]] = None, late: Optional[List[str]] = None) -> Dict[str, str]:
     """Télécharge l'historique journalier de chaque actif dans `cache`
-    (un fichier par actif : date, clôture). `symbols` : {code : symbole
-    Yahoo} pour des actifs hors de l'univers. Rend {code: erreur} pour ceux
-    qui ont échoué ; un échec n'arrête pas les autres, et leur fichier reste
-    tel quel. `late` reçoit les actifs dont la dernière séance n'a pas encore
-    de clôture chez Yahoo."""
+    (un fichier par actif : date, clôture), quelques-uns à la fois.
+    `symbols` : {code : symbole Yahoo} pour des actifs hors de l'univers. Rend
+    {code: erreur} pour ceux qui ont échoué ; un échec n'arrête pas les autres,
+    et leur fichier reste tel quel. `late` reçoit les actifs dont la dernière
+    séance n'a pas encore de clôture chez Yahoo."""
     os.makedirs(cache, exist_ok=True)
-    p1 = int(pd.Timestamp(start, tz="UTC").timestamp())
-    p2 = int(time.time())
     known = dict(SYMBOL, **(symbols or {}))
-    errors = {}
-    for code in codes or list(symbols or {}) or [c for c, *_ in UNIVERSE]:
-        url = CHART.format(sym=urllib.parse.quote(known[code]), p1=p1, p2=p2)
+
+    def one(code: str) -> Tuple[str, str, bool]:
         try:
-            path, days = os.path.join(cache, f"{code}.csv"), parse_chart(fetch(url))
-            if days.dropna().empty:
-                raise ValueError("historique vide")
-            s = completed(_read(path), days.dropna())
-            autonomy.write_text(path, s.rename("close").to_frame().to_csv(index_label="date", lineterminator="\n"))
-            if late is not None and pd.isna(days.iloc[-1]):
-                late.append(code)
-        except Exception as e:
-            errors[code] = site_error(e)
-        if pause:
-            time.sleep(pause)
-    return errors
+            return code, "", _read_market(cache, code, known[code], fetch, start)
+        except Exception as e:                       # sa panne est rendue avec son nom, les autres se lisent
+            return code, site_error(e), False
+        finally:
+            if pause:
+                time.sleep(pause)
+    with ThreadPoolExecutor(READERS) as pool:
+        done = list(pool.map(one, codes or list(symbols or {}) or [c for c, *_ in UNIVERSE]))
+    if late is not None:
+        late += [code for code, _error, waiting in done if waiting]
+    return {code: error for code, error, _waiting in done if error}
+
+
+def together(series: Dict[str, pd.Series]) -> pd.DataFrame:
+    """Des clôtures sur le calendrier commun des séances (un jour férié garde le
+    dernier cours, FILL_LIMIT séances au plus)."""
+    return pd.DataFrame(series).sort_index().ffill(limit=FILL_LIMIT) if series else pd.DataFrame()
 
 
 def load(cache: str, codes: Optional[List[str]] = None) -> pd.DataFrame:
-    """Clôtures des actifs gardés dans `cache`, sur le calendrier commun des
-    séances (un jour férié garde le dernier cours, 5 séances au plus)."""
-    series = {}
-    for code in codes or [c for c, *_ in UNIVERSE]:
-        path = os.path.join(cache, f"{code}.csv")
-        if os.path.exists(path):
-            series[code] = _read(path)
-    if not series:
-        return pd.DataFrame()
-    close = pd.DataFrame(series).sort_index()
-    return close.ffill(limit=FILL_LIMIT)
+    """Clôtures des actifs gardés dans `cache` (`together`)."""
+    paths = {code: os.path.join(cache, f"{code}.csv") for code in codes or [c for c, *_ in UNIVERSE]}
+    return together({code: read_history(path) for code, path in paths.items() if os.path.exists(path)})
 
 
 def sessions(close: pd.Series) -> pd.Series:
@@ -472,8 +511,7 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
 
     def read(book: Dict[str, Any]) -> None:
         late: List[str] = []
-        errors = download(cache, fetch, codes=again or ALL_CODES + INDICATOR_CODES + CURRENCY_CODES, pause=pause,
-                          symbols=SYMBOL, late=late)
+        errors = download(cache, fetch, codes=again or ALL_CODES + INDICATOR_CODES, pause=pause, late=late)
         close = load(cache, ALL_CODES)
         if close.empty:
             raise ValueError("aucun historique lisible")
@@ -490,26 +528,20 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
 # PANNEAU : une page par classe d'actifs (lecture seule)
 # ══════════════════════════════════════════════════════════════════════
 
-# Pages du panneau : (onglet, catégorie), dans l'ordre du menu.
+# Sections hors cryptos : (identifiant, catégorie).
 CLASSES: Tuple[Tuple[str, str], ...] = (
     ("commodities", "Matières premières"), ("forex", "Devises"), ("indices", "Indices"),
     ("stocks", "Actions"), ("bonds", "Obligations"))
 SESSIONS = {"1d": 1, "1m": 21, "3m": 63, "1y": 252}     # séances de chaque variation
 SPARK_SESSIONS = {"1m": 21, "3m": 63, "1y": 252, "5y": 1260}
+SPARK_DAYS = {"1m": 30, "3m": 91, "1y": 365, "5y": 1826}    # les cryptos s'échangent tous les jours
 SPARK_POINTS = 120                                       # points d'une courbe de carte, au plus
 
 
 def codes_of(category: str) -> List[str]:
     """Marchés d'une catégorie : ceux de l'univers, ceux de la manche Binance
-    qui n'y sont pas, les marchés ajoutés, puis les indices des pays."""
-    return list(dict.fromkeys([c for c, _n, k, _s in UNIVERSE + BINANCE + ADDED + WORLD if k == category]))
-
-
-def books_of(code: str) -> List[str]:
-    """Portefeuilles fictifs qui suivent ce marché."""
-    main = code in PORTFOLIO_CODES and CATEGORY.get(code) not in BIASED
-    return (["Portefeuille fictif hors cryptos"] if main else []) + (
-        ["Manche Binance fictive"] if code in BINANCE_NAME else [])
+    qui n'y sont pas, les marchés ajoutés, les indices et devises des pays."""
+    return [c for c in ALL_CODES if CATEGORY[c] == category]
 
 
 def market_detail(code: str, close: pd.Series, p: Optional[ts.TrendParams] = None) -> Dict[str, Any]:
@@ -521,8 +553,7 @@ def market_detail(code: str, close: pd.Series, p: Optional[ts.TrendParams] = Non
     p = p or ts.TrendParams()
     s = sessions(close)
     row: Dict[str, Any] = {"code": code, "name": NAME.get(code, code), "category": CATEGORY.get(code, ""),
-                           "symbol": SYMBOL.get(code, ""), "binance": BINANCE_NAME.get(code) or TOKENS.get(code, ""),
-                           "books": books_of(code)}
+                           "symbol": SYMBOL.get(code, "")}
     if s.empty:
         return dict(row, close=None, date=None, trend=False, signal=False)
     f = ts.asset_features(s, p, pd.Series(LIQUID, index=s.index))
@@ -563,25 +594,16 @@ def market_points(close: pd.Series, days: int = 0) -> List[Dict[str, Any]]:
             for d, c, m, h in zip(frame.index, frame["close"], frame["sma"], frame["high"])]
 
 
-def spark(close: pd.Series, window: str = "1y", points: int = SPARK_POINTS) -> List[float]:
+def spark(close: pd.Series, window: str = "1y", points: int = SPARK_POINTS,
+          sessions_of: Optional[Dict[str, int]] = None) -> List[float]:
     """Clôtures de la courbe d'une carte sur `window` (1m, 3m, 1y, 5y),
-    éclaircies à `points` au plus ; la dernière clôture est toujours gardée."""
-    s = sessions(close).iloc[-(SPARK_SESSIONS.get(window, 252) + 1):]
+    éclaircies à `points` au plus ; la dernière clôture est toujours gardée.
+    `sessions_of` : les séances de chaque durée (SPARK_DAYS pour une crypto)."""
+    s = sessions(close).iloc[-((sessions_of or SPARK_SESSIONS).get(window, 252) + 1):]
     if len(s) > points:
         step = -(-len(s) // points)                        # arrondi au-dessus
         s = s.iloc[::-1].iloc[::step].iloc[::-1]
     return [round(float(v), 6) for v in s.values]
-
-
-def held_positions(book: Any) -> Dict[str, List[Dict[str, Any]]]:
-    """Positions des deux portefeuilles fictifs, par marché."""
-    out: Dict[str, List[Dict[str, Any]]] = {}
-    book = book if isinstance(book, dict) else {}
-    for key, label in (("portfolio", "Portefeuille fictif hors cryptos"), ("binance", "Manche Binance fictive")):
-        for pos in ((book.get(key) or {}).get("positions") or []):
-            if isinstance(pos, dict) and pos.get("code"):
-                out.setdefault(str(pos["code"]), []).append(dict(pos, book=label))
-    return out
 
 
 # ══════════════════════════════════════════════════════════════════════

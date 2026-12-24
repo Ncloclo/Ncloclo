@@ -7,20 +7,23 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import re
 import sqlite3
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import pandas as pd
 
 import v29
 from trendguard import (
+    acces,
     analyste,
     analyste_ia,
     attribution,
     bibliotheque,
     bourses,
     brvm,
+    catalogue,
     courtiers,
     evenements,
     levier,
@@ -119,37 +122,55 @@ def _ts(value: Any) -> Optional[int]:
     return int(dt.timestamp()) if dt else None
 
 
-def markets_view(key: str, close: pd.DataFrame, book: Dict[str, Any], window: str = "1y") -> Dict[str, Any]:
-    """Page d'une classe d'actifs : chaque marché lu, sa courbe sur `window`,
-    son état pour la règle et ses positions fictives (lecture seule)."""
-    category = dict(multi_actifs.CLASSES).get(key)
-    if category is None:
-        raise ValueError("classe d'actifs inconnue")
+SPARKS = 80                                          # courbes de cartes rendues d'un coup, au plus
+_KEY = re.compile(r"[a-z0-9_]+(/usdt)?")             # une valeur du catalogue : jamais un chemin
+
+
+def sparks_view(keys: str, window: str, closes: Callable[[str], pd.Series]) -> Dict[str, Any]:
+    """Les courbes de cartes : les clôtures de ces valeurs (« btc/usdt,or »,
+    SPARKS au plus) sur `window`, éclaircies ; une valeur sans historique n'y
+    est pas. `closes` : les clôtures gardées d'une valeur."""
     window = window if window in multi_actifs.SPARK_SESSIONS else "1y"
-    held = multi_actifs.held_positions(book)
-    rows, missing = [], []
-    for code in multi_actifs.codes_of(category):
-        s = close[code].dropna() if code in close.columns else pd.Series(dtype=float)
-        if s.empty:
-            missing.append(multi_actifs.NAME.get(code, code))
-            continue
-        rows.append(dict(multi_actifs.market_detail(code, s), spark=multi_actifs.spark(s, window),
-                         positions=held.get(code, [])))
-    return {"key": key, "category": category, "window": window, "rows": rows, "missing": missing,
-            "fetched_at": book.get("fetched_at"), "error": book.get("error") or ""}
+    asked = [k for k in keys.split(",") if _KEY.fullmatch(k)][:SPARKS]
+    curves = {k: multi_actifs.spark(closes(k), window, sessions_of=multi_actifs.SPARK_DAYS if k.endswith(acces.QUOTE) else None)
+              for k in asked}
+    return {"window": window, "sparks": {k: v for k, v in curves.items() if len(v) > 1}}
 
 
-def market_view(code: str, close: pd.DataFrame, book: Dict[str, Any], days: int = 0) -> Dict[str, Any]:
-    """Fenêtre de détail d'un marché : son état et les points de son
-    graphique (clôture, moyenne de 150 séances, niveau de cassure)."""
+def market_view(code: str, close: pd.DataFrame, days: int, value: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Fenêtre de détail d'un marché : son état, les points de son graphique
+    (clôture, moyenne de 150 séances, niveau de cassure) et sa ligne du
+    catalogue. Elle s'arrête à la même séance que cette ligne : une séance
+    encore ouverte, déjà dans le fichier, n'est pas une clôture."""
     if code not in multi_actifs.NAME:
         raise ValueError("marché inconnu")
     s = close[code].dropna() if code in close.columns else pd.Series(dtype=float)
     if s.empty:
         raise ValueError("historique pas encore lu : première lecture avec le noyau de savoir")
-    detail = dict(multi_actifs.market_detail(code, s), positions=multi_actifs.held_positions(book).get(code, []))
-    return {"detail": detail, "points": multi_actifs.market_points(s, max(0, min(int(days), 4000))),
-            "sma": multi_actifs.REGIME_N, "breakout_n": 30}
+    if value and value["day"]:
+        s = s.loc[:value["day"]]
+    return {"detail": multi_actifs.market_detail(code, s), "points": multi_actifs.market_points(s, max(0, min(int(days), 4000))),
+            "sma": multi_actifs.REGIME_N, "breakout_n": 30, "value": value}
+
+
+def brief(seen: Dict[str, Any]) -> Dict[str, Any]:
+    """Le catalogue sans ses lignes : ce que lit le tableau de bord."""
+    return {k: v for k, v in dict(seen, count=len(seen["rows"])).items() if k not in ("rows", "missing")}
+
+
+def one_value(seen: Dict[str, Any], key: str) -> Optional[Dict[str, Any]]:
+    """Une ligne du catalogue, avec où elle s'achète et sa position dans le
+    portefeuille fictif de vos sections."""
+    row = next((r for r in seen["rows"] if r["key"] == key), None)
+    if row is None:
+        return None
+    held = (seen["trial"] or {}).get("positions") or []
+    return dict(sections_vue.told_value(row), position=next((p for p in held if p["key"] == key), None))
+
+
+def one_section(seen: Dict[str, Any], section: str) -> Dict[str, Any]:
+    """Le catalogue, ou une seule de ses six sections."""
+    return dict(seen, rows=[r for r in seen["rows"] if r["section"] == section]) if section else seen
 
 
 def geo_locate(lat: Any, lon: Any) -> Dict[str, Any]:
@@ -170,7 +191,8 @@ class BotData:
         self.market = market
         self.multi_cache = os.path.join(v29.FILES_DIR, "data_multi")       # suivi quotidien (collecte.py)
         self.brvm_cache = os.path.join(v29.FILES_DIR, "data_brvm")         # séances de la BRVM gardées par le bot
-        self._multi: Optional[Tuple[Tuple[float, ...], pd.DataFrame]] = None
+        self.crypto_cache = os.path.join(v29.FILES_DIR, sections_suivi.CACHE)       # bougies de toutes les cryptos suivies
+        self._kept: Dict[str, Tuple[float, pd.Series]] = {}                # valeur -> (date du fichier, clôtures)
 
     # ---------- État ----------
 
@@ -345,15 +367,26 @@ class BotData:
                 "periods": book.get("periods") or [], "rate": book.get("rate", levier.BORROW_RATE),
                 "exposure_pct": book.get("exposure_pct") or []}
 
-    def _multi_close(self) -> pd.DataFrame:
-        """Clôtures de tous les marchés hors cryptos, sur le calendrier commun du
-        suivi quotidien ; relues seulement quand un fichier change."""
-        codes = multi_actifs.ALL_CODES + multi_actifs.CURRENCY_CODES
-        files = [os.path.join(self.multi_cache, f"{c}.csv") for c in codes]
-        sig = tuple(os.path.getmtime(f) if os.path.exists(f) else 0.0 for f in files)
-        if self._multi is None or self._multi[0] != sig:
-            self._multi = (sig, multi_actifs.load(self.multi_cache, codes))
-        return self._multi[1]
+    def _multi_close(self, codes: Sequence[str]) -> pd.DataFrame:
+        """Clôtures de ces marchés hors cryptos, sur leur calendrier commun."""
+        read = {c: self._closes(c) for c in codes}
+        return multi_actifs.together({c: s for c, s in read.items() if len(s)})
+
+    def _closes(self, key: str) -> pd.Series:
+        """Les clôtures gardées d'une valeur : une crypto (« btc/usdt »), une
+        action de la BRVM (« brvm_snts ») ou un autre marché (« or ») ; un
+        fichier n'est relu que s'il a changé."""
+        if key.endswith(acces.QUOTE):
+            folder, code, read = self.crypto_cache, key.removesuffix(acces.QUOTE), sections_suivi.closes
+        elif key.startswith("brvm_"):
+            folder, code, read = self.brvm_cache, key.removeprefix("brvm_"), brvm.closes
+        else:
+            folder, code, read = self.multi_cache, key, multi_actifs.read_history
+        path = os.path.join(folder, f"{code}.csv")
+        stamp = os.path.getmtime(path) if os.path.exists(path) else 0.0
+        if self._kept.get(key, (None,))[0] != stamp:
+            self._kept[key] = (stamp, read(path))
+        return self._kept[key][1]
 
     def _multi_book(self) -> Dict[str, Any]:
         got = self._from_savoir(multi_actifs.KEY)
@@ -364,7 +397,8 @@ class BotData:
         devise, indicateurs de la Banque mondiale."""
         got = self._from_savoir(pays.KEY, brvm.KEY)
         book = got[0] if got and isinstance(got[0], dict) else {}
-        return pays.countries_view(self._multi_close(), book, window, regional=brvm.composite(got[1] if got else None))
+        return pays.countries_view(self._multi_close(pays.MARKETS), book, window,
+                                   regional=brvm.composite(got[1] if got else None))
 
     def brvm(self) -> Dict[str, Any]:
         """Page BRVM (lecture seule) : indices, activité, actions de la
@@ -377,10 +411,7 @@ class BotData:
         ses indices (Yahoo, pages officielles), son régulateur, son accès
         depuis votre pays (TG_PAYS) et l'étude de la règle."""
         got = self._from_savoir(bourses.KEY, multi_actifs.KEY, brvm.KEY)
-        close = self._multi_close()
-        vix = multi_actifs.load(self.multi_cache, ["vix"])
-        if not vix.empty:
-            close = close.join(vix, how="outer") if not close.empty else vix
+        close = self._multi_close(bourses.MARKETS)
         return bourses.view(got[0] if got else None, close, got[1] if got else None, datetime.now(timezone.utc),
                             got[2] if got else None, brvm_cache=self.brvm_cache, profile=profil.of_config(self.g))
 
@@ -416,10 +447,56 @@ class BotData:
         got = self._from_savoir(sections_suivi.KEY)
         return sections_vue.view(got[0] if got else None, sections.read_choices(self.g), self._applied().universe)
 
+    def values(self, section: str = "") -> Dict[str, Any]:
+        """Page « Toutes les valeurs », ou celle d'une section (lecture seule) :
+        le catalogue de la dernière lecture, actions de la BRVM comprises, au
+        cours du moment pour les cryptos ; et ce qui est à vous
+        (sections_vue.marked)."""
+        return one_section(self._everything(live=section in ("", acces.CRYPTO)), section)
+
+    def sparks(self, keys: str, window: str = "1y") -> Dict[str, Any]:
+        """Les courbes des cartes (lecture seule) : `keys`, des valeurs du
+        catalogue séparées par des virgules."""
+        return sparks_view(keys, window, self._closes)
+
+    def _everything(self, live: bool = False) -> Dict[str, Any]:
+        got = self._from_savoir(sections_suivi.KEY, brvm.KEY)
+        book, regional = (got[0], got[1]) if got else (None, None)
+        now: Dict[str, Tuple[float, Optional[float]]] = {}
+        if live and book:
+            try:
+                now = self.market.everything()[0]
+            except Exception:                        # sans Internet : la clôture, avec son jour
+                now = {}
+        seen = catalogue.view(book, now, catalogue.regional(regional, self.brvm_cache))
+        return sections_vue.marked(seen, book, sections.read_choices(self.g), self._applied().universe)
+
+    def rows(self) -> List[Dict[str, Any]]:
+        """Toutes les valeurs, à leur dernière clôture, et ce qui est à vous :
+        de quoi relier les actualités aux valeurs (presse.py)."""
+        return self._everything()["rows"]
+
+    def overview(self) -> Dict[str, Any]:
+        """Les six sections en bref, à leur dernière clôture, et leur
+        portefeuille fictif : le tableau de bord."""
+        return brief(self._everything())
+
+    def value(self, key: str) -> Optional[Dict[str, Any]]:
+        """Une valeur du catalogue, à sa dernière clôture (« btc/usdt », « or »),
+        pour sa fenêtre de détail ; None si elle n'est pas encore lue."""
+        return one_value(self._everything(), key)
+
+    def followed(self) -> List[str]:
+        """Toutes les cryptos suivies, celles du bot comprises : leurs
+        graphiques sont montrés."""
+        got = self._from_savoir(sections_suivi.KEY)
+        return sections_suivi.followed(got[0] if got else None, self._applied().universe)
+
     def save_sections(self, wanted: Any, capital: Any) -> Dict[str, Any]:
         """Enregistre votre choix de sections et leur capital fictif ; rend la
         page. ValueError si le choix n'est pas recevable."""
-        sections.write_choice(self.g, wanted, capital, self._applied().universe)
+        got = self._from_savoir(sections_suivi.KEY)
+        sections.write_choice(self.g, wanted, capital, sections_suivi.followed(got[0] if got else None, self._applied().universe))
         return self.sections()
 
     def geo(self) -> Dict[str, Any]:
@@ -438,13 +515,9 @@ class BotData:
         profil du bot sinon). Information seulement."""
         return paiements.view(country, self.g)
 
-    def markets(self, key: str, window: str = "1y") -> Dict[str, Any]:
-        """Page d'une classe d'actifs (lecture seule)."""
-        return markets_view(key, self._multi_close(), self._multi_book(), window)
-
     def market_info(self, code: str, days: int = 0) -> Dict[str, Any]:
         """Détail d'un marché hors cryptos (lecture seule)."""
-        return market_view(code, self._multi_close(), self._multi_book(), days)
+        return market_view(code, self._multi_close([code] if code in multi_actifs.NAME else []), days, self.value(code))
 
     def marches(self) -> Optional[Dict[str, Any]]:
         """Tous les marchés hors cryptos (lecture seule) : état de chacun pour

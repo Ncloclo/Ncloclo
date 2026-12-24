@@ -28,6 +28,8 @@ export function chartOptions(extra = {}, logo = true) {
 // Après un changement de thème : couleurs de base relues, options propres à
 // chaque graphique gardées.
 export const restyleCharts = () => charts.forEach((c) => c.applyOptions(chartOptions(c.tgExtra, c.tgLogo)));
+// La langue de l'appareil, trouvée après les premiers tracés : dates de l'axe et chiffres aussi.
+document.addEventListener("tg:langue", restyleCharts);
 // Logo TradingView (crédit de la bibliothèque) sur les graphiques détaillés ;
 // sur les petits graphiques, le crédit figure dans le menu. `fit` : tracé
 // recadré quand la largeur change (pas pour les panneaux synchronisés, qui
@@ -56,12 +58,30 @@ export const baseline = (up, down, width = 2, price = 0) => ({
 });
 // Point qui bat au dernier prix (courbes en ligne, en zone, de base).
 export const LIVE = { lastPriceAnimation: LWC ? LWC.LastPriceAnimationMode.Continuous : 0 };
+export const DASHED = LWC ? LWC.LineStyle.Dashed : 0;
 export const COLORS = () => ({ up: cssVar("--up"), down: cssVar("--down"), accent: cssVar("--accent"), ink: cssVar("--ink"), muted: cssVar("--muted"), warn: cssVar("--warn"), sma: "#eb6834" });
 export const uniq = (pts) => {                 // temps strictement croissants
   const out = [];
   pts.forEach((p) => { if (!out.length || p.time > out[out.length - 1].time) out.push(p); else out[out.length - 1] = p; });
   return out;
 };
+// Portefeuille fictif de vos sections dans `box` : vert au-dessus du départ,
+// rouge en dessous. Rend la fonction qui le redessine.
+export function trialChart(box) {
+  let series = null;
+  return (t) => {
+    const points = t ? t.curve : [];
+    box.hidden = points.length < 2;
+    if (box.hidden) return;
+    if (!series) {
+      const chart = makeChart(box, { handleScroll: false, handleScale: false, timeScale: { timeVisible: false } }, false), c = COLORS();
+      if (!chart) return;
+      series = chart.addBaselineSeries({ ...baseline(c.up, c.down), priceLineVisible: false, ...LIVE });
+    }
+    series.applyOptions({ baseValue: { type: "price", price: t.capital } });
+    series.setData(uniq(points.map(([day, value]) => ({ time: day, value }))));
+  };
+}
 export const candleData = (rows) => uniq(rows.map((r) => ({ time: r[0], open: r[1], high: r[2], low: r[3], close: r[4] })));
 // Achats et ventes du bot : flèches sur les bougies, au prix payé.
 export const tradeMarkers = (list, c) => (list || []).map((m) => ({

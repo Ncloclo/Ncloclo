@@ -537,6 +537,10 @@ def index_codes(ex: Dict[str, Any]) -> List[str]:
     return [c for _n, c in ex["indices"] if c and c != "vix"]
 
 
+# Tout ce que la page lit : les indices de chaque place, et le VIX.
+MARKETS: Tuple[str, ...] = tuple(dict.fromkeys(c for x in EXCHANGES for _n, c in x["indices"] if c))
+
+
 def study(close: pd.DataFrame, code: str, end: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """La règle du bot (paramètres gelés, coût réel des indices) sur un indice,
     face à l'achat-conservation : rendement annuel, baisse maximale et Calmar,

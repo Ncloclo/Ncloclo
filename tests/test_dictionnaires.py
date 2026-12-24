@@ -10,7 +10,7 @@ import re
 
 import pytest
 
-from trendguard import paiements
+from trendguard import paiements, valeurs
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 I18N = ROOT / "panel" / "static" / "js" / "i18n"
@@ -42,6 +42,12 @@ def test_every_text_of_the_main_page_has_its_english():
     en = load("en")
     missing = sorted(s for s in page_texts() - SAME if s not in en)
     assert not missing, missing
+
+
+def test_the_panel_and_rachelle_count_prices_in_the_same_words():
+    """« $ l'once », « cents le boisseau » : la page et Rachelle les disent pareil en anglais."""
+    en = load("en")
+    assert {fr: en.get(fr) for fr in valeurs.UNITS} == valeurs.UNITS
 
 
 @pytest.mark.parametrize("code", ("en",) + CORE)

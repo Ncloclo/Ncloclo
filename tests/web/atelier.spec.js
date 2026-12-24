@@ -172,5 +172,10 @@ test("atelier : tout ce que les agents écrivent a son anglais", async ({ page }
     return found.filter(Boolean);
   });
   expect(shown.length).toBeGreaterThan(300);
-  expect(shown.filter((x) => FRENCH.test(x))).toEqual([]);
+  // Une remarque libre du modèle local reste entière (l'appareil la traduit) :
+  // jamais une phrase dont seul un mot serait en anglais.
+  const free = SAMPLE.vue.items.flatMap((s) => s.remarques || []);
+  expect(free.length).toBeGreaterThan(0);
+  expect(shown).toEqual(expect.arrayContaining(free));
+  expect(shown.filter((x) => FRENCH.test(x) && !free.includes(x))).toEqual([]);
 });

@@ -87,9 +87,9 @@ def test_the_sum_is_explained():
     text = tx.minimum_text(table, {"crypto": 9, "indices": 1})
     assert text.split("\n") == [
         "Pour 3 cryptos et 1 indice : **80 USDT** au moins aujourd'hui, 110 USDT pour tenir aussi les jours agités.",
-        "- Une poche égale par section : 2 poches de 40 USDT. C'est sol, le marché le plus exigeant, qui en fixe la taille.",
-        "- Cryptos : 40 USDT pour 3 (le plus exigeant : sol).", "- Indices : 25 USDT pour 1 (cac).",
-        "- Au-delà, il n'y en a pas assez (Cryptos : 9 demandés, 3 achetables)."]
+        "- Une poche égale par section : 2 poches de 40 USDT. C'est sol, la valeur la plus exigeante, qui en fixe la taille.",
+        "- Cryptos : 40 USDT pour 3 (la plus exigeante : sol).", "- Indices : 25 USDT pour 1 (cac).",
+        "- Au-delà, il n'y en a pas assez (Cryptos : 9 demandées, 3 achetables)."]
     one = tx.minimum_text(table, {"indices": 1})
     assert one.startswith("Pour 1 indice : **25 USDT** au moins aujourd'hui, jours agités compris.") and "poche" not in one
     assert "Dites combien" in tx.minimum_text(table, {})
@@ -114,7 +114,7 @@ def test_the_sum_by_number_of_markets():
     table = [row("crypto", 22 + i, f"c{i}") for i in range(4)] + [row("bonds", 22, f"b{i}") for i in range(3)]
     text = tx.numbers_text({"rows": table, "day": "2026-12-23"}, ["crypto", "bonds"])
     assert text.split("\n") == [
-        "**Somme minimale selon le nombre de marchés** (stops du 23/12/2026) :",
+        "**Somme minimale selon le nombre de valeurs** (stops du 23/12/2026) :",
         "- Cryptos : 1 : 22 USDT ; 2 : 23 USDT ; 3 : 24 USDT ; les 4 : 25 USDT.", "- Obligations : 1 à 3 : 22 USDT.",
         "- Ensemble, une poche égale par section : 1 : 44 USDT ; 2 : 46 USDT ; 3 : 48 USDT ; 4 : 50 USDT."]
 
@@ -123,16 +123,16 @@ def test_the_other_way_round_says_what_a_sum_can_buy():
     table = [row("crypto", 22), row("crypto", 30, "btc"), row("forex", 22, "dxy"), row("bonds", 40, "tlt")]
     three = ["crypto", "forex", "bonds"]
     assert tx.reach_text(table, 120, three).split("\n") == [
-        "Avec 120 USDT, en 3 poches égales de 40 USDT :", "- Cryptos : 2 achetables sur 2.",
-        "- Devises : 1 achetables sur 1.", "- Obligations : 1 achetables sur 1."]
+        "Avec 120 USDT, en 3 poches égales de 40 USDT :", "- Cryptos : 2 sur 2 à votre portée.",
+        "- Devises : 1 sur 1 à votre portée.", "- Obligations : 1 sur 1 à votre portée."]
     less = tx.reach_text(table, 100, three)                          # trop peu pour les trois : deux, et lesquelles
     assert "C'est trop peu pour 3 sections à la fois : il faudrait 120 USDT." in less
-    assert "en tient 2 au choix, en poches de 50 USDT. Marchés achetables : cryptos 2 sur 2, devises 1 sur 1" in less
-    assert "- Ce montant en tient 2, en poches de 25 USDT. Marchés achetables : cryptos 1 sur 2, devises 1 sur 1." in (
+    assert "en tient 2 au choix, en poches de 50 USDT. Valeurs achetables : cryptos 2 sur 2, devises 1 sur 1" in less
+    assert "- Ce montant en tient 2, en poches de 25 USDT. Valeurs achetables : cryptos 1 sur 2, devises 1 sur 1." in (
         tx.reach_text(table, 50, three))
-    assert "n'en tient qu'une. Marchés achetables, selon celle que vous prenez : cryptos 2 sur 2" in tx.reach_text(table, 42, three)
+    assert "n'en tient qu'une. Valeurs achetables, selon celle que vous prenez : cryptos 2 sur 2" in tx.reach_text(table, 42, three)
     assert "C'est trop peu pour acheter : une seule section demande 22 USDT." in tx.reach_text(table, 10, three)
-    assert "Aucun marché" in tx.reach_text(table, 100, ["stocks"])
+    assert "Aucune valeur" in tx.reach_text(table, 100, ["stocks"])
     assert tx.reach_text(table, 88, ["crypto"], said="50 000 FCFA").startswith("Avec 50 000 FCFA, soit 88 USDT :")
 
 
@@ -202,8 +202,8 @@ def test_sums_and_sections_are_asked_to_the_sections(question):
 @pytest.mark.parametrize("question, topic", [
     ("Quel est mon capital ?", "status"), ("Faut-il acheter du bitcoin ?", "advice"), ("Combien font 200 USDT en FCFA ?", "conversion"),
     ("Avec 200 USDT, dois-je acheter du bitcoin ?", "advice"), ("Combien faut-il de jours avant le réel ?", "paper"),
-    ("Que penses-tu de l'or ?", "analyste"), ("Combien de cryptos suit le bot ?", "universe"),
-    ("Est-ce que l'or est assez stable ?", "analyste"), ("Comment choisir les cryptos du bot ?", "selection")])
+    ("Que penses-tu de l'or ?", "valeurs"), ("Combien de cryptos suit le bot ?", "universe"),
+    ("Est-ce que l'or est assez stable ?", "valeurs"), ("Comment choisir les cryptos du bot ?", "selection")])
 def test_other_questions_keep_their_topic(question, topic):
     assert rs.match(question)[0][1] == topic
 

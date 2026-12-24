@@ -6,6 +6,8 @@ leurs chiffres significatifs."""
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 
 
 def en(x: float, spec: str = ".2f") -> str:
@@ -24,6 +26,15 @@ def fr(x: float, spec: str = ".2f") -> str:
     à zéro n'a pas de signe : -0.001 avec '.1f' → « 0,0 » (« +0,0 » avec
     '+.1f'), en gardant la largeur demandée ('6.1f' → « ␣␣␣0,0 »)."""
     return en(x, spec).replace(",", " ").replace(".", ",")
+
+
+def a_plat(text: object) -> str:
+    """Un texte réduit à ses mots, pour les comparer : minuscules, sans accent
+    ni ponctuation. « L'or, 2 matières premières » → « l or 2 matieres
+    premieres »."""
+    plain = str(text or "").lower().replace("œ", "oe").replace("æ", "ae").replace("ß", "ss")
+    kept = "".join(c for c in unicodedata.normalize("NFKD", plain) if unicodedata.category(c) != "Mn")
+    return re.sub(r"[^a-z0-9]+", " ", kept).strip()
 
 
 def fr_plain(x: float, digits: int = 8) -> str:

@@ -6,27 +6,32 @@
 //   charts.js      graphiques communs : options, flèches, stops, courbes animées
 //   indicateurs.js calculs des indicateurs techniques (purs, testés)
 //   analyse.js     graphique d'analyse : prix, indicateurs, panneaux, lecture
+//   valeurs.js     une valeur de toute section : nom, état pour la règle, lecture
+//   liste.js       liste de valeurs : recherche, filtres, tri, cartes ou lignes
+//   recherche.js   chercher une valeur parmi toutes ; six.js : les six sections
 //   etat.js        état du bot, barre du haut, bouton AUTO
 //   navigation.js  onglets, rafraîchissement de la page affichée
 //   detail.js      fenêtre de détail d'un graphique
 //   connexion.js   mot de passe du panneau
 //   assistant.js   Rachelle ; rapport.js : rapport quotidien, sécurité
 //   etudes.js      ce que le bot étudie (carte de l'Atelier)
-//   somme.js       somme minimale selon le nombre de marchés (page Sections)
+//   somme.js       somme minimale selon le nombre de valeurs (page Vos sections)
 //   i18n.js        langue du panneau (dictionnaires i18n/*.js, traduction de
 //                  l'appareil) ; geo.js : pays de l'appareil ; langue.js : choix
 //   pages/*.js     une page par onglet, qui s'enregistre elle-même ; marches.js :
-//                  une page par classe d'actifs hors cryptos
+//                  une page par section, la même pour les six
 
 import { $, $$, cssVar, onUnauthorized, prefs } from "./js/core.js";
 import { restyleCharts } from "./js/charts.js";
 import { closeChat } from "./js/assistant.js";
-import { refreshStatus } from "./js/etat.js";
+import { refreshStatus, S } from "./js/etat.js";
 import { currentTab, menuOpen, refreshTab, route, setMenu, tick } from "./js/navigation.js";
 import { handleDetailEscape, restyleDetail } from "./js/detail.js";
 import { showLogin } from "./js/connexion.js";
+import { readOverview } from "./js/valeurs.js";
 import "./js/pages/tableau.js";
 import "./js/pages/sections.js";
+import "./js/pages/valeurs.js";
 import "./js/pages/actualites.js";
 import { flashBuy } from "./js/pages/graphiques.js";
 import "./js/pages/cryptos.js";
@@ -68,7 +73,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { re
 // Annoncé par etat.js : les pages qui le montrent se redessinent, la carte
 // de la crypto achetée s'illumine.
 document.addEventListener("tg:achat", (e) => {
-  if (!["dash", "charts", "positions", "assets"].includes(currentTab())) return;
+  if (!["dash", "values", "charts", "positions", "assets"].includes(currentTab())) return;
   refreshTab(true).then(() => flashBuy(e.detail.asset));
 });
 
@@ -87,4 +92,9 @@ if ("serviceWorker" in navigator && window.isSecureContext) {
 // Pays et langue de l'appareil, puis la première page.
 refreshStatus()
   .then(() => startGeo().catch(() => { /* données géographiques indisponibles : langue gardée */ }))
-  .then(() => { route(); setInterval(tick, 1000); });
+  .then(() => {
+    route();
+    setInterval(tick, 1000);
+    // La pastille de l'onglet Positions, juste sur toutes les pages.
+    if (S) readOverview().catch(() => { /* la page qui montre vos sections le dira */ });
+  });

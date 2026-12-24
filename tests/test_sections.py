@@ -14,6 +14,7 @@ import pytest
 
 from trendguard import acces, sections
 from trendguard import capital_minimum as cm
+from trendguard import marches_elargis as me
 from trendguard import multi_actifs as ma
 from trendguard import sections_rejeu as sr
 from trendguard import trend_strategy as ts
@@ -63,31 +64,39 @@ def test_each_market_has_one_section_and_at_most_one_access():
     codes = acces.codes()
     assert len(codes) == len(set(codes)) and not set(codes) & set(acces.TWICE)
     assert {acces.section_of(c) for c in codes} == set(IDS[1:]) and acces.section_of("btc/usdt") == "crypto"
-    for names in (acces.TOKENS, acces.FUNDS, acces.LOTS, acces.UNITS):
+    for names in (acces.TOKENS, acces.FUNDS, acces.SHARES, acces.LOTS, acces.UNITS):
         assert set(names) <= set(codes) | set(acces.TWICE)              # aucun code inventé ou renommé
-    assert {acces.reference(c).kind for c in codes} == {"binance", "fonds", "lot", "unité", ""}
+    assert {acces.reference(c).kind for c in codes} == {"binance", "fonds", "action", "lot", "unité", ""}
     assert acces.reference("btc/usdt") == acces.Access("binance", "BTC")
     assert acces.reference("or").symbol == "PAXG" and acces.reference("nvda").symbol == "NVDAB"
     # Le jeton de l'euro et ceux des indices sont signalés, le fonds est retenu.
     assert acces.reference("eurusd") == acces.Access("fonds", "FXE", "EUR")
     assert acces.reference("sp500") == acces.Access("fonds", "SPY", "SPYB")
-    assert not acces.reference("aluminium").kind
+    assert acces.reference("tm") == acces.Access("action", "TM") and acces.reference("loreal") == acces.Access("")
+    assert acces.reference("eurgbp") == acces.Access("lot", "EURGBP") and not acces.reference("aluminium").kind
 
 
 def test_the_rule_is_untouched_only_the_costs_follow_the_access():
-    fund, lot = (acces.params_at(acces.reference(c), P) for c in ("cac40", "usdjpy"))
+    fund, share, lot, cross, minor = (acces.params_at(acces.reference(c), P) for c in (
+        "cac40", "tm", "usdjpy", "eurgbp", "fx_sek"))
     assert acces.params_at(acces.reference("btc/usdt"), P) is P
-    assert (fund.fee, fund.slippage, lot.slippage) == (0.0, acces.FUND_COST, acces.LOT_COST)
+    assert (fund.fee, fund.slippage, share.slippage) == (0.0, acces.FUND_COST, acces.FUND_COST)
+    assert (lot.slippage, cross.slippage, minor.slippage) == (acces.LOT_COST, me.CROSS_COST, me.MINOR_COST)
     same = ("breakout_n", "init_stop_atr", "trail_atr", "risk_pct", "max_positions", "max_total_risk", "max_position_pct")
     assert all(getattr(x, k) == getattr(P, k) for x in (fund, lot) for k in same)
 
 
 def test_a_lot_or_a_whole_share_sets_the_smallest_purchase():
-    def least(code, close, rate=None):
-        return acces.smallest_lot(code, acces.reference(code), close, rate)
-    assert least("usdjpy", 150.0) == 1_000.0 and least("nzdusd", 0.6) == 600.0      # 0,01 lot : 1 000 unités
-    assert least("mc", 600.0, 1.2) == pytest.approx(0.2 * 600 * 1.2)                  # un certificat : 0,2 action
-    assert least("cac40", 7_000.0) == least("btc/usdt", 90_000.0) == 0.0
+    rates = acces.dollars({"eurusd": 1.2, "usdjpy": 150.0, "gbpusd": 1.3, "fx_sek": 9.0, "dxy": 99.0, "nzdusd": 0.0})
+    assert rates == {"USD": 1.0, "EUR": 1.2, "JPY": 1 / 150, "GBP": 1.3}
+
+    def least(code, close, known=rates):
+        return acces.smallest_lot(code, acces.reference(code), close, known)
+    assert least("usdjpy", 150.0, None) == 1_000.0 and least("nzdusd", 0.6) == 600.0  # 0,01 lot : 1 000 unités
+    assert least("eurgbp", 0.87) == 1_200.0 and least("fx_sek", 9.0) == 1_000.0        # … de la première devise
+    assert least("mc", 600.0) == pytest.approx(0.2 * 600 * 1.2) and least("cacao", 3.5) == 3.5     # un titre entier
+    assert np.isnan(least("mc", 600.0, None)) and np.isnan(least("audjpy", 100.0))     # monnaie pas lue : jamais acheté
+    assert least("cac40", 7_000.0) == least("btc/usdt", 90_000.0) == least("tm", 200.0) == 0.0
 
 
 def pair(base, status="TRADING", quote="USDT", least="5.0", step="0.001"):
@@ -139,7 +148,7 @@ def test_each_row_says_what_the_rule_needs_or_why_it_does_not_count(frame):
     assert free["eth/usdt"] == "" and free["xrp/usdt"] == cm.THIN
     young = {r["key"]: r["state"] for r in cm.rows(sr.build(*(x.iloc[:200] for x in markets())))}
     assert set(young.values()) == {cm.YOUNG}
-    assert set(cm.WHY) == {cm.NO_ACCESS, cm.CLOSED, cm.YOUNG, cm.THIN}
+    assert set(cm.WHY) == {cm.NO_ACCESS, cm.CLOSED, cm.YOUNG, cm.THIN, cm.LOCAL}
 
 
 def test_the_sum_is_one_equal_pocket_per_section(table):
@@ -247,6 +256,22 @@ def test_by_default_every_section_is_open_with_all_its_markets(g):
     keys = sections.wanted(choice, CRYPTOS)
     assert {"btc/usdt", "or", "eurusd", "sp500", "nvda", "tlt"} <= keys
     assert "aluminium" not in keys and "qqq" not in keys               # sans accès, ou déjà compté
+    assert not {"tm", "cacao", "eurgbp", "lqd"} & keys                 # suivies, mais hors de l'étude de départ
+
+
+def test_all_opens_every_value_that_can_be_bought_and_manual_only_yours(g):
+    """« Tous » : le plus de cryptos possible, comme de tout le reste."""
+    every = [*CRYPTOS, "pepe", "sol"]
+    told = sections.write_choice(g, ask(crypto={"on": True, "mode": "all"}, stocks={"on": True, "mode": "all"},
+                                        forex={"on": True, "mode": "manual", "codes": ["fx_sek", "eurusd"]}), None, every, NOON)
+    keys = sections.wanted(told["history"][-1], CRYPTOS, every)
+    assert {k for k in keys if k.endswith("/usdt")} == {f"{a}/usdt" for a in every}
+    assert {k for k in keys if acces.section_of(k) == "stocks"} == {c for c in acces.codes_of("stocks") if acces.reference(c).kind}
+    assert {k for k in keys if acces.section_of(k) == "forex"} == {"eurusd", "fx_sek"}
+    assert told["history"][-1]["sections"]["crypto"]["codes"] == []            # rien à cocher : tout est ouvert
+    for section in IDS:
+        assert set(sections.studied(section, CRYPTOS)) <= set(sections.tradable(section, every))
+    assert len(sections.studied("stocks", ())) == 17 and len(sections.tradable("stocks", ())) > 200
 
 
 def ask(**kw):
@@ -307,23 +332,42 @@ def test_other_sections_or_another_capital_open_a_new_trial():
     assert sections.trials([], "") == []
 
 
-def test_the_figures_shown_come_from_the_study():
-    """R par trade de chaque section : ceux du tableau de docs/SECTIONS_ETUDE.md."""
+def _read(name):
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "docs", "SECTIONS_ETUDE.md"), encoding="utf-8") as fh:
-        text = fh.read()
-    number = r"([+−]\d+,\d\d) R"
+    with open(os.path.join(root, "docs", name), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _numbers(row):
+    return [float(x.replace("−", "-").replace(",", ".")) for x in row]
+
+
+def test_the_figures_of_each_section_come_from_the_study():
+    """R par trade avec les marchés étudiés puis avec tous, et le résultat selon
+    le nombre de cryptos : ceux de docs/TOUTES_LES_VALEURS.md."""
+    text, number = _read("TOUTES_LES_VALEURS.md"), r"([+−]\d+,\d\d) R"
     for section, name in acces.SECTIONS:
-        row = re.search(rf"^\| {name}[^|]*\|[^|]*\|[^|]*\| {number} \|[^|]*\|[^|]*\| {number} \|$", text, re.M)
+        row = re.search(rf"^\| {name} \| {number} \| {number} \| {number} \| {number} \|$", text, re.M)
         assert row, name
-        assert tuple(float(x.replace("−", "-").replace(",", ".")) for x in row.groups()) == sections.STUDY[section]
+        a, b, c, d = _numbers(row.groups())
+        assert {"auto": (a, b), "all": (c, d)} == sections.STUDY[section]
+    for n, first, then in sections.STUDY_CRYPTOS:
+        name = f"Les {n} plus échangées" if n else "Toutes"
+        row = re.search(rf"^\| {name} \| ([+−]\d+) %(?: \|[^|]*){{3}}\| ([+−]\d+) % \|", text, re.M)
+        assert row and _numbers(row.groups()) == [first, then], name
+    assert f"jusqu'au {'/'.join(reversed(sections.STUDY_END.split('-')))}" in text
+    assert set(sections.STUDY) == set(IDS) == {k for k, _n in ma.CLASSES} | {"crypto"}
+
+
+def test_the_figures_of_the_whole_come_from_the_study():
+    """Tout réunir, sans les actions : ceux de docs/SECTIONS_ETUDE.md."""
+    text = _read("SECTIONS_ETUDE.md")
     verdict = text[text.index("## Cinq sections, sans les actions"):text.index("## Six sections")]
     figure = r"([+−]\d+,\d) %"
     for key, name in (("pockets", "Une poche séparée et égale par section"), ("crypto", "Cryptos seules"),
                       ("btc", "BTC conservé sans rien faire")):
         row = re.search(rf"^\| {name}[^|]*\| {figure} \| {figure} \|[^|]*\|[^|]*\| {figure} \| {figure} \|", verdict, re.M)
         assert row, name
-        a, b, c, d = (float(x.replace("−", "-").replace(",", ".")) for x in row.groups())
+        a, b, c, d = _numbers(row.groups())
         assert [(a, b), (c, d)] == sections.STUDY_TOTAL[key]
-    assert f"jusqu'au {'/'.join(reversed(sections.STUDY_END.split('-')))}" in text
-    assert set(sections.STUDY) == set(IDS) == {k for k, _n in ma.CLASSES} | {"crypto"}
+    assert f"jusqu'au {'/'.join(reversed(sections.TOTAL_END.split('-')))}" in text

@@ -80,6 +80,15 @@ Le **répartiteur** décide s'il faut approfondir :
 | Fusion | une IA en ligne fond les réponses (vérifiée à son tour), sinon la meilleure réponse est gardée avec ce que les autres ajoutent |
 | Auditeur | note la solidité (élevée, moyenne, faible) et dit pourquoi |
 
+### Une valeur, une section
+
+« Où en est le cacao ? », « quelles actions acheter aujourd'hui ? »,
+« actualités de Toyota » : Rachelle répond de toutes les valeurs suivies, au
+même titre ([VALEURS.md](VALEURS.md)). La réponse vient du catalogue du bot
+(`trendguard/valeurs.py`) et des articles reliés aux valeurs qu'ils nomment
+(`panel/rachelle_presse.py`), en français et en anglais. Elle dit l'avis de la
+règle, jamais un conseil, et rappelle que le bot n'agit pas sur une actualité.
+
 ### Le sujet d'une question, et ce qui en parle
 
 Une seule règle (`panel/rachelle_pertinence.py`, 23/12/2026) choisit tout ce

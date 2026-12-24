@@ -110,7 +110,8 @@ def test_the_panel_shows_the_cryptos_the_bot_really_follows(bot):
     store.set_kv(systeme.STATE_KEY, {"reglages": {"TG_UNIVERSE": ["ADA", "BTC", "SOL", "XRP"]}})
     store.close()
     real = ["btc", "xrp", "ada", "sol"]
-    assert app.cryptos() == data.sections()["known"]["crypto"] == app.settings_view()["universe"] == real
+    assert app.cryptos() == app.settings_view()["universe"] == real
+    assert data.sections()["known"]["crypto"] == sorted({"eth", *real})          # celles du bot, et toutes celles de Binance
     assert app.selection_view()["active"] == [r["asset"] for r in app.assets()["assets"]] == real
     assert data.save_selection("manual", ["sol"])["manual"] == ["sol"] == app.selection_view()["active"]
     with pytest.raises(ValueError, match="crypto inconnue"):
@@ -118,7 +119,7 @@ def test_the_panel_shows_the_cryptos_the_bot_really_follows(bot):
     only = {"crypto": {"on": True, "mode": "manual", "codes": ["sol"]}}
     assert data.save_sections(only, None)["sections"][0]["codes"] == ["sol"]
     with pytest.raises(ValueError, match="marché inconnu"):
-        data.save_sections({"crypto": {"on": True, "mode": "manual", "codes": ["eth"]}}, None)
+        data.save_sections({"crypto": {"on": True, "mode": "manual", "codes": ["zzz"]}}, None)
     with open(g.db_file, "wb") as fh:
         fh.write(b"abime" * 400)
     assert app.cryptos() == ["btc", "eth", "xrp"]                                             # état illisible : le fichier

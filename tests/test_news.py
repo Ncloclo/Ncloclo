@@ -9,6 +9,7 @@ from xml.sax.saxutils import escape
 import pytest
 
 from panel import news
+from trendguard import acces
 
 NOW = datetime.now(timezone.utc)
 UNIVERSE = ("btc", "eth", "ada", "aave")
@@ -56,6 +57,31 @@ def test_parse_feed_keeps_the_most_recent_per_source():
     items = news.parse_feed(xml, "Google Actualités", "crypto", "fr")
     assert len(items) == news.PER_FEED and items[0]["title"] == "Titre 0"
     assert all(i["summary"] == "" for i in items)                # agrégateur : pas de résumé
+
+
+def test_one_media_does_not_fill_an_aggregator():
+    """Un média qui republie la même dépêche toute la journée laisse la place aux autres ; son propre flux, lui, reste entier."""
+    said = [(f"Dépêche {k}", f"https://ex.com/{k}", rfc(NOW - timedelta(minutes=k)), "",
+             f"<source url='https://x'>{'Le Bavard' if k < 9 else 'Le Discret'}</source>") for k in range(10)]
+    items = news.parse_feed(rss(said), "Google Actualités", "forex", "fr")
+    assert [i["title"] for i in items] == ["Dépêche 0", "Dépêche 1", "Dépêche 2", "Dépêche 9"] and news.PER_MEDIA == 3
+    own = news.parse_feed(rss([(f"Titre {k}", f"https://ex.com/{k}", rfc(NOW), "", "") for k in range(10)]), "CoinDesk", "crypto", "en")
+    assert len(own) == 10
+
+
+def test_every_section_has_its_own_feeds():
+    """24/12/2026 : dix flux, tous sur les cryptos ou l'économie en général ; les six sections ont désormais les leurs."""
+    assert {c for _s, c, _l, _u in news.FEEDS} == {*acces.SECTION_NAME, "finance"}
+    assert len({u for *_x, u in news.FEEDS}) == len(news.FEEDS) == 18
+    assert all(u.startswith("https://") for *_x, u in news.FEEDS)
+
+
+@pytest.mark.parametrize("title, wanted", (
+    ("Toyota visé par une plainte", True), ("Un pont vidé après un piratage", True), ("SEC approves new fund rules", True),
+    ("L'action est menacée de retrait de la cote", True), ("Toyota relève ses objectifs", False), ("L'or monte", False),
+    ("La Fed maintient ses taux", False)))
+def test_a_sensitive_title(title, wanted):
+    assert news.sensitive(title) is wanted
 
 
 def test_merge_deduplicates_and_drops_old_items():
@@ -158,5 +184,8 @@ def test_quote_pages_are_not_news():
         ("AIRBUS Cours Action AIR, Cotation Bourse Euronext Paris", "https://ex.com/a", rfc(NOW), "", ""),
         ("Cours NeuralAI (NEURAL) en euro et dollar - Prix en direct", "https://ex.com/b", rfc(NOW), "", ""),
         ("Le cours du bitcoin repasse 84 000 dollars", "https://ex.com/c", rfc(NOW), "", ""),
+        ("Convertir EUR en USD : taux du jour", "https://ex.com/d", rfc(NOW), "", ""),
+        ("SONATEL | Cours action bourse", "https://ex.com/e", rfc(NOW), "", ""),
+        ("SONATEL SENEGAL (SNTS) — BRVM", "https://ex.com/f", rfc(NOW), "", ""),
     ])
     assert [i["url"] for i in news.parse_feed(xml, "Test", "finance", "fr", UNIVERSE)] == ["https://ex.com/c"]
