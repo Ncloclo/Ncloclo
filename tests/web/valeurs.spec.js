@@ -235,6 +235,33 @@ test.describe("appareil au Kenya", () => {
   });
 });
 
+test("rien n'est encore lu : c'est dit partout, jamais remplacé par des zéros", async ({ page }) => {
+  const errors = watchErrors(page), nothing = { followed: 0, usable: 0, rising: 0, falling: 0, near_count: 0, signals: [], near: [], best: null, worst: null, least: null, entry: null, day: null, open: false };
+  await page.route(/\/api\/(overview|values)/, async (route) => {
+    const response = await route.fetch(), o = await response.json();
+    await route.fulfill({ response, json: { ...o, day: null, count: 0, rows: [], missing: [], stake: [], sections: o.sections.map((s) => ({ ...s, ...nothing })) } });
+  });
+  await page.goto(BASE + "/#dash");
+  await expect(page.locator("#d-all-sub")).toHaveText("pas encore lues");
+  await expect(page.locator("#d-six .six-count")).toHaveText(Array(6).fill("pas encore lues"));
+  await expect(page.locator("#d-six .six-signal")).toHaveText(Array(6).fill("Première lecture dans le quart d'heure"));
+  await expect(page.locator("#d-thoughts li")).toHaveText(Array(6).fill(/Pas encore de lecture\.$/));
+  for (const id of ["#d-up", "#d-signals"]) {
+    await expect(page.locator(id)).toHaveText("—");
+    await expect(page.locator(id + "-sub")).toHaveText("pas encore lues");
+  }
+  await expect(page.locator("#a-buys")).not.toContainText("Rien à moins de 3 %");
+  for (const tab of ["values", ...Object.values(TABS)]) {
+    await page.goto(BASE + "/#" + tab);
+    const sec = page.locator("#page-" + tab);
+    await expect(sec.locator(".market-sub"), tab).toHaveText("pas encore lues");
+    await expect(sec.locator('[data-kpi="followed"] strong'), tab).toHaveText("—");
+    await expect(sec.locator('[data-kpi="rising"] strong'), tab).toHaveText("—");
+    await expect(sec, tab).toContainText("Pas encore de lecture : la première se fait dans le quart d'heure, bot en marche.");
+  }
+  expect(errors).toEqual([]);
+});
+
 // Les textes d'une page, sans les noms propres (jamais traduits) ni les mots des articles eux-mêmes.
 const words = (page, selector) => page.evaluate((root) => {
   const it = document.createTreeWalker(document.querySelector(root), NodeFilter.SHOW_TEXT), out = [];

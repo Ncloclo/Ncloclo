@@ -214,3 +214,4 @@ def test_an_older_book_or_none_shows_an_empty_page():
     for old in (None, {}, {"day": "2026-12-23", "table": [{"key": "btc/usdt", "code": "btc"}]}):
         seen = catalogue.view(old)
         assert seen["rows"] == [] and seen["missing"] == [] and len(seen["sections"]) == 6
+        assert seen["day"] is None                       # « pas encore lues », et non des zéros datés

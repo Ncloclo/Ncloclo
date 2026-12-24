@@ -8,7 +8,7 @@ import { $, $$, el, fdate, fpct, fusd, icon, prefs, segGroup, toast, withLoader 
 import { browser } from "../liste.js";
 import { register } from "../navigation.js";
 import { money } from "../somme.js";
-import { names, readValues, SECTIONS, tone } from "../valeurs.js";
+import { names, NOT_YET, readValues, SECTIONS, tone, UNREAD } from "../valeurs.js";
 import { renderAssets } from "./cryptos.js";
 
 // Ce que dit l'en-tête de chaque page : son contenu, puis ce qu'il faut savoir.
@@ -33,7 +33,6 @@ const TOLD = {
     "Rechercher (TLT, 10 ans…)"],
 };
 const KPIS = [["followed", "Valeurs suivies"], ["rising", "En hausse"], ["signals", "Achats possibles"], ["near", "Proches d'un achat"], ["pocket", "Votre poche fictive"], ["least", "Somme minimale"]];
-export const UNREAD = "Pas encore de lecture : la première se fait dans le quart d'heure, bot en marche.";
 
 // ---------- Les six chiffres ----------
 export function kpis(list) {
@@ -54,14 +53,20 @@ export function tell(box, key, value, sub, cls = "") {
   else under.replaceChildren(...sub);
 }
 
+// Rien n'est lu : un tiret partout, jamais un zéro qui passerait pour un résultat.
+export const blank = (box) => $$("[data-kpi]", box).forEach((one) => tell(box, one.dataset.kpi, "—", ""));
+
 function drawKpis(box, s) {
-  tell(box, "followed", String(s.followed), `${s.usable} achetables`);
-  tell(box, "rising", String(s.rising), `${s.falling} en baisse`, s.rising > s.falling ? "up" : "");
-  tell(box, "signals", String(s.signals.length), s.signals.length ? names(s.signals) : "aucun aujourd'hui", s.signals.length ? "up" : "");
-  tell(box, "near", String(s.near_count), s.near_count ? names(s.near) : "à moins de 3 % : aucune");
   const p = s.pocket;
+  if (!s.followed) blank(box);
+  else {
+    tell(box, "followed", String(s.followed), `${s.usable} achetables`);
+    tell(box, "rising", String(s.rising), `${s.falling} en baisse`, s.rising > s.falling ? "up" : "");
+    tell(box, "signals", String(s.signals.length), s.signals.length ? names(s.signals) : "aucun aujourd'hui", s.signals.length ? "up" : "");
+    tell(box, "near", String(s.near_count), s.near_count ? names(s.near) : "à moins de 3 % : aucune");
+    tell(box, "least", s.least == null ? "—" : money(s.least), s.entry == null ? "pour la moins exigeante" : `${money(s.entry)} dans votre choix`);
+  }
   tell(box, "pocket", !s.on ? "Fermée" : p ? fusd(p.equity) : "—", !s.on ? "à ouvrir dans Vos sections" : p ? `${fpct(p.return_pct)} · positions : ${p.positions}` : "s'ouvre à la prochaine lecture", p && s.on ? tone(p.return_pct) : "");
-  tell(box, "least", s.least == null ? "—" : money(s.least), s.entry == null ? "pour la moins exigeante" : `${money(s.entry)} dans votre choix`);
 }
 
 // ---------- Une page ----------
@@ -82,7 +87,7 @@ function build({ id, tab, name, icon: sign }) {
 async function render(page) {
   const d = await readValues(page.id), s = d.sections.find((x) => x.id === page.id);
   drawKpis(page.figures, s);
-  $(".market-sub", page.sec).textContent = s.day ? `clôtures du ${fdate(s.day)}` : "pas encore lues";
+  $(".market-sub", page.sec).textContent = s.day ? `clôtures du ${fdate(s.day)}` : NOT_YET;
   page.list.update(d.rows, d.error ? `Lecture ratée : ${d.error}.` : UNREAD);
   if (d.error && d.rows.length) toast(`Marchés : dernière lecture ratée (${d.error}), derniers cours gardés.`, "err");
 }

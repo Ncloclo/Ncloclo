@@ -6,7 +6,7 @@
 import { $, el, fpct, fusd, icon } from "./core.js";
 import { openValue } from "./detail.js";
 import { finder } from "./recherche.js";
-import { named, names, SECTIONS, sectionOf, tone } from "./valeurs.js";
+import { named, names, NOT_YET, SECTIONS, sectionOf, tone } from "./valeurs.js";
 
 const raw = (text) => document.createTextNode(text);
 const closed = (s) => s.id === "crypto" && !s.open;      // le bitcoin sous sa moyenne ferme les achats de cryptos
@@ -29,11 +29,13 @@ function drawCard(s) {
   const [rising, falling] = box.querySelectorAll(".updown i");
   rising.style.flexGrow = s.rising;
   falling.style.flexGrow = s.falling;
-  put(".six-count", `${s.followed} suivies`);
-  put(".six-moves", el("span", "up", `▲ ${s.rising} en hausse`), raw(" "), el("span", "down", `▼ ${s.falling} en baisse`));
+  box.querySelector(".updown").hidden = !s.followed;
+  put(".six-count", s.followed ? `${s.followed} suivies` : NOT_YET);
+  put(".six-moves", ...(s.followed ? [el("span", "up", `▲ ${s.rising} en hausse`), raw(" "), el("span", "down", `▼ ${s.falling} en baisse`)] : []));
   const signal = box.querySelector(".six-signal"), near = s.near[0];
-  signal.className = "six-signal " + (s.signals.length ? "up" : closed(s) ? "warn" : "");
-  if (closed(s)) put(".six-signal", el("span", "", "Achats fermés : bitcoin sous sa moyenne"));
+  signal.className = "six-signal " + (s.signals.length ? "up" : s.followed && closed(s) ? "warn" : "");
+  if (!s.followed) put(".six-signal", el("span", "", "Première lecture dans le quart d'heure"));
+  else if (closed(s)) put(".six-signal", el("span", "", "Achats fermés : bitcoin sous sa moyenne"));
   else if (s.signals.length) put(".six-signal", el("span", "", s.signals.length > 1 ? `${s.signals.length} achats possibles :` : "1 achat possible :"), raw(" "), ...names(s.signals));
   else if (near) put(".six-signal", el("span", "", "Proche d'un achat :"), raw(" "), named(near, "span"), raw(" "), el("span", "", `à ${fpct(near.missing, 1)}`));
   else put(".six-signal", el("span", "", "Aucun achat en vue"));
@@ -54,8 +56,10 @@ const SAID = 6;                                          // valeurs nommées dan
 const ended = (list) => [...names(list, SAID), ...(list.length > SAID ? [] : [raw(".")])];
 export function thought(s, held) {
   const li = el("li"), mine = held.filter((p) => p.section === s.id), near = s.near[0];
-  li.append(icon(sectionOf(s.id).icon), el("strong", "", s.name), raw(" "), el("span", "", `${s.rising} en hausse, ${s.falling} en baisse.`), raw(" "));
-  if (closed(s)) li.append(el("span", "", "Achats fermés tant que le bitcoin est sous sa moyenne de 150 jours."));
+  li.append(icon(sectionOf(s.id).icon), el("strong", "", s.name), raw(" "));
+  if (s.followed) li.append(el("span", "", `${s.rising} en hausse, ${s.falling} en baisse.`), raw(" "));
+  if (!s.followed) li.append(el("span", "", "Pas encore de lecture."));
+  else if (closed(s)) li.append(el("span", "", "Achats fermés tant que le bitcoin est sous sa moyenne de 150 jours."));
   else if (s.signals.length) li.append(el("span", "", "La règle achète :"), raw(" "), ...ended(s.signals));
   else if (near) li.append(el("span", "", "La plus proche d'un achat :"), raw(" "), named(near, "span"), raw(", "), el("span", "", `à ${fpct(near.missing, 1)} de son niveau d'achat.`));
   else li.append(el("span", "", "Aucune valeur à moins de 3 % d'un achat."));

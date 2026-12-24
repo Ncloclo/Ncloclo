@@ -86,6 +86,9 @@ export function why(r) {
 export const tone = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
 
 // ---------- Lecture ----------
+// Rien n'est encore lu (premier démarrage, nouvelle version) : dit partout, jamais remplacé par des zéros.
+export const UNREAD = "Pas encore de lecture : la première se fait dans le quart d'heure, bot en marche.";
+export const NOT_YET = "pas encore lues";
 // Une lecture gardée `age` millisecondes, partagée par les pages.
 const kept = new Map();                    // adresse → { t, v }
 export async function read(path, age) {

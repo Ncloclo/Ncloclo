@@ -11,7 +11,7 @@ import { register } from "../navigation.js";
 import { openValue } from "../detail.js";
 import { drawSix, thought } from "../six.js";
 import { money, own } from "../somme.js";
-import { coin, mixed, named, names, readOverview, sectionOf, tone } from "../valeurs.js";
+import { coin, mixed, named, names, NOT_YET, readOverview, sectionOf, tone, UNREAD } from "../valeurs.js";
 import { loadNews, renderTicker } from "./actualites.js";
 import { showValues } from "./valeurs.js";
 import { daysFor, TimeZoom, zoomBar } from "../zoom.js";
@@ -82,14 +82,14 @@ function renderFictional(o) {
 }
 function renderValues(o) {
   const sum = (key) => o.sections.reduce((n, s) => n + s[key], 0), signals = mixed(o.sections.map((s) => s.signals)), rising = sum("rising"), falling = sum("falling"), held = (o.trial || {}).positions || [], bot = (S && S.positions) || 0;
-  $("#d-all-sub").textContent = o.day ? `${nf(0).format(o.count)} valeurs · clôtures du ${fdate(o.day)}` : "pas encore lues";
+  $("#d-all-sub").textContent = o.day ? `${nf(0).format(o.count)} valeurs · clôtures du ${fdate(o.day)}` : NOT_YET;
   drawSix(o);
-  $("#d-up").textContent = String(rising);
+  $("#d-up").textContent = o.day ? String(rising) : "—";
   $("#d-up").className = "num " + (rising > falling ? "up" : "");
-  $("#d-up-sub").textContent = `${falling} en baisse`;
-  $("#d-signals").textContent = String(signals.length);
+  $("#d-up-sub").textContent = o.day ? `${falling} en baisse` : NOT_YET;
+  $("#d-signals").textContent = o.day ? String(signals.length) : "—";
   $("#d-signals").className = "num " + (signals.length ? "up" : "");
-  $("#d-signals-sub").replaceChildren(...(signals.length ? names(signals) : [document.createTextNode("aucun aujourd'hui")]));
+  $("#d-signals-sub").replaceChildren(...(signals.length ? names(signals) : [document.createTextNode(o.day ? "aucun aujourd'hui" : NOT_YET)]));
   countUp($("#d-pos"), held.length + bot, (v) => String(Math.round(v)));
   $("#d-pos-sub").textContent = `${held.length} dans vos sections · ${bot} dans l'essai du bot`;
   renderFictional(o);
@@ -228,7 +228,7 @@ function purchases(f, o) {
     const b = s.id === "crypto" && f.ready ? f.buys[0] : null, near = s.near[0];
     if (b) out.push({ r: coin(b.asset), level: b.trigger, left: b.dist_pct, prob: b.prob, chips: [s.name, ...b.blocked], blocked: b.blocked.length > 0 });
     else if (near) out.push({ r: near, level: near.level, left: near.missing, prob: near.chance, chips: [s.name], blocked: false });
-    else none.push(s.name);
+    else if (s.followed) none.push(s.name);
   });
   return [out.sort((a, b) => (b.prob || 0) - (a.prob || 0)), none];
 }
@@ -257,7 +257,7 @@ function renderAnticipation(f, o) {
     : [el("li", "empty", "Aucune position : rien à vendre.")]));
   // Achat bloqué (marché baissier, plafond…) : la cassure ne déclencherait pas d'achat.
   $("#a-buys").replaceChildren(...buys.map((b) => probRow("up", b.r, `${b.blocked ? "cassure" : "achat"} si > ${fpx(b.level)} (${fpct(b.left, 1)})`, b.prob, b.chips, b.blocked)),
-    ...(none.length ? [el("li", "empty", `Rien à moins de 3 % d'un achat : ${none.join(", ")}.`)] : []));
+    ...(none.length ? [el("li", "empty", `Rien à moins de 3 % d'un achat : ${none.join(", ")}.`)] : buys.length ? [] : [el("li", "empty", UNREAD)]));
   $("#a-advice").replaceChildren(...advice.map((t, i) => {
     const li = el("li", "", t);
     li.style.animationDelay = i * 80 + "ms";
