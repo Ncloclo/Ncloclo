@@ -451,7 +451,9 @@ le fichier en demandait 21 depuis un jour. Rien ne le disait.
   cryptos) ». Le bot garde dans son état les réglages qu'il a lus, sans aucune
   clé, et le contrôle les compare au fichier.
 - **ARRÊTER, puis AUTO**, relit le fichier. Un programme relancé ne reçoit plus
-  les anciens réglages de celui qui le lance.
+  les anciens réglages de celui qui le lance. Si le capital fictif change, la
+  ligne prévient : un nouvel essai commence, et le compte de ses 60 jours, exigé
+  par la porte du réel, repart de zéro.
 
 ### Sources du savoir : ce que le journal a montré
 

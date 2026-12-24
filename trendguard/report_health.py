@@ -273,9 +273,12 @@ def applied_check(st: Optional[Dict[str, Any]], panel: Optional[Mapping[str, str
     said = [f"{who} n'applique pas encore le fichier .env : {', '.join(names)}"
             for who, names in (("le bot", bot), ("le panneau", here)) if names]
     if said:
-        return chk(label, False, " ; ".join(said),
-                   ("Le bot relit ce fichier à son démarrage : cliquez sur ARRÊTER, puis sur AUTO une fois le bot arrêté."
-                    if bot else "Le panneau relit ce fichier à l'ouverture de la session Windows."))
+        todo = ("Le bot relit ce fichier à son démarrage : cliquez sur ARRÊTER, puis sur AUTO une fois le bot arrêté."
+                if bot else "Le panneau relit ce fichier à l'ouverture de la session Windows.")
+        if wanted["RUN_MODE"] == "paper" and any(name.startswith("TG_PAPER_CAPITAL") for name in bot):
+            todo += (f" Le capital fictif change : un nouvel essai commencera, et le compte de ses "
+                     f"{chantiers.PAPER_DAYS_MIN} jours repartira de zéro.")
+        return chk(label, False, " ; ".join(said), todo)
     return chk(label, True if used else None,
                "ceux du fichier .env" if used else "ceux du bot seront connus à son prochain démarrage")
 
