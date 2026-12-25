@@ -82,8 +82,13 @@ def test_a_short_or_holed_answer_never_erases_what_was_read(tmp_path):
     assert ma.load(str(tmp_path), ["coton"])["coton"].iloc[-1] == path[-1] / 2
 
 
-def test_late_markets_are_read_again_alone_a_few_hours_later(tmp_path):
-    calls, holed = [], True
+# Une courte liste, un marché ou deux de chaque section : ces essais relisent tout plusieurs fois.
+FEW = ["or", "argent", "ble", "eurusd", "usdjpy", "sp500", "nikkei", "aapl", "nvda", "tlt"]
+
+
+def test_late_markets_are_read_again_alone_a_few_hours_later(tmp_path, monkeypatch):
+    calls, holed, whole = [], True, len(FEW) + len(ma.INDICATOR_CODES)
+    monkeypatch.setattr(ma, "ALL_CODES", FEW)
 
     def fetch(url):
         calls.append(url)
@@ -96,11 +101,41 @@ def test_late_markets_are_read_again_alone_a_few_hours_later(tmp_path):
     assert calls == []
     for k in range(1, 6):                                                         # toujours vide : trois fois au plus
         book = ma.refresh(memory, NOW + timedelta(hours=3 * k), fetch, str(tmp_path), 100.0, pause=0)
-    assert len(calls) == ma.LATE_TRIES and all("N225" in url for url in calls) and len(book["rows"]) > 90
+    assert len(calls) == ma.LATE_TRIES and all("N225" in url for url in calls) and len(book["rows"]) == len(FEW)
     holed = False
     calls.clear()
     book = ma.refresh(memory, NOW + timedelta(days=1), fetch, str(tmp_path), 100.0, pause=0)
-    assert len(calls) > 90 and book["late"] == [] and book["late_tries"] == 0      # le lendemain : tous
+    assert len(calls) == whole and book["late"] == [] and book["late_tries"] == 0      # le lendemain : tous
+
+
+def test_markets_added_by_a_new_version_are_read_at_once_and_alone(tmp_path, monkeypatch):
+    """Le 24/12/2026, 320 marchés ajoutés après la lecture du soir : leurs pages seraient restées vides une journée."""
+    calls, holed = [], True
+
+    def fetch(url):
+        calls.append(url)
+        return _chart(_trend(900, 0.0005, 5) + ([None] if holed and "N225" in url else []))
+    memory, new = _Memory(), ("aapl", "argent")
+    monkeypatch.setattr(ma, "ALL_CODES", [c for c in FEW if c not in new])
+    ma.refresh(memory, NOW, fetch, str(tmp_path), 100.0, pause=0)
+    monkeypatch.setattr(ma, "ALL_CODES", FEW)
+    for old in (False, True):                             # `old` : carnet d'avant ce suivi, ses lignes le disent
+        kept = dict(memory.get(ma.KEY))
+        kept["rows"] = [r for r in kept["rows"] if r["code"] not in new]
+        kept["asked"] = [] if old else [c for c in kept["asked"] if c not in new]
+        memory.put(ma.KEY, kept)
+        calls.clear()
+        book = ma.refresh(memory, NOW + timedelta(minutes=15), fetch, str(tmp_path), 100.0, pause=0)
+        assert len(calls) == 2 + old * len(ma.INDICATOR_CODES)
+        assert sum("AAPL" in u or "SI%3DF" in u for u in calls) == 2
+        assert {r["code"] for r in book["rows"]} == set(FEW)
+        assert book["late"] == ["nikkei"] and book["late_tries"] == 0          # le retard des autres reste noté
+        calls.clear()
+        ma.refresh(memory, NOW + timedelta(minutes=30), fetch, str(tmp_path), 100.0, pause=0)
+        assert calls == []                                # lus : plus rien à demander
+    holed = False
+    book = ma.refresh(memory, NOW + timedelta(hours=4), fetch, str(tmp_path), 100.0, pause=0)
+    assert len(calls) == 1 and book["late"] == [] and book["late_tries"] == 1
 
 
 def test_the_rule_uses_each_market_own_trend_and_cheaper_real_costs():

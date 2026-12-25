@@ -24,6 +24,7 @@ from trendguard import (
     bourses,
     brvm,
     catalogue,
+    clotures,
     courtiers,
     evenements,
     levier,
@@ -193,6 +194,7 @@ class BotData:
         self.brvm_cache = os.path.join(v29.FILES_DIR, "data_brvm")         # séances de la BRVM gardées par le bot
         self.crypto_cache = os.path.join(v29.FILES_DIR, sections_suivi.CACHE)       # bougies de toutes les cryptos suivies
         self._kept: Dict[str, Tuple[float, pd.Series]] = {}                # valeur -> (date du fichier, clôtures)
+        self._countries: Dict[str, Tuple[Any, Dict[str, Any]]] = {}        # durée -> (ce qui a été lu, page des pays)
 
     # ---------- État ----------
 
@@ -381,7 +383,7 @@ class BotData:
         elif key.startswith("brvm_"):
             folder, code, read = self.brvm_cache, key.removeprefix("brvm_"), brvm.closes
         else:
-            folder, code, read = self.multi_cache, key, multi_actifs.read_history
+            folder, code, read = self.multi_cache, key, clotures.read
         path = os.path.join(folder, f"{code}.csv")
         stamp = os.path.getmtime(path) if os.path.exists(path) else 0.0
         if self._kept.get(key, (None,))[0] != stamp:
@@ -394,11 +396,17 @@ class BotData:
 
     def countries(self, window: str = "1y") -> Dict[str, Any]:
         """Page des pays du monde (lecture seule) : classement MSCI, indice,
-        devise, indicateurs de la Banque mondiale."""
+        devise, indicateurs de la Banque mondiale. Refaite seulement quand un
+        cours ou un carnet a changé."""
         got = self._from_savoir(pays.KEY, brvm.KEY)
         book = got[0] if got and isinstance(got[0], dict) else {}
-        return pays.countries_view(self._multi_close(pays.MARKETS), book, window,
-                                   regional=brvm.composite(got[1] if got else None))
+        regional = brvm.composite(got[1] if got else None)
+        for code in pays.MARKETS:
+            self._closes(code)
+        seen = ([self._kept[c][0] for c in pays.MARKETS], book.get("fetched_at"), book.get("error"), regional)
+        if self._countries.get(window, (None,))[0] != seen:
+            self._countries[window] = (seen, pays.countries_view(self._multi_close(pays.MARKETS), book, window, regional))
+        return self._countries[window][1]
 
     def brvm(self) -> Dict[str, Any]:
         """Page BRVM (lecture seule) : indices, activité, actions de la

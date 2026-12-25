@@ -1939,6 +1939,7 @@ export default {
   "Section fermée": "Section closed",
   "Votre poche :": "Your pocket:",
   "Votre poche s'ouvre à la prochaine lecture": "Your pocket opens at the next reading",
+  "Première lecture dans le quart d'heure": "First reading within a quarter of an hour",
   "{0} en hausse, {1} en baisse.": "{0} rising, {1} falling.",
   "Achats fermés tant que le bitcoin est sous sa moyenne de 150 jours.": "Purchases closed while bitcoin is below its 150-day average.",
   "La règle achète :": "The rule buys:",

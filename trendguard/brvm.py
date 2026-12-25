@@ -25,6 +25,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import pandas as pd
 
+from . import clotures
 from .commun import session_day as closed_session
 from .market_watch import refresh_book, session_due
 
@@ -160,12 +161,7 @@ def history(cache: str, code: str) -> pd.Series:
 
 def closes(path: str) -> pd.Series:
     """Les clôtures d'un fichier de séances ; vide s'il n'existe pas."""
-    if not os.path.exists(path):
-        return pd.Series(dtype=float)
-    df = pd.read_csv(path, parse_dates=["date"])
-    s = df.set_index("date")["close"].astype(float).sort_index()
-    s.index = pd.DatetimeIndex(s.index).tz_localize("UTC")
-    return s
+    return clotures.read(path).sort_index()
 
 
 def composite(book: Any) -> Optional[Dict[str, Any]]:

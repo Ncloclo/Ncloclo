@@ -36,12 +36,12 @@ import urllib.parse
 import zlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import numpy as np
 import pandas as pd
 
-from . import autonomy
+from . import autonomy, clotures
 from . import marches_elargis as me
 from . import trend_strategy as ts
 from .commun import as_number
@@ -249,15 +249,6 @@ def parse_chart(raw: bytes) -> pd.Series:
     return s
 
 
-def read_history(path: str) -> pd.Series:
-    """L'historique gardé d'un marché ; vide s'il n'y en a pas."""
-    if not os.path.exists(path):
-        return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
-    s = pd.read_csv(path, parse_dates=["date"]).set_index("date")["close"].astype(float)
-    s.index = pd.DatetimeIndex(s.index).tz_localize("UTC") if s.index.tz is None else s.index
-    return s
-
-
 def completed(kept: pd.Series, new: pd.Series) -> pd.Series:
     """L'historique relu, sans rien perdre de ce qui était déjà lu. Yahoo rend
     parfois vide une séance des derniers jours, ou une réponse d'une seule
@@ -296,7 +287,7 @@ def _read_market(cache: str, code: str, symbol: str, fetch: Fetch, start: str) -
     encore de clôture. Un historique complet n'est relu en entier qu'une fois
     par semaine : le reste du temps, ses derniers jours suffisent."""
     path, now = os.path.join(cache, f"{code}.csv"), datetime.now(timezone.utc)
-    kept = read_history(path)
+    kept = clotures.read(path)
 
     def url(since: int) -> str:
         return CHART.format(sym=urllib.parse.quote(symbol), p1=since, p2=int(time.time()))
@@ -349,7 +340,7 @@ def together(series: Dict[str, pd.Series]) -> pd.DataFrame:
 def load(cache: str, codes: Optional[List[str]] = None) -> pd.DataFrame:
     """Clôtures des actifs gardés dans `cache` (`together`)."""
     paths = {code: os.path.join(cache, f"{code}.csv") for code in codes or [c for c, *_ in UNIVERSE]}
-    return together({code: read_history(path) for code, path in paths.items() if os.path.exists(path)})
+    return together({code: clotures.read(path) for code, path in paths.items() if os.path.exists(path)})
 
 
 def sessions(close: pd.Series) -> pd.Series:
@@ -455,14 +446,15 @@ def read_mark(now: datetime) -> datetime:
 def due(book: Any, now: datetime) -> bool:
     """À relire : une fois par jour, après la clôture de New York (un cours lu
     en pleine séance n'est pas une clôture) ; six heures après une panne ;
-    trois heures après, les seuls marchés en retard (_late)."""
+    trois heures après, les seuls marchés en retard (_late) ; tout de suite, les
+    seuls marchés qu'une nouvelle version vient d'ajouter (_added)."""
     when = last_try(book)
     if when is None:
         return True
     hours = (now - when).total_seconds() / 3600
     if book.get("error"):
         return hours >= RETRY_HOURS
-    return when < read_mark(now) or (
+    return when < read_mark(now) or bool(_added(book, now)) or (
         bool(_late(book, now)) and int(book.get("late_tries") or 0) < LATE_TRIES and hours >= LATE_HOURS)
 
 
@@ -473,6 +465,22 @@ def _late(book: Any, now: datetime) -> List[str]:
     if when is None or book.get("error") or when < read_mark(now):
         return []
     return [c for c in book.get("late") or [] if c in SYMBOL]
+
+
+def _asked(book: Any) -> Set[str]:
+    """Les marchés déjà demandés à Yahoo ; un carnet d'avant ce suivi les dit par ses lignes."""
+    return {*(book.get("asked") or ()), *(r["code"] for r in book.get("rows") or []), *(book.get("unread") or ())}
+
+
+def _added(book: Any, now: datetime) -> List[str]:
+    """Les marchés ajoutés à la liste depuis la lecture du jour (nouvelle
+    version du bot) : lus seuls et sans attendre le soir, sinon leurs pages
+    resteraient vides une journée."""
+    when = last_try(book)
+    if when is None or book.get("error") or when < read_mark(now):
+        return []                                                       # la liste entière est à lire
+    known = _asked(book)
+    return [c for c in ALL_CODES + INDICATOR_CODES if c not in known] if known else []
 
 
 def portfolio(close: pd.DataFrame, start: str, capital: float, binance: bool = False) -> Dict[str, Any]:
@@ -507,17 +515,22 @@ def refresh(memory: Any, now: datetime, fetch: Fetch, cache: str, capital: float
     depuis son premier jour. Une panne est notée, jamais bloquante ; un
     marché illisible n'empêche pas les autres, et ceux dont la séance manquait
     encore sont relus seuls quelques heures plus tard."""
-    again = [] if force else _late(memory.get(KEY), now)
+    kept = memory.get(KEY)
+    added = [] if force else _added(kept, now)
+    again = added or ([] if force else _late(kept, now))
 
     def read(book: Dict[str, Any]) -> None:
         late: List[str] = []
-        errors = download(cache, fetch, codes=again or ALL_CODES + INDICATOR_CODES, pause=pause, late=late)
+        codes = again or ALL_CODES + INDICATOR_CODES
+        errors = download(cache, fetch, codes=codes, pause=pause, late=late)
+        left = {k: set(book.get(k) or ()) - set(codes) if again else set() for k in ("late", "unread")}    # pas relus
         close = load(cache, ALL_CODES)
         if close.empty:
             raise ValueError("aucun historique lisible")
         start = book.get("start") or now.date().isoformat()
-        book.update(fetched_at=book["tried_at"], error="", start=start, unread=sorted(errors),
-                    late=sorted({*late, *errors}), late_tries=int(book.get("late_tries") or 0) + 1 if again else 0,
+        book.update(fetched_at=book["tried_at"], error="", start=start, asked=sorted(_asked(book) | set(codes)),
+                    unread=sorted({*errors, *left["unread"]}), late=sorted({*late, *errors, *left["late"]}),
+                    late_tries=int(book.get("late_tries") or 0) + 1 if again and not added else 0,
                     rows=summary(close), portfolio=portfolio(close, start, float(capital)),
                     binance=portfolio(close, start, float(capital), binance=True),
                     macro=macro_view(load(cache, INDICATOR_CODES + ["dxy"])))
