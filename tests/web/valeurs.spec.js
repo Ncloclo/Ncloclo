@@ -219,10 +219,9 @@ test.describe("appareil au Kenya", () => {
     for (const tab of ["dash", "values", ...Object.values(TABS), "positions", "charts", "news"]) {
       await page.goto(`${BASE}/#${tab}`);
       await expect(page.locator(`#page-${tab}`)).toBeVisible();
+      await expect.poll(async () => (await words(page, "#page-" + tab)).length, { message: tab }).toBeGreaterThan(20);
       await page.waitForTimeout(900);                                                                // les chiffres, puis leur traduction
-      const found = await words(page, "#page-" + tab);
-      expect(found.length, tab).toBeGreaterThan(20);
-      expect(found.filter((x) => FRENCH.test(x)), tab).toEqual([]);
+      expect((await words(page, "#page-" + tab)).filter((x) => FRENCH.test(x)), tab).toEqual([]);
     }
     await page.goto(BASE + "/#values");
     await page.locator("#page-values .value-search").fill("gold");                                   // les noms aussi se cherchent en anglais

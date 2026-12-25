@@ -94,6 +94,7 @@ Internet, échoue (`tests/conftest.py`).
 | `pistes.py` | le bot teste les pistes : variantes déclarées par thème, rejouées sur ses données, verdict par thème |
 | `flux.py` | offre de stablecoins (DefiLlama), pour l'agent flux du comité (information seulement) |
 | `derives.py` | contrats à terme perpétuels de Binance (API publique, sans clé) : positionnement des spéculateurs, pour l'agent dérivés du comité (poids nul, information) |
+| `clotures.py` | les clôtures gardées, un fichier par valeur : une seule lecture pour tous les marchés |
 | `multi_actifs.py` | tous les marchés hors cryptos (Yahoo) : règle sur les séances réelles de chaque marché, suivi quotidien après la clôture de New York, portefeuille en argent fictif, indicateurs de marché (VIX, dollar, taux), indices et devises des pays, données des pages du panneau |
 | `acces.py` | où s'achète chaque marché des six sections (cryptos, devises, matières premières, indices, actions, obligations) : jeton de Binance, fonds coté, lot de change ou titre entier, frais et plus petit ordre (`docs/SECTIONS.md`) |
 | `capital_minimum.py` | la somme minimale d'un marché, d'une section et d'un choix : l'inverse exact de la taille calculée par le bot, une poche égale par section, stops du jour et jours agités |

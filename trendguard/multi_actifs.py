@@ -41,7 +41,7 @@ from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 import numpy as np
 import pandas as pd
 
-from . import autonomy
+from . import autonomy, clotures
 from . import marches_elargis as me
 from . import trend_strategy as ts
 from .commun import as_number
@@ -249,15 +249,6 @@ def parse_chart(raw: bytes) -> pd.Series:
     return s
 
 
-def read_history(path: str) -> pd.Series:
-    """L'historique gardé d'un marché ; vide s'il n'y en a pas."""
-    if not os.path.exists(path):
-        return pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
-    s = pd.read_csv(path, parse_dates=["date"]).set_index("date")["close"].astype(float)
-    s.index = pd.DatetimeIndex(s.index).tz_localize("UTC") if s.index.tz is None else s.index
-    return s
-
-
 def completed(kept: pd.Series, new: pd.Series) -> pd.Series:
     """L'historique relu, sans rien perdre de ce qui était déjà lu. Yahoo rend
     parfois vide une séance des derniers jours, ou une réponse d'une seule
@@ -296,7 +287,7 @@ def _read_market(cache: str, code: str, symbol: str, fetch: Fetch, start: str) -
     encore de clôture. Un historique complet n'est relu en entier qu'une fois
     par semaine : le reste du temps, ses derniers jours suffisent."""
     path, now = os.path.join(cache, f"{code}.csv"), datetime.now(timezone.utc)
-    kept = read_history(path)
+    kept = clotures.read(path)
 
     def url(since: int) -> str:
         return CHART.format(sym=urllib.parse.quote(symbol), p1=since, p2=int(time.time()))
@@ -349,7 +340,7 @@ def together(series: Dict[str, pd.Series]) -> pd.DataFrame:
 def load(cache: str, codes: Optional[List[str]] = None) -> pd.DataFrame:
     """Clôtures des actifs gardés dans `cache` (`together`)."""
     paths = {code: os.path.join(cache, f"{code}.csv") for code in codes or [c for c, *_ in UNIVERSE]}
-    return together({code: read_history(path) for code, path in paths.items() if os.path.exists(path)})
+    return together({code: clotures.read(path) for code, path in paths.items() if os.path.exists(path)})
 
 
 def sessions(close: pd.Series) -> pd.Series:
@@ -489,7 +480,7 @@ def _added(book: Any, now: datetime) -> List[str]:
     if when is None or book.get("error") or when < read_mark(now):
         return []                                                       # la liste entière est à lire
     known = _asked(book)
-    return [c for c in ALL_CODES + INDICATOR_CODES if c not in known]
+    return [c for c in ALL_CODES + INDICATOR_CODES if c not in known] if known else []
 
 
 def portfolio(close: pd.DataFrame, start: str, capital: float, binance: bool = False) -> Dict[str, Any]:
