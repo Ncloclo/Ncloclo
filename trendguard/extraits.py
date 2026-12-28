@@ -9,9 +9,8 @@ from __future__ import annotations
 import re
 from typing import List, NamedTuple, Tuple
 
-from trendguard.etude_lecture import split_sentences
-
-from .rachelle_pertinence import asks_what, defines, shared, speaks_of
+from .etude_lecture import split_sentences
+from .pertinence import asks_what, defines, shared, speaks_of
 
 TITLE = re.compile(r"\s*(?:#{1,6}\s+|={2,6}\s*)(.+?)[\s=]*")             # « ## Titre », « == Titre == », seul sur sa ligne
 INLINE = re.compile(r"={2,6}\s*([^=\n]{1,120}?)\s*={2,6}")               # le même, resté au milieu d'une ligne
@@ -61,6 +60,16 @@ def _read(text: str) -> List[Said]:
         for s in sentences(MARKS.sub("", INLINE.sub(r"\1 : ", line)).strip()):
             out.append(Said(title, s))
             title = ""
+    return out
+
+
+def sections(text: str) -> List[Said]:
+    """Chaque phrase d'un texte, avec le titre de la section où elle est."""
+    out: List[Said] = []
+    title = ""
+    for s in _read(text):
+        title = s.title or title
+        out.append(Said(title, s.text))
     return out
 
 

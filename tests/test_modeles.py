@@ -17,9 +17,9 @@ from test_assistant import ctx
 from test_market_watch import NOW, UNIVERSE, _answer, _fetch_bytes, _fetch_json_quiet, _run
 
 from panel import assistant as asst
-from panel import dialogue, orchestre, rachelle_sujets, verificateur
+from panel import dialogue, orchestre, rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
-from trendguard import analyste_ia, etude_contradicteur, etude_regles, modeles
+from trendguard import analyste_ia, etude_contradicteur, etude_regles, modeles, verificateur
 from trendguard import market_watch as mw
 from trendguard.contrats_base import ContractError
 

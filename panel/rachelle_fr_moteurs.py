@@ -20,9 +20,9 @@ from trendguard import (
     politique,
     porte_examen,
 )
-from trendguard.texte import fr, jour, jour_heure
+from trendguard.texte import fr, jour, jour_heure, norm
 
-from .rachelle_commun import held_back, nombre, norm, rule_settings
+from .rachelle_commun import held_back, nombre, rule_settings
 
 HELD_BACK = {"stopped": "Le bot est arrêté : il n'achète rien tant qu'il n'est pas relancé.",
              "bear": "Le marché est baissier (bitcoin sous sa moyenne {sma} jours) : la règle n'achète rien tant "

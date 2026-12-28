@@ -12,7 +12,7 @@ from trendguard import analyste, courtiers, paiements, profil, report_render
 from trendguard.commun import as_number
 from trendguard.devise import XOF_PER_EUR
 from trendguard.sauvegarde import KEEP
-from trendguard.texte import fr, fr_plain, jour, prix
+from trendguard.texte import fr, fr_plain, jour, norm, prix
 
 from .rachelle_commun import (
     NAME,
@@ -26,7 +26,6 @@ from .rachelle_commun import (
     followed_cryptos,
     hm,
     nombre,
-    norm,
     rule_settings,
     universe_size,
     wallet_line,

@@ -37,7 +37,6 @@ relie et révise ce qu'il lit. Rien ici ne touche à la règle de trading.
 
 from __future__ import annotations
 
-import json
 import math
 import os
 import re
@@ -49,7 +48,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from . import autonomy, cursus, documents, modeles, youtube
+from . import autonomy, bibliotheque, cursus, documents, modeles, wikipedia, youtube
 from . import market_watch as mw
 from .modele_local import gives_way, local_json, resting, unasked, up
 from .reglages import spending_limit
@@ -77,12 +76,7 @@ RELEVANT = 2                        # mots du sujet qu'une trouvaille du web doi
 FILTER_VERSION = 1                  # trouvailles déjà gardées repassées au filtre (une fois)
 READS_VERSION = 1                   # lectures comptées Ollama fermé, rendues (une fois)
 PAUSE = 1.0                         # secondes entre deux lectures d'un même site
-RETRY_PAUSE = 1.5                   # secondes avant de redemander à un site trop occupé (une seule fois)
 TIMEOUT = 30
-WIKI_FR = "https://fr.wikipedia.org/w/api.php?"
-WIKI_EN = "https://en.wikipedia.org/w/api.php?"
-ARXIV = "https://export.arxiv.org/api/query?"
-QFIN = "(" + " OR ".join(f"cat:q-fin.{c}" for c in ("CP", "EC", "GN", "MF", "PM", "PR", "RM", "ST", "TR")) + ")"
 SENTENCE = re.compile(r"(?<=[.!?…])\s+")
 Keep = Callable[[str, str], Any]    # (titre, texte) : cette trouvaille parle-t-elle du sujet ?
 
@@ -283,9 +277,9 @@ class Learner:
             return ""
         self.missed = []
         parts: List[str] = []
-        fr = self._article("fr", WIKI_FR, topic["fr"], day)
+        fr = self._article("fr", topic["fr"], day)
         english = topic["en"] or (fr[3] if fr else "")
-        en = self._article("en", WIKI_EN, english, day) if english else None
+        en = self._article("en", english, day) if english else None
         for lang, got in (("français", fr), ("anglais", en)):
             if got:
                 parts.append(f"## Wikipédia ({lang}) : {got[0]}\n\n{got[1]}\n\nSource : {got[2]}")
@@ -304,30 +298,28 @@ class Learner:
         self.lib.add_course(topic["fr"], text, (fr or en or ("", "", ""))[2], topic["theme"])
         return f"étudié « {topic['fr']} » ({topic['theme']}) : {len(parts)} source(s)"
 
-    def _article(self, lang: str, base: str, query: str,
-                 day: Dict[str, Any]) -> Optional[Tuple[str, str, str, str]]:
+    def _article(self, lang: str, query: str, day: Dict[str, Any]) -> Optional[Tuple[str, str, str, str]]:
         """L'article de Wikipédia le plus proche de `query`, en entier (jusqu'à
         ARTICLE_CHARS) : (titre, texte, adresse, titre anglais)."""
         try:
-            pages = wiki_pages(lambda url: self._read(url, day), base, query, 1)
+            pages = wikipedia.pages(lambda url: self._read(url, day), lang, query, 1)
         except Exception:                       # Wikipédia injoignable : les autres sources sont lues
             self.miss(f"Wikipédia ({lang}) sans réponse")
             return None
         if not pages:
             return None
         title, english = pages[0]["title"], pages[0]["english"]
-        return title, pages[0]["extract"][:cursus.ARTICLE_CHARS], wiki_url(lang, title), english[0] if english else ""
+        return title, pages[0]["extract"][:cursus.ARTICLE_CHARS], wikipedia.url(lang, title), english[0] if english else ""
 
     def _qfin(self, query: str, day: Dict[str, Any]) -> List[Dict[str, str]]:
         """Trois résumés d'arXiv en finance quantitative (catégorie q-fin)."""
-        from .bibliotheque import parse
         words_ = [w for w in re.findall(r"[A-Za-z]{3,}", query)][:3]
         if not words_:
             return []
         try:
-            return list(parse(self._read(ARXIV + urllib.parse.urlencode(
-                {"search_query": QFIN + " AND " + " AND ".join(f"all:{w}" for w in words_),
-                 "max_results": 3}), day)))
+            return bibliotheque.parse(self._read(bibliotheque.API + urllib.parse.urlencode(
+                {"search_query": bibliotheque.QFIN + " AND " + " AND ".join(f"all:{w}" for w in words_),
+                 "max_results": 3}), day))
         except Exception:                       # arXiv injoignable : le cours garde Wikipédia
             self.miss("arXiv sans réponse")
             return []
@@ -355,14 +347,14 @@ class Learner:
         self.prune(st, e["id"])                   # l'ancienne recherche repasse au filtre
         day, found = self.day(st), 0
         tries = notions + [" ".join(terms[:3]), " ".join(terms[:2])]
-        n, english = self.wikipedia("fr", WIKI_FR, tries, e["id"], day, keep)
+        n, english = self.wikipedia("fr", tries, e["id"], day, keep)
         found += n
         if english:                               # pages anglaises des pages françaises gardées
             en_query = english[0]
-            found += self.wikipedia("en", WIKI_EN, [en_query], e["id"], day)[0]
+            found += self.wikipedia("en", [en_query], e["id"], day)[0]
         else:
             en_query = " ".join(terms[:3])
-            found += self.wikipedia("en", WIKI_EN, [en_query, " ".join(terms[:2])], e["id"], day, keep)[0]
+            found += self.wikipedia("en", [en_query, " ".join(terms[:2])], e["id"], day, keep)[0]
         # en anglais : le titre anglais compte comme mot du sujet
         found += self.arxiv(en_query, e["id"], day, about(kw + (documents.words(en_query) if english else [])))
         if self.videos.key():
@@ -381,7 +373,7 @@ class Learner:
             time.sleep(self.pause)
         return self.fetch(url)
 
-    def wikipedia(self, lang: str, base: str, tries: List[str], source: str, day: Dict[str, Any],
+    def wikipedia(self, lang: str, tries: List[str], source: str, day: Dict[str, Any],
                   keep: Optional[Keep] = None) -> Tuple[int, List[str]]:
         """Les deux meilleures pages de la première requête (de la plus
         précise à la plus large) dont une page parle du sujet (`keep` ;
@@ -392,13 +384,13 @@ class Learner:
                 self.miss(DAY_IS_FULL)
                 break
             try:
-                pages = wiki_pages(lambda url: self._read(url, day), base, query, 2, 4000)
+                pages = wikipedia.pages(lambda url: self._read(url, day), lang, query, 2, 4000)
             except Exception:                     # Wikipédia injoignable ou réponse illisible : rien gardé
                 self.miss(f"Wikipédia ({lang}) sans réponse")
                 return 0, []
             good = [p for p in pages if keep is None or keep(p["title"], p["extract"])]
             for p in good:
-                url = wiki_url(lang, p["title"])
+                url = wikipedia.url(lang, p["title"])
                 self.lib.add_derived("web", f"Wikipédia ({lang}) : {p['title']}",
                                      f"{p['title']}\n\n{p['extract']}\n\nSource : {url}", source, url)
             if good:
@@ -409,12 +401,11 @@ class Learner:
     def arxiv(self, query: str, source: str, day: Dict[str, Any], keep: Optional[Keep] = None) -> int:
         """Trois résumés d'arXiv sur `query`, au plus ; ceux que garde `keep`
         entrent dans la bibliothèque. Rend leur nombre."""
-        from .bibliotheque import parse
         if day["web"] >= WEB_CALLS_DAY:
             self.miss(DAY_IS_FULL)
             return 0
         try:
-            papers = parse(self._read(ARXIV + urllib.parse.urlencode(
+            papers = bibliotheque.parse(self._read(bibliotheque.API + urllib.parse.urlencode(
                 {"search_query": "all:" + " AND all:".join(query.split()[:3]), "max_results": 3}), day))
         except Exception:                       # arXiv injoignable : les autres sources suffisent
             self.miss("arXiv sans réponse")
@@ -727,56 +718,6 @@ def relevant(text: str, kw: List[str], need: int = RELEVANT) -> bool:
 def about(kw: List[str]) -> Keep:
     """Le tri d'une recherche par mots : garder ce qui en parle (`relevant`)."""
     return lambda title, text: relevant(f"{title} {text}", kw)
-
-
-class NoAnswer(RuntimeError):
-    """Un site répond par une erreur (« recherche trop occupée ») : ce n'est
-    pas « aucune page trouvée »."""
-
-
-def _wiki(read: Callable[[str], Any], url: str, again: bool = True) -> Dict[str, Any]:
-    """Une réponse de Wikipédia. Trop occupée (une erreur écrite dans une
-    réponse normale) ou trop sollicitée : redemandée une fois, un instant
-    après ; ensuite, c'est une panne."""
-    try:
-        got = json.loads(read(url))
-        if got.get("error"):
-            raise NoAnswer("Wikipédia : " + str(got["error"].get("info") or got["error"].get("code"))[:200])
-        return got
-    except (NoAnswer, mw.HttpError) as x:
-        if not again or getattr(x, "status", 429) not in (429, 503):
-            raise
-    time.sleep(RETRY_PAUSE)
-    return _wiki(read, url, again=False)
-
-
-def wiki_pages(read: Callable[[str], Any], base: str, query: str, limit: int,
-               intro: Optional[int] = None) -> List[Dict[str, Any]]:
-    """Les premières pages de Wikipédia pour une recherche, dans son ordre, en
-    deux lectures : titre, texte (l'introduction, coupée à `intro` caractères ;
-    l'article entier sans `intro`, une seule page alors) et titres anglais. Une
-    page d'homonymie (« ETF peut désigner… ») ne définit rien : écartée."""
-    hits = _wiki(read, base + urllib.parse.urlencode(
-        {"action": "query", "list": "search", "srsearch": query, "srlimit": limit, "format": "json"}))
-    ids = [str(h["pageid"]) for h in hits.get("query", {}).get("search", []) if "pageid" in h]
-    if not ids:
-        return []
-    short = {"exintro": 1, "exchars": intro} if intro else {}
-    got = _wiki(read, base + urllib.parse.urlencode(
-        {"action": "query", "prop": "extracts|langlinks|pageprops", "ppprop": "disambiguation", "explaintext": 1,
-         **short, "lllang": "en", "pageids": "|".join(ids), "format": "json"}))
-    pages = got.get("query", {}).get("pages") or {}
-    out = []
-    for p in (pages.get(i) or {} for i in ids):
-        title, text = str(p.get("title") or ""), str(p.get("extract") or "").strip()
-        if title and text and "disambiguation" not in (p.get("pageprops") or {}):
-            links = [str(x.get("*") or x.get("title") or "") for x in p.get("langlinks") or [] if x.get("lang") == "en"]
-            out.append({"title": title, "extract": text, "english": [t for t in links if t]})
-    return out
-
-
-def wiki_url(lang: str, title: str) -> str:
-    return f"https://{lang}.wikipedia.org/wiki/" + urllib.parse.quote(title.replace(" ", "_"))
 
 
 def surface(text: str, kw: List[str]) -> List[str]:

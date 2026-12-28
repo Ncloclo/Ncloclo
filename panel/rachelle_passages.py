@@ -6,9 +6,9 @@ from __future__ import annotations
 
 from typing import Any, Dict, List
 
-from .rachelle_extraits import definition, extract
-from .rachelle_garde import redact
-from .rachelle_pertinence import asks_what, closeness
+from trendguard.extraits import definition, extract
+from trendguard.garde_fou import redact
+from trendguard.pertinence import asks_what, closeness
 
 DOC_ALONE = 0.34        # part (pondérée) des mots de la question qu'un passage doit reprendre, au moins
 

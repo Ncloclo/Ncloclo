@@ -1,11 +1,11 @@
-"""Les extraits que Rachelle cite (panel/rachelle_extraits.py) : ils commencent
+"""Les extraits que Rachelle cite (trendguard/extraits.py) : ils commencent
 par ce qui répond, sans marques de mise en page, et sa réponse ne dit rien
 deux fois. Textes tirés de cours réels (Wikipédia, CC BY-SA 4.0)."""
 
 import pytest
 
-from panel import rachelle_extraits as rx
 from panel import rachelle_passages as passages
+from trendguard import extraits as rx
 
 ASK = "C'est quoi un ETF ?"
 FNB = ("Un fonds négocié en bourse (FNB), appelé en anglais : exchange-traded fund (ETF), est un fonds de placement qui "

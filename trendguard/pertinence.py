@@ -1,6 +1,6 @@
 """Le sujet d'une question, et ce qui en parle vraiment : une seule règle pour
-tout ce que Rachelle cite (passages de la bibliothèque, pages du web, vidéos,
-actualités). Sans elle, « Pourquoi le bot attend ? » citait l'album « Satan
+tout ce que Rachelle cite et tout ce que le bot étudie (passages de la
+bibliothèque, pages du web, vidéos, actualités). Sans elle, « Pourquoi le bot attend ? » citait l'album « Satan
 attend », et « C'est quoi un ETF ? » la compagnie aérienne ETF Airways.
 """
 
@@ -10,9 +10,8 @@ import re
 import unicodedata
 from typing import List, Optional, Set, Tuple
 
-from trendguard import documents
-
-from .rachelle_commun import plain
+from . import documents
+from .texte import plain
 
 # Mots trop généraux pour qu'une question dise quelque chose (« bot », « faire »…).
 GENERIC = frozenset(documents.words(

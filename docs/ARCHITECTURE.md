@@ -157,6 +157,10 @@ Internet, échoue (`tests/conftest.py`).
 | `commun.py` | petites fonctions communes, sans état (nombre ou rien, JSON strict, moments d'une série, séance du jour, donnée récente) : une seule écriture de chacune |
 | `markdown.py` | rapports en Markdown : mise en forme du dépôt, fins de ligne LF, affichage |
 | `texte.py` | nombres écrits à la française (`fr`, `fr_plain` ; jamais de « −0 »), dates (`jour` : « 24/11/2026 ») et décimales d'un prix (`decimales_prix` : PEPE garde ses chiffres utiles) pour le bot, le panneau, les rapports et les études ; `panel/static/js/core.js` applique les mêmes règles côté panneau |
+| `pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
+| `extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
+| `garde_fou.py` | son garde-fou, passé avant toute réponse : secret collé masqué, demande dangereuse refusée |
+| `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
 | `journal.py` | journaux muets des simulations et des vérifications (`silent_logger`) |
 | `alerts.py` | alertes Telegram, e-mail et WhatsApp ; un canal dont le mot de passe est refusé trois fois n'essaie plus qu'une fois par jour |
 | `market_watch.py` | veille : annonces officielles de Binance, actualités, avis des IA ; lecture du web (`http_get`) et pannes dites en français (`friendly_error`, `site_error`) |
@@ -229,19 +233,15 @@ Internet, échoue (`tests/conftest.py`).
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
 | `interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
 | `assistant.py` | Rachelle : la conversation (garde-fou, réponse immédiate, IA consultées par le socle, `AIHelper.consult`) |
-| `rachelle_garde.py` | son garde-fou, passé avant toute réponse : secret collé masqué, demande dangereuse refusée |
 | `rachelle_sujets.py` | de quoi parle une question, et la réponse intégrée qui en découle, dans la langue demandée |
 | `rachelle_fr.py`, `rachelle_fr_moteurs.py` | ses réponses en français, sujet par sujet ; celles sur les moteurs du bot et leurs examens |
 | `rachelle_en.py` | ses réponses en anglais, pour toute langue autre que le français |
 | `rachelle_commun.py` | ce que ses langues partagent : mots ramenés à leur forme simple, cryptos citées, durées, pays de l'appareil |
-| `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
-| `rachelle_extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
 | `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
 | `news.py` | actualités (18 flux, au moins un par section) et cours des marchés du panneau |
 | `presse.py` | de quelles valeurs parle chaque article, et lesquels sont « à vous » |
 | `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
 | `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, bibliothèque, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
-| `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
 | `dialogue.py` | conversation continue avec le modèle local : ce qu'il lit de chaque message, ses phrases vérifiées avant d'être montrées, l'arrêt, l'oubli |
 | `dialogue_calculs.py` | les calculs d'un message, faits par le code pour le modèle local |
 | `videos.py` | page Vidéos : recherche ou lien collé, moments, état ; la clé n'y est jamais envoyée ; la même page en démonstration |

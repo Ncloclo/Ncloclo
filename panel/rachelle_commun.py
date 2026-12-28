@@ -12,7 +12,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from trendguard import acces, profil, sections_texte, valeurs, valeurs_noms
 from trendguard import market_watch as mw
 from trendguard.devise import XOF_PER_EUR
-from trendguard.texte import fr
+from trendguard.texte import fr, plain
 
 NAME = "Rachelle"
 
@@ -68,19 +68,6 @@ def country_of(ctx: Dict[str, Any], device_country: str) -> str:
     if iso in profil.names():
         return iso
     return str(((ctx.get("bourses") or {}).get("profile") or {}).get("country") or profil.DEFAULT_COUNTRY)
-
-
-def norm(text: str) -> str:
-    """Minuscules, sans accents, ponctuation → espaces."""
-    t = unicodedata.normalize("NFKD", text or "")
-    t = "".join(c for c in t if not unicodedata.combining(c)).lower()
-    return re.sub(r"[^a-z0-9.$@]+", " ", t).strip()
-
-
-def plain(text: str) -> str:
-    """Comme `norm`, sans les points de fin de phrase (« un stop. » → « un
-    stop ») ; un nombre décimal garde le sien (« 0.5 »)."""
-    return re.sub(r"\s+", " ", re.sub(r"(?<!\d)\.|\.(?!\d)", " ", norm(text))).strip()
 
 
 # Un symbole qui est aussi un mot courant (« sol », « near », « one », « etc »…)

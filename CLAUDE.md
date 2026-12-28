@@ -284,12 +284,12 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
   crypto, vos documents.
 - Refusé : que le bot réorganise seul son code (pas d'auto-modification) ;
   il propose dans le Conseiller, l'utilisateur valide.
-- Ce qu'elle cite (23/12/2026) : une seule règle, `panel/rachelle_pertinence.py`
+- Ce qu'elle cite (23/12/2026) : une seule règle, `trendguard/pertinence.py`
   (`subject`, `to_search`, `closeness`), pour documents, actualités, web, vidéos
   et Conseiller. « Pourquoi le bot attend ? » citait le dessin animé « Satan
-  attend ». Toucher à cette règle : faire passer `tests/test_rachelle_pertinence.py`,
+  attend ». Toucher à cette règle : faire passer `tests/test_pertinence.py`,
   fait des vraies pages qui l'avaient trompée.
-- Comment elle le cite (23/12/2026) : `panel/rachelle_extraits.py`, sans marques
+- Comment elle le cite (23/12/2026) : `trendguard/extraits.py`, sans marques
   de mise en page, en commençant par la phrase qui répond ; « C'est quoi… ? » :
   ce qui définit d'abord ; sinon l'actualité d'abord. Les adresses des sources
   passent le garde-fou (`redact(texte, adresses)`) : presque toutes celles des

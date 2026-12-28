@@ -13,7 +13,7 @@ from typing import Any, Callable, Dict, List, Tuple
 from trendguard import analyste, paiements, report_render
 from trendguard.devise import XOF_PER_EUR
 from trendguard.sauvegarde import KEEP
-from trendguard.texte import decimales_prix, jour
+from trendguard.texte import decimales_prix, jour, norm
 from trendguard.texte import en as english
 from trendguard.valeurs_noms import ENGLISH
 
@@ -29,7 +29,6 @@ from .rachelle_commun import (
     followed_cryptos,
     held_back,
     hm,
-    norm,
     rule_settings,
     universe_size,
     wallet_line,

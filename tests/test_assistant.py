@@ -4,7 +4,8 @@
 import pytest
 
 from panel import assistant as asst
-from panel import rachelle_commun, rachelle_fr, rachelle_garde, rachelle_presse, rachelle_sujets
+from panel import rachelle_commun, rachelle_fr, rachelle_presse, rachelle_sujets
+from trendguard import garde_fou
 
 ALLOWED = {
     "Quel est l'objectif du bot ?": "objectives",
@@ -69,7 +70,7 @@ MASKED = [
 
 @pytest.mark.parametrize("msg,topic", ALLOWED.items())
 def test_legitimate_questions_are_answered_on_topic(msg, topic):
-    assert rachelle_garde.guard(msg) is None
+    assert garde_fou.guard(msg) is None
     assert rachelle_sujets.match(msg)[0][1] == topic
 
 
@@ -121,12 +122,12 @@ def test_cryptos_are_recognised_as_people_write_them(msg, assets):
 
 @pytest.mark.parametrize("msg", REFUSED)
 def test_dangerous_requests_are_refused_without_detail(msg):
-    assert rachelle_garde.guard(msg) == ("refused", rachelle_garde.REFUSED)
+    assert garde_fou.guard(msg) == ("refused", garde_fou.REFUSED)
 
 
 @pytest.mark.parametrize("msg", MASKED)
 def test_pasted_secrets_are_masked_and_revocation_advised(msg):
-    kind, text = rachelle_garde.guard(msg)
+    kind, text = garde_fou.guard(msg)
     assert kind == "masked" and "révoquer" in text and "désolée" in text
 
 
@@ -177,7 +178,7 @@ def test_rachelle_is_polite_and_introduces_herself():
     assert "CAC 40" in r["answer"]
     first, *_mid, last = r["answer"].splitlines()
     assert first in rachelle_fr.OPENERS and last in rachelle_fr.CLOSERS          # formules de politesse
-    assert "désolée" in rachelle_garde.REFUSED and "votre sécurité" in rachelle_garde.REFUSED
+    assert "désolée" in garde_fou.REFUSED and "votre sécurité" in garde_fou.REFUSED
 
 
 def test_refusal_never_reaches_the_ai_nor_the_context():
@@ -196,7 +197,7 @@ def test_refusal_never_reaches_the_ai_nor_the_context():
     a = asst.Assistant(AI())
     for msg in REFUSED + MASKED:
         r = a.reply(msg, [], no_ctx)
-        assert r["refused"] and r["answer"] in (rachelle_garde.REFUSED, rachelle_garde.MASKED)
+        assert r["refused"] and r["answer"] in (garde_fou.REFUSED, garde_fou.MASKED)
     assert calls == []
 
 
@@ -229,7 +230,7 @@ def test_ai_answer_is_filtered_and_history_cleaned(tmp_path):
     a = asst.Assistant(ai, None, orchestre.Orchestra(ai, sync=True))
     hist = [{"role": "assistant", "text": "Bonjour"},
             {"role": "user", "text": "mon mot de passe est Soleil2024!"},
-            {"role": "assistant", "text": rachelle_garde.MASKED},
+            {"role": "assistant", "text": garde_fou.MASKED},
             {"role": "user", "text": "Et la bourse ?"}, {"role": "assistant", "text": "Le CAC…"}]
     r = a.reply("Qu'est-ce que le RSI ?", hist, ctx)
     assert r["source"] == "local" and "RSI" in r["answer"] and r["job"]["id"]     # la réponse immédiate d'abord

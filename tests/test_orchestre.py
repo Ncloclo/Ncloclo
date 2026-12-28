@@ -17,12 +17,12 @@ import pytest
 
 import trendguard_bot as tg
 from panel import assistant as asst
-from panel import interface, rachelle_garde, rachelle_sujets
+from panel import interface, rachelle_sujets
 from panel import orchestre as orc
 from panel import server as ps
-from panel import verificateur as ver
 from trendguard import assimilation as asm
-from trendguard import modele_local, modeles, youtube
+from trendguard import garde_fou, modele_local, modeles, youtube
+from trendguard import verificateur as ver
 
 KEY = "k" * 20
 LOCAL_URL = "http://127.0.0.1:11434/v1/chat/completions"
@@ -185,7 +185,7 @@ def test_agents_consult_local_and_online_ais_verify_and_merge(tmp_path):
     ai = asst.AIHelper(ENV, post=_post(answers, seen), ledger_path=path)
     orch = orc.Orchestra(ai, env=ENV, fetch=_fetch, sync=True)
     history = [{"role": "user", "text": "mon mot de passe est Soleil2024!"},
-               {"role": "assistant", "text": rachelle_garde.MASKED},
+               {"role": "assistant", "text": garde_fou.MASKED},
                {"role": "user", "text": "Et la bourse ?"}, {"role": "assistant", "text": "Le CAC 40 recule."}]
     snap = _run(orch, "Qu'est-ce que le RSI ?", history)
     st = _steps(snap)
@@ -422,7 +422,7 @@ def test_a_news_item_keeps_its_link_and_does_not_send_online_ais_away(tmp_path):
 
 def test_a_key_is_masked_and_the_address_of_a_source_is_not():
     key = "aB3xY" * 8
-    said = rachelle_garde.redact(f"Voir {NEWS} ; clé {key} ; https://exemple.com/{key}", [NEWS, ""])
+    said = garde_fou.redact(f"Voir {NEWS} ; clé {key} ; https://exemple.com/{key}", [NEWS, ""])
     assert NEWS in said and key not in said.replace(NEWS, "") and said.count("•••") == 2
 
 

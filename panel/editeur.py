@@ -52,7 +52,7 @@ PROTECTED = (
     "trendguard/garde.py", "trendguard/evolution.py", "trendguard/audit.py",
     "trendguard/donnees.py", "trendguard/maintenance.py", "trendguard/realisme.py", "trendguard_bot.py",
     "panel/editeur.py", "panel/atelier.py", "panel/server.py", "panel/security.py",
-    "panel/interface.py", "panel/rachelle_garde.py",
+    "panel/interface.py", "trendguard/garde_fou.py",
 )
 PROTECTED_WHY = ("lecture seule : ce fichier garde l'argent réel ou protège cet éditeur "
                  "(à modifier hors du panneau, avec une étude et une revue)")

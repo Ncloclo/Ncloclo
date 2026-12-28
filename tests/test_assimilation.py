@@ -19,7 +19,7 @@ from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
 from trendguard import documents as doc
 from trendguard import market_watch as mw
-from trendguard import modele_local, modeles, youtube
+from trendguard import modele_local, modeles, wikipedia, youtube
 
 SECRET = "Le coffre de la tontine est chez Awa, rue des Jardins."
 COURSE = ("La gestion du risque limite chaque perte. Le stop suit la volatilité du marché et protège le "
@@ -149,7 +149,7 @@ def test_research_keeps_only_what_speaks_of_the_topic_and_prunes_the_rest(tmp_pa
 
 
 def test_wikipedia_pages_come_in_order_and_a_busy_site_is_not_an_empty_one(monkeypatch):
-    monkeypatch.setattr(asm, "RETRY_PAUSE", 0)
+    monkeypatch.setattr(wikipedia, "RETRY_PAUSE", 0)
     busy = json.dumps({"error": {"code": "cirrussearch-too-busy-error", "info": "Search is currently too busy."}})
     hits = json.dumps({"query": {"search": [{"pageid": 3}, {"pageid": 1}, {"pageid": 2}]}})
     pages = json.dumps({"query": {"pages": {
@@ -166,13 +166,13 @@ def test_wikipedia_pages_come_in_order_and_a_busy_site_is_not_an_empty_one(monke
             if isinstance(got, Exception):
                 raise got
             return got
-        return asm.wiki_pages(one, asm.WIKI_FR, "ETF", 3), left
+        return wikipedia.pages(one, "fr", "ETF", 3), left
     found, left = read(hits, pages)
     assert [p["title"] for p in found] == ["Euronext", "Fonds négocié en bourse"] and not left     # sans l'homonymie
     assert found[1]["english"] == ["Exchange-traded fund"]
     for refusal in (busy, mw.HttpError(429, "trop de demandes")):                # un refus passager : redemandé une fois
         assert len(read(refusal, hits, pages)[0]) == 2
-    with pytest.raises(asm.NoAnswer, match="too busy"):                          # deux de suite : une panne, dite
+    with pytest.raises(wikipedia.NoAnswer, match="too busy"):                          # deux de suite : une panne, dite
         read(busy, busy)
     with pytest.raises(mw.HttpError):                                            # une autre erreur n'est pas redemandée
         read(mw.HttpError(500, "panne"), hits, pages)

@@ -98,7 +98,7 @@ def test_a_deep_answer_uses_memory_web_and_other_ais_but_sends_only_the_question
 
 
 def test_the_adviser_quotes_only_what_answers(tmp_path):
-    """La même règle que Rachelle (panel/rachelle_pertinence.py)."""
+    """La même règle que Rachelle (trendguard/pertinence.py)."""
     adv = _advisor(tmp_path)
     adv.lib.add_text("Satan attend", "Satan attend est un dessin animé. Le bot attend un bus dans un film.")
     r = adv.answer("Pourquoi le bot attend ?", {})

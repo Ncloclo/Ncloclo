@@ -30,13 +30,13 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 
 from trendguard import modele_local, modeles, ollama, systeme
+from trendguard.garde_fou import redact
+from trendguard.texte import plain
+from trendguard.verificateur import NEGATION, SENTENCE, links, numbers, reproach, sift
 
 from .dialogue_calculs import calculs
 from .orchestre import DEEP, STRONG, recent, shortened, system_for, why_not, written
-from .rachelle_commun import plain
-from .rachelle_garde import redact
 from .rachelle_sujets import SOCIAL, speaks, topic_text
-from .verificateur import NEGATION, SENTENCE, links, numbers, reproach, sift
 
 OUT = 220                            # jetons d'une réponse, au plus : cinq phrases courtes (1 à 2 minutes sur ce PC)
 FACTS = 700                          # caractères de la réponse écrite donnés au modèle

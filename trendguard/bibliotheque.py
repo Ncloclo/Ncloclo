@@ -53,7 +53,9 @@ ARXIV_ID = re.compile(r"^(\d{4}\.\d{4,5}|[a-z-]+(\.[A-Z]{2})?/\d{7})(v\d+)?$")
 QUERY = ("(cat:q-fin.TR OR cat:q-fin.PM OR cat:q-fin.RM OR cat:q-fin.ST OR cat:q-fin.CP) AND "
          "(abs:crypto OR abs:bitcoin OR abs:momentum OR abs:trend OR abs:volatility OR abs:drawdown "
          "OR abs:regime OR abs:backtest)")
-FEED = "https://export.arxiv.org/api/query?" + urllib.parse.urlencode(
+API = "https://export.arxiv.org/api/query?"
+QFIN = "(" + " OR ".join(f"cat:q-fin.{c}" for c in ("CP", "EC", "GN", "MF", "PM", "PR", "RM", "ST", "TR")) + ")"
+FEED = API + urllib.parse.urlencode(
     {"search_query": QUERY, "sortBy": "submittedDate", "sortOrder": "descending", "max_results": 60})
 
 # Thème : (libellé, partie du bot, question à vérifier, mots-clés).
@@ -110,6 +112,18 @@ def parse(raw: bytes) -> List[Dict[str, Any]]:
                     "published": _text(e.find(f"{ATOM}published"))[:10],
                     "categories": [c.get("term", "") for c in e.findall(f"{ATOM}category")]})
     return out
+
+
+def about(read: Callable[[str], bytes], name: str, n: int = 3) -> List[Dict[str, Any]]:
+    """Les travaux de finance et d'économie d'arXiv qui nomment un sujet (son
+    nom anglais exact, dans leur titre ou leur résumé), les plus proches
+    d'abord."""
+    words = " ".join(re.findall(r"[A-Za-z0-9]+", re.sub(r"\(.*?\)", " ", name)))
+    if len(words) < 3:
+        return []
+    return parse(read(API + urllib.parse.urlencode(
+        {"search_query": f'({QFIN} OR cat:econ.GN OR cat:econ.EM) AND (ti:"{words}" OR abs:"{words}")',
+         "sortBy": "relevance", "max_results": n})))
 
 
 def base_id(ident: str) -> str:

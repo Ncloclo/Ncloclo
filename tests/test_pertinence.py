@@ -1,11 +1,11 @@
-"""Le sujet d'une question et ce qui en parle (panel/rachelle_pertinence.py) : la
+"""Le sujet d'une question et ce qui en parle (trendguard/pertinence.py) : la
 règle de tout ce que Rachelle cite, essayée sur les pages de Wikipédia qui
 l'avaient trompée (débuts de pages, CC BY-SA 4.0)."""
 
 import pytest
 
 from panel import rachelle_passages as passages
-from panel import rachelle_pertinence as rp
+from trendguard import pertinence as rp
 
 PAGES = {
     "Satan attend": "Satan attend (Satan's Waitin') est un dessin animé de la série Looney Tunes réalisé par Friz "

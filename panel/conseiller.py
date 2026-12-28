@@ -41,12 +41,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from trendguard import assimilation as asm
 from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
 from trendguard import market_watch as mw
+from trendguard.extraits import excerpt, extract
+from trendguard.garde_fou import guard, redact
+from trendguard.pertinence import closeness, to_search
 from trendguard.texte import fr
 
-from .rachelle_extraits import excerpt, extract
-from .rachelle_garde import guard, redact
 from .rachelle_passages import PUBLIC_KINDS, best_passages
-from .rachelle_pertinence import closeness, to_search
 from .rachelle_sujets import local_answer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -196,9 +196,9 @@ class Advisor:
             self.learner.missed = []
             if terms:
                 tries = [" ".join(terms[:3]), " ".join(terms[:2]), terms[0]]
-                _n, english = self.learner.wikipedia("fr", asm.WIKI_FR, tries, src, day, keep)
+                _n, english = self.learner.wikipedia("fr", tries, src, day, keep)
                 en_query = english[0] if english else " ".join(terms[:3])      # le titre anglais de la page gardée
-                self.learner.wikipedia("en", asm.WIKI_EN, [en_query], src, day, None if english else keep)
+                self.learner.wikipedia("en", [en_query], src, day, None if english else keep)
                 self.learner.arxiv(en_query, src, day, asm.about(documents.words(en_query)))
             web = [e for e in self.lib.entries() if e.get("source") == src and e.get("kind") == "web"]
             why = " ; ".join(self.learner.missed) if not web else ""

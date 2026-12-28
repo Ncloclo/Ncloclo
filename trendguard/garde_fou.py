@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Optional, Sequence, Tuple
 
-from .rachelle_commun import norm
+from .texte import norm
 
 REFUSED = ("🔒 Je suis désolée, je ne peux pas répondre à cette demande : elle touche à "
            "votre sécurité.")

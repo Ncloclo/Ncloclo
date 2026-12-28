@@ -32,6 +32,7 @@ message manipulateur publié sur un forum n'a aucun effet sur le trading.
 from __future__ import annotations
 
 import argparse
+import collections
 import concurrent.futures as cf
 import gzip
 import io
@@ -41,6 +42,7 @@ import re
 import sqlite3
 import statistics
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -50,7 +52,7 @@ import zlib
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Callable, Deque, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 import v29
 
@@ -67,6 +69,9 @@ NEWS_HOURS = 36           # fraîcheur des actualités retenues
 MAX_ITEMS = 60            # actualités transmises aux IA
 MEMORY_DAYS = 7
 MAX_BYTES = 50_000_000    # une page de données plus longue est refusée
+# Sites qui demandent une allure : tant de lectures au plus, en tant de secondes. Wikimedia en accorde 10 par minute à
+# qui ne donne pas d'adresse de contact (règle de 2026) ; arXiv, une toutes les trois secondes.
+PACES: Tuple[Tuple[str, int, float], ...] = (("wikipedia.org", 9, 60.0), ("arxiv.org", 1, 3.0))
 CATEGORIES = ("delisting", "hack", "regulation", "depeg", "macro", "listing",
               "partnership", "other")
 
@@ -95,6 +100,30 @@ class HttpError(RuntimeError):
         self.status = status
 
 
+_TURNS: Dict[str, Deque[float]] = collections.defaultdict(collections.deque)      # par site : ses dernières lectures
+_PACING = threading.Lock()
+
+
+def wait_turn(url: str) -> float:
+    """Attend, si le site demande une allure (PACES), le tour de cette
+    lecture : tout le bot partage le même compte, dans l'ordre des demandes.
+    Rend les secondes attendues."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    pace = next((p for p in PACES if host == p[0] or host.endswith("." + p[0])), None)
+    if pace is None:
+        return 0.0
+    site, most, window = pace
+    with _PACING:
+        turns, now = _TURNS[site], time.monotonic()
+        while turns and now - turns[0] >= window:
+            turns.popleft()
+        turn = now if len(turns) < most else max(now, turns[-most] + window)
+        turns.append(turn)
+    if turn > now:
+        time.sleep(turn - now)
+    return turn - now
+
+
 def _body(r: Any, limit: int) -> bytes:
     """Corps d'une réponse, décompressé, `limit` octets au plus."""
     data = r.read(limit)
@@ -116,7 +145,8 @@ def http_get(url: str, timeout: float = 30.0, headers: Optional[Dict[str, str]] 
     """Une page publique. Compressée quand le site le permet : plusieurs fois
     moins de données, utile sur le partage de connexion d'un téléphone. Bornée
     (MAX_BYTES) : une réponse sans fin est refusée au lieu de remplir la
-    mémoire du PC."""
+    mémoire du PC. Un site qui demande une allure l'obtient (`wait_turn`)."""
+    wait_turn(url)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
