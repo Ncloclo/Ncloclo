@@ -12,6 +12,7 @@ export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.js",
   timeout: 30_000,
+  expect: { timeout: 10_000 },                    // un PC chargé dessine une page en plus de cinq secondes
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   reporter: process.env.CI ? [["github"], ["list"]] : "list",

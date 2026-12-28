@@ -288,6 +288,6 @@ def view(book: Any, live: Optional[Mapping[str, Tuple[float, Optional[float]]]] 
             price, change = live[r["code"]]
             row.update(close=price, d1=change if change is not None else r["d1"], live=True)
         rows.append(row)
-    return {"day": book.get("day"), "error": book.get("error") or "", "rows": rows, "sections": overview(table),
+    return {"day": book.get("day") if table else None, "error": book.get("error") or "", "rows": rows, "sections": overview(table),
             "missing": missing(table) if table else [], "trial": spoken(book.get("trial"), table),
             "stake": at_stake((book.get("trial") or {}).get("positions") or [], table)}

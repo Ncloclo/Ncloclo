@@ -387,6 +387,11 @@ test("cryptos : cartes, filtre et recherche", async ({ page }) => {
 
 test("anticipation de la prochaine clôture et centre de sécurité", async ({ page }) => {
   const errors = watchErrors(page);
+  await page.route("**/api/anticipation", async (route) => {                       // à quelques minutes de la clôture, une vente devient
+    const response = await route.fetch(), f = await response.json();              // improbable et quitte les huit premières : ici, celle d'ICP reste
+    f.sells.forEach((s) => { if (s.asset === "icp") s.prob = 0.97; });
+    await route.fulfill({ response, json: f });
+  });
   await page.goto(BASE + "/#dash");
   const card = page.locator("#d-anticip");
   const sells = card.locator("#a-sells .a-row"), icp = sells.filter({ hasText: "ICP" });

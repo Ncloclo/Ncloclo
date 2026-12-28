@@ -29,7 +29,7 @@ import pandas as pd
 
 import v29
 
-from . import acces, autonomy, catalogue, sections
+from . import acces, autonomy, catalogue, clotures, sections
 from . import capital_minimum as cm
 from . import cryptos as cr
 from . import diagnostics as dg
@@ -91,10 +91,7 @@ def read_candles(cache: str, cryptos: Sequence[str], now: datetime, fetch: Optio
 def closes(path: str) -> pd.Series:
     """Les clôtures gardées d'une crypto (un fichier de `read_candles`) ; vide
     s'il n'existe pas."""
-    if not os.path.exists(path):
-        return pd.Series(dtype=float)
-    kept = pd.read_csv(path, usecols=["time", "PriceUSD"], parse_dates=["time"])
-    s = kept.set_index("time")["PriceUSD"].astype(float).tz_localize("UTC")
+    s = clotures.read(path, "time", "PriceUSD")
     return s[s > 0]
 
 
