@@ -31,7 +31,7 @@ from .extraits import excerpt
 from .pertinence import Named, closeness, speaks_of, tells_of
 from .programme import NONE, WIDER
 from .texte import plain
-from .toile import Terms, Toile
+from .toile import BY_ID, Terms, Toile
 from .youtube import Unavailable
 
 ARTICLE = 60_000               # caractères lus d'un article de Wikipédia, au plus
@@ -40,6 +40,17 @@ NAME_WAIT = 25.0               # secondes d'attente du nom anglais que donne l'e
 DEADLINE = 90.0                # secondes laissées à une recherche ; l'agent en retard est dit
 AGAIN = 3                      # questions reprises dans la seconde recherche, au plus
 Said = Tuple[str, str]         # en français, en anglais
+
+
+# Pourquoi une source se tait (youtube.Unavailable), pour qui lit l'anglais.
+SILENT_EN = {"cle": "no key", "refusee": "key refused", "quota": "the day's quota is used up", "part": "today's share is done",
+             "pause": "asks for a pause"}
+
+
+def silence(name: str, e: Unavailable) -> Said:
+    """Une source qui n'a pas répondu, et pourquoi."""
+    text = str(e).rstrip(".")
+    return text if name in text else f"{name} : {text}", f"{name}: {SILENT_EN.get(e.code, 'no answer')}"
 
 
 class Found(NamedTuple):
@@ -204,7 +215,7 @@ def _videos(m: Means, theme: Theme, name: Name, more: str) -> Found:
     try:
         sheets = m.videos.search(words, who=m.who, lang=m.reader, n=4)
     except Unavailable as e:
-        return Found([], "saute" if e.code == "part" else "echec", (f"YouTube : {e}", f"YouTube: {e}"))
+        return Found([], "saute" if e.code == "part" else "echec", silence("YouTube", e))
     pieces = []
     for v in sheets:
         if v["title"] and (closeness(words if not more else bare(theme.fr), v["text"], v["title"])
@@ -285,7 +296,7 @@ def _search(m: Means, sids: Sequence[str], theme: Theme, english: str, more: str
             if e.code == "part":
                 silent.append(SHARE)
             elif e.code != "mots" and "clé à saisir" not in str(e):
-                silent.append((f"{sid} : {e}", f"{sid}: {e}"))
+                silent.append(silence(BY_ID[sid].name, e))
     return found, silent
 
 

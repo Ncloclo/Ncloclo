@@ -309,7 +309,7 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
     monkeypatch.setattr(asm, "STUDY_DAY", 0)               # l'École à part (tests/test_cours.py)
     lr, e, clock = _learner(tmp_path)
     done = lr.cycle()["done"]
-    assert done[0] == "identifié 1 contenu(s) : 1 cours" and done[1].startswith("compris")
+    assert done[0] == "identifié 1 contenu(s) : 1 cours à apprendre" and done[1].startswith("compris")
     assert any(d.startswith("cherché") for d in done) and any(d.startswith("contrôlé « Cours de risque »") for d in done)
     s = lr.status()
     assert s["documents"] == 1 and s["understood"] == 1 and s["researched"] == 1 and s["asked"] == 0
@@ -340,7 +340,7 @@ def test_building_instructions_are_kept_but_neither_searched_nor_practised(tmp_p
     lr.lib.remove(e["id"])
     order = lr.lib.add_text("PROMPT ÉTAPE 71 _ RISQUE", ORDERS * 3)
     done = lr.cycle()["done"]
-    assert done[0] == "identifié 1 contenu(s) : 1 consignes" and done[1].startswith("compris : PROMPT ÉTAPE 71")
+    assert done[0] == "identifié 1 contenu(s) : 1 consigne(s) de construction" and done[1].startswith("compris « PROMPT ÉTAPE 71")
     assert not web.urls and len(done) == 2                             # rien de plus : ni web, ni contrôle, ni exercice
     s = lr.status()
     assert s["questions"] and not s["due"] and not s["checked"]
@@ -394,7 +394,7 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     def done():
         clock[0] += 1500
         return next(d for d in lr.cycle()["done"] if not d.startswith("identifié"))
-    assert done().startswith("compris : Notes de stop (extraits") and done().startswith("compris : Cours de risque (extraits")
+    assert done().startswith("compris « Notes de stop » : extraits") and done().startswith("compris « Cours de risque » : extraits")
     assert lr.status()["understood"] == 2 and lr.status()["read"] == 0
     rest[0] = NOW + 9e6                                                        # il se repose : rien ne lui est demandé
     assert not any("modèle local" in d for d in lr.cycle()["done"]) and lr.status()["rest"] == rest[0]
@@ -414,7 +414,7 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     with modele_local.unasked():
         assert not lr.ready() and not any("modèle local" in d for d in lr.cycle()["done"])
     assert lr.ready()                                                          # mais pas « Apprendre maintenant »
-    assert done().startswith("relu : Notes de stop (modèle local") and done().startswith("relu : Cours de risque (modèle local")
+    assert done().startswith("relu « Notes de stop » : modèle local") and done().startswith("relu « Cours de risque » : modèle local")
     st = lr.state()
     assert st["docs"][e["id"]]["notions"] == ["Stop suiveur"] and lr.status()["read"] == 2
     assert len([x for x in lr.lib.entries() if x["kind"] == "synthese"]) == 2  # la synthèse remplacée, pas doublée

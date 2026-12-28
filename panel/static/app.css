@@ -958,6 +958,22 @@ td.muted { color: var(--muted); }
 .vs-fold .toolbar .btn { margin-top: 0; }
 .vs-one .alert-list { margin-top: 6px; }
 .vs-one .alert-list p { margin: 4px 0 0; }
+/* L'École du bot : bulletin et parcours (ecole.js) ; vos contenus (contenus.js) */
+.ec-pace { margin: 10px 0 0; font-size: 13.5px; }
+.ec-bulletin { margin-top: 8px; }
+.ec-bulletin .vs-fold, .ec-log .vs-fold, .at-learnt .vs-fold { margin-top: 12px; }
+.ec-bar { width: 84px; height: 6px; margin-top: 3px; accent-color: var(--accent); }
+.ec-figures p { margin: 8px 0 0; }
+.ec-route li { padding: 6px 0; border-top: 1px solid var(--border); }
+.ec-route li:first-child { border-top: 0; padding-top: 0; }
+.ec-route .tag { flex: none; }
+.ec-route .vs-fold { flex: 1 1 100%; }
+.ec-pick { max-width: 100%; height: var(--ctl-h-sm); padding: 0 8px; border: 1px solid var(--border-2); border-radius: 8px; background: var(--surface); color: var(--ink); font: 13px var(--sans); }
+#at-lib .at-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); align-items: start; margin-top: 12px; }
+#at-lib .value-more { margin-top: 12px; }
+.at-name { width: 100%; max-width: 420px; height: var(--ctl-h); margin-top: 10px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--ctl-r); background: var(--surface); color: var(--ink); font: 14px var(--sans); }
+.at-filters { margin-top: 10px; }
+.at-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
 /* Sections : somme minimale selon le nombre (somme.js), choix, portefeuille fictif */
 .sx-unit { justify-content: flex-end; margin-bottom: -6px; }
 .sx-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-weight: 650; }

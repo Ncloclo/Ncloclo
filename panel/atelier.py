@@ -15,6 +15,7 @@ from typing import Any, Dict, Optional, Tuple
 from trendguard import documents, identification, parcours
 
 DEMO = "Atelier indisponible en démonstration"
+SHOWN, LEARNT = 300, 40            # de vos contenus, et de ce que le bot a appris seul, montrés au plus
 NOTES = [
     "Les fichiers, textes et leçons restent sur ce PC (dossier data_atelier) : aucun n'est envoyé à un "
     "service extérieur, aucune IA en ligne ne les lit.",
@@ -82,17 +83,19 @@ class AtelierRoutes:
             out["editor"]["history"] = self.editor.history(20)
         if self.library is not None:
             self.library.start()                       # fichiers restés en attente
-            items = self.library.entries()
-            out["library"] = {"summary": self.library.summary(), "items": items[:300],
-                              "tools": documents.tools(getattr(self.library, "env", None)),
-                              "kinds": documents.KIND_FR}
+            items, taught = self.library.entries(), documents.DERIVED + ("cours",)
+            yours = [e for e in items if e.get("kind") not in taught]
+            out["library"] = {"summary": {**self.library.summary(), "yours": len(yours)}, "kinds": documents.KIND_FR,
+                              "items": yours[:SHOWN],
+                              "learnt": [e for e in items if e.get("kind") in taught][:LEARNT],      # par le bot : à part des vôtres
+                              "tools": documents.tools(getattr(self.library, "env", None))}
         runner = getattr(self, "runner", None)
         out["learning"] = runner.status() if runner is not None else None
         studies = getattr(self, "studies", None)
         out["studies"] = studies.view() if studies is not None and not self.demo else None
         if runner is not None and not self.demo:          # ce que les agents de l'École ont fait de chacun de vos contenus
             learner = runner.learner
-            out["routes"] = parcours.every(learner.own()[:300], learner.state(), studies.brief if studies is not None else lambda eid: {})
+            out["routes"] = parcours.every(learner.own()[:SHOWN], learner.state(), studies.brief if studies is not None else lambda eid: {})
         return out
 
     # ---------- Bibliothèque ----------

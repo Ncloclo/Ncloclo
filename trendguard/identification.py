@@ -38,6 +38,8 @@ from .texte import a_plat
 
 TECHNIQUE, COURSE, ORDERS, NEWS, DATA, OTHER = "technique", "cours", "consignes", "actualite", "donnees", "autre"
 NATURES = (TECHNIQUE, COURSE, ORDERS, NEWS, DATA, OTHER)
+NAMES = {TECHNIQUE: "technique(s) de trading", COURSE: "cours à apprendre", ORDERS: "consigne(s) de construction",
+         NEWS: "actualité(s)", DATA: "tableau(x) de données", OTHER: "autre(s) sujet(s)"}      # pour le journal
 LEARNT = (TECHNIQUE, COURSE)           # ce qui s'apprend : recoupé, exercé
 VERSION = 1                            # façon de décider : une autre refait les identifications d'avant
 READ = 120_000                         # caractères lus pour décider

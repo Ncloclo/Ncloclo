@@ -6,39 +6,20 @@
 // seulement : rien ne change dans le bot depuis cette carte.
 
 import { $, button, card, el, fdate, fpct, ftime, nf, verbatim } from "./core.js";
+import { fold, grid, list, said, tagged } from "./formes.js";
 
 export const ICON = { texte: "📄", note: "📝", lecon: "🎓", document: "📃", tableur: "📊", diaporama: "📽️", pdf: "📕",
   page: "🌐", image: "🖼️", audio: "🎧", video: "🎬", autre: "📦", synthese: "🧠", web: "🌍", youtube: "▶️", avis_ia: "🤖" };
 const STEP = { "fait": ["✓", "up"], "en cours": ["⏳", "watch"], "sauté": ["–", "muted"], "échec": ["✗", "down"], "en attente": ["·", "muted"] };
 const RUN = { "en cours": "watch", "fini": "up", "erreur": "down", "interrompue": "warn" };
-const VERDICT = { a_etudier: ["à étudier", "up"], ne_bat_pas: ["la règle du bot tient", "muted"], trop_peu: ["trop peu de trades", "warn"],
+export const VERDICT = { a_etudier: ["à étudier", "up"], ne_bat_pas: ["la règle du bot tient", "muted"], trop_peu: ["trop peu de trades", "warn"],
   non_testable: ["rien de testable", "warn"], hors_sujet: ["hors sujet", "muted"] };
 const SIDES = [["telle_quelle", "Telle quelle"], ["avec_regime", "Avec le régime du bot"]];
 const BY = { "motifs": "lue par motifs", "modèle local": "lue par le modèle local", "motifs et modèle local": "lue par motifs et par le modèle local", "bot": "stop du bot" };
 const AGAINST = { "tient": ["up", "✓", "confirmée par le contradicteur"], "contestée": ["warn", "⚠", "contestée par le contradicteur"] };
-const OPENED = new Set();                  // volets ouverts : gardés d'un rafraîchissement à l'autre
 let seen = "";
 
-// ---------- Petites formes ----------
-function fold(key, title, ...children) {
-  const d = el("details", "vs-fold");
-  d.open = OPENED.has(key);
-  d.addEventListener("toggle", () => { if (d.open) OPENED.add(key); else OPENED.delete(key); });
-  d.append(el("summary", "", title), ...children);
-  return d;
-}
-function tagged(cls, icon, text) {
-  const t = el("span", "tag " + cls);
-  t.append(icon + " ", el("span", "", text));
-  return t;
-}
-const said = (text, cls = "vs-proof") => verbatim("p", cls, text);     // mots de la source : jamais traduits
-function list(items, make, cls = "plain vs-rules") {
-  const ul = el("ul", cls);
-  ul.append(...items.map((x) => { const li = el("li"); li.append(...make(x)); return li; }));
-  return ul;
-}
-function perf(row) {
+function perf(row) {                                     // le résultat d'une période, dans une cellule
   const d = el("div", "vs-cell");
   if (!row || row.cagr == null) { d.append(el("span", "sub", "—")); return d; }
   if (row.sur_un_an === false && row.total != null) {    // moins d'un an : le total, pas un rythme annuel extrapolé
@@ -49,19 +30,6 @@ function perf(row) {
   }
   if (row.trades != null) d.append(el("span", "sub", `${row.trades} trades`));
   return d;
-}
-function grid(head, lines) {                             // lines : [[première cellule, autres…], …]
-  const wrap = el("div", "table-wrap"), t = el("table", "vs-table"), thead = el("thead"), tr = el("tr"), body = el("tbody");
-  head.forEach((h) => { const th = el("th", "", h); th.scope = "col"; tr.append(th); });
-  thead.append(tr);
-  lines.forEach((cells) => {
-    const row = el("tr");
-    cells.forEach((c) => { const td = el("td"); td.append(c); row.append(td); });
-    body.append(row);
-  });
-  t.append(thead, body);
-  wrap.append(t);
-  return wrap;
 }
 
 // ---------- Une étude ----------

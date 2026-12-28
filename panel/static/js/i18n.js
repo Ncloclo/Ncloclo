@@ -53,7 +53,20 @@ const NUMBER = /^[+−-]?(?:\d+(?:[ \u00a0\u202f]\d{3})+(?:,\d+)?|0,\d+|\d+,(?:\
 const dotted = (v) => v.replace(",", ".").replace(/[ \u00a0\u202f](?=\d{3})/g, ",");
 
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const linked = (s) => s.includes(" ; ") || s.includes(" · ");
+// Coupe une phrase à ses séparateurs, jamais entre des parenthèses : « repris
+// (Wikipédia sans réponse ; arXiv sans réponse) » reste d'un seul tenant.
+function cut(text, sep) {
+  if (!text.includes(sep)) return [text];
+  const bits = [];
+  let depth = 0, from = 0;
+  for (let k = 0; k < text.length; k += 1) {
+    if (text[k] === "(") depth += 1;
+    else if (text[k] === ")") depth = Math.max(0, depth - 1);
+    else if (!depth && text.startsWith(sep, k)) { bits.push(text.slice(from, k)); from = k + sep.length; }
+  }
+  return [...bits, text.slice(from)];
+}
+const linked = (s) => cut(s, " ; ").length > 1 || cut(s, " · ").length > 1;
 function compile(dict, code) {
   const exact = new Map(), buckets = new Map(), loose = [];
   for (const [fr, out] of Object.entries(dict)) {
@@ -128,8 +141,9 @@ function words(c, text) {
 }
 // Une suite de morceaux, tous connus (ou pas du français) ; null sinon.
 function series(c, text, sep, joint, depth) {
-  if (!text.includes(sep)) return null;
-  const bits = text.split(sep), said = bits.map((b) => part(c, b, depth + 1));
+  const bits = cut(text, sep);
+  if (bits.length < 2) return null;
+  const said = bits.map((b) => part(c, b, depth + 1));
   return said.includes(null) || said.every((s, k) => s === bits[k]) ? null : said.join(joint);
 }
 async function load(code) {

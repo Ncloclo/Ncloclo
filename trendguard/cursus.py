@@ -246,4 +246,4 @@ def progress(state: Mapping[str, Any], now: float, values: Sequence[Mapping[str,
                 "levels": [{"level": lv, "studied": learnt[(m, lv)], "total": all_[(m, lv)]} for lv in LEVELS if all_[(m, lv)]]}
                for m in MATTERS]
     return {"total": len(every), "studied": sum(learnt.values()), "added": len(state.get("extra") or []),
-            "next": nxt.fr if nxt else None, "matters": matters}
+            "next": nxt.fr if nxt else None, "next_en": (nxt.en or nxt.fr) if nxt else None, "matters": matters}

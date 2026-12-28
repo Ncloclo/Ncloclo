@@ -242,7 +242,7 @@ class Learner:
                 found.append(identification.settled(e, doc)[0])
         cursus.want(st.setdefault("cursus", {}), [name for e in own if identification.searched(e, st["docs"][e["id"]])
                                                   for name in st["docs"][e["id"]]["nature"]["subjects"]])
-        said = ", ".join(f"{found.count(code)} {code}" for code in identification.NATURES if code in found)
+        said = ", ".join(f"{found.count(code)} {name}" for code, name in identification.NAMES.items() if code in found)
         return f"identifié {len(found)} contenu(s) : {said}" if found else ""
 
     def ready(self) -> bool:
@@ -275,7 +275,7 @@ class Learner:
         doc["reads"] = int(doc.get("reads") or 0) + ready
         local = local_json(self.env, "atelier.comprendre", UNDERSTAND_PROMPT, text) if ready else None
         if again and local is None:                   # les extraits d'avant restent
-            return f"pas encore lu par le modèle local (trop lent ou arrêté) : {e.get('name', '')}"
+            return f"pas encore lu par le modèle local (trop lent ou arrêté) : « {e.get('name', '')} »"
         df, n = self.lib.rarity()
         kw = keywords(text, df, n)
         terms = surface(text, kw)
@@ -306,7 +306,7 @@ class Learner:
         if local is not None and (course or identification.searched(e, doc)):       # soif d'apprendre : ses notions, sujets à venir
             n = cursus.extend(st.setdefault("cursus", {}), notions, matter, self.values(), str((course or {}).get("level") or ""))
             grown = f", {n} sujet(s) ajouté(s) au programme" if n else ""
-        return f"{'relu' if again else 'compris'} : {e.get('name', '')} ({how}, {len(questions)} question(s){grown})"
+        return f"{'relu' if again else 'compris'} « {e.get('name', '')} » : {how}, {len(questions)} question(s){grown}"
 
     def _add_question(self, st: Dict[str, Any], q: str, r: str, source: str) -> None:
         q, r = q.strip(), r.strip()
@@ -715,19 +715,19 @@ class Learner:
                 return [e for e in entries if e.get("kind") == "cours" or identification.searched(e, st["docs"].get(e["id"]) or {})]
             # Chaque étape choisit son document au moment où elle commence :
             # celui que le bot vient de comprendre est cherché dans le même cycle.
-            steps: List[Tuple[Callable[..., str], Callable[[], Optional[Dict[str, Any]]]]] = [
-                (self.understand, lambda: self.to_read(st, docs)),
-                (self.research, lambda: self._oldest(st, searched(own), "researched_at", RESEARCH_DAYS)),    # un cours vient déjà du web
-                (self.ask_models, lambda: self._oldest(st, searched(docs), "asked_at", ASK_DAYS)),
-                (self.control, lambda: self._oldest(st, searched(own), "checked_at", CHECK_DAYS))]
-            for step, pick in steps:
+            steps: List[Tuple[str, Callable[..., str], Callable[[], Optional[Dict[str, Any]]]]] = [
+                ("lecture", self.understand, lambda: self.to_read(st, docs)),
+                ("recherche", self.research, lambda: self._oldest(st, searched(own), "researched_at", RESEARCH_DAYS)),    # un cours vient déjà du web
+                ("questions aux IA", self.ask_models, lambda: self._oldest(st, searched(docs), "asked_at", ASK_DAYS)),
+                ("contrôle", self.control, lambda: self._oldest(st, searched(own), "checked_at", CHECK_DAYS))]
+            for name, step, pick in steps:
                 e = pick()
                 if e is None:
                     continue
                 try:
                     msg = step(st, e)
                 except Exception as x:                    # une étape en panne n'arrête pas les autres
-                    msg = f"{step.__name__} en échec : {mw.friendly_error(x)}"
+                    msg = f"{name} en échec : {mw.friendly_error(x)}"
                 if msg:
                     done.append(msg)
                     self.note(st, msg)

@@ -24,7 +24,7 @@ async function atelier(page, studies) {
     const res = await route.fetch(), json = await res.json();
     json.library = {
       tools: { pdf: true, ocr: true, vision: false, whisper: true, ffmpeg: true },
-      summary: { count: 2, bytes: 25_000_000, passages: 40 }, kinds: { video: "vidéo", lecon: "leçon" },
+      summary: { count: 2, yours: 2, bytes: 25_000_000, passages: 40 }, kinds: { video: "vidéo", lecon: "leçon" }, learnt: [],
       items: [{ id: VIDEO.id, name: VIDEO.name, kind: "video", status: "lu", size: 25_000_000, added: "2026-12-22T09:00:00+00:00", passages: 39 },
         { id: "0f0f0f0f0f0f", name: "Une leçon", kind: "lecon", status: "lu", size: 120, added: "2026-12-22T09:00:00+00:00", passages: 1 }],
     };
@@ -52,10 +52,11 @@ test("atelier : ouvert depuis Réglages, fermé en démonstration", async ({ pag
   await expect(page.locator("#page-atelier .at-ed-state")).toContainText("Fermé : éditeur fermé en démonstration");
   await expect(page.locator("#at-code")).toBeDisabled();
   const notes = page.locator("#page-atelier .at-notes li");
-  await expect(notes).toHaveCount(7);
-  await expect(notes.nth(5)).toContainText("aucune vidéo n'est téléchargée");
+  await expect(notes).toHaveCount(8);
+  await expect(notes.nth(6)).toContainText("aucune vidéo n'est téléchargée");
   await expect(notes.last()).toContainText("TG_ATELIER_ETUDE=false");
-  await expect(page.locator("#at-learn")).toBeHidden();                    // apprentissage continu : pas en démonstration
+  await expect(page.locator("#at-learn")).toBeHidden();                    // l'École (ecole.spec.js) : pas en démonstration
+  await expect(page.locator("#at-lib")).toBeHidden();                      // vos contenus : pas en démonstration
   await expect(page.locator("#cs-card")).toBeHidden();                     // conseiller : pas en démonstration
   await expect(page.locator("#at-studies")).toBeHidden();                  // agents d'étude : pas en démonstration
   await expect(page.locator(".tab[data-tab='atelier']")).toHaveAttribute("aria-current", "page");

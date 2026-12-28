@@ -4,19 +4,20 @@
 // et modifier son code dans un éditeur protégé (panel/editeur.py : ouvert sur
 // ce PC seulement, fichiers du réel en lecture seule, contrôles, commit
 // annulable). La règle de trading ne change jamais à cause d'un document.
-// Les fichiers de trading chargés ici sont étudiés par treize agents (carte
-// « Ce que le bot étudie » : etudes.js, trendguard/etude.py).
+// Trois cartes ont leur module : « L'École du bot » (ecole.js), « Ce que le bot
+// étudie » (etudes.js) et « Vos contenus » (contenus.js).
 
+import { contentsCard, renderContents, size } from "../contenus.js";
 import { $, api, button, card, el, ftime, nf, toast, verbatim } from "../core.js";
-import { ICON, renderStudies, studiesCard, studyButton } from "../etudes.js";
+import { renderSchool, schoolCard } from "../ecole.js";
+import { ICON, renderStudies, studiesCard } from "../etudes.js";
+import { tagged } from "../formes.js";
 import { register } from "../navigation.js";
 
-const STATE = { "lu": "up", "en attente": "watch", "lecture en cours": "watch", "à relire": "warn", "erreur": "down", "vide": "warn" };
 const TOOLS = [["pdf", "PDF"], ["ocr", "texte des images (RapidOCR)"], ["vision", "description des images (modèle local)"],
   ["whisper", "audio et vidéo (Whisper)"], ["ffmpeg", "piste son des vidéos (FFmpeg)"]];
 let V = null, open = null;                 // vue du serveur ; fichier ouvert dans l'éditeur
 
-const size = (b) => (b >= 1e9 ? nf(1).format(b / 1e9) + " Go" : b >= 1e6 ? nf(1).format(b / 1e6) + " Mo" : nf(0).format(Math.max(1, b / 1e3)) + " ko");
 const field = (tag, id, label, attrs = {}) => {
   const wrap = el("label", "at-field"), input = el(tag);
   input.id = id;
@@ -68,14 +69,6 @@ sec.dataset.title = "Atelier";
     el("div", "at-found"));
   $("#at-q", search).addEventListener("keydown", (e) => { if (e.key === "Enter") runSearch(); });
 
-  const learn = card("Apprentissage continu",
-    el("p", "sub", "Toutes les 20 minutes, le bot étudie un sujet de son programme de finance et de trading, résume vos documents, cherche des cas semblables (Wikipédia, arXiv, YouTube), interroge les IA en ligne sur leurs seuls sujets, puis s'exerce. Ce qu'il rapporte du web et des IA est marqué « à vérifier » et ne change jamais la règle de trading."),
-    el("p", "at-learn-sum"), el("p", "sub at-learn-cursus"), el("p", "sub at-learn-quiz"), el("p", "sub at-learn-day"),
-    el("ul", "plain at-learn-log"), rowEnd(button("Apprendre maintenant", "btn small", () => post("/api/atelier/cycle", {}))));
-  learn.id = "at-learn";
-
-  const lib = card("Bibliothèque", el("p", "sub at-sum"), el("ul", "plain at-list"));
-
   const code = card("Code source",
     el("p", "sub at-ed-state"),
     rowTools(field("input", "at-path", "Fichier", { type: "text", spellcheck: false, placeholder: "ex. trendguard/analyste.py" }),
@@ -110,10 +103,10 @@ sec.dataset.title = "Atelier";
   advisor.id = "cs-card";
 
   const grid = el("div", "grid-2"), left = el("div", "col"), right = el("div", "col");
-  left.append(upload, note, lesson, search);
-  right.append(learn, lib);
+  left.append(upload, search);
+  right.append(note, lesson);
   grid.append(left, right);
-  sec.append(intro, studiesCard(post), advisor, grid, code);
+  sec.append(intro, schoolCard(post), studiesCard(post), advisor, grid, contentsCard(), code);
   $("#pages").append(sec);
 })();
 
@@ -128,7 +121,7 @@ function rowTools(...items) {
   return r;
 }
 
-// ---------- Bibliothèque ----------
+// ---------- Apprendre : fichiers, textes, leçons, recherche ----------
 function sendOne(file, note, li) {
   const bar = el("progress");
   bar.max = 1;
@@ -199,71 +192,12 @@ async function runSearch() {
     out.replaceChildren(...parts);
   } catch (e) { toast(e.message, "err"); }
 }
-function item(e) {
-  const li = el("li", "at-item"), top = el("div", "at-item-top");
-  const st = el("span", "tag " + (STATE[e.status] || ""), e.status);
-  top.append(verbatim("strong", "", `${ICON[e.kind] || "📄"} ${e.name}`), st);
-  const facts = [V.library.kinds[e.kind] || e.kind, e.size ? size(e.size) : null, ftime(e.added),
-    e.passages ? `${e.passages} passage(s)` : null].filter(Boolean).join(" · ");
-  li.append(top, el("p", "sub", facts));
-  if (e.note) li.append(el("p", "sub", "Note : " + e.note));
-  if (e.how) li.append(el("p", "sub", "Lu : " + e.how));
-  if (e.url) {
-    const a = el("a", "", e.url);
-    a.href = e.url;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    li.append(a);
-  }
-  if (e.error) li.append(el("p", "sub down", e.error));
-  const acts = el("div", "at-acts");
-  if (e.status === "lu") {
-    const d = el("details");
-    d.append(el("summary", "", "Voir le texte retenu"));
-    d.addEventListener("toggle", async () => {
-      if (!d.open || d.querySelector("pre")) return;
-      try {
-        const t = await api("/api/atelier/text?id=" + e.id);
-        d.append(verbatim("pre", "at-text", t.text + (t.truncated ? `\n…(${nf(0).format(t.chars)} caractères en tout)` : "")));
-      } catch (x) { toast(x.message, "err"); }
-    });
-    acts.append(d);
-  }
-  const study = studyButton(e, V.studies, post);
-  if (study) acts.append(study);
-  if (["à relire", "erreur", "vide"].includes(e.status)) acts.append(button("Relire", "btn small ghost", () => post("/api/atelier/retry", { id: e.id })));
-  acts.append(button("Retirer", "btn small ghost", () => { if (confirm(`Retirer « ${e.name} » de la bibliothèque ?`)) post("/api/atelier/remove", { id: e.id }); }));
-  li.append(acts);
-  return li;
-}
-function renderLibrary() {
-  const L = V.library;
+function renderIntro() {
   $(".at-notes").replaceChildren(...V.notes.map((n) => el("li", "", n)));
-  if (!L) {
-    $(".at-tools").textContent = "Atelier indisponible en démonstration.";
-    $(".at-sum").textContent = "";
-    $(".at-list").replaceChildren();
-    return;
-  }
-  const t = L.tools;
-  $(".at-tools").textContent = "Lecture sur ce PC : " + TOOLS.map(([k, label]) => `${t[k] ? "✓" : "✗"} ${label}`).join(" · ")
-    + (TOOLS.some(([k]) => !t[k]) ? " — ce qui manque s'installe : docs/ATELIER.md." : "");
-  const s = L.summary;
-  $(".at-sum").textContent = s.count ? `${s.count} élément(s) · ${size(s.bytes)} · ${s.passages} passage(s) retenu(s)` : "Bibliothèque vide : chargez un premier fichier.";
-  $(".at-list").replaceChildren(...L.items.map(item));
-}
-
-function renderLearning() {
-  const L = V.learning, box = $("#at-learn");
-  box.hidden = !L;
-  if (!L) return;
-  $(".at-learn-sum").textContent = `${L.documents} document(s) : ${L.understood} compris (dont ${L.read} par le modèle local), ${L.researched} cherché(s) sur le web, ${L.asked} soumis aux IA`;
-  const C = L.cursus || { total: 0, studied: 0, added: 0, next: null };
-  $(".at-learn-cursus").textContent = `Programme de finance et de trading : ${C.studied} cours étudié(s) sur ${C.total} sujet(s), dont ${C.added} ajouté(s) par le bot · prochain : ${C.next || "—"}`;
-  $(".at-learn-quiz").textContent = `${L.questions} question(s) d'exercice, ${L.due} à revoir · réussite sur 7 jours : ${L.accuracy === null ? "—" : L.accuracy + " %"}`;
-  const local = !L.local ? "non" : L.down ? "arrêté : ouvrez Ollama" : L.rest ? `au repos jusqu'au ${ftime(L.rest)}` : "oui";
-  $(".at-learn-day").textContent = `Aujourd'hui : ${L.web_today} lecture(s) du web · ${L.usd_today} $ dépensé(s) sur ${L.budget} $ · modèle local : ${local} · YouTube : ${L.youtube ? "oui" : "clé absente"} · IA en ligne : ${L.clouds.length ? L.clouds.join(", ") : "aucune (clé et prix à déclarer)"}`;
-  $(".at-learn-log").replaceChildren(...L.log.map((x) => el("li", "sub", `${ftime(x.at)} · ${x.text}`)));
+  const t = V.library && V.library.tools;
+  $(".at-tools").replaceChildren(...(!t ? ["Atelier indisponible en démonstration."]
+    : [el("span", "", "Lecture sur ce PC :"), ...TOOLS.map(([k, label]) => tagged(t[k] ? "up" : "muted", t[k] ? "✓" : "✗", label)),
+      ...(TOOLS.some(([k]) => !t[k]) ? [el("span", "", "Ce qui manque s'installe : docs/ATELIER.md.")] : [])]));
 }
 
 // ---------- Conseiller ----------
@@ -399,9 +333,10 @@ async function undo(h) {
 
 async function render() {
   [V, C] = await Promise.all([api("/api/atelier"), api("/api/conseiller")]);
-  renderLibrary();
+  renderIntro();
+  renderSchool(V.learning);
   renderStudies(V.studies);
-  renderLearning();
+  renderContents(V, post);
   renderAdvisor();
   renderEditor();
   loadPaths().catch(() => { /* liste reprise au prochain rafraîchissement */ });
