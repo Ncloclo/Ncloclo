@@ -1,6 +1,6 @@
 """
-Le programme d'études du bot (docs/ECOLE.md) : 285 sujets, huit matières au même
-titre, trois niveaux. L'ordre dans lequel il les étudie : cursus.py.
+Le programme d'études du bot (docs/ECOLE.md) : huit matières au même titre, trois
+niveaux. L'ordre dans lequel il les étudie : cursus.py.
 
     # une matière
     ## un niveau
@@ -364,6 +364,24 @@ def _read(table: str) -> Tuple[Subject, ...]:
             pages += ["=", "="]
             out.append(Subject(matter, level, fr, en, (fr if pages[0] == "=" else pages[0], en if pages[1] == "=" else pages[1])))
     return tuple(out)
+
+
+def with_subject(source: str, matter: str, level: str, fr: str, en: str, pages: Tuple[str, str]) -> str:
+    """Le texte de ce fichier (`source`), un sujet de plus à la fin de son
+    niveau. C'est ainsi qu'une notion découverte par le bot entre au programme,
+    une fois que vous l'avez validée dans le Conseiller."""
+    line = " | ".join([fr, en, *("=" if page == own else page or NONE for own, page in zip((fr, en), pages))])
+    if any(c in line for c in '\n"\\#') or not fr.strip() or not en.strip() or line.count("|") != 3:
+        raise ValueError(f"nom de sujet impossible à écrire dans le programme : {fr!r}")
+    lines = source.split("\n")
+    try:
+        start = lines.index(f"## {level}", lines.index(f"# {matter}"))
+    except ValueError:
+        raise ValueError(f"matière ou niveau absent du programme : {matter}, {level}") from None
+    if any(x.split("|")[0].strip().lower() == fr.lower() for x in lines):
+        raise ValueError(f"« {fr} » est déjà au programme")
+    end = next(k for k in range(start + 1, len(lines)) if lines[k].startswith(("#", '"""')))
+    return "\n".join([*lines[:end], line, *lines[end:]])
 
 
 SUBJECTS = _read(TABLE)

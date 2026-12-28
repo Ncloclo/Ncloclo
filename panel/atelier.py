@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Optional, Tuple
 
-from trendguard import documents
+from trendguard import documents, identification, parcours
 
 DEMO = "Atelier indisponible en démonstration"
 NOTES = [
@@ -90,6 +90,9 @@ class AtelierRoutes:
         out["learning"] = runner.status() if runner is not None else None
         studies = getattr(self, "studies", None)
         out["studies"] = studies.view() if studies is not None and not self.demo else None
+        if runner is not None and not self.demo:          # ce que les agents de l'École ont fait de chacun de vos contenus
+            learner = runner.learner
+            out["routes"] = parcours.every(learner.own()[:300], learner.state(), studies.brief if studies is not None else lambda eid: {})
         return out
 
     # ---------- Bibliothèque ----------
@@ -122,6 +125,26 @@ class AtelierRoutes:
         if ok and studies is not None:
             studies.forget(eid)
         return {"ok": ok, "message": "Retiré de la bibliothèque." if ok else "Élément introuvable."}
+
+    def atelier_nature(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Votre choix : ce qu'est un contenu ("" : le bot en juge). Il passe
+        avant ses signes et l'avis du modèle local ; une technique part à
+        l'étude si elle ne l'a pas été."""
+        nature = str(body.get("nature") or "")
+        if nature and nature not in identification.NATURES:
+            raise ValueError("nature inconnue")
+        e = self._lib().set_nature(str(body.get("id") or ""), nature)
+        if e is None:
+            return {"ok": False, "message": "Élément introuvable."}
+        studies = getattr(self, "studies", None)
+        msg = "C'est noté : le bot en tient compte dès son prochain cycle."
+        if nature == identification.TECHNIQUE and studies is not None and not self.demo and not studies.brief(e["id"]):
+            try:
+                studies.start(e["id"])
+                msg = "C'est noté : son étude par les treize agents commence."
+            except ValueError as x:                   # une étude à la fois : celle-ci se lancera ensuite
+                msg = f"C'est noté. Son étude n'a pas commencé : {x}."
+        return {"ok": True, "message": msg, "item": e}
 
     def atelier_retry(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """Relit un fichier (après l'installation d'un outil)."""

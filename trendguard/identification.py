@@ -45,7 +45,7 @@ MONEY = 3.0                            # mots des marchés pour mille mots : le 
 ORDERED, ORDERED_NAMED = 10.0, 5.0     # mots de consigne pour mille mots ; quand son nom le dit déjà
 ORDERS_SAID = 3                        # mots de consigne différents, au moins : « tu dois » seul n'en fait pas une
 TEACHES, DENSITY = 4, 2.5              # mots d'un cours, et combien pour mille mots
-FEW = 3                                # notions de trading ou sujets du programme : assez pour être un contenu de finance
+FEW = 3                                # notions de trading : assez pour une technique que son nom annonce
 FIGURES, FIGURES_SHEET = 0.3, 0.12     # part de chiffres d'un tableau de données ; d'un classeur
 RECENT, SHORT_NEWS = 120, 1500         # une actualité : jours depuis sa date, mots, au plus
 
@@ -143,10 +143,10 @@ def identify(text: str, kind: str, now: float, name: str = "") -> Identity:
         code, sure = DATA, True
     elif _is_news(flat, n, now):
         code, sure = NEWS, not lesson
-    elif lesson or (finance and max(len(subjects), len(notions)) >= FEW):
+    elif lesson or finance:                # une note de deux lignes sur le stop s'apprend aussi
         code, sure = COURSE, lesson
     else:
-        code, sure = OTHER, not finance and not teaches
+        code, sure = OTHER, not teaches
     return Identity(code, sure, finance, code != ORDERS and said.worth(alone=True), said.rules, notions[:8],
                     tuple(name for _m, name in subjects[:8]), _matter(flat, subjects) if finance else "")
 
@@ -155,13 +155,14 @@ def identify(text: str, kind: str, now: float, name: str = "") -> Identity:
 # Ce qui en est retenu
 # ══════════════════════════════════════════════════════════════════════
 
-def settled(doc: Mapping[str, Any]) -> Tuple[str, str]:
+def settled(e: Mapping[str, Any], doc: Mapping[str, Any]) -> Tuple[str, str]:
     """La nature retenue d'un contenu, et qui l'a dite : « vous », « signes »,
     « modele » (l'avis du modèle local, quand les signes hésitent) ou "" (pas
-    encore identifié)."""
+    encore identifié). `e` : sa ligne dans la bibliothèque, où est votre
+    choix ; `doc` : ce qu'en sait l'apprenti (assimilation.json)."""
     seen, model = doc.get("nature") or {}, str(doc.get("nature_model") or "")
-    if doc.get("nature_owner") in NATURES:
-        return str(doc["nature_owner"]), "vous"
+    if e.get("nature") in NATURES:
+        return str(e["nature"]), "vous"
     if not seen:
         return "", ""
     if not seen.get("sure") and model in NATURES:
@@ -169,16 +170,28 @@ def settled(doc: Mapping[str, Any]) -> Tuple[str, str]:
     return str(seen["code"]), "signes"
 
 
-def learnt(doc: Mapping[str, Any]) -> bool:
+def learnt(e: Mapping[str, Any], doc: Mapping[str, Any]) -> bool:
     """Ce contenu s'apprend-il (recoupé, exercé) ? Pas encore identifié : non,
     il attend."""
-    return settled(doc)[0] in LEARNT
+    return settled(e, doc)[0] in LEARNT
 
 
-def searched(doc: Mapping[str, Any]) -> bool:
+def searched(e: Mapping[str, Any], doc: Mapping[str, Any]) -> bool:
     """Ses mots-clés peuvent-ils partir vers le web et les IA ? Seulement s'il
     s'apprend et parle de finance."""
-    return learnt(doc) and bool((doc.get("nature") or {}).get("finance"))
+    return learnt(e, doc) and bool((doc.get("nature") or {}).get("finance"))
+
+
+def wants(e: Mapping[str, Any], text: str, now: float) -> Tuple[bool, str]:
+    """La file des études prend-elle ce contenu (etude_aiguilleur.Queue), et
+    ce qu'elle en a vu ? Votre choix passe avant les signes ; des consignes
+    pour construire le bot n'y entrent pas : les treize agents y ont passé des
+    heures pour rien (14 études, 28/12/2026)."""
+    seen = identify(text, str(e.get("kind") or ""), now, str(e.get("name") or ""))
+    said = f"{seen.code}, {len(seen.notions)} notion(s) de trading, {seen.rules} règle(s) lisible(s) d'emblée"
+    if e.get("nature") in NATURES:
+        return e["nature"] == TECHNIQUE, f"{e['nature']}, votre choix"
+    return seen.study, said
 
 
 def stale(doc: Mapping[str, Any], chars: Any) -> bool:

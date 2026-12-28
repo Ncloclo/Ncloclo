@@ -839,6 +839,11 @@ class Library:
                           size=len(text.encode("utf-8")), read_at=time.time(), **meta)
             return self._update(e["id"], **self._write_text(e["id"], text)) or e
 
+    def set_nature(self, eid: str, nature: str) -> Optional[Dict[str, Any]]:
+        """Votre choix : ce qu'est un contenu (identification.NATURES ; "" :
+        le bot en juge)."""
+        return self._update(eid, nature=nature)
+
     def remove(self, eid: str) -> bool:
         """Retire un élément, ses fichiers et ce que le bot en avait appris."""
         with self.lock:

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import autonomy, documents
 from .etude_lecture import Line, language, lines_of
@@ -62,6 +62,13 @@ def survey(lines: Sequence[Line], tongue: str = "") -> Survey:
     return Survey(tongue, concepts(lines), len({f["type"] for f in found}))
 
 
+def worthy(e: Dict[str, Any], text: str) -> Tuple[bool, str]:
+    """Un contenu mérite-t-il une étude que personne n'a demandée, d'après ses
+    seules notions, et ce qui en a été vu ?"""
+    s = survey(lines_of(text), language(text))
+    return s.worth(alone=True), s.text
+
+
 class Queue:
     """La file des études que personne n'a demandées (`folder` : le dossier
     des études). À la première ouverture, seuls les fichiers ajoutés ensuite
@@ -102,13 +109,13 @@ class Queue:
                 and float(e.get("added") or 0) >= float(d["depuis"])
                 and (d["vus"].get(e["id"]) or {"signes": -1})["signes"] != e.get("chars")]
 
-    def next(self, lib: Any, now: float) -> Optional[Dict[str, Any]]:
-        """La prochaine source à étudier ; celles qui ne parlent pas assez de
-        trading sont notées, pour n'être regardées qu'une fois."""
+    def next(self, lib: Any, now: float,
+             wants: Callable[[Dict[str, Any], str], Tuple[bool, str]] = worthy) -> Optional[Dict[str, Any]]:
+        """La prochaine source à étudier ; celles que `wants` laisse sont
+        notées, pour n'être regardées qu'une fois."""
         for e in self.waiting(lib.entries(), now):
-            text = lib.text_of(e["id"])
-            s = survey(lines_of(text), language(text))
-            if s.worth(alone=True):
+            good, seen = wants(e, lib.text_of(e["id"]))
+            if good:
                 return e
-            self.mark(e, f"laissée : {s.text}")
+            self.mark(e, f"laissée : {seen}")
         return None

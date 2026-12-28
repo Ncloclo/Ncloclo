@@ -42,6 +42,7 @@ PASSING = ("actualite",)       # une question dont la réponse vieillit en quelq
 EXAMINED = ("quoi", "comment", "usage")      # les questions d'où viennent les phrases d'examen
 SPARE = 4                      # à partir de tant de phrases, une question en prête une à l'examen
 HIDDEN = "____"                # le nom du sujet, caché dans une phrase d'examen
+SOLID, CROSSED = 4, 3          # questions répondues, et recoupées, pour proposer un sujet découvert au programme
 ENOUGH_WORDS = 8               # mots qu'une phrase d'examen garde, au moins
 
 
@@ -192,6 +193,21 @@ def correct(course: Record, missed: Sequence[str]) -> Record:
              for p in course["parts"]]
     return {**course, "parts": parts, "exam": [x for x in course["exam"] if x not in wrong],
             "learnt": [*course.get("learnt", []), *(x["t"] for x in wrong)]}
+
+
+def solid(course: Record) -> bool:
+    """Un cours assez sûr pour que son sujet entre au programme : assez de
+    questions répondues, dont la plupart recoupées, et une encyclopédie."""
+    return (len(course["parts"]) >= SOLID and sum(p["voices"] > 1 for p in course["parts"]) >= CROSSED
+            and any(titles(course)))
+
+
+def titles(course: Record) -> Tuple[str, str]:
+    """Les pages de Wikipédia d'un cours, en français et en anglais ("" :
+    aucune)."""
+    found = {m.group(1): m.group(2) for s in course["sources"] if s["kind"] == "wikipedia"
+             for m in [re.match(r"Wikipédia \((fr|en)\) : (.+)", str(s["title"]))] if m}
+    return found.get("fr", ""), found.get("en", "")
 
 
 def page(course: Record) -> str:

@@ -142,6 +142,21 @@ def test_two_encyclopedias_are_one_voice_and_two_sites_are_two():
     assert len({cours.voice(s) for s in wiki}) == 1 and len({cours.voice(s) for s in [*wiki, forum, paper]}) == 3
 
 
+def test_only_a_well_crossed_course_is_worth_a_place_in_the_programme():
+    c = course("Prime de terme", ["La prime de terme rémunère la durée."])
+    assert not cours.solid(c) and cours.titles(c) == ("Prime de terme", "")
+    part = c["parts"][0]
+    c["parts"] = [dict(part, id=f"p{k}", voices=2) for k in range(cours.SOLID)]
+    assert cours.solid(c)
+    c["parts"][0]["voices"] = c["parts"][1]["voices"] = 1
+    assert not cours.solid(c)                                       # une seule voix sur deux questions : pas encore sûr
+    c["parts"][1]["voices"] = 2
+    c["sources"].append({"n": 2, "kind": "wikipedia", "title": "Wikipédia (en) : Term premium", "url": "https://x", "at": "", "who": ""})
+    assert cours.solid(c) and cours.titles(c) == ("Prime de terme", "Term premium")
+    c["sources"] = [dict(s, kind="stackexchange") for s in c["sources"]]
+    assert not cours.solid(c)                                       # aucune encyclopédie n'en parle
+
+
 def test_courses_are_public_passages_to_check(tmp_path):
     assert "cours" in rachelle_passages.PUBLIC_KINDS and "cours" in doc.KIND_FR and "cours" not in doc.DERIVED
     root = str(tmp_path)

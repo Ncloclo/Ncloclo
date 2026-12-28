@@ -7,6 +7,7 @@ chemin vers un ordre."""
 
 import logging
 import pathlib
+import re
 import sqlite3
 import time
 import urllib.error
@@ -19,7 +20,16 @@ from test_market_watch import NOW, UNIVERSE, _answer, _fetch_bytes, _fetch_json_
 from panel import assistant as asst
 from panel import dialogue, orchestre, rachelle_sujets
 from test_trendguard import SIM_FROM, make_bot, synthetic_market
-from trendguard import analyste_ia, etude_contradicteur, etude_regles, modeles, verificateur
+from trendguard import (
+    analyste_ia,
+    assimilation,
+    etude_contradicteur,
+    etude_regles,
+    examens,
+    modeles,
+    recoupement,
+    verificateur,
+)
 from trendguard import market_watch as mw
 from trendguard.contrats_base import ContractError
 
@@ -285,8 +295,17 @@ def test_prompt_registry_refuses_silent_changes():
     assert modeles.prompt_label("video_strategie", etude_regles.SYSTEM) == "1.1.0#f07af694dee7"
     assert modeles.prompt_label("contradicteur", etude_contradicteur.SYSTEM) == "1.0.0#d35f4cb5fcf5"
     assert modeles.prompt_label("rachelle_dialogue", dialogue.DIALOGUE_SYSTEM) == "1.0.0#594de37f69a4"
+    assert modeles.prompt_label("atelier.comprendre", assimilation.UNDERSTAND_PROMPT) == "2.0.0#0dd042d1bbcf"
+    assert modeles.prompt_label("atelier.interroger", assimilation.ASK_PROMPT) == "1.0.0#2d072f7f9cdd"
+    assert modeles.prompt_label("examen", examens.EXAM_PROMPT) == "1.0.0#7bebd59c00f3"
+    assert modeles.prompt_label("controle", recoupement.CHECK_PROMPT) == "1.0.0#d00c813d11a4"
     assert {p.prompt_id for p in modeles.PROMPTS} == {"veille", "rachelle", "rachelle_dialogue", "rachelle_fusion", "banc",
-                                                     "analyste", "video_strategie", "contradicteur"}
+                                                     "analyste", "video_strategie", "contradicteur", "atelier.comprendre",
+                                                     "atelier.interroger", "conseiller.question", "conseiller.synthese", "examen",
+                                                     "controle"}
+    named = {name for folder in ("trendguard", "panel") for path in (ROOT / folder).rglob("*.py")
+             for name in re.findall(r'"([a-z_.]+)", [A-Z_]*(?:PROMPT|SYSTEM)\b|PROMPT_ID = "([a-z_]+)"', path.read_text(encoding="utf-8"))}
+    assert {a or b for a, b in named} == {p.prompt_id for p in modeles.PROMPTS}      # aucune n'est libre
     old = {p.prompt_id for p in modeles.PROMPTS if p.version == "1.0.0" and p.status == "DEPRECATED"}
     assert old == {"rachelle", "video_strategie"}                       # avant l'orchestre ; avant le filtre de volume
     assert all((ROOT / p.source).exists() for p in modeles.PROMPTS)

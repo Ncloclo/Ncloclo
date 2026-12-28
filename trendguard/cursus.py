@@ -26,7 +26,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
 from . import valeurs_noms
 from .enquete import Theme
@@ -37,6 +37,7 @@ REFRESH_DAYS = 90            # un cours est relu (mis à jour) tous les 90 jours
 EXTRA_MAX = 1000             # sujets ajoutés par le bot lui-même, au plus
 VERSION = 2                  # façon d'écrire un cours : une enquête (cours.py)
 SPECIAL, DEEPER = "Spécialités", "Approfondissements"
+DEFAULT_LEVEL = "Master"        # niveau proposé pour un sujet découvert, quand celui de son cours est inconnu
 LEVELS: Tuple[str, ...] = (*PROGRAMME_LEVELS, SPECIAL, DEEPER)
 
 # La matière de chaque section, et celle des anciens thèmes du programme.
@@ -100,12 +101,13 @@ def named(question: str) -> Optional[Tuple[str, str]]:
 
 
 def subjects_in(text: str) -> List[Tuple[str, str]]:
-    """Les sujets du programme que nomme un texte : (matière, nom), dans
-    l'ordre du programme. Un mot que le programme précise entre parenthèses
+    """Les sujets du programme que nomme un texte : (matière, nom), du plus
+    cité au moins cité. Un mot que le programme précise entre parenthèses
     (« Or (métal) ») a un autre sens tous les jours : il ne compte pas."""
     said = f" {_bare(text)} "
-    return [(s.matter, s.fr) for s in SUBJECTS
-            if any(f" {_bare(name)} " in said for name in (s.fr, s.en) if " " in _bare(name) or "(" not in name)]
+    times = [(max(said.count(f" {_bare(name)} ") if " " in _bare(name) or "(" not in name else 0 for name in (s.fr, s.en)), s)
+             for s in SUBJECTS]
+    return [(s.matter, s.fr) for n, s in sorted(times, key=lambda x: -x[0]) if n]
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -177,11 +179,18 @@ def _back(course: Mapping[str, Any]) -> float:
     return float(course.get("at") or 0) + days * 86400
 
 
+def want(state: Dict[str, Any], names: Iterable[str]) -> None:
+    """Retient les sujets que nomment vos contenus : un tour sur deux est
+    pour eux, pour que le bot ait de quoi les contrôler."""
+    state["wanted"] = sorted({key(name) for name in names})
+
+
 def next_topic(state: Mapping[str, Any], now: float, values: Sequence[Mapping[str, Any]] = ()) -> Optional[Topic]:
     """Le prochain sujet : d'abord ceux restés sans source dont l'attente est
     finie ; puis un sujet jamais étudié (ou à l'ancienne façon) de la matière
-    la moins avancée, à son niveau le plus bas ; enfin le cours à relire
-    depuis le plus longtemps."""
+    la moins avancée, à son niveau le plus bas (un tour sur deux, un sujet que
+    nomment vos contenus passe devant) ; enfin le cours à relire depuis le
+    plus longtemps."""
     done = state.get("done") or {}
     every = topics(state, values)
     seen = [(t, done[t.key]) for t in every if done.get(t.key)]
@@ -189,17 +198,20 @@ def next_topic(state: Mapping[str, Any], now: float, values: Sequence[Mapping[st
     if late:
         return seen[min(late)[1]][0]
     learnt = Counter(t.matter for t, c in seen if c.get("v") == VERSION)
-    fresh = [(learnt[t.matter], MATTERS.index(t.matter), LEVELS.index(t.level), k) for k, t in enumerate(every)
-             if not (c := done.get(t.key) or {}) or (c.get("v") != VERSION and not _vain(c))]
+    yours = set(state.get("wanted") or ()) if sum(learnt.values()) % 2 == 0 else set()
+    fresh = [(t.key not in yours, learnt[t.matter], MATTERS.index(t.matter), LEVELS.index(t.level), k)
+             for k, t in enumerate(every) if not (c := done.get(t.key) or {}) or (c.get("v") != VERSION and not _vain(c))]
     if fresh:
-        return every[min(fresh)[3]]
+        return every[min(fresh)[4]]
     due = [(_back(c), k) for k, (_t, c) in enumerate(seen) if _back(c) <= now]
     return seen[min(due)[1]][0] if due else None
 
 
-def extend(state: Dict[str, Any], notions: Sequence[str], theme: str, values: Sequence[Mapping[str, Any]] = ()) -> int:
-    """Les notions découvertes dans un cours deviennent des sujets de sa
-    matière (au plus EXTRA_MAX en tout). Rend le nombre de sujets ajoutés."""
+def extend(state: Dict[str, Any], notions: Sequence[str], theme: str, values: Sequence[Mapping[str, Any]] = (),
+           level: str = "") -> int:
+    """Les notions découvertes dans un cours (ou un de vos contenus)
+    deviennent des sujets de sa matière (au plus EXTRA_MAX en tout). `level` :
+    le niveau de ce cours. Rend le nombre de sujets ajoutés."""
     extra = state.setdefault("extra", [])
     known = {_bare(name) for t in topics(state, values) for name in (t.fr, t.en) if name}
     added = 0
@@ -208,10 +220,18 @@ def extend(state: Dict[str, Any], notions: Sequence[str], theme: str, values: Se
         k = key(n)
         if len(extra) >= EXTRA_MAX or not k or _bare(n) in known or not 3 <= len(n) <= 80 or len(k.split()) > 6:
             continue
-        extra.append({"key": k, "theme": matter_of(theme), "fr": n, "en": ""})
+        extra.append({"key": k, "theme": matter_of(theme), "fr": n, "en": "", "level": level if level in PROGRAMME_LEVELS else ""})
         known.add(_bare(n))
         added += 1
     return added
+
+
+def candidates(state: Mapping[str, Any], courses: Iterable[Mapping[str, Any]]) -> List[Tuple[Mapping[str, Any], str]]:
+    """Les sujets que le bot a découverts et dont le cours est assez sûr pour
+    entrer au programme (`courses` : les cours sûrs) : (cours, niveau)."""
+    level = {str(t["key"]): str(t.get("level") or "") or DEFAULT_LEVEL for t in state.get("extra") or [] if t.get("key")}
+    known = {t.key for t in _BASE}
+    return [(c, level[c["key"]]) for c in courses if c["key"] in level and c["key"] not in known]
 
 
 def progress(state: Mapping[str, Any], now: float, values: Sequence[Mapping[str, Any]] = ()) -> Dict[str, Any]:

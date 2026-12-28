@@ -30,7 +30,7 @@ def test_the_programme_puts_the_eight_matters_on_the_same_footing():
     count = Counter((s.matter, s.level) for s in SUBJECTS)
     assert all(count[(m, lv)] >= 8 for m in MATTERS for lv in LEVELS)            # chaque matière a ses trois niveaux
     keys = [cursus.key(s.fr) for s in SUBJECTS]
-    assert len(keys) == len(set(keys)) == 285 and all(s.fr and s.en for s in SUBJECTS)
+    assert len(keys) == len(set(keys)) >= 285 and all(s.fr and s.en for s in SUBJECTS)
     for s in SUBJECTS:
         assert all(p == NONE or p.lstrip(WIDER) for p in s.pages), s
 
@@ -102,11 +102,37 @@ def test_the_programme_grows_with_the_notions_it_discovers():
     assert cursus.extend(state, ["Nouvelle notion"], "Finance") == 0             # plafond atteint
 
 
+def test_every_other_turn_goes_to_what_your_contents_name():
+    """Vos vidéos parlent de stop suiveur : le bot l'étudie avant de finir la
+    licence des huit matières, sans les laisser attendre."""
+    state = {}
+    cursus.want(state, ["Stop suiveur", "Surapprentissage", "Stop suiveur"])
+    assert state["wanted"] == ["stop suiveur", "surapprentissage"]
+    first = study(state, 24)
+    assert [t.fr for t in first[:4:2]] == ["Stop suiveur", "Surapprentissage"]               # Master, Doctorat : sans attendre
+    assert {t.level for t in first[1:2] + first[3:]} == {"Licence"}
+    seen = Counter(t.matter for t in first)
+    assert max(seen.values()) - min(seen.values()) <= 1                      # les huit matières avancent toujours ensemble
+    cursus.want(state, [])
+    assert state["wanted"] == []
+
+
+def test_a_subject_it_discovered_can_enter_the_programme():
+    state = {}
+    cursus.extend(state, ["Prime de risque obligataire"], "Obligations", level="Doctorat")
+    cursus.extend(state, ["Coin toss effect"], "Trading", level="Spécialités")                # pas un niveau du programme
+    first, second = state["extra"]
+    assert (first["level"], second["level"]) == ("Doctorat", "")
+    courses = [{"key": first["key"]}, {"key": second["key"]}, {"key": cursus.key("Moyenne mobile")}, {"key": "inconnu"}]
+    assert [(c["key"], level) for c, level in cursus.candidates(state, courses)] == [
+        (first["key"], "Doctorat"), (second["key"], cursus.DEFAULT_LEVEL)]
+
+
 def test_the_progress_is_counted_by_matter_and_level():
     state = {}
     study(state, 9, values=[ALGO])
     p = cursus.progress(state, NOW, [ALGO])
-    assert p["total"] == 286 and p["studied"] == 9 and p["added"] == 0 and p["next"]
+    assert p["total"] == len(SUBJECTS) + 1 and p["studied"] == 9 and p["added"] == 0 and p["next"]
     trading, finance = p["matters"][:2]
     assert trading["matter"] == "Trading" and trading["studied"] == 2 and finance["studied"] == 1
     assert trading["levels"][0] == {"level": "Licence", "studied": 2, "total": trading["levels"][0]["total"]}

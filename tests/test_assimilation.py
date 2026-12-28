@@ -14,7 +14,7 @@ from panel import rachelle_passages
 from panel import server as ps
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
-from trendguard import cadence, modele_local, modeles, youtube
+from trendguard import cadence, modele_local, modeles, recoupement, youtube
 from trendguard import documents as doc
 
 SECRET = "Le coffre de la tontine est chez Awa, rue des Jardins."
@@ -74,6 +74,8 @@ def test_the_bot_understands_a_document_without_any_online_ai(tmp_path):
     assert len(syn) == 1 and syn[0]["source"] == e["id"]
     assert st["quiz"] and all(q["source"] == e["id"] for q in st["quiz"].values())
     assert any(q["q"].startswith("Complétez") and "____" in q["q"] for q in st["quiz"].values())
+    holes = [q for q in st["quiz"].values() if q["r"] == "volatilité"]       # un mot accentué se cache aussi, partout
+    assert holes and all("volatilit" not in q["q"].lower() for q in holes)
     # Comprendre deux fois ne double rien.
     lr.understand(st, e)
     assert len([x for x in lr.lib.entries() if x["kind"] == "synthese"]) == 1
@@ -269,14 +271,14 @@ def test_a_call_that_could_exceed_the_day_budget_is_not_made(tmp_path, monkeypat
     monkeypatch.setattr(modeles, "execute", run)
     st = lr.state()
     prices = modeles.prices(env)
-    answers, tried = lr.consult(st, "Qu'est-ce que l'ATR ?", asm.ASK_PROMPT, e["id"], "ATR")
+    answers, tried = lr.consult(st, "Qu'est-ce que l'ATR ?", asm.ASK, e["id"], "ATR")
     assert tried == 2 and len(answers) == 2
     ceiling, text = asked["claude"]
     worst = modeles.cost_of((len(text) // 3 + 1 + asm.WEB_READ_TOKENS, ceiling), prices["claude"]) + asm.WEB_SEARCH_USD
     assert asm.ANSWER_MIN <= ceiling < 16_000 and worst <= Decimal("0.3")
     lr.day(st)["usd"] = "0.2"                                         # il reste 0,10 $ : trop peu pour Claude seul
     asked.clear()
-    answers, tried = lr.consult(st, "Qu'est-ce que l'ATR ?", asm.ASK_PROMPT, e["id"], "ATR")
+    answers, tried = lr.consult(st, "Qu'est-ce que l'ATR ?", asm.ASK, e["id"], "ATR")
     assert set(asked) == {"mistral"} and tried == 1
     assert "budget du jour atteint (0,30 $) : Claude" in st["log"][-1]["text"]
 
@@ -307,7 +309,8 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
     monkeypatch.setattr(asm, "STUDY_DAY", 0)               # l'École à part (tests/test_cours.py)
     lr, e, clock = _learner(tmp_path)
     done = lr.cycle()["done"]
-    assert done[0].startswith("compris") and any(d.startswith("cherché") for d in done)
+    assert done[0] == "identifié 1 contenu(s) : 1 cours" and done[1].startswith("compris")
+    assert any(d.startswith("cherché") for d in done) and any(d.startswith("contrôlé « Cours de risque »") for d in done)
     s = lr.status()
     assert s["documents"] == 1 and s["understood"] == 1 and s["researched"] == 1 and s["asked"] == 0
     assert s["share"] == "sujets" and s["budget"] == "1" and not s["youtube"] and s["log"]
@@ -323,6 +326,60 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
     assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "0,5"}) == Decimal("0.5")
 
 
+ORDERS = ("PROMPT ÉTAPE 71 : tu dois créer le module de risque du marché. Construis les tests, implémente la stratégie, puis génère "
+          "les contrats de données. Le code doit être typé. Interdiction de modifier la règle de trading. Livrables : fichiers "
+          "à créer, critères d'acceptation, workflow de la volatilité et du stop. ")
+
+
+def test_building_instructions_are_kept_but_neither_searched_nor_practised(tmp_path, monkeypatch):
+    """Soixante consignes de construction occupaient la recherche, les IA et
+    les exercices (28/12/2026)."""
+    monkeypatch.setattr(asm, "STUDY_DAY", 0)
+    web = Web()
+    lr, e, clock = _learner(tmp_path, web=web)
+    lr.lib.remove(e["id"])
+    order = lr.lib.add_text("PROMPT ÉTAPE 71 _ RISQUE", ORDERS * 3)
+    done = lr.cycle()["done"]
+    assert done[0] == "identifié 1 contenu(s) : 1 consignes" and done[1].startswith("compris : PROMPT ÉTAPE 71")
+    assert not web.urls and len(done) == 2                             # rien de plus : ni web, ni contrôle, ni exercice
+    s = lr.status()
+    assert s["questions"] and not s["due"] and not s["checked"]
+    lr.lib.set_nature(order["id"], "cours")                            # votre choix passe avant
+    clock[0] += 1500
+    again = lr.cycle()["done"]
+    assert web.urls and any(d.startswith("exercices") for d in again) and lr.status()["checked"] == 1
+    lr.lib.set_nature(order["id"], "")
+    assert not lr.due(lr.state(), lr.own())
+
+
+def test_a_control_without_the_local_model_is_done_again_tomorrow(tmp_path, monkeypatch):
+    monkeypatch.setattr(asm, "STUDY_DAY", 0)
+    asked, ready = [], [False]
+    monkeypatch.setattr(asm.Learner, "ready", lambda self: ready[0])
+    monkeypatch.setattr(asm, "local_json", lambda *a, **k: None)
+    monkeypatch.setattr(recoupement, "local_json", lambda env, pid, *a, **k: asked.append(pid) or {"verdicts": []})
+    lr, e, clock = _learner(tmp_path, LOCAL_ENV)
+    lr.lib.add_derived("web", "Wikipédia (fr) : Stop", "Un stop fixe ne suit pas la volatilité du marché. Les investisseurs s'en "
+                       "servent en bourse pour vendre une action.", "ailleurs",
+                       "https://fr.wikipedia.org/wiki/Stop")               # proche, mais il dit le contraire : à faire lire
+    lr.cycle()
+    doc_ = lr.state()["docs"][e["id"]]
+    assert doc_["check"]["at"] == NOW and not doc_["check"]["model"] and not doc_.get("checked_at")
+    assert doc_["later"]["checked_at"] == NOW + 86400 and not asked
+    clock[0] += 3600
+    assert not any(d.startswith("contrôlé") for d in lr.cycle()["done"])     # pas avant demain
+    ready[0] = True
+    clock[0] += 86400
+    lr.cycle()
+    assert asked == ["controle"] and lr.state()["docs"][e["id"]]["checked_at"] == clock[0]
+    clock[0] += 86400
+    lr.cycle()
+    assert len(asked) == 1                                             # puis chaque semaine : l'École a appris depuis
+    clock[0] += asm.CHECK_DAYS * 86400
+    lr.cycle()
+    assert len(asked) == 2
+
+
 def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monkeypatch):
     """Compris par des extraits faute de modèle local, un document lui est
     redonné quand il est prêt : les vôtres d'abord, READS fois au plus."""
@@ -336,7 +393,7 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
 
     def done():
         clock[0] += 1500
-        return lr.cycle()["done"][0]
+        return next(d for d in lr.cycle()["done"] if not d.startswith("identifié"))
     assert done().startswith("compris : Notes de stop (extraits") and done().startswith("compris : Cours de risque (extraits")
     assert lr.status()["understood"] == 2 and lr.status()["read"] == 0
     rest[0] = NOW + 9e6                                                        # il se repose : rien ne lui est demandé

@@ -88,32 +88,49 @@ def test_an_old_piece_of_news_is_not_news():
     assert ident.identify(NEWS.replace("12 janvier 2027", "January 12 2027"), "texte", NOW).code == ident.NEWS
 
 
+def test_a_short_note_on_the_markets_is_learnt():
+    """Deux lignes tapées dans l'Atelier : c'est pour que le bot les apprenne."""
+    seen = ident.identify("Le stop suit la volatilité du marché. Le risque par trade reste à un pour cent.", "note", NOW)
+    assert seen.code == ident.COURSE and seen.finance and not seen.sure
+
+
 def test_an_empty_or_tiny_text_is_never_sure_of_anything_else():
     seen = ident.identify("", "image", NOW)
     assert seen.code == ident.OTHER and not seen.study and not seen.finance
 
 
 def test_the_owner_comes_first_then_the_signs_then_the_local_model():
-    assert ident.settled({}) == ("", "") and not ident.learnt({})
+    assert ident.settled({}, {}) == ("", "") and not ident.learnt({}, {})
     doubt = {"nature": {"code": ident.COURSE, "sure": False, "finance": True}}
     clear = {"nature": {"code": ident.COURSE, "sure": True, "finance": True}}
-    assert ident.settled(doubt) == (ident.COURSE, "signes")
-    assert ident.settled({**doubt, "nature_model": ident.NEWS}) == (ident.NEWS, "modele")
-    assert ident.settled({**doubt, "nature_model": "n'importe quoi"}) == (ident.COURSE, "signes")
-    assert ident.settled({**clear, "nature_model": ident.NEWS}) == (ident.COURSE, "signes")       # le modèle ne l'emporte pas
-    mine = {**clear, "nature_model": ident.NEWS, "nature_owner": ident.OTHER}
-    assert ident.settled(mine) == (ident.OTHER, "vous") and not ident.learnt(mine)
-    assert ident.settled({**clear, "nature_owner": "autre chose"}) == (ident.COURSE, "signes")
+    assert ident.settled({}, doubt) == (ident.COURSE, "signes")
+    assert ident.settled({}, {**doubt, "nature_model": ident.NEWS}) == (ident.NEWS, "modele")
+    assert ident.settled({}, {**doubt, "nature_model": "n'importe quoi"}) == (ident.COURSE, "signes")
+    assert ident.settled({}, {**clear, "nature_model": ident.NEWS}) == (ident.COURSE, "signes")   # le modèle ne l'emporte pas
+    mine = {**clear, "nature_model": ident.NEWS}
+    assert ident.settled({"nature": ident.OTHER}, mine) == (ident.OTHER, "vous") and not ident.learnt({"nature": ident.OTHER}, mine)
+    assert ident.settled({"nature": "autre chose"}, clear) == (ident.COURSE, "signes")
 
 
 def test_only_what_is_learnt_and_speaks_of_finance_sends_its_keywords():
     def kept(code, finance):
         return {"nature": {"code": code, "sure": True, "finance": finance}}
-    assert ident.searched(kept(ident.COURSE, True)) and ident.searched(kept(ident.TECHNIQUE, True))
-    assert not ident.searched(kept(ident.COURSE, False))           # un cours de réseau reste sur ce PC
+    assert ident.searched({}, kept(ident.COURSE, True)) and ident.searched({}, kept(ident.TECHNIQUE, True))
+    assert not ident.searched({}, kept(ident.COURSE, False))       # un cours de réseau reste sur ce PC
     for code in (ident.ORDERS, ident.NEWS, ident.DATA, ident.OTHER):
-        assert not ident.searched(kept(code, True))
-    assert not ident.searched({})                                  # pas encore identifié : rien ne part
+        assert not ident.searched({}, kept(code, True))
+    assert not ident.searched({}, {}) and not ident.searched({"nature": ident.OTHER}, kept(ident.COURSE, True))
+
+
+def test_the_studies_leave_building_instructions_and_follow_your_word():
+    """Au 28/12/2026, quatorze des vingt-huit études portaient sur des consignes
+    pour construire le bot : rien de testable, des heures de calcul."""
+    video, orders = {"kind": "video", "name": "Cassure"}, {"kind": "document", "name": "Prompt étape 9"}
+    assert ident.wants(video, TECHNIQUE, NOW)[0]
+    good, why = ident.wants(orders, ORDERS, NOW)
+    assert not good and why.startswith("consignes, ")
+    assert ident.wants({**orders, "nature": ident.TECHNIQUE}, ORDERS, NOW) == (True, "technique, votre choix")
+    assert not ident.wants({**video, "nature": ident.COURSE}, TECHNIQUE, NOW)[0]
 
 
 def test_a_content_read_again_is_identified_again():

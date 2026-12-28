@@ -167,6 +167,19 @@ PROMPTS: Tuple[PromptVersion, ...] = (
     PromptVersion("contradicteur", "1.0.0", "d35f4cb5fcf5", "ACTIVE", "trendguard/etude_contradicteur.py",
                   "JSON (un avis de la liste fermée et sa citation), contrôlé par etude_contradicteur.weigh ; "
                   "8 cas sur 8 au banc du 23/12/2026"),
+    PromptVersion("atelier.comprendre", "2.0.0", "0dd042d1bbcf", "ACTIVE", "trendguard/assimilation.py",
+                  "JSON (résumé, nature de la liste fermée, notions, questions) ; la nature n'y était pas avant le 28/12/2026"),
+    PromptVersion("atelier.interroger", "1.0.0", "2d072f7f9cdd", "ACTIVE", "trendguard/assimilation.py",
+                  "texte, rangé « à vérifier » : l'IA ne reçoit que des sujets"),
+    PromptVersion("conseiller.question", "1.0.0", "6641f9d51e27", "ACTIVE", "panel/conseiller.py",
+                  "texte, rangé « à vérifier » : l'IA ne reçoit que la question"),
+    PromptVersion("conseiller.synthese", "1.0.0", "58720794d757", "ACTIVE", "panel/conseiller.py",
+                  "JSON (réponse, questions, recommandations) ; modèle local seulement"),
+    PromptVersion("examen", "1.0.0", "7bebd59c00f3", "ACTIVE", "trendguard/examens.py",
+                  "JSON (un numéro de la liste par question), noté par examens.sit"),
+    PromptVersion("controle", "1.0.0", "d00c813d11a4", "ACTIVE", "trendguard/recoupement.py",
+                  "JSON (un avis de la liste fermée et sa citation), contrôlé par recoupement.weigh ; aucune fausse "
+                  "confirmation sur 12 affirmations (28/12/2026)"),
 )
 
 
