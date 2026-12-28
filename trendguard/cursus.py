@@ -99,6 +99,15 @@ def named(question: str) -> Optional[Tuple[str, str]]:
     return max(found)[1:] if found else None
 
 
+def subjects_in(text: str) -> List[Tuple[str, str]]:
+    """Les sujets du programme que nomme un texte : (matière, nom), dans
+    l'ordre du programme. Un mot que le programme précise entre parenthèses
+    (« Or (métal) ») a un autre sens tous les jours : il ne compte pas."""
+    said = f" {_bare(text)} "
+    return [(s.matter, s.fr) for s in SUBJECTS
+            if any(f" {_bare(name)} " in said for name in (s.fr, s.en) if " " in _bare(name) or "(" not in name)]
+
+
 # ══════════════════════════════════════════════════════════════════════
 # Ce qu'il y a à étudier
 # ══════════════════════════════════════════════════════════════════════
