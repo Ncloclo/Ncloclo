@@ -22,7 +22,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Pattern, Sequence, Set
 
 from . import documents
 from .extraits import LEANS, Said, excerpt, sections
-from .pertinence import FINANCE, defines, shared, tells_of
+from .pertinence import FINANCE, Named, shared
 from .texte import langue, plain
 
 Piece = Dict[str, Any]
@@ -142,7 +142,8 @@ _ASIDE = (r"(?:notes?|references?|bibliographie|bibliography|liens? externes?|vo
           r"external links?|further reading|sources?|annexes?|citations?|footnotes?|works cited|pour approfondir)")
 APART = re.compile(rf"{_ASIDE}(?: (?:et |and )?{_ASIDE})*")
 NOISE = re.compile(r"displaystyle|\\[a-z]+\{|\bisbn\b|\bdoi\b|https?://|\b(?:cet article|cette section|article detaille|this article|"
-                   r"main article|see also|voir aussi|cookies?|subscribe|abonnez|click here|cliquez)\b", re.I)
+                   r"main article|see also|voir aussi|cookies?|subscribe|abonnez|click here|cliquez)\b|"
+                   r"\((?:e\.g\.|i\.e\.|p\. ?ex\.)\)\W*$", re.I)                           # « for (e.g.) » : sa formule est partie
 FORMULA = re.compile(r"[{}∈∑∏∫√≤≥≈≡∞∂↑↓|]|\)\w*\(|\w\^\w|(?:\b\w\b\W+){5}")      # « SMMA(U)SMMA(U+D) », « x y z t n »
 STARTS = re.compile(r"[A-ZÀ-ÖØ-Þ0-9«\"“‘'(]")                                # une phrase coupée ne commence pas ainsi
 HEADED = re.compile(r"^(?:Design/methodology/approach|Originality/value|Research limitations/implications|Practical implications|"
@@ -260,13 +261,13 @@ def lines_of(p: Piece) -> List[Line]:
 # Répondre à chaque question
 # ══════════════════════════════════════════════════════════════════════
 
-def _score(f: Facet, theme: Theme, p: Piece, line: Line, lang: str, reader: str) -> float:
+def _score(f: Facet, theme: Theme, p: Piece, line: Line, named: Named, plus: float) -> float:
     """À quel point une phrase répond à une question du sujet (SCORE : elle y
     répond). Le titre de sa section compte le plus, puis ses mots, puis la
-    nature de sa source ; elle doit parler du sujet, sauf dans un article qui
-    lui est consacré. Les mots de la finance comptent aussi : l'or est un
-    métal, mais on veut savoir ce que fait son cours."""
-    name = theme.named(lang)
+    nature de sa source ; elle doit parler du sujet (`named`), sauf dans un
+    article qui lui est consacré. Les mots de la finance comptent aussi :
+    l'or est un métal, mais on veut savoir ce que fait son cours. `plus` :
+    ce que vaut sa langue pour le lecteur."""
     head = bool(line.head and f.heads.search(line.head))
     cues = len({m.group(1) for m in f.cues.finditer(line.said)})
     by_nature = p["kind"] in f.kinds
@@ -276,16 +277,16 @@ def _score(f: Facet, theme: Theme, p: Piece, line: Line, lang: str, reader: str)
         return 0.0
     score = 3.0 * head + 1.25 * min(cues, 2) + 1.5 * by_nature + (0.4 * min(money, 3) if head or cues or by_nature else 0.0)
     if f.id == "quoi":
-        score += 4.0 * (defines(name, line.text) or (own and not line.at)) + (1.5 if first else 0.5 if line.intro and line.at < 7 else 0.0)
+        score += 4.0 * (named.defined_by(line.text) or (own and not line.at))
+        score += 1.5 if first else 0.5 if line.intro and line.at < 7 else 0.0
     elif f.id == "reponse":
-        score += 1.25 * min(shared(theme.question or name, line.text), 4) + 0.5 * first
+        score += 1.25 * min(shared(theme.question or theme.fr, line.text), 4) + 0.5 * first
     if score <= 0 or (f.kinds and not by_nature and not (head and cues)):
         return 0.0                                       # un avis se lit chez ceux qui en donnent, une étude chez ses auteurs
-    said = tells_of(name, line.text)
-    if not said and not own and not tells_of(name, p["title"]):
+    said = named.within(line.text)
+    if not said and not own and not named.within(p["title"]):
         return 0.0
-    return (score + 0.75 * said + WEIGHT.get(p["kind"], 0.5) + (0.75 if lang == reader else 0.0)
-            - (0.5 if len(line.text) > 320 else 0.0))
+    return score + 0.75 * said + WEIGHT.get(p["kind"], 0.5) + plus - (0.5 if len(line.text) > 320 else 0.0)
 
 
 def _repeats(text: str, kept: Sequence[Set[str]]) -> bool:
@@ -299,18 +300,17 @@ def inquire(theme: Theme, pieces: Sequence[Piece], reader: str = "fr", limit: in
     sert qu'une fois, à la question où elle répond le mieux. Les sources citées
     reçoivent leur numéro, dans l'ordre de la lecture."""
     facets = FACETS.get(theme.nature, NOTION)
-    read: List[Tuple[Piece, str, Line]] = []
+    ranked: Dict[str, List[Extract]] = {f.id: [] for f in facets}
     for p in pieces:
         p["n"] = 0
         found = lines_of(p)
         lang = langue(" ".join(x.text for x in found[:40])) or reader
-        read += [(p, lang, line) for line in found]
-    ranked: Dict[str, List[Extract]] = {f.id: [] for f in facets}
-    for p, lang, line in read:
-        marks = {f.id: _score(f, theme, p, line, lang, reader) for f in facets}
-        best = max(marks, key=lambda k: marks[k])
-        if marks[best] >= SCORE:
-            ranked[best].append(Extract(line.text, p, lang, marks[best], line.at))
+        named = Named((theme.named("fr"), theme.named("en")), f"{p['title']} {p.get('full') or p['text']}")
+        for line in found:
+            marks = {f.id: _score(f, theme, p, line, named, 0.75 if lang == reader else 0.0) for f in facets}
+            best = max(marks, key=lambda k: marks[k])
+            if marks[best] >= SCORE:
+                ranked[best].append(Extract(line.text, p, lang, marks[best], line.at))
     kept: List[Set[str]] = []
     parts = []
     for f in facets:

@@ -140,6 +140,24 @@ def test_the_same_search_costs_nothing_twice_a_day_and_the_counter_survives_a_re
     assert len(web.calls) == 2 and next(r for r in again.rows() if r["id"] == "hackernews")["used"] == 1      # nouveau jour
 
 
+def test_studies_leave_part_of_the_day_to_your_questions(tmp_path, monkeypatch):
+    monkeypatch.setitem(toile.BY_ID, "crossref", toile.BY_ID["crossref"]._replace(day=3))
+    monkeypatch.setitem(toile.SHARES, "atelier", 0.5)
+    c = client(tmp_path, Web())
+    for words in ("Trailing stop", "Moving average"):
+        c.search("crossref", STOP._replace(en=words), "atelier")
+    with pytest.raises(toile.Unavailable, match="part du jour faite") as e:
+        c.search("crossref", STOP._replace(en="Bond yield"), "atelier")
+    assert e.value.code == "part" and c.search("crossref", STOP._replace(en="Bond yield"), "rachelle")
+
+
+def test_a_thread_its_moderators_closed_is_not_read(tmp_path):
+    hit = {"objectID": "9", "comment_text": LONG, "author": "x", "created_at": "2025-03-04T01:02:03Z"}
+    hits = {"https://hn.algolia.com/api/v1/search": {"hits": [
+        {**hit, "story_title": "[dead] Make money fast"}, {**hit, "story_title": "[flagged] My signals"}, {**hit, "story_title": "Trailing stops"}]}}
+    assert [x["title"] for x in client(tmp_path, Web(hits)).search("hackernews", STOP)] == ["Trailing stops"]
+
+
 def test_a_source_is_never_read_more_than_its_share_nor_too_fast(tmp_path, monkeypatch):
     web, clock = Web(), Clock()
     monkeypatch.setitem(toile.BY_ID, "crossref", toile.BY_ID["crossref"]._replace(day=2))

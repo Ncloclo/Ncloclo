@@ -15,7 +15,8 @@ from .pertinence import asks_what, defines, shared, speaks_of
 TITLE = re.compile(r"\s*(?:#{1,6}\s+|={2,6}\s*)(.+?)[\s=]*")             # « ## Titre », « == Titre == », seul sur sa ligne
 INLINE = re.compile(r"={2,6}\s*([^=\n]{1,120}?)\s*={2,6}")               # le même, resté au milieu d'une ligne
 MARKS = re.compile(r"\*\*|`|(?<!\S)#{1,6}(?=\s)|={2,}|^\s*[-*•]\s+|\s?\[\d{1,3}\](?!\()")      # « [3] » : un appel de note, jamais un lien
-INITIAL = re.compile(r"\b[A-Z]\.$")                                      # « J. Welles Wilder » n'est qu'une phrase
+# « J. Welles Wilder », « e.g. gold », « vs. le dollar » : le point ne finit pas la phrase.
+INITIAL = re.compile(r"\b(?:[A-Z]|e\.g|i\.e|p\. ?ex|cf|vs|approx|env|resp|Mr|Mrs|Dr|Prof|St|No|Fig|fig|Eq|al)\.$")
 BOLD = re.compile(r"\*\*[^*]+\*\*\s*:?")                                 # une ligne en gras : un titre de réponse
 LISTED = re.compile(r"\s*(?:[-*•]|\d+[.)])\s")
 LEANS = re.compile(r"(?:ils?|elles?|cel(?:a|ui|les?)|ce(?:t|tte|s|ux)?|c['’]|it|its|they|this|these|those|he|she)(?:\b|(?<=['’]))",
@@ -37,7 +38,8 @@ def excerpt(text: str, n: int = GIST) -> str:
 
 
 def sentences(paragraph: str) -> List[str]:
-    """Les phrases d'un paragraphe, une initiale recollée à son nom."""
+    """Les phrases d'un paragraphe, une initiale ou une abréviation recollée à
+    sa suite."""
     out: List[str] = []
     for s in split_sentences(paragraph):
         if out and INITIAL.search(out[-1]):

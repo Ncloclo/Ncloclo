@@ -31,6 +31,7 @@ from . import autonomy, documents
 from .cursus import VERSION, Topic
 from .cursus import key as key_of
 from .enquete import Dossier, Extract, Part, asked, bare
+from .pertinence import LINKS
 from .texte import a_plat
 
 Record = Dict[str, Any]
@@ -42,7 +43,6 @@ EXAMINED = ("quoi", "comment", "usage")      # les questions d'où viennent les 
 SPARE = 4                      # à partir de tant de phrases, une question en prête une à l'examen
 HIDDEN = "____"                # le nom du sujet, caché dans une phrase d'examen
 ENOUGH_WORDS = 8               # mots qu'une phrase d'examen garde, au moins
-_SMALL = frozenset("de du des la le les l d of the a an et and en in".split())      # absents d'un sigle
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -65,7 +65,7 @@ def hidden(text: str, names: Iterable[str]) -> str:
         said = re.findall(r"[a-z0-9]+", a_plat(name))
         if not said:
             continue
-        initials = "".join(w[0] for w in said if w not in _SMALL).upper()
+        initials = "".join(w[0] for w in said if w not in LINKS).upper()
         if len(initials) > 1:
             cuts += [m.span() for m in re.finditer(rf"\b{re.escape(initials)}s?\b", text)]
         joined = r"[\W_]{1,3}(?:(?:de|du|des|la|le|les|l|d|of|the)[\W_]{1,3})?".join(re.escape(w.rstrip("s") or w) + r"\w{0,3}" for w in said)

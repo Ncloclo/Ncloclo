@@ -397,8 +397,9 @@ class Toile:
             at, found = self._kept.get(name, (0.0, []))
             if at and self.clock() - at < KEPT:
                 return [dict(x) for x in found]
-            if self.why_not(sid, who):
-                raise Unavailable("part", self.why_not(sid, who))
+            reason = self.why_not(sid, who)
+            if reason:                                 # « part » : seule celle de `who` est faite, la source répond encore
+                raise Unavailable("pause" if self.why_not(sid) else "part", reason)
             found = [x for x in source.read(self, words, terms) if x["title"] and (len(x["text"]) >= SHORT or sid == "google")]
             if len(self._kept) >= KEPT_MAX:
                 self._kept.pop(min(self._kept, key=lambda k: self._kept[k][0]))

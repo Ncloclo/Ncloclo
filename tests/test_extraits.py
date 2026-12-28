@@ -53,6 +53,7 @@ def test_layout_marks_never_reach_the_reader():
     assert said == "Résumé : Wikipédia Le marché : Un ETF se vend. code Une puce Une question ? Oui."
     assert rx.sentences("Créé par J. Welles Wilder en 1978. Il va de 0 à 100.") == [
         "Créé par J. Welles Wilder en 1978.", "Il va de 0 à 100."]
+    assert rx.sentences("You buy metals (e.g. Gold) in one year. Then you wait.") == ["You buy metals (e.g. Gold) in one year.", "Then you wait."]
     assert rx.excerpt("un deux trois quatre", 12) == "un deux…" and rx.excerpt(None) == ""
 
 

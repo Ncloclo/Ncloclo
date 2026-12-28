@@ -28,7 +28,7 @@ from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tu
 from . import bibliotheque, wikipedia, youtube
 from .enquete import EXTRACTS, Dossier, Facet, Piece, Theme, bare, inquire, piece
 from .extraits import excerpt
-from .pertinence import closeness, speaks_of, tells_of
+from .pertinence import Named, closeness, speaks_of, tells_of
 from .programme import NONE, WIDER
 from .texte import plain
 from .toile import Terms, Toile
@@ -156,6 +156,13 @@ def _papers(m: Means, theme: Theme, name: Name, more: str) -> Found:
     return Found(pieces, "ok", _listed("travail", [p["title"].removeprefix("arXiv : ") for p in pieces]))
 
 
+def _about(names: Sequence[str], x: Dict[str, str]) -> bool:
+    """Une trouvaille de la toile parle-t-elle du sujet et de finance, par son
+    nom ou par son sigle (« RSI ») ?"""
+    whole = f"{x['title']} {x['text']}"
+    return any(closeness(n, x["text"], x["title"]) >= 2 for n in names if n) or Named(names, whole).by_initials(whole)
+
+
 def _public(kind: str, agent: str, sids: Tuple[str, ...], none: Said, enough: int = 6) -> Callable[..., Found]:
     """L'agent d'une famille de la toile (toile.py) : ses sources l'une après
     l'autre, et seulement ce qui parle du sujet et de finance."""
@@ -164,8 +171,7 @@ def _public(kind: str, agent: str, sids: Tuple[str, ...], none: Said, enough: in
         if not english:
             return _unnamed()
         got, silent = _search(m, sids, theme, english, more)
-        good = [x for x in got if closeness(bare(english), x["text"], x["title"]) >= 2
-                or closeness(bare(theme.fr), x["text"], x["title"]) >= 2]
+        good = [x for x in got if _about((bare(english), bare(theme.fr)), x)]
         pieces = [piece(kind, agent, x["title"], x["text"], x["url"], full=x["text"], at=x["at"]) for x in good[:enough]]
         for p, x in zip(pieces, good):
             p["who"] = x["who"]
@@ -179,7 +185,8 @@ def _headlines(m: Means, theme: Theme, name: Name, more: str) -> Found:
     got, silent = _search(m, ("google",), theme, name.value, more)
     wanted = theme.named(m.reader)
     double = "(" in (theme.en if m.reader == "en" else theme.fr)       # « Obligation (finance) », pas « obligation de vigilance »
-    good = [x for x in got if tells_of(wanted, x["title"]) and (not double or closeness(wanted, "", x["title"]) >= 2)][:6]
+    good = [x for x in got if Named((wanted, bare(name.value)), x["title"]).within(x["title"])
+            and (not double or closeness(wanted, "", x["title"]) >= 2)][:6]
     if not good:
         return _nothing(silent, ("aucun titre récent", "no recent headline"))
     return Found([piece("actualite", "google", f"{x['title']} ({x['who']})", x["title"], x["url"], at=x["at"]) for x in good],
@@ -200,7 +207,8 @@ def _videos(m: Means, theme: Theme, name: Name, more: str) -> Found:
         return Found([], "saute" if e.code == "part" else "echec", (f"YouTube : {e}", f"YouTube: {e}"))
     pieces = []
     for v in sheets:
-        if v["title"] and closeness(words if not more else bare(theme.fr), v["text"], v["title"]):
+        if v["title"] and (closeness(words if not more else bare(theme.fr), v["text"], v["title"])
+                           or _about((bare(theme.fr), bare(name.value)), v)):
             moments = " ; ".join(f"{youtube.clock(c['t'])} {c['label']}" for c in v["chapters"][:12])
             text = f"{v['text']}\n{moments}".strip()
             pieces.append(piece("video", "videos", f"YouTube : {v['title'][:140]} ({v['channel']})", excerpt(text, SHOWN),
@@ -243,9 +251,14 @@ def _listed(what: str, titles: Sequence[str]) -> Said:
     return f"{n} {many if n > 1 else one} : {shown}", f"{n} {many_en if n > 1 else one_en}: {shown}"
 
 
+SHARE: Said = ("part du jour faite, le reste est gardé pour vos questions", "today's share is done, the rest is kept for your questions")
+
+
 def _nothing(silent: Sequence[Said], none: Said) -> Found:
-    """Rien de gardé : une panne si une source n'a pas répondu, sinon rien
-    sur ce sujet."""
+    """Rien de gardé : une panne si une source n'a pas répondu, une étape
+    sautée si seule la part du jour est faite, sinon rien sur ce sujet."""
+    if silent and all(s is SHARE for s in silent):
+        return Found([], "saute", SHARE)
     if silent:
         fr, en = " ; ".join(s[0] for s in silent), " ; ".join(s[1] for s in silent)
         return Found([], "echec", (fr, en))
@@ -269,7 +282,9 @@ def _search(m: Means, sids: Sequence[str], theme: Theme, english: str, more: str
         try:
             found += m.web.search(sid, terms, m.who)
         except Unavailable as e:
-            if e.code != "mots" and "clé à saisir" not in str(e):
+            if e.code == "part":
+                silent.append(SHARE)
+            elif e.code != "mots" and "clé à saisir" not in str(e):
                 silent.append((f"{sid} : {e}", f"{sid}: {e}"))
     return found, silent
 
@@ -338,8 +353,8 @@ def investigate(m: Means, theme: Theme, agents: Sequence[str] = tuple(AGENTS), p
     for f, where in _targets(dossier, agents) if second else []:
         new, _name = gather(m, theme, where, None, f.again)
         for a, got in new.items():
-            fresh = [p for p in got.pieces if p["url"] not in known]
-            known |= {p["url"] for p in fresh}
+            fresh = [p for k, p in enumerate(got.pieces) if p["url"] not in known | {q["url"] for q in got.pieces[:k] if q["url"]}]
+            known |= {p["url"] for p in fresh if p["url"]}
             every += fresh
             if fresh:
                 both = [*found[a].pieces, *fresh]
