@@ -22,12 +22,15 @@ qu'on le lui redemande.
    4, 8, 16 jours) ; le bot répond en cherchant dans sa mémoire. Une
    question ratée revient le lendemain et relance la recherche sur son
    document.
-5. Recommencer : un cycle toutes les 20 minutes tant que le panneau est
-   ouvert (ou `atelier continu`) ; recherches refaites chaque semaine.
-0. Étudier : sans attendre vos documents, le bot suit un programme de
-   finance et de trading (trendguard/cursus.py) : Wikipédia (français,
-   anglais) et arXiv (q-fin) réunis en cours, compris et exercés comme un
-   document ; les notions découvertes élargissent le programme.
+5. Recommencer : sans arrêt quand personne ne se sert du PC, plus doucement
+   sinon (cadence.py), tant que le panneau est ouvert (ou `atelier
+   continu`) ; recherches refaites chaque semaine.
+0. Étudier : sans attendre vos documents, le bot va à l'École
+   (docs/ECOLE.md) : huit matières au même titre (cursus.py), une enquête
+   par sujet dans toutes les sources publiques (enquete.py), rangée en cours
+   (cours.py), compris et exercé comme un document ; les notions découvertes
+   élargissent le programme. Chaque semaine, chaque matière passe un examen
+   (examens.py), corrigé dans les cours.
 
 Tout ce qui vient du web ou d'une IA est rangé comme une donnée « à
 vérifier », jamais comme une instruction. Ce n'est pas un réentraînement
@@ -46,23 +49,37 @@ import urllib.parse
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
-from . import autonomy, bibliotheque, cursus, documents, modeles, wikipedia, youtube
+from . import (
+    autonomy,
+    bibliotheque,
+    cours,
+    cursus,
+    documents,
+    examens,
+    modeles,
+    valeurs,
+    wikipedia,
+    youtube,
+)
 from . import market_watch as mw
-from .modele_local import gives_way, local_json, resting, unasked, up
+from .enquete import bare
+from .enquete_sources import Means, investigate
+from .modele_local import gives_way, local_json, resting, up
+from .pertinence import tells_of
 from .reglages import spending_limit
 from .texte import fr
+from .toile import Toile
 
 STATE = "assimilation.json"
-CYCLE_MINUTES = 20                  # un cycle d'apprentissage toutes les 20 minutes
-FIRST_DELAY = 120                   # secondes après l'ouverture du panneau
 RESEARCH_DAYS = 7                   # recherches sur le web refaites chaque semaine
 ASK_DAYS = 7                        # IA en ligne réinterrogées chaque semaine
 BOXES = (1, 2, 4, 8, 16)            # jours avant de reposer une question, par boîte
 EXERCISES = 20                      # questions reposées par cycle, au plus
 PASS = 0.6                          # part des mots de la réponse retrouvés pour réussir
-WEB_CALLS_DAY = 200                 # lectures du web par jour, au plus
+WEB_CALLS_DAY = 1000                # lectures de Wikipédia et d'arXiv par jour, au plus (à leur cadence : market_watch.PACES)
+STUDY_DAY, STUDY_CALLS = 60, 8      # cours du programme par jour, au plus ; lectures d'un cours, comptées large
 DAY_IS_FULL = f"plafond de {WEB_CALLS_DAY} lectures du web par jour atteint"
 BUDGET_USD_DAY = Decimal("1")       # IA en ligne : plafond par jour (TG_ATELIER_BUDGET_USD_JOUR)
 WEB_SEARCH_USD = Decimal("0.05")    # recherches web de Claude : 5 au plus, comptées 0,01 $ chacune
@@ -121,18 +138,23 @@ def today(now: float) -> str:
 
 
 class Learner:
-    """L'apprentissage d'une bibliothèque. `fetch(url)` lit une page et
-    `ask(question, manifest)` interroge une IA (remplaçables dans les tests)."""
+    """L'apprentissage d'une bibliothèque. `fetch(url)` lit une page de
+    Wikipédia ou d'arXiv ; `web` : les autres sources publiques (toile.py ;
+    aucune quand `fetch` est remplacé) ; `values()` : les valeurs suivies, que
+    l'École étudie aussi."""
 
     def __init__(self, lib: Any, env: Optional[Dict[str, str]] = None,
                  fetch: Optional[Callable[[str], bytes]] = None,
                  clock: Callable[[], float] = time.time, pause: float = PAUSE,
-                 videos: Optional[youtube.Client] = None):
-        self.lib = lib
+                 videos: Optional[youtube.Client] = None, web: Optional[Toile] = None,
+                 values: Callable[[], Sequence[Mapping[str, Any]]] = valeurs.unread):
+        self.lib, self.values = lib, values
         # Le compteur et les fiches YouTube sont ceux de tout le bot ; des réglages donnés à part (essais) ont les leurs.
         self.videos = videos or youtube.Client(None if env is None else "", env)
+        self.web = web or (Toile(None if env is None else "", env) if fetch is None else None)
         self.env = os.environ if env is None else env
         self.fetch = fetch or (lambda url: _get(url))
+        self._counting = threading.Lock()     # plusieurs agents d'une enquête lisent en même temps
         self.clock = clock
         self.pause = pause
         self.missed: List[str] = []           # lectures qui n'ont pas eu lieu pendant l'étape en cours
@@ -148,13 +170,14 @@ class Learner:
         for key in ("docs", "quiz", "days"):
             if not isinstance(st.get(key), dict):
                 st[key] = {}
-        if not isinstance(st.get("log"), list):
-            st["log"] = []
+        for key in ("log", "exams"):
+            if not isinstance(st.get(key), list):
+                st[key] = []
         return st
 
     def save(self, st: Dict[str, Any]) -> None:
         os.makedirs(self.lib.root, exist_ok=True)
-        st["log"] = st["log"][-200:]
+        st["log"], st["exams"] = st["log"][-200:], st["exams"][-examens.KEPT:]
         days = sorted(st["days"])
         st["days"] = {d: st["days"][d] for d in days[-60:]}
         autonomy.write_json(self.path(), st)
@@ -216,7 +239,8 @@ class Learner:
         sans rien lire (23/12/2026)."""
         doc = st["docs"].setdefault(e["id"], {})
         again = bool(doc.get("understood_at"))
-        text, ready = self.lib.text_of(e["id"]), self.ready()
+        course = cours.load(self.lib.root, cours.subject(e)) if e.get("kind") == "cours" else None
+        text, ready = cours.lesson(course) if course else self.lib.text_of(e["id"]), self.ready()
         doc["reads"] = int(doc.get("reads") or 0) + ready
         local = local_json(self.env, "atelier.comprendre", UNDERSTAND_PROMPT, text) if ready else None
         if again and local is None:                   # les extraits d'avant restent
@@ -224,8 +248,9 @@ class Learner:
         df, n = self.lib.rarity()
         kw = keywords(text, df, n)
         terms = surface(text, kw)
-        summary = extract_summary(text, kw)
-        how, notions, questions = EXTRACTS, kw[:5], cloze(summary, kw)
+        summary = cours.gist(course) if course else extract_summary(text, kw)
+        how, notions = EXTRACTS, kw[:5]
+        questions = [*(cours.drills(course) if course else []), *cloze(summary, kw)]
         if local is not None:
             how = LOCAL
             summary = local.get("resume") or summary
@@ -246,7 +271,7 @@ class Learner:
             doc["researched_at"] = 0
         grown = ""
         if e.get("kind") == "cours" and local is not None:       # soif d'apprendre : ses notions, sujets à venir
-            n = cursus.extend(st.setdefault("cursus", {}), notions, str(e.get("theme") or "Élargi"))
+            n = cursus.extend(st.setdefault("cursus", {}), notions, str(e.get("theme") or ""), self.values())
             grown = f", {n} sujet(s) ajouté(s) au programme" if n else ""
         return f"{'relu' if again else 'compris'} : {e.get('name', '')} ({how}, {len(questions)} question(s){grown})"
 
@@ -260,69 +285,73 @@ class Learner:
                                "right": 0, "wrong": 0}
 
     # ══════════════════════════════════════════════════════════════════
-    # 0. Étudier le programme (finance et trading, web public)
+    # 0. L'École : étudier le programme, passer des examens
     # ══════════════════════════════════════════════════════════════════
 
+    def means(self, day: Dict[str, Any]) -> Means:
+        """Les moyens d'une enquête du bot : Wikipédia et arXiv dans le plafond
+        du jour, les autres sources publiques sur la part de l'Atelier. Jamais
+        votre bibliothèque : un cours ne sort que du web public."""
+        def read(url: str) -> Any:
+            with self._counting:
+                if day["web"] >= WEB_CALLS_DAY:
+                    raise youtube.Unavailable("part", DAY_IS_FULL)
+                day["web"] += 1
+            return self.fetch(url)
+        return Means(read, self.web, None, "atelier")
+
     def study(self, st: Dict[str, Any]) -> str:
-        """Le prochain sujet du programme (trendguard/cursus.py) : l'article
-        de Wikipédia en français et en anglais, puis les résumés d'arXiv en
-        finance quantitative, réunis en un cours de la bibliothèque. Le cours
-        est ensuite compris et exercé comme un document."""
-        day = self.day(st)
-        state = st.setdefault("cursus", {})
-        if day["web"] + cursus.STUDY_CALLS > WEB_CALLS_DAY or int(day.get("studied", 0)) >= cursus.STUDY_DAY:
+        """Le prochain sujet du programme (cursus.py) : une enquête dans toutes
+        les sources publiques (enquete_sources.py), rangée question par
+        question (cours.py). Le cours est ensuite compris et exercé comme un
+        document ; quelques vidéos sont rangées à côté."""
+        day, state, now = self.day(st), st.setdefault("cursus", {}), self.clock()
+        if day["web"] + STUDY_CALLS > WEB_CALLS_DAY or day["studied"] >= STUDY_DAY:
             return ""
-        topic = cursus.next_topic(state, self.clock())
+        topic = cursus.next_topic(state, now, self.values())
         if topic is None:
             return ""
-        self.missed = []
-        parts: List[str] = []
-        fr = self._article("fr", topic["fr"], day)
-        english = topic["en"] or (fr[3] if fr else "")
-        en = self._article("en", english, day) if english else None
-        for lang, got in (("français", fr), ("anglais", en)):
-            if got:
-                parts.append(f"## Wikipédia ({lang}) : {got[0]}\n\n{got[1]}\n\nSource : {got[2]}")
-        papers = self._qfin(english or topic["fr"], day)
-        if papers:
-            parts.append("## Recherche (arXiv, finance quantitative)\n\n" + "\n\n".join(
-                f"- {p['title']}\n  {p['summary'][:900]}\n  Source : {p['link']}" for p in papers))
-        cursus.note(state, topic["key"], self.clock(), len(parts))
-        if not parts and self.missed:             # le web n'a pas répondu : ce n'est pas un cours du jour
-            return f"programme : « {topic['fr']} » sera repris ({' ; '.join(self.missed)})"
-        day["studied"] = int(day.get("studied", 0)) + 1
-        if not parts:
-            return f"programme : rien trouvé sur « {topic['fr']} »"
-        text = (f"Cours : {topic['fr']} (thème : {topic['theme']}). Lu sur le web public, à vérifier ; "
-                "ne change jamais la règle de trading.\n\n" + "\n\n".join(parts))[:cursus.COURSE_CHARS]
-        self.lib.add_course(topic["fr"], text, (fr or en or ("", "", ""))[2], topic["theme"])
-        return f"étudié « {topic['fr']} » ({topic['theme']}) : {len(parts)} source(s)"
+        dossier, found = investigate(self.means(day), topic.theme(), cours.AGENTS, limit=cours.EXTRACTS)
+        cursus.note(state, topic.key, now, len(dossier.sources))
+        silent = [f.detail[0] for f in found.values() if f.state == "echec"]
+        if not dossier.sources and silent:        # le web n'a pas répondu : ce n'est pas un cours du jour
+            return f"programme : « {topic.fr} » sera repris ({' ; '.join(silent)})"
+        day["studied"] += 1
+        if not dossier.sources:
+            return f"programme : rien trouvé sur « {topic.fr} »"
+        course = cours.record(topic, dossier, now, cours.load(self.lib.root, topic.key))
+        eid = self._file(course)
+        st["docs"].pop(eid, None)                 # refait, il est compris de nouveau
+        if self.videos.key():
+            self._youtube(topic.fr, eid, day, lambda title, text: tells_of(bare(topic.fr), f"{title} {text}"))
+        return cours.said(course)
 
-    def _article(self, lang: str, query: str, day: Dict[str, Any]) -> Optional[Tuple[str, str, str, str]]:
-        """L'article de Wikipédia le plus proche de `query`, en entier (jusqu'à
-        ARTICLE_CHARS) : (titre, texte, adresse, titre anglais)."""
-        try:
-            pages = wikipedia.pages(lambda url: self._read(url, day), lang, query, 1)
-        except Exception:                       # Wikipédia injoignable : les autres sources sont lues
-            self.miss(f"Wikipédia ({lang}) sans réponse")
-            return None
-        if not pages:
-            return None
-        title, english = pages[0]["title"], pages[0]["english"]
-        return title, pages[0]["extract"][:cursus.ARTICLE_CHARS], wikipedia.url(lang, title), english[0] if english else ""
+    def _file(self, course: cours.Record) -> str:
+        """Range un cours, et rend son identifiant dans la bibliothèque."""
+        cours.save(self.lib.root, course)
+        return str(self.lib.add_course(course["fr"], cours.text(course), cours.page(course), course["matter"])["id"])
 
-    def _qfin(self, query: str, day: Dict[str, Any]) -> List[Dict[str, str]]:
-        """Trois résumés d'arXiv en finance quantitative (catégorie q-fin)."""
-        words_ = [w for w in re.findall(r"[A-Za-z]{3,}", query)][:3]
-        if not words_:
-            return []
-        try:
-            return bibliotheque.parse(self._read(bibliotheque.API + urllib.parse.urlencode(
-                {"search_query": bibliotheque.QFIN + " AND " + " AND ".join(f"all:{w}" for w in words_),
-                 "max_results": 3}), day))
-        except Exception:                       # arXiv injoignable : le cours garde Wikipédia
-            self.miss("arXiv sans réponse")
-            return []
+    def examine(self, st: Dict[str, Any]) -> str:
+        """L'examen d'une matière qui en doit un (examens.py), puis sa
+        correction dans les cours. Le modèle local occupé ou fermé, l'examen
+        l'attend, deux semaines au plus."""
+        exams, now = st["exams"], self.clock()
+        matters = examens.due(exams, now)
+        courses = list(cours.every(self.lib.root)) if matters else []
+        matter = examens.able(courses, matters)
+        if not matter:
+            return ""
+        ready = self.ready()
+        if not ready and modeles.local_provider(self.env) and now - st.setdefault("exam_waits", now) < examens.WAIT:
+            return ""
+        st.pop("exam_waits", None)
+        exam = examens.sit(self.lib, courses, matter, now, examens.asker(self.env) if ready else None)
+        if exam is None:
+            return ""
+        for course in examens.corrected(exam, courses):
+            self._file(course)
+        exams.append(examens.filed(exam))
+        return examens.said(exam)
 
     # ══════════════════════════════════════════════════════════════════
     # 2. Chercher des cas semblables (mots-clés seulement)
@@ -465,8 +494,10 @@ class Learner:
         kw = list(doc.get("keywords") or [])[:6]
         if share_mode(self.env) == "rien" or not kw:
             return ""
-        answers, tried = self.consult(st, "Sujets : " + ", ".join(kw) + ".", ASK_PROMPT, e["id"],
-                                      ", ".join(kw[:4]))
+        course = cours.load(self.lib.root, cours.subject(e)) if e.get("kind") == "cours" else None
+        said = course["fr"] if course else ", ".join(kw[:4])
+        answers, tried = self.consult(st, cours.asks(course) if course else "Sujets : " + ", ".join(kw) + ".", ASK_PROMPT,
+                                      e["id"], said)
         if not tried:                                  # aucune IA permise : le document attend
             return ""
         if not answers:                                # aucune n'a répondu : nouvel essai demain
@@ -474,7 +505,7 @@ class Learner:
             return ""
         doc.update(asked_at=self.clock(), answers=len(answers), agreement=agreement(list(answers.values())))
         st["docs"][e["id"]] = doc
-        return f"interrogé {len(answers)} IA sur « {', '.join(kw[:4])} »"
+        return f"interrogé {len(answers)} IA sur « {said} »"
 
     def consult(self, st: Dict[str, Any], question: str, system: str, source: str,
                 topic: str) -> Tuple[Dict[str, str], int]:
@@ -636,10 +667,11 @@ class Learner:
                 if msg:
                     done.append(msg)
                     self.note(st, msg)
-            msg = self.exercise(st)
-            if msg:
-                done.append(msg)
-                self.note(st, msg)
+            for last in (self.exercise, self.examine):
+                msg = last(st)
+                if msg:
+                    done.append(msg)
+                    self.note(st, msg)
             st["last_cycle"] = now
             self.save(st)
             return {"done": done, "busy": False}
@@ -665,6 +697,7 @@ class Learner:
         """L'apprentissage en chiffres : documents compris, cherchés,
         soumis aux IA ; questions et réussite sur 7 jours ; dépense du jour."""
         st = self.state()
+        school = cursus.progress(st.get("cursus") or {}, self.clock(), self.values())
         docs = [e for e in self.sources() if e.get("kind") != "cours"]   # les cours : voir « cursus »
         known = [st["docs"].get(e["id"]) or {} for e in docs]
         days = [st["days"][d] for d in sorted(st["days"])[-7:]]
@@ -688,8 +721,8 @@ class Learner:
                 "budget": str(budget(self.env)), "share": share_mode(self.env),
                 "local": has_local, "down": has_local and not up(self.env), "rest": resting(self.env, self.clock()),
                 "youtube": bool(self.videos.key()), "clouds": clouds,
-                "last_cycle": st.get("last_cycle"), "every_minutes": CYCLE_MINUTES,
-                "cursus": cursus.progress(st.get("cursus") or {}, self.clock()),
+                "last_cycle": st.get("last_cycle"),
+                "cursus": {**school, "matters": examens.bulletin(st["exams"], school["matters"])},
                 "log": list(reversed(st["log"][-8:]))}
 
 
@@ -790,112 +823,6 @@ def _get(url: str) -> bytes:
     return mw.http_get(url, TIMEOUT)
 
 
-# ══════════════════════════════════════════════════════════════════════
-# En continu
-# ══════════════════════════════════════════════════════════════════════
-
-class Runner:
-    """Le fil qui fait apprendre le bot tant que le panneau est ouvert : un
-    pas toutes les `every` secondes. `studies` : le bureau des études
-    (etude.Analyzer) ; études et cycles d'apprentissage vont chacun leur tour,
-    car le modèle local ne répond qu'à une demande à la fois."""
-
-    def __init__(self, learner: Learner, every: float = CYCLE_MINUTES * 60, first: float = FIRST_DELAY,
-                 studies: Any = None):
-        self.learner, self.studies = learner, studies
-        self.every, self.first = every, first
-        self.studied = False                           # le dernier pas a lancé une étude
-        self.failure = ""                              # la dernière panne écrite (une fois, pas à chaque pas)
-        self.stop = threading.Event()
-        self.thread: Optional[threading.Thread] = None
-
-    def start(self) -> None:
-        self.thread = threading.Thread(target=self._loop, name="atelier-apprentissage", daemon=True)
-        self.thread.start()
-
-    def now(self) -> bool:
-        """Un cycle tout de suite, à part (bouton du panneau). Faux si un
-        cycle tourne déjà."""
-        if _RUN.locked():
-            return False
-        threading.Thread(target=self.learner.cycle, name="atelier-cycle", daemon=True).start()
-        return True
-
-    def _loop(self) -> None:
-        if self.stop.wait(self.first):
-            return
-        while True:
-            try:
-                with unasked():                             # une conversation en cours garde le modèle local
-                    self.step()
-                self.failure = ""
-            except Exception as x:                          # le panneau ne s'arrête jamais pour ça
-                self.tell(x)
-            if self.stop.wait(self.every):
-                return
-
-    def tell(self, x: Exception) -> None:
-        """Une panne du fil s'écrit dans le journal de l'Atelier : sans cela,
-        le bot cesserait d'apprendre sans que personne ne le sache."""
-        text = f"apprentissage en panne : {mw.friendly_error(x)}"
-        if text == self.failure:
-            return
-        try:
-            with self.learner.session(wait=5) as st:
-                self.learner.note(st, text)
-            self.failure = text
-        except (OSError, ValueError):                       # rien ne peut s'écrire (disque plein, cycle en cours) :
-            return                                          # nouvel essai au pas suivant
-
-    def step(self) -> str:
-        """Un pas : rien pendant une étude ; une étude s'il y en a une à faire
-        et que ce n'est pas le tour de l'apprentissage ; sinon un cycle."""
-        self.learner.lib.start()                       # fichiers en attente de lecture
-        if self.studies is not None and self.studies.busy:
-            return "étude en cours"
-        self.studied = not self.studied and self.studies is not None and self.studies.auto() is not None
-        if self.studied:
-            return "étude lancée"
-        self.learner.cycle()
-        return "cycle"
-
-
-def show(status: Dict[str, Any], say: Callable[[str], None] = print) -> None:
-    """L'apprentissage en clair, dans le terminal."""
-    s = status
-    acc = "—" if s["accuracy"] is None else f"{s['accuracy']} %"
-    say(f"Documents : {s['documents']} ; compris {s['understood']} (dont {s['read']} par le modèle local), cherchés sur "
-        f"le web {s['researched']}, soumis aux IA {s['asked']}")
-    say("Appris par le bot : " + (", ".join(f"{documents.KIND_FR.get(k, k)} {n}" for k, n in s["derived"].items())
-                                  or "rien encore"))
-    say(f"Exercices : {s['questions']} question(s), {s['due']} à revoir ; réussite sur 7 jours : {acc}")
-    say(f"Aujourd'hui : {s['web_today']} lecture(s) du web, {s['usd_today']} $ dépensé(s) sur {s['budget']} $ "
-        f"(partage : {s['share']})")
-    local = ("non" if not s["local"] else "arrêté : ouvrez Ollama" if s["down"] else "oui" if not s["rest"] else
-             f"au repos jusqu'à {datetime.fromtimestamp(s['rest']).strftime('%H:%M')} (lectures trop lentes)")
-    say(f"Modèle local : {local} ; YouTube : {'oui' if s['youtube'] else 'clé absente'} ; "
-        f"IA en ligne avec prix déclaré : {', '.join(s['clouds']) or 'aucune'}")
-    for x in s["log"][:5]:
-        say(f"  · {datetime.fromtimestamp(x['at']).strftime('%d/%m %H:%M')} {x['text']}")
-
-
-def learn_main(lib: Any, action: str, say: Callable[[str], None] = print) -> None:
-    """`atelier apprendre` (un cycle), `atelier continu` (un cycle toutes
-    les 20 minutes, jusqu'à Ctrl+C) ou `atelier progres`."""
-    learner = Learner(lib)
-    if action == "progres":
-        show(learner.status(), say)
-        return
-    try:
-        while True:
-            lib.start()
-            done = learner.cycle()
-            for msg in done["done"] or ["rien à faire pour l'instant (aucun document lu, ou tout est à jour)"]:
-                say(f"✓ {msg}")
-            if action != "continu":
-                break
-            say(f"Prochain cycle dans {CYCLE_MINUTES} minutes (Ctrl+C pour arrêter).")
-            time.sleep(CYCLE_MINUTES * 60)
-    except KeyboardInterrupt:
-        say("Apprentissage arrêté.")
-    show(learner.status(), say)
+def running() -> bool:
+    """Un cycle d'apprentissage est-il en cours dans ce programme ?"""
+    return _RUN.locked()

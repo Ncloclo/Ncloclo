@@ -22,7 +22,7 @@ from typing import Any, Dict, List, NamedTuple, Optional, Pattern, Sequence, Set
 
 from . import documents
 from .extraits import LEANS, Said, excerpt, sections
-from .pertinence import FINANCE, defines, shared, speaks_of
+from .pertinence import FINANCE, defines, shared, tells_of
 from .texte import langue, plain
 
 Piece = Dict[str, Any]
@@ -42,12 +42,15 @@ def bare(name: str) -> str:
 class Theme(NamedTuple):
     """Le sujet d'une enquête : son nom français et anglais, son domaine
     (« crypto », « macro » ou "", voir toile.Terms), sa nature (« notion »,
-    « valeur » ou « question ») et la question posée ("" : le sujet seul)."""
+    « valeur » ou « question »), la question posée ("" : le sujet seul) et ses
+    titres vérifiés chez Wikipédia, en français et en anglais (programme.py ;
+    "" : inconnus)."""
     fr: str
     en: str = ""
     field: str = ""
     nature: str = "notion"
     question: str = ""
+    pages: Tuple[str, str] = ("", "")
 
     def named(self, lang: str) -> str:
         """Le sujet tel qu'un texte de cette langue l'écrit."""
@@ -93,34 +96,34 @@ MOVES = _stems("offre demande production stock taux dollar inflation influenc de
                "correlat inventor weather harvest earnings sensitive_to affected_by determined_by")
 
 NOTION: Tuple[Facet, ...] = (
-    Facet("quoi", ("Ce que c'est", "What it is"), ("Qu'est-ce que {x} ?", "What is {x}?"),
+    Facet("quoi", ("Ce que c'est", "What it is"), ("{x} : qu'est-ce que c'est ?", "{x}: what is it?"),
           _stems("definition introduction presentation generalite overview concept"), _stems("designe signifie refers known_as appel called")),
-    Facet("comment", ("Comment ça marche", "How it works"), ("Comment fonctionne {x} ?", "How does {x} work?"),
+    Facet("comment", ("Comment ça marche", "How it works"), ("{x} : comment ça marche ?", "{x}: how does it work?"),
           _stems("fonctionnement principe calcul formule mecanism methode construction interpretation mechanic formula how design structure "
                  "process operation determination valuation evaluation mesure measure technique types type"), HOW,
           again="how it works calculation", where=("forums", "web")),
-    Facet("usage", ("À quoi ça sert, avec des exemples", "What it is for, with examples"), ("À quoi sert {x} ?", "What is {x} used for?"),
+    Facet("usage", ("À quoi ça sert, avec des exemples", "What it is for, with examples"), ("{x} : à quoi ça sert ?", "{x}: what is it used for?"),
           _stems("utilis usage application exemple pratiqu strateg avantage atout use uses example practice trading advantage benefit"),
           USED, again="example strategy", where=("forums", "videos")),
-    Facet("limites", ("Ses limites et ses risques", "Its limits and risks"), ("Quels sont les limites et les risques de {x} ?",
-                                                                          "What are the limits and risks of {x}?"),
+    Facet("limites", ("Ses limites et ses risques", "Its limits and risks"), ("{x} : quelles limites, quels risques ?",
+                                                                          "{x}: what are the limits and risks?"),
           _stems("limit risque critiqu inconvenient controvers danger risk criticism limitation disadvantage drawback pitfall problem"),
           RISKY, again="risk limitations", where=("forums", "recherche")),
-    Facet("preuves", ("Ce que disent les études", "What studies find"), ("Que disent les études sur {x} ?", "What do studies say about {x}?"),
+    Facet("preuves", ("Ce que disent les études", "What studies find"), ("{x} : que disent les études ?", "{x}: what do studies say?"),
           _stems("etude recherche empiriqu evidence research empirical performance result"), PROOF, STUDIES,
           again="empirical evidence", where=("recherche",)),
     Facet("terrain", ("Ce qu'en disent ceux qui l'emploient", "What practitioners say"),
-          ("Qu'en disent ceux qui emploient {x} ?", "What do practitioners say about {x}?"), _stems("experience avis opinion"),
+          ("{x} : qu'en disent ceux qui s'en servent ?", "{x}: what do practitioners say?"), _stems("experience avis opinion"),
           _stems("je_ mon_ experience selon_moi en_pratique i_use i_would in_practice my_ experience you_should people most_traders"), VOICES,
           again="experience", where=("forums", "reseaux")),
 )
 VALUE: Tuple[Facet, ...] = (
     NOTION[0],
-    Facet("moteurs", ("Ce qui fait bouger son cours", "What moves its price"), ("Qu'est-ce qui fait bouger le cours de {x} ?",
-                                                                                "What moves the price of {x}?"),
+    Facet("moteurs", ("Ce qui fait bouger son cours", "What moves its price"), ("{x} : qu'est-ce qui fait bouger son cours ?",
+                                                                                "{x}: what moves its price?"),
           _stems("prix cours marche facteur offre demande price market factor supply demand econom valeur value"), MOVES,
           again="price drivers", where=("recherche", "web")),
-    Facet("actualite", ("Son actualité", "In the news"), ("Que se passe-t-il pour {x} ?", "What is happening with {x}?"),
+    Facet("actualite", ("Son actualité", "In the news"), ("{x} : que se passe-t-il en ce moment ?", "{x}: what is happening now?"),
           _stems("actualite news"), _stems("aujourd_hui cette_semaine hier annonc today this_week announc"), NEWS),
     NOTION[2], NOTION[3], NOTION[4], NOTION[5],
 )
@@ -142,6 +145,8 @@ NOISE = re.compile(r"displaystyle|\\[a-z]+\{|\bisbn\b|\bdoi\b|https?://|\b(?:cet
                    r"main article|see also|voir aussi|cookies?|subscribe|abonnez|click here|cliquez)\b", re.I)
 FORMULA = re.compile(r"[{}∈∑∏∫√≤≥≈≡∞∂↑↓|]|\)\w*\(|\w\^\w|(?:\b\w\b\W+){5}")      # « SMMA(U)SMMA(U+D) », « x y z t n »
 STARTS = re.compile(r"[A-ZÀ-ÖØ-Þ0-9«\"“‘'(]")                                # une phrase coupée ne commence pas ainsi
+HEADED = re.compile(r"^(?:Design/methodology/approach|Originality/value|Research limitations/implications|Practical implications|"
+                    r"Purpose|Findings|Abstract|Background|Introduction|Objectives?|Methods?|Results?|Conclusions?)\s*[:.–-]?\s+(?=[A-Z])")
 
 
 def piece(kind: str, agent: str, title: str, text: str, url: str = "", private: bool = False, full: str = "",
@@ -206,18 +211,21 @@ def asked(f: Facet, theme: Theme, lang: str = "fr") -> str:
 # ══════════════════════════════════════════════════════════════════════
 
 def _clean(s: str) -> str:
-    """Une phrase sans ses appels de note ni ses espaces en trop."""
+    """Une phrase sans ses appels de note, l'intitulé d'un résumé qui la précède
+    (« Findings This study… ») ni ses espaces en trop."""
     s = re.sub(r"\s*\[(?:\d{1,3}|note \d+|réf\. ?\w+|citation needed|réf\. nécessaire)\]", "", s, flags=re.I)
-    return re.sub(r"\s+", " ", s).strip(" -–•*")
+    return HEADED.sub("", re.sub(r"\s+", " ", s).strip(" -–•*"))
 
 
 def readable(s: str) -> bool:
     """Une vraie phrase, qui affirme : ni formule, ni renvoi, ni titre, ni
     question, ni morceau de phrase."""
-    if not SHORT <= len(s) <= LONG or not STARTS.match(s) or FORMULA.search(s) or NOISE.search(plain(s)) or NOISE.search(s):
+    if (not SHORT <= len(s) <= LONG or not STARTS.match(s) or "?" in s or FORMULA.search(s) or NOISE.search(plain(s))
+            or NOISE.search(s)):
         return False
-    letters = sum(c.isalpha() or c.isspace() for c in s)
-    return letters / len(s) >= 0.72 and s[-1:] in ".!…»)\"" and len(s.split()) >= 7
+    letters, words = sum(c.isalpha() or c.isspace() for c in s), s.split()
+    titles = sum(w[0].isupper() for w in words[1:])                # « Trend Following Bond Yields And Prices… » : un sommaire
+    return letters / len(s) >= 0.72 and s[-1:] in ".!…»)\"" and len(words) >= 7 and titles < 0.6 * len(words)
 
 
 class Line(NamedTuple):
@@ -273,8 +281,8 @@ def _score(f: Facet, theme: Theme, p: Piece, line: Line, lang: str, reader: str)
         score += 1.25 * min(shared(theme.question or name, line.text), 4) + 0.5 * first
     if score <= 0 or (f.kinds and not by_nature and not (head and cues)):
         return 0.0                                       # un avis se lit chez ceux qui en donnent, une étude chez ses auteurs
-    said = speaks_of(name, line.text)
-    if not said and not own and not speaks_of(name, p["title"]):
+    said = tells_of(name, line.text)
+    if not said and not own and not tells_of(name, p["title"]):
         return 0.0
     return (score + 0.75 * said + WEIGHT.get(p["kind"], 0.5) + (0.75 if lang == reader else 0.0)
             - (0.5 if len(line.text) > 320 else 0.0))

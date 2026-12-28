@@ -49,6 +49,7 @@ AGENT = "Mozilla/5.0 (compatible; lecture-publique/1.0)"      # ni votre nom, ni
 TIMEOUT = 10.0
 KEPT = 86_400                       # une même recherche, le même jour, n'en coûte qu'une
 KEPT_MAX = 300                      # recherches gardées en mémoire, au plus
+SHARES = {"atelier": 0.7}           # part des lectures du jour des études du bot ; le reste est à vos questions
 BUSY, REFUSED = 1800.0, 86_400.0    # pause après « trop de lectures » (429, 503), après un refus (403)
 TITLE, TEXT = 200, 1500             # longueurs gardées
 SHORT = 40                          # un texte plus bref ne dit rien
@@ -161,8 +162,9 @@ def _stack(web: "Toile", words: str, terms: Terms) -> List[Find]:
 def _hacker_news(web: "Toile", words: str, terms: Terms) -> List[Find]:
     """Hacker News : les commentaires qui emploient l'expression exacte."""
     got = web.ask("hackernews", _query("https://hn.algolia.com/api/v1/search", query=f'"{words}"', tags="comment", hitsPerPage=8))
+    kept = [x for x in got.get("hits") or [] if not str(x.get("story_title") or "").startswith(("[dead]", "[flagged]"))]
     return [find(x.get("story_title"), x.get("comment_text"), f"https://news.ycombinator.com/item?id={x.get('objectID')}",
-                 x.get("author"), x.get("created_at")) for x in got.get("hits") or []]
+                 x.get("author"), x.get("created_at")) for x in kept]
 
 
 def _mastodon(web: "Toile", words: str, terms: Terms) -> List[Find]:
@@ -302,8 +304,9 @@ class Toile:
         now = datetime.fromtimestamp(self.clock(), timezone.utc)
         return ((now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0) - now).total_seconds()
 
-    def why_not(self, sid: str) -> str:
-        """Pourquoi une source ne peut pas être lue en ce moment, ou ""."""
+    def why_not(self, sid: str, who: str = "") -> str:
+        """Pourquoi une source ne peut pas être lue en ce moment, ou "" ;
+        `who` : celui qui n'a droit qu'à une part du jour (`SHARES`)."""
         s = BY_ID[sid]
         if s.key and not s.free and not self.key(s.key):
             return f"clé à saisir ({s.key})"
@@ -312,7 +315,10 @@ class Toile:
         until = float(st["until"].get(sid) or 0)
         if until > self.clock():
             return "pause demandée par le site jusqu'au " + jour_heure(datetime.fromtimestamp(until, timezone.utc).isoformat())
-        return "lectures du jour faites" if int(st["used"].get(sid) or 0) >= s.day else ""
+        used = int(st["used"].get(sid) or 0)
+        if used >= s.day:
+            return "lectures du jour faites"
+        return "part du jour faite, le reste vous est gardé" if used >= s.day * SHARES.get(who, 1.0) else ""
 
     def rows(self) -> List[Dict[str, Any]]:
         """Chaque source, ses lectures du jour et son état, pour le panneau."""
@@ -377,7 +383,7 @@ class Toile:
             return got
         return got if isinstance(got, list) else {}
 
-    def search(self, sid: str, terms: Terms) -> List[Find]:
+    def search(self, sid: str, terms: Terms, who: str = "") -> List[Find]:
         """Ce qu'une source dit du sujet, dans son ordre. `Unavailable` si
         elle ne peut pas répondre : le message dit pourquoi. La même recherche
         refaite dans la journée ne coûte rien."""
@@ -391,6 +397,8 @@ class Toile:
             at, found = self._kept.get(name, (0.0, []))
             if at and self.clock() - at < KEPT:
                 return [dict(x) for x in found]
+            if self.why_not(sid, who):
+                raise Unavailable("part", self.why_not(sid, who))
             found = [x for x in source.read(self, words, terms) if x["title"] and (len(x["text"]) >= SHORT or sid == "google")]
             if len(self._kept) >= KEPT_MAX:
                 self._kept.pop(min(self._kept, key=lambda k: self._kept[k][0]))

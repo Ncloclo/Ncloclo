@@ -26,9 +26,10 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from . import bibliotheque, wikipedia, youtube
-from .enquete import Dossier, Facet, Piece, Theme, bare, inquire, piece
+from .enquete import EXTRACTS, Dossier, Facet, Piece, Theme, bare, inquire, piece
 from .extraits import excerpt
-from .pertinence import closeness, speaks_of
+from .pertinence import closeness, speaks_of, tells_of
+from .programme import NONE, WIDER
 from .texte import plain
 from .toile import Terms, Toile
 from .youtube import Unavailable
@@ -85,16 +86,17 @@ class Name:
 # ══════════════════════════════════════════════════════════════════════
 
 def _encyclopedia(m: Means, theme: Theme, name: Name, more: str) -> Found:
-    """L'article entier du sujet, en français puis en anglais : celui qui porte
-    son nom, sinon le plus proche d'une recherche."""
+    """L'article entier du sujet, en français puis en anglais : celui que le
+    programme d'études a vérifié, sinon celui qui porte son nom, sinon le plus
+    proche d'une recherche."""
     def judge(title: str, text: str) -> int:
         return closeness(theme.question or bare(theme.fr), text, title)
 
     pieces: List[Piece] = []
     silent: List[Said] = []
-    for lang in ("fr", "en"):
-        wanted = theme.fr if lang == "fr" else theme.en or name.value
-        if not wanted:
+    for lang, checked in zip(("fr", "en"), theme.pages):
+        wanted = checked.lstrip(WIDER) or (theme.fr if lang == "fr" else theme.en or name.value)
+        if not wanted or checked == NONE:
             continue
         try:
             page = wikipedia.article(m.read, lang, wanted, judge)
@@ -109,20 +111,22 @@ def _encyclopedia(m: Means, theme: Theme, name: Name, more: str) -> Found:
         if lang == "fr" and page["english"]:
             name.give(page["english"][0])
         text = page["extract"][:ARTICLE]
+        own = not checked.startswith(WIDER) if checked else _devoted(theme, lang, page)
         pieces.append(piece("wikipedia", "encyclopedie", f"Wikipédia ({lang}) : {page['title']}", excerpt(text, SHOWN),
-                            wikipedia.url(lang, page["title"]), full=text, own=_devoted(wanted, page)))
+                            wikipedia.url(lang, page["title"]), full=text, own=own))
     name.give("")                                      # plus personne ne l'attend
     if not pieces:
         return _nothing(silent, ("aucun article sur ce sujet", "no article on this subject"))
     return Found(pieces, "ok", _listed("article", [p["title"].split(" : ", 1)[1] for p in pieces]))
 
 
-def _devoted(name: str, page: wikipedia.Page) -> bool:
-    """Un article consacré au sujet : il porte son nom, ou le dit dès son
-    début. Sinon (« stop suiveur » mène à « Ordre de bourse »), seules
-    comptent ses phrases qui le nomment."""
-    return (plain(bare(page["title"])) == plain(bare(name))
-            or speaks_of(bare(name), f"{page['title']} {page['extract'][:400]}"))
+def _devoted(theme: Theme, lang: str, page: wikipedia.Page) -> bool:
+    """Un article consacré au sujet : il porte son nom (en français ou en
+    anglais), ou le dit dès son début. Sinon (« stop suiveur » mène à « Ordre
+    de bourse »), seules comptent ses phrases qui le nomment."""
+    names = {plain(bare(n)) for n in (theme.named(lang), theme.en) if n}
+    return (not names.isdisjoint(plain(bare(t)) for t in (page["title"], *page["english"]))
+            or speaks_of(theme.named(lang), f"{page['title']} {page['extract'][:400]}"))
 
 
 def _papers(m: Means, theme: Theme, name: Name, more: str) -> Found:
@@ -146,7 +150,7 @@ def _papers(m: Means, theme: Theme, name: Name, more: str) -> Found:
         other, quiet = _search(m, ("crossref",), theme, english, more)
         got += other
     pieces += [piece("etude", "recherche", f"{x['title']}{f' ({x['at'][:4]})' if x['at'] else ''}", x["text"], x["url"],
-                     full=x["text"], at=x["at"]) for x in got if speaks_of(bare(english), f"{x['title']} {x['text']}")]
+                     full=x["text"], at=x["at"]) for x in got if tells_of(bare(english), f"{x['title']} {x['text']}")]
     if not pieces:
         return _nothing(silent + quiet, ("aucun travail sur ce sujet", "no paper on this subject"))
     return Found(pieces, "ok", _listed("travail", [p["title"].removeprefix("arXiv : ") for p in pieces]))
@@ -173,7 +177,9 @@ def _headlines(m: Means, theme: Theme, name: Name, more: str) -> Found:
     """Google Actualités : les titres du mois qui nomment le sujet."""
     name.get() if m.reader == "en" else None
     got, silent = _search(m, ("google",), theme, name.value, more)
-    good = [x for x in got if speaks_of(bare(theme.named(m.reader)), x["title"])][:6]
+    wanted = theme.named(m.reader)
+    double = "(" in (theme.en if m.reader == "en" else theme.fr)       # « Obligation (finance) », pas « obligation de vigilance »
+    good = [x for x in got if tells_of(wanted, x["title"]) and (not double or closeness(wanted, "", x["title"]) >= 2)][:6]
     if not good:
         return _nothing(silent, ("aucun titre récent", "no recent headline"))
     return Found([piece("actualite", "google", f"{x['title']} ({x['who']})", x["title"], x["url"], at=x["at"]) for x in good],
@@ -261,7 +267,7 @@ def _search(m: Means, sids: Sequence[str], theme: Theme, english: str, more: str
     silent: List[Said] = []
     for sid in sids:
         try:
-            found += m.web.search(sid, terms)
+            found += m.web.search(sid, terms, m.who)
         except Unavailable as e:
             if e.code != "mots" and "clé à saisir" not in str(e):
                 silent.append((f"{sid} : {e}", f"{sid}: {e}"))
@@ -318,15 +324,16 @@ def _targets(dossier: Dossier, agents: Sequence[str]) -> List[Tuple[Facet, List[
 
 
 def investigate(m: Means, theme: Theme, agents: Sequence[str] = tuple(AGENTS), pieces: Sequence[Piece] = (),
-                tell: Optional[Tell] = None, second: bool = True) -> Tuple[Dossier, Dict[str, Found]]:
+                tell: Optional[Tell] = None, second: bool = True, limit: int = EXTRACTS) -> Tuple[Dossier, Dict[str, Found]]:
     """L'enquête entière sur un sujet : première recherche, dossier, puis
     seconde recherche ciblée pour chaque question trop peu servie. `pieces` :
-    des sources déjà réunies (vos documents, les faits du bot). Rend le dossier
-    et ce que chaque agent a rapporté."""
+    des sources déjà réunies (vos documents, les faits du bot) ; `limit` :
+    phrases gardées par question. Rend le dossier et ce que chaque agent a
+    rapporté."""
     found, english = gather(m, theme, agents, tell)
     theme = theme._replace(en=theme.en or bare(english))
     every = [*pieces, *(p for f in found.values() for p in f.pieces)]
-    dossier = inquire(theme, every, m.reader)
+    dossier = inquire(theme, every, m.reader, limit)
     known = {p["url"] for p in every if p["url"]}
     for f, where in _targets(dossier, agents) if second else []:
         new, _name = gather(m, theme, where, None, f.again)
@@ -339,7 +346,7 @@ def investigate(m: Means, theme: Theme, agents: Sequence[str] = tuple(AGENTS), p
                 found[a] = Found(both, "ok", _listed(_WHAT[a], [p["title"] for p in both]))
                 if tell:
                     tell(a, "ok", found[a].detail)
-    return (inquire(theme, every, m.reader) if second else dossier), found
+    return (inquire(theme, every, m.reader, limit) if second else dossier), found
 
 
 _WHAT = {"encyclopedie": "article", "recherche": "travail", "google": "titre", "videos": "vidéo",

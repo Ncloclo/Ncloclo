@@ -20,8 +20,7 @@ from panel import assistant as asst
 from panel import interface, rachelle_sujets
 from panel import orchestre as orc
 from panel import server as ps
-from trendguard import assimilation as asm
-from trendguard import garde_fou, modele_local, modeles, youtube
+from trendguard import garde_fou, modele_local, modeles, wikipedia, youtube
 from trendguard import verificateur as ver
 
 KEY = "k" * 20
@@ -328,7 +327,7 @@ def test_the_web_agent_says_what_it_could_not_read(monkeypatch):
     """« Rien de pertinent » est réservé à ce qui a été lu : Wikipédia trop
     occupée, un plafond atteint ou une question sur le bot se disent
     autrement. Avant le 23/12/2026, l'étape affichait une erreur Python."""
-    monkeypatch.setattr(asm, "RETRY_PAUSE", 0)
+    monkeypatch.setattr(wikipedia, "RETRY_PAUSE", 0)
     ask, pages = "C'est quoi un ETF ?", {("fr", "ETF"): ETF}
     wiki = Wiki({})
     assert _read_web("Pourquoi le bot attend ?", wiki)[1]["detail"] == orc.L["no_terms"][0] and not wiki.reads

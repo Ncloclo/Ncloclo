@@ -14,7 +14,7 @@ from .pertinence import asks_what, defines, shared, speaks_of
 
 TITLE = re.compile(r"\s*(?:#{1,6}\s+|={2,6}\s*)(.+?)[\s=]*")             # « ## Titre », « == Titre == », seul sur sa ligne
 INLINE = re.compile(r"={2,6}\s*([^=\n]{1,120}?)\s*={2,6}")               # le même, resté au milieu d'une ligne
-MARKS = re.compile(r"\*\*|`|(?<!\S)#{1,6}(?=\s)|={2,}|^\s*[-*•]\s+")
+MARKS = re.compile(r"\*\*|`|(?<!\S)#{1,6}(?=\s)|={2,}|^\s*[-*•]\s+|\s?\[\d{1,3}\](?!\()")      # « [3] » : un appel de note, jamais un lien
 INITIAL = re.compile(r"\b[A-Z]\.$")                                      # « J. Welles Wilder » n'est qu'une phrase
 BOLD = re.compile(r"\*\*[^*]+\*\*\s*:?")                                 # une ligne en gras : un titre de réponse
 LISTED = re.compile(r"\s*(?:[-*•]|\d+[.)])\s")

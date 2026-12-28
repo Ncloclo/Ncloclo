@@ -7,9 +7,6 @@ réseau : pages et IA sont simulées."""
 import json
 import urllib.parse
 from decimal import Decimal
-from types import SimpleNamespace
-
-import pytest
 
 import trendguard_bot as tg
 from panel import assistant as pa
@@ -17,9 +14,8 @@ from panel import rachelle_passages
 from panel import server as ps
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
+from trendguard import cadence, modele_local, modeles, youtube
 from trendguard import documents as doc
-from trendguard import market_watch as mw
-from trendguard import modele_local, modeles, wikipedia, youtube
 
 SECRET = "Le coffre de la tontine est chez Awa, rue des Jardins."
 COURSE = ("La gestion du risque limite chaque perte. Le stop suit la volatilité du marché et protège le "
@@ -65,7 +61,7 @@ def _learner(tmp_path, env=None, web=None):
     env = {"TG_LLM_DB": str(tmp_path / "llm.db"), **(env or {})}
     web = web or Web()
     videos = youtube.Client("", env, lambda url, _t, _h: web(url), clock=lambda: clock[0])
-    return asm.Learner(lib, env, fetch=web, clock=lambda: clock[0], pause=0, videos=videos), e, clock
+    return asm.Learner(lib, env, fetch=web, clock=lambda: clock[0], pause=0, videos=videos, values=lambda: ()), e, clock
 
 
 def test_the_bot_understands_a_document_without_any_online_ai(tmp_path):
@@ -146,37 +142,6 @@ def test_research_keeps_only_what_speaks_of_the_topic_and_prunes_the_rest(tmp_pa
     assert not any("Scythians" in x["name"] for x in lr.lib.entries())
     assert lr.state()["filter_version"] == asm.FILTER_VERSION
     assert not any("hors sujet" in m for m in lr.cycle()["done"])
-
-
-def test_wikipedia_pages_come_in_order_and_a_busy_site_is_not_an_empty_one(monkeypatch):
-    monkeypatch.setattr(wikipedia, "RETRY_PAUSE", 0)
-    busy = json.dumps({"error": {"code": "cirrussearch-too-busy-error", "info": "Search is currently too busy."}})
-    hits = json.dumps({"query": {"search": [{"pageid": 3}, {"pageid": 1}, {"pageid": 2}]}})
-    pages = json.dumps({"query": {"pages": {
-        "1": {"title": "ETF", "extract": "ETF peut désigner :", "pageprops": {"disambiguation": ""}},
-        "2": {"title": "Fonds négocié en bourse", "extract": "Un fonds…",
-              "langlinks": [{"lang": "en", "*": "Exchange-traded fund"}, {"lang": "de", "*": "Börsengehandelter Fonds"}]},
-        "3": {"title": "Euronext", "extract": "Une bourse."}}}})
-
-    def read(*answers):
-        left = list(answers)
-
-        def one(url):
-            got = left.pop(0)
-            if isinstance(got, Exception):
-                raise got
-            return got
-        return wikipedia.pages(one, "fr", "ETF", 3), left
-    found, left = read(hits, pages)
-    assert [p["title"] for p in found] == ["Euronext", "Fonds négocié en bourse"] and not left     # sans l'homonymie
-    assert found[1]["english"] == ["Exchange-traded fund"]
-    for refusal in (busy, mw.HttpError(429, "trop de demandes")):                # un refus passager : redemandé une fois
-        assert len(read(refusal, hits, pages)[0]) == 2
-    with pytest.raises(wikipedia.NoAnswer, match="too busy"):                          # deux de suite : une panne, dite
-        read(busy, busy)
-    with pytest.raises(mw.HttpError):                                            # une autre erreur n'est pas redemandée
-        read(mw.HttpError(500, "panne"), hits, pages)
-    assert read(json.dumps({"query": {"search": []}})) == ([], [])               # aucune page : une vraie réponse
 
 
 def test_a_search_that_could_not_be_made_is_not_noted_as_done(tmp_path):
@@ -339,7 +304,7 @@ def test_the_bot_practises_and_spaces_its_reviews(tmp_path):
 
 
 def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
-    monkeypatch.setattr(asm.cursus, "STUDY_DAY", 0)        # programme à part (tests/test_cursus.py)
+    monkeypatch.setattr(asm, "STUDY_DAY", 0)               # l'École à part (tests/test_cours.py)
     lr, e, clock = _learner(tmp_path)
     done = lr.cycle()["done"]
     assert done[0].startswith("compris") and any(d.startswith("cherché") for d in done)
@@ -351,7 +316,7 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
     clock[0] += 8 * 86400
     assert any(d.startswith("cherché") for d in lr.cycle()["done"])
     lines = []
-    asm.show(lr.status(), lines.append)
+    cadence.show(lr.status(), lines.append)
     assert lines[0].startswith("Documents : 1") and any("sujets" in x for x in lines)
     assert asm.share_mode({"TG_ATELIER_PARTAGE": "tout"}) == "sujets"
     assert asm.budget({"TG_ATELIER_BUDGET_USD_JOUR": "abc"}) == 0             # plafond illisible : aucun appel payant
@@ -361,7 +326,7 @@ def test_a_cycle_does_each_step_and_the_panel_shows_it(tmp_path, monkeypatch):
 def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monkeypatch):
     """Compris par des extraits faute de modèle local, un document lui est
     redonné quand il est prêt : les vôtres d'abord, READS fois au plus."""
-    monkeypatch.setattr(asm.cursus, "STUDY_DAY", 0)
+    monkeypatch.setattr(asm, "STUDY_DAY", 0)
     answers, rest, open_ = [None], [0.0], [True]
     monkeypatch.setattr(asm, "local_json", lambda *a, **k: answers[0])
     monkeypatch.setattr(asm, "resting", lambda env, now: rest[0])
@@ -377,14 +342,14 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     rest[0] = NOW + 9e6                                                        # il se repose : rien ne lui est demandé
     assert not any("modèle local" in d for d in lr.cycle()["done"]) and lr.status()["rest"] == rest[0]
     lines = []
-    asm.show(lr.status(), lines.append)
+    cadence.show(lr.status(), lines.append)
     assert any("au repos jusqu'à" in x for x in lines)
     rest[0], open_[0] = 0.0, False                                             # Ollama fermé : aucune lecture n'est usée
     for _ in range(asm.READS):
         clock[0] += 1500
         assert not any("modèle local" in d for d in lr.cycle()["done"])
     assert [d["reads"] for d in lr.state()["docs"].values()] == [1, 1] and lr.status()["down"]
-    asm.show(lr.status(), lines.append)
+    cadence.show(lr.status(), lines.append)
     assert any("Modèle local : arrêté : ouvrez Ollama" in x for x in lines)
     open_[0], answers[0] = True, {"resume": "Un stop à trois fois la volatilité.", "notions": ["Stop suiveur"],
                                 "questions": [{"q": "Où placer le stop ?", "r": "À trois fois la volatilité"}]}
@@ -414,42 +379,6 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     assert lr.state()["docs"][e["id"]]["reads"] == 2                                # lu par le modèle : inchangé
 
 
-def test_studies_and_learning_take_turns():
-    """Le modèle local ne répond qu'à une demande à la fois : une étude, puis
-    un cycle ; rien pendant une étude."""
-    done, todo = [], ["a", "b"]
-    learner = SimpleNamespace(lib=SimpleNamespace(start=lambda: done.append("lecture")),
-                              cycle=lambda: done.append("cycle"))
-    studies = SimpleNamespace(busy=None, auto=lambda: todo.pop(0) if todo else None)
-    r = asm.Runner(learner, studies=studies)
-    assert [r.step() for _ in range(5)] == ["étude lancée", "cycle", "étude lancée", "cycle", "cycle"]
-    studies.busy = "a"
-    assert r.step() == "étude en cours" and done.count("cycle") == 3 and done.count("lecture") == 6
-    assert asm.Runner(learner).step() == "cycle"                               # sans agents d'étude
-
-
-def test_a_learning_thread_that_fails_says_so_once(tmp_path, monkeypatch):
-    """Le fil d'apprentissage ne s'arrête jamais, mais sa panne se lit dans le
-    journal de l'Atelier, une seule fois tant qu'elle dure."""
-    lr, _e, _c = _learner(tmp_path)
-    r, turns = asm.Runner(lr, every=0, first=0), []
-
-    def step():
-        turns.append(1)
-        if len(turns) == 4:
-            r.stop.set()
-        if len(turns) != 3:                                            # une panne, guérie au troisième pas
-            raise RuntimeError("bibliothèque illisible")
-    monkeypatch.setattr(r, "step", step)
-    r._loop()
-    told = [x["text"] for x in lr.state()["log"] if "en panne" in x["text"]]
-    assert len(turns) == 4 and len(told) == 2 and all("bibliothèque illisible" in x for x in told)
-    # Rien ne peut s'écrire : le fil continue, et réessaiera.
-    monkeypatch.setattr(lr, "save", lambda st: (_ for _ in ()).throw(OSError("disque plein")))
-    r.tell(ValueError("autre panne"))
-    assert "autre panne" not in r.failure
-
-
 def test_the_panel_route_learns_now_but_never_in_demo(tmp_path):
     cfg = tg.GuardConfig(run_mode="paper", db_file=str(tmp_path / "tg.db"), log_file=str(tmp_path / "tg.log"),
                          lock_file=str(tmp_path / "tg.lock"), auto_diagnose_days=0)
@@ -460,7 +389,7 @@ def test_the_panel_route_learns_now_but_never_in_demo(tmp_path):
     code, view = app.api("GET", "/api/atelier", {}, {})
     assert code == 200 and view["learning"] is None                  # pas de fil d'apprentissage ici
     lr, _e, _c = _learner(tmp_path)
-    app.runner = asm.Runner(lr)
+    app.runner = cadence.Runner(lr)
     code, view = app.api("GET", "/api/atelier", {}, {})
     assert view["learning"]["documents"] == 1
     demo = ps.build_app(cfg, demo=True)

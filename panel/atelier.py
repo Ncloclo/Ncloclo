@@ -22,9 +22,13 @@ NOTES = [
     "réponse intégrée.",
     "La règle de trading ne change jamais à cause d'un document : une idée passe d'abord par une étude "
     "reproductible, jugée hors échantillon (paramètres gelés).",
-    "Apprentissage continu : toutes les 20 minutes, le bot résume vos documents, cherche des cas semblables "
-    "(Wikipédia, arXiv, YouTube avec une clé) et s'exerce. Seuls les mots du sujet partent vers le web et les "
-    "IA en ligne (1 $ par jour au plus) ; ce qu'il en rapporte est marqué « à vérifier ».",
+    "Apprentissage continu : sans arrêt quand personne ne se sert du PC, plus doucement sinon, le bot résume vos "
+    "documents, cherche des cas semblables (Wikipédia, arXiv, YouTube avec une clé) et s'exerce. Seuls les mots du "
+    "sujet partent vers le web et les IA en ligne (1 $ par jour au plus) ; ce qu'il en rapporte est marqué « à "
+    "vérifier ».",
+    "École : huit matières au même titre, de la licence au doctorat, puis chaque valeur suivie. Un cours naît d'une "
+    "enquête : le bot se pose ses questions et cite la phrase qui répond à chacune. Chaque semaine, un examen fait de "
+    "phrases qu'il n'a jamais lues mesure ce que le bot et le modèle local savent.",
     "Code : les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est "
     "contrôlée, gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage.",
     "Études : treize agents lisent, écoutent et regardent sur ce PC les vidéos, audios, images et documents que vous "
@@ -41,7 +45,7 @@ class AtelierRoutes:
 
     library: Any
     editor: Any
-    runner: Any                                     # apprentissage continu (trendguard/assimilation.py)
+    runner: Any                                     # apprentissage continu (trendguard/cadence.py)
     advisor: Any                                    # conseiller (panel/conseiller.py)
     studies: Any                                    # agents d'étude (trendguard/etude.py)
     loopback: bool
@@ -83,7 +87,7 @@ class AtelierRoutes:
                               "tools": documents.tools(getattr(self.library, "env", None)),
                               "kinds": documents.KIND_FR}
         runner = getattr(self, "runner", None)
-        out["learning"] = runner.learner.status() if runner is not None else None
+        out["learning"] = runner.status() if runner is not None else None
         studies = getattr(self, "studies", None)
         out["studies"] = studies.view() if studies is not None and not self.demo else None
         return out
@@ -125,8 +129,8 @@ class AtelierRoutes:
         return {"ok": e is not None, "message": "Lecture relancée." if e else "Élément introuvable."}
 
     def atelier_cycle(self, body: Dict[str, Any]) -> Dict[str, Any]:
-        """Un cycle d'apprentissage tout de suite (comprendre, chercher,
-        interroger, s'exercer), sans attendre les 20 minutes."""
+        """Un cycle d'apprentissage tout de suite (étudier, comprendre, chercher,
+        interroger, s'exercer), sans attendre le prochain."""
         runner = getattr(self, "runner", None)
         if self.demo or runner is None:
             raise ValueError(DEMO)

@@ -40,6 +40,7 @@ from trendguard import (
     assimilation,
     autonomy,
     autorisation,
+    cadence,
     chantiers,
     controle,
     cyber,
@@ -1031,7 +1032,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=followed),
                     assistant=Assistant(ai, library, Orchestra(ai, library), Dialogue(ai)),
-                    library=library, editor=editor, runner=assimilation.Runner(learner, studies=studies),
+                    library=library, editor=editor, runner=cadence.Runner(learner, studies=studies),
                     advisor=advisor, studies=studies)
 
 

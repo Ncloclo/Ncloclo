@@ -226,6 +226,16 @@ def speaks_of(question: str, text: str) -> bool:
     return _enough(_roots(" ".join(_full_name(question))), _roots(text))
 
 
+def tells_of(name: str, text: str) -> bool:
+    """`speaks_of`, et un nom de deux mots s'y lit d'un seul tenant : « carry
+    trade », jamais « carry-along trade »."""
+    names = _roots(name)
+    if len(names) != 2:
+        return speaks_of(name, text)
+    said = [SAME.get(r, r) for r in (w.rstrip("s") or w for w in documents.words(text))]
+    return any({a, b} == names for a, b in zip(said, said[1:]))
+
+
 def defines(question: str, sentence: str) -> bool:
     """Cette phrase dit-elle ce qu'est le sujet de la question ? « Un fonds
     négocié en bourse (ETF) est un fonds… » pour « ETF », jamais
