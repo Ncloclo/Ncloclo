@@ -2,6 +2,7 @@
 // démonstration (sans réseau) : chaque place, sa séance, ses indices, son
 // régulateur, l'accès depuis la Côte d'Ivoire ; filtres et guide.
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 
@@ -68,6 +69,6 @@ test("téléphone : la page Bourses du monde tient dans l'écran", async ({ page
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(BASE + "/#exchanges");
   await expect(page.locator("#page-exchanges .exchange").first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflowing(page)).toEqual([]);
   expect(errors).toEqual([]);
 });

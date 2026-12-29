@@ -2,6 +2,7 @@
 // pays du monde et la BRVM, dans un vrai navigateur, en mode démonstration
 // (sans réseau). La liste unique et la fiche d'une valeur : valeurs.spec.js.
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 
@@ -162,14 +163,13 @@ test("téléphone : quatre raccourcis et le menu complet, sans défilement horiz
   for (const [tab] of PAGES) {
     await page.goto(`${BASE}/#${tab}`);
     await expect(page.locator(`#page-${tab} .value`).first()).toBeVisible();
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow, tab).toBeLessThanOrEqual(0);
+    expect(await overflowing(page), tab).toEqual([]);
   }
   await page.goto(`${BASE}/#countries`);
   await expect(page.locator("#page-countries .country").first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "countries").toBeLessThanOrEqual(0);
+  expect(await overflowing(page), "countries").toEqual([]);
   await page.goto(`${BASE}/#brvm`);
   await expect(page.locator("#brvm-stocks tbody tr").first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), "brvm").toBeLessThanOrEqual(0);
+  expect(await overflowing(page), "brvm").toEqual([]);
   expect(errors).toEqual([]);
 });

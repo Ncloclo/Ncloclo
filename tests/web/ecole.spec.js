@@ -5,6 +5,7 @@
 // build_sample.py) ; tout ce que l'École peut écrire a son anglais.
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 const SAMPLE = JSON.parse(readFileSync(new URL("./.out/ecole.json", import.meta.url), "utf8"));
@@ -125,7 +126,7 @@ test("école : sur un téléphone, rien ne déborde", async ({ page }) => {
   await open(page);
   await page.evaluate(() => document.querySelectorAll("#at-learn details, #at-lib details").forEach((d) => { d.open = true; }));
   await expect(page.locator("#at-lib .at-learnt .at-item").first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflowing(page)).toEqual([]);
 });
 
 test("école : tout ce qu'elle écrit a son anglais", async ({ page }) => {

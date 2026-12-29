@@ -273,7 +273,7 @@ tbody tr.click:hover { background: var(--surface-2); }
 .chart-card.new-buy { animation: buy-flash 3s var(--ease); }
 .chart-card .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .chart-card .head h2 { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
-.head-side { display: inline-flex; flex: none; align-items: center; gap: 8px; }
+.head-side { display: inline-flex; flex: none; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 2px 8px; max-width: 70%; }
 .chart-out { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 7px; background: var(--surface-2); color: var(--ink-2); font: 16px/1 var(--sans); cursor: pointer; }
 .chart-out:hover { background: var(--down-wash); color: var(--down); }
 .chart-card .val { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0 4px; border-radius: 6px; transition: background .8s; }
@@ -924,6 +924,7 @@ td.muted { color: var(--muted); }
 .at-item-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
 .at-item-top strong { overflow-wrap: anywhere; }
 .at-item p { margin: 4px 0 0; }
+.at-item p, .at-item a { overflow-wrap: anywhere; }        /* une adresse, un nom de fichier */
 .at-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
 .at-acts details { flex: 1 1 100%; }
 .at-text, .at-checks { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow: auto; font: 12.5px/1.45 ui-monospace, Consolas, monospace; background: var(--surface-2); border-radius: 8px; padding: 10px; margin: 8px 0 0; }

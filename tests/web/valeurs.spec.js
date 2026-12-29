@@ -4,6 +4,7 @@
 // ajoute, les articles reliés aux valeurs, le téléphone et l'anglais. Les nombres
 // attendus sont ceux du serveur, relus à chaque essai.
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 const TABS = { crypto: "assets", forex: "forex", commodities: "commodities", indices: "indices", stocks: "stocks", bonds: "bonds" };
@@ -205,7 +206,7 @@ test("téléphone : trois colonnes, l'avis de la règle sous le nom, rien ne dé
     await page.goto(`${BASE}/#${tab}`);
     await expect(page.locator(`#page-${tab}`)).toBeVisible();
     await page.waitForTimeout(300);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), tab).toBeLessThanOrEqual(0);
+    expect(await overflowing(page), tab).toEqual([]);
   }
   expect(errors).toEqual([]);
 });
