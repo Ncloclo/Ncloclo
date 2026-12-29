@@ -234,7 +234,7 @@ class Dialogue:
         self.todo: List[Callable[[], None]] = []
         self.thread: Optional[threading.Thread] = None
         self.talk: Optional[Talk] = None
-        self.held: Optional[Tuple[Talk, int]] = None   # celle dont le modèle garde le fil, et ses demandes d'alors
+        self.held: Optional[Tuple[Talk, int, str]] = None    # celle dont ce modèle garde le fil, et ses demandes d'alors
         self.doing = ""                                # ce que fait le modèle pour la conversation
         self.speed: Optional[float] = None
         self._seen_at: Tuple[float, str] = (0.0, "")
@@ -242,13 +242,17 @@ class Dialogue:
     def on(self) -> bool:
         """Peut-on parler au modèle local ? Il est configuré, et les IA ne
         sont pas désactivées."""
-        return self.demo or bool(self.ai is not None and self.ai.enabled and "local" in self.ai.routes())
+        return self.demo or bool(self._voice())
+
+    def _voice(self) -> str:
+        """Celui des modèles de ce PC qui parle ; "" : aucun."""
+        return self.ai.voice() if self.ai is not None and self.ai.enabled else ""
 
     # ---------- Ce que voit la page ----------
 
     def view(self, turns: bool = False) -> Dict[str, Any]:
         """Où en est le modèle ; avec `turns`, les derniers échanges aussi."""
-        model = "" if self.demo or self.ai is None else self.ai.routes()["local"][2]
+        model = "" if self.demo or self.ai is None else self.ai.routes()[self._voice()][2]
         free = None if self.demo else (systeme.pc_resources() or {}).get("ram_free")
         out = {"model": model.split("/")[-1], "state": self._where(), "speed": self.speed, "free": free,
                "auto": not self.demo}
@@ -264,7 +268,7 @@ class Dialogue:
             return self.doing or "pret"
         at, state = self._seen_at
         if not state or self.clock() - at > 2:
-            state = ("pret" if ollama.loaded(self.env) is not False else "endormi") if modele_local.up(self.env) \
+            state = ("pret" if ollama.loaded(self.env, self._voice()) is not False else "endormi") if modele_local.up(self.env) \
                 else "ferme" if ollama.can_open(self.env) else "arrete"
             self._seen_at = (self.clock(), state)
         return state
@@ -387,7 +391,10 @@ class Dialogue:
     def _holds(self, talk: Optional[Talk]) -> bool:
         """Le modèle a-t-il encore le fil de cette conversation ? Il le perd
         s'il lit autre chose, ou un quart d'heure après son dernier mot."""
-        return talk is not None and self.held == (talk, modele_local.reads()) and modele_local.engaged() > 0
+        return talk is not None and self.held == self._thread_of(talk) and modele_local.engaged() > 0
+
+    def _thread_of(self, talk: Talk) -> Tuple[Talk, int, str]:
+        return talk, modele_local.reads(), self._voice()
 
     def _keep(self, turn: Turn) -> None:
         self.turns = self.turns[-(SHOWN + WAITING):] + [turn]
@@ -429,13 +436,13 @@ class Dialogue:
             self._tell(turn, "ouverture")
             if not ollama.open_app(self.env):
                 return self._l(talk.speak, "closed")
-        there = ollama.loaded(self.env)
+        there = ollama.loaded(self.env, self._voice())
         if there is not False and self._holds(talk):
             return ""
         if there is False:
             self._tell(turn, "chargement")
         with modele_local.conversation():
-            return ollama.load(self.env)
+            return ollama.load(self.env, self._voice())
 
     def _ahead(self, talk: Talk) -> None:
         """Lit d'avance le début de la conversation. Un échec ne coûte rien :
@@ -444,7 +451,7 @@ class Dialogue:
             if not self._ready(None, talk):
                 self._tell(None, "lecture")
                 self.ai.read_ahead(talk.system, talk.messages(), leave=lambda: self.talk is not talk)
-                self.held = (talk, modele_local.reads())
+                self.held = self._thread_of(talk)
         except Exception:                              # sera lu, et la panne dite, avec le message
             self.held = None
         finally:
@@ -481,11 +488,11 @@ class Dialogue:
             read = "\n".join([talk.system] + [m["content"] for m in messages])
             turn.known, turn.urls = numbers(read), links(read)
             self._tell(turn, "attente")                # le modèle finit peut-être une réponse approfondie
-            ex = self.ai.consult(["local"], ("rachelle_dialogue", DIALOGUE_SYSTEM), talk.system, messages,
+            ex = self.ai.consult([self._voice()], ("rachelle_dialogue", DIALOGUE_SYSTEM), talk.system, messages,
                                  privacy="LOCAL_ONLY", out_tokens=OUT, ready=lambda: self._tell(turn, "lecture"),
                                  hear=lambda text: self._heard(turn, text), leave=turn.leave.is_set, insist=True)
             text, removed = self._sifted(turn, ex.text) if ex.ok else ("", [])
-            self.held = (talk, modele_local.reads()) if ex.ok else None
+            self.held = self._thread_of(talk) if ex.ok else None
             if text:
                 self._add(talk, Exchange(asked, text, turn.message))
                 if turn.told or self._l(talk.speak, "state") in asked:

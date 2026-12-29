@@ -53,8 +53,8 @@ class Model:
 
 @pytest.fixture
 def make(tmp_path, monkeypatch):
-    monkeypatch.setattr(ollama, "loaded", lambda env=None: True)
-    monkeypatch.setattr(ollama, "load", lambda env=None: "")
+    monkeypatch.setattr(ollama, "loaded", lambda env=None, name="": True)
+    monkeypatch.setattr(ollama, "load", lambda env=None, name="": "")
 
     def build(*said, **kw):
         path = approved(tmp_path, ("local", "essai"))
@@ -81,6 +81,23 @@ def test_the_model_reads_the_exact_answer_and_keeps_the_thread(make):
     assert second[len(first)] == {"role": "assistant", "content": turn["text"]}
     assert "ÉTAT DU BOT" not in m.last()                         # inchangé : pas redonné
     assert m.asked[-1]["temperature"] == 0.4 and m.asked[-1]["presence_penalty"] == 0.0
+
+
+def test_the_quickest_model_of_this_pc_is_the_one_that_speaks(tmp_path, monkeypatch):
+    """Celui que le banc a approuvé : chargé, nommé dans le chat, interrogé.
+    Le principal garde la parole tant que le second n'a pas passé son banc."""
+    wanted = []
+    monkeypatch.setattr(ollama, "loaded", lambda env=None, name="": False)
+    monkeypatch.setattr(ollama, "load", lambda env=None, name="": wanted.append(name) or "")
+    env = dict(ENV, TG_LLM_LOCAL_RAPIDE="google/vif")
+    for models, name, model in (([("local", "essai")], "local", "essai"),
+                                ([("local_rapide", "google/vif")], "local_rapide", "google/vif")):
+        m = Model("Bien.")
+        ai = AIHelper(env, post=m, ledger_path=approved(tmp_path, *models))
+        d = dlg.Dialogue(ai, env, sync=True)
+        _r, turn = ask(asst.Assistant(Desk(ai, dialogue=d)), "Le bot est-il en marche ?")
+        assert turn["text"] == "Bien." and m.asked[-1]["model"] == model and wanted[-1] == name
+        assert d.view()["model"] == model.split("/")[-1]
 
 
 def test_the_state_of_the_bot_is_given_once_then_when_it_changes(make):

@@ -107,7 +107,10 @@ gain.
 
 Un pas est un cycle d'apprentissage ou une étude de vos fichiers, chacun son
 tour. Une question à Rachelle passe toujours d'abord. Quand la mémoire du PC est
-pleine, le modèle local se repose et le bot continue sans lui.
+pleine, le modèle local se repose et le bot continue sans lui. Si vous vous
+servez d'Ollama vous-même (`ollama run …`, ou un autre programme), l'École
+s'arrête dans les vingt secondes, rend la mémoire de son modèle, et ne le
+reprend que lorsque vous avez fini.
 
 Plafonds du jour : 60 cours, 1 000 lectures de Wikipédia et d'arXiv, à la
 cadence que ces sites demandent ; les autres sources ont chacune le leur

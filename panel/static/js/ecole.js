@@ -70,7 +70,8 @@ function bulletin(C) {
     fold("ec:levels", "Les cours, niveau par niveau", levels)];
 }
 function figures(L) {                                    // en chiffres : vos contenus, les exercices, la journée, l'équipement
-  const C = L.cursus, local = !L.local ? "non" : L.down ? "arrêté : ouvrez Ollama" : L.rest ? `au repos jusqu'au ${ftime(L.rest)}` : "oui";
+  const C = L.cursus, local = !L.local ? "non" : L.down ? "arrêté : ouvrez Ollama"
+    : L.guest ? "laissé à un autre programme, qui se sert d'Ollama" : L.rest ? `au repos jusqu'au ${ftime(L.rest)}` : "oui";
   const next = el("p");
   next.append(el("span", "", "Prochain cours :"), " ", verbatim("strong", "", (lang() === "fr" ? C.next : C.next_en) || "—"));
   return [

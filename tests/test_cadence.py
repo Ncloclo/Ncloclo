@@ -49,6 +49,10 @@ def test_the_local_model_does_not_fill_the_memory(monkeypatch):
     assert cadence.lighten(50) == 50 and len(asked) == 1                             # quelqu'un parle au modèle
     modele_local.disengage()
     assert cadence.lighten(50) == 50 and cadence.lighten(50) == 100 and len(asked) == 3      # refusé, puis fait
+    monkeypatch.setattr(cadence, "guest", lambda: True)                              # quelqu'un d'autre se sert d'Ollama :
+    answers.append(True)
+    assert cadence.lighten(100) == 100 and len(asked) == 3                           # rien lu depuis, rien à rendre
+    assert cadence.lighten(99) == 100 and len(asked) == 4                            # rendue dès la première lecture
 
 
 def test_the_thread_empties_the_memory_between_two_steps(tmp_path, monkeypatch):

@@ -174,6 +174,9 @@ _NOT_SYMBOLS = frozenset((
 # Des expressions où le mot n'est pas la valeur : la loi « GENIUS Act », un « meme coin » quelconque.
 _EXPRESSIONS = frozenset(("genius act", "euro zone", "euro area", *(
     f"meme {w}" for w in ("coin", "coins", "token", "tokens", "crypto", "cryptos"))))
+_POSSESSIVES = frozenset("mon ton son".split())      # « vendre mon or » n'est pas la crypto MON ; « cours de MON », « prix du ton » : si
+_BEFORE_GOLD = frozenset("cours prix valeur tendance l acheter vendre mon ton son notre votre leur".split())
+_PLACED = frozenset("acheter investir investis placer epargner".split())                     # « investir en or »
 _THE = frozenset("le du au the".split())             # « le dollar recule » : la monnaie ; « 90 dollars » : un prix
 _QUOTED = frozenset(("dow", "dow jones"))           # aussi une agence de presse : « polled by Dow Jones »
 _QUOTES = frozenset("by par to told from selon".split())
@@ -335,14 +338,16 @@ def _counts(alias: Alias, words: Sequence[Word], i: int, loud: bool, section: Ma
         if len(w.flat) < 2:
             return bool(said & (_STOCK | _COIN)) and w.raw.isupper()
         shown = w.raw.isupper() and any(c.isalpha() for c in w.raw) and not loud
+        if w.flat in _POSSESSIVES and not shown:
+            return bool(said) and not after
         if w.flat in _NOT_SYMBOLS:                   # « Dollar Index at 106 » : pas la crypto AT ; « cours de at » : si
             return bool(said) and (shown or len(words) < 5)
         if said or w.flat in _SAFE_LOWER:
             return True
         return shown or (len(w.flat) > 2 and not re.search(r"[aeiouy0-9]", w.flat))
     name = " ".join(alias.words)
-    if name == "or":                                 # « L'or recule », « Or : la baisse continue »
-        return before in ("cours", "prix", "valeur", "tendance", "l", "acheter") or (
+    if name == "or":                                 # « L'or recule », « mon or », « investir en or », « Or : la baisse continue »
+        return before in _BEFORE_GOLD or (before == "en" and i > 1 and words[i - 2].flat in _PLACED) or (
             w.raw == "Or" and w.first and i + 1 < len(words) and words[i + 1].first)
     if name == "euro" and before == "zone":
         return False

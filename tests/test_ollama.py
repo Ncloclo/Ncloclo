@@ -82,7 +82,20 @@ def test_the_model_is_loaded_and_kept_for_the_conversation(daemon):
     assert seen["asked"] == [("/api/generate", {"model": "essai/modele", "keep_alive": ollama.KEEP})]
     for name in ("essai/modele", "essai/modele:latest"):
         seen["models"] = ["autre:latest", name]
+        assert modele_local.kept is not ollama.kept and ollama.kept(env["TG_LLM_LOCAL_URL"]) == {"autre": "", "essai/modele": ""}
         assert ollama.loaded(env) is True
+
+
+def test_the_second_model_takes_the_place_of_the_first(daemon, monkeypatch):
+    env, seen = daemon
+    env = dict(env, TG_LLM_LOCAL_RAPIDE="vif")
+    monkeypatch.setattr(modele_local, "_LAST", {})
+    assert ollama.load(env) == "" and ollama.load(env, modeles.QUICK) == ""
+    assert [(body["model"], body["keep_alive"]) for _path, body in seen["asked"]] == [
+        ("essai/modele", ollama.KEEP), ("essai/modele", 0), ("vif", ollama.KEEP)]
+    seen["models"] = ["vif"]
+    assert ollama.loaded(env, modeles.QUICK) is True and ollama.loaded(env) is False
+    assert ollama.loaded(HERE, modeles.QUICK) is None and ollama.load(HERE, modeles.QUICK) == ""      # il n'y en a pas
 
 
 def test_the_model_gives_its_memory_back(daemon, monkeypatch):
@@ -97,7 +110,7 @@ def test_the_model_gives_its_memory_back(daemon, monkeypatch):
 
 @pytest.mark.parametrize("status, said, why", [
     (500, "model requires more system memory (6.1 GiB) than is available (2.0 GiB)", ollama.FULL),
-    (404, "model 'essai/modele' not found", "modèle local absent d'Ollama (TG_LLM_LOCAL_MODEL)")])
+    (404, "model 'essai/modele' not found", "modèle local absent d'Ollama (son nom est à vérifier dans .env)")])
 def test_what_prevents_the_model_from_loading_is_told(daemon, status, said, why):
     env, seen = daemon
     seen["status"], seen["answer"] = status, {"error": said}

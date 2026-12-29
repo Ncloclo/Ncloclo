@@ -435,17 +435,17 @@ def _gloss(key: str) -> Callable[[Dict[str, Any]], str]:
     return lambda ctx: GLOSSARY[key].format(**_rules(ctx))
 
 
+# Autour des faits du jour (rachelle_sujets.advised) : jamais un conseil, ni une prévision.
+ADVICE = {"open": "Je ne peux pas décider à votre place : personne ne connaît le prix de demain.",
+          "facts": "Voici les faits du jour, et ce que dit la règle du bot.",
+          "sell": "Pour vendre, cette règle n'attend aucune prévision : elle vend quand la clôture passe sous son stop, qui monte "
+                  "avec le prix et ne redescend jamais.",
+          "trial": "L'essai du bot, sur ses cryptos, d'ici la prochaine clôture :",
+          "close": "N'investissez que ce que vous pouvez perdre."}
+
+
 def a_advice(ctx: Dict[str, Any]) -> str:
-    text = ("Je ne donne ni conseil d'investissement personnalisé ni prévision de prix : "
-            "personne ne connaît le prix de demain. Le bot applique des règles fixes, testées "
-            "sur 8 ans, et risque 1 % par achat. Sa décision du jour et les cryptos qu'il "
-            "surveille sont dans « Ce que pense le bot ». N'investissez que ce que vous pouvez "
-            "perdre.")
-    tips = (ctx.get("anticipation") or {}).get("advice") or []
-    if tips:
-        text += "\nCe qu'il faut savoir d'ici la prochaine clôture :\n" + "\n".join(
-            f"- {t}" for t in tips[:4])
-    return text
+    return f"{ADVICE['open']} {ADVICE['close']}"
 
 
 def a_anticipation(ctx: Dict[str, Any]) -> str:
@@ -1007,10 +1007,15 @@ def a_rachelle(ctx: Dict[str, Any]) -> str:
     if r.get("demo"):
         lines.append("- en démonstration, les agents sont simulés : aucune IA ni lecture du web.")
     else:
-        loc = r.get("local")
-        lines.append(f"- IA locale : {loc['label']} ({loc['model']}), {loc['state']} ; elle seule lit vos documents "
-                     "et vos pièces jointes ; pour lui parler en continu : l'interrupteur « Modèle local » du chat ;" if loc else
-                     "- IA locale : aucune (TG_LLM_LOCAL_URL et TG_LLM_LOCAL_MODEL dans .env, avec Ollama) ;")
+        loc, quick = r.get("local"), r.get("quick")
+        if loc and quick:
+            lines.append(f"- deux IA de ce PC, une seule en mémoire à la fois : {quick['model']}, {quick['state']}, écrit mes "
+                         f"réponses et parle avec vous (interrupteur « Modèle local » du chat) ; {loc['model']}, {loc['state']}, "
+                         "lit et étudie vos contenus. Elles seules lisent vos documents et vos pièces jointes ;")
+        else:
+            lines.append(f"- IA locale : {loc['label']} ({loc['model']}), {loc['state']} ; elle seule lit vos documents "
+                         "et vos pièces jointes ; pour lui parler en continu : l'interrupteur « Modèle local » du chat ;" if loc else
+                         "- IA locale : aucune (TG_LLM_LOCAL_URL et TG_LLM_LOCAL_MODEL dans .env, avec Ollama) ;")
         cloud = r.get("cloud") or []
         lines.append("- IA en ligne : " + ", ".join(f"{c['label']} ({c['state']})" for c in cloud)
                      + " ; elles reçoivent la question, les faits du bot et les sources publiques, jamais vos "
@@ -1299,8 +1304,9 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("watch", ("veille", "ia", "intelligence", "claude", "gpt", "annonce", "annonces",
                "retrait de la cote", "delisting", "bloquee", "bloquees"), a_watch,
      [{"label": "Veille", "href": "#watch"}]),
-    ("advice", ("dois je", "acheter", "vendre", "investir", "conseil", "prediction", "prevision",
-                "va monter", "va baisser", "meilleure crypto", "quoi acheter"), a_advice, []),
+    ("advice", ("dois je", "acheter", "vendre", "investir", "conseil", "conseilles", "conseillez", "recommandes", "recommandez",
+                "prediction", "prevision", "va monter", "va baisser", "meilleure crypto", "quoi acheter", "meilleur investissement",
+                "meilleurs investissements", "meilleur placement", "meilleurs placements"), a_advice, []),
     ("sell", ("vend", "vendre", "vente", "ventes", "vendu", "benefice", "benefices", "profit",
               "profits", "prise de benefice", "prendre des benefices", "gain", "gains",
               "encaisser", "take profit", "quand vend"), a_sell,

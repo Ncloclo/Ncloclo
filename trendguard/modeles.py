@@ -67,6 +67,9 @@ BREAKER_COOLDOWN = 15 * 60        # secondes avant un nouvel essai (demi-ouvert)
 BREAKER_LABELS = {"CLOSED": "fermé", "OPEN": "ouvert", "HALF_OPEN": "demi-ouvert"}
 DAILY_TOKENS = 300_000            # budget de jetons par jour (TG_LLM_JETONS_JOUR)
 LOCAL_MODEL = "llama3.1"
+# Les modèles de ce PC : le principal lit et étudie ; un second, plus rapide, écrit les réponses et parle (`voice`).
+LOCAL, QUICK = "local", "local_rapide"
+LOCALS = {LOCAL: ("Modèle local", "TG_LLM_LOCAL_MODEL"), QUICK: ("Modèle local rapide", "TG_LLM_LOCAL_RAPIDE")}
 LOCAL_CONTEXT = 4096             # jetons lus par le modèle local (Ollama par défaut ; TG_LLM_LOCAL_CONTEXT)
 MAX_OUT = 100_000                # jetons de sortie d'une IA sans prix de sortie : la limite du fournisseur
 CHARS_PER_TOKEN = 3              # estimation prudente (texte français et chiffres)
@@ -250,16 +253,25 @@ def is_local_host(url: str) -> bool:
     return ip.is_loopback or ip.is_private
 
 
-def local_provider(env: Optional[Dict[str, str]] = None) -> Optional[mw.Provider]:
+def local_provider(env: Optional[Dict[str, str]] = None, name: str = LOCAL) -> Optional[mw.Provider]:
     """Le modèle local comme fournisseur compatible (API « chat/completions »
     d'Ollama, de vLLM ou de llama.cpp), ou None s'il n'est pas configuré ou
-    si son adresse n'est pas locale."""
+    si son adresse n'est pas locale. `name` : QUICK pour le second, None s'il
+    n'y en a pas."""
     env = os.environ if env is None else env
     url = (env.get("TG_LLM_LOCAL_URL") or "").strip()
     if not url.startswith(("http://", "https://")) or not is_local_host(url):
         return None
-    return mw.Provider("local", "Modèle local", "TG_LLM_LOCAL_URL",
-                       (env.get("TG_LLM_LOCAL_MODEL") or LOCAL_MODEL).strip(), url)
+    first = (env.get(LOCALS[LOCAL][1]) or LOCAL_MODEL).strip()
+    model = first if name == LOCAL else (env.get(LOCALS[name][1]) or "").strip()
+    if not model or (name != LOCAL and model == first):
+        return None
+    return mw.Provider(name, LOCALS[name][0], "TG_LLM_LOCAL_URL", model, url)
+
+
+def local_providers(env: Optional[Dict[str, str]] = None) -> List[mw.Provider]:
+    """Les modèles de ce PC : le principal, puis le second s'il y en a un."""
+    return [p for p in (local_provider(env, name) for name in LOCALS) if p is not None]
 
 
 def local_context(env: Optional[Dict[str, str]] = None) -> int:
@@ -279,7 +291,7 @@ def fits(m: "ModelManifest", text: str, env: Optional[Dict[str, str]] = None) ->
 
 def registry(env: Optional[Dict[str, str]] = None) -> List[ModelManifest]:
     """Les modèles connus : fournisseurs du code (configurés si leur clé est
-    dans .env), puis le modèle local s'il est configuré."""
+    dans .env), puis ceux de ce PC."""
     env = os.environ if env is None else env
     found = {p.name: m for p, _k, m in mw.configured(env)}
     out = []
@@ -287,10 +299,8 @@ def registry(env: Optional[Dict[str, str]] = None) -> List[ModelManifest]:
         caps = ("texte", "json") + (("recherche web",) if p.web or p.name in SEARCH_BY_TOOL else ())
         out.append(ModelManifest(p.name, p.label, "CLOUD", found.get(p.name, p.model), _host(p.url), caps,
                                  "INTERNAL", p.name in found))
-    lp = local_provider(env)
-    if lp is not None:
-        out.append(ModelManifest(lp.name, lp.label, "LOCAL", lp.model, _host(lp.url), ("texte", "json"),
-                                 "LOCAL_ONLY", True))
+    out += [ModelManifest(p.name, p.label, "LOCAL", p.model, _host(p.url), ("texte", "json"), "LOCAL_ONLY", True)
+            for p in local_providers(env)]
     return out
 
 
@@ -559,6 +569,18 @@ def lifecycle(m: ModelManifest, ledger: Ledger,
             f"banc réussi le {_day(bench['at'])} (justesse {_pct(bench['accuracy'])})", bench)
 
 
+def voice(env: Optional[Dict[str, str]], ledger: Ledger) -> str:
+    """Le modèle de ce PC qui écrit les réponses et parle avec vous : le
+    second, plus rapide, dès que le banc l'approuve et tant qu'il répond ;
+    sinon le principal. "" : aucun."""
+    here = {m.provider: m for m in registry(env) if m.kind == "LOCAL"}
+    if QUICK in here:
+        h = ledger.health(QUICK)
+        if h["breaker"] != "OPEN" and lifecycle(here[QUICK], ledger, h)[0] != "TESTING":
+            return QUICK
+    return LOCAL if LOCAL in here else ""
+
+
 def provider_status(state: str, bench: Optional[Dict[str, Any]], configured: bool) -> str:
     """État de fournisseur (§3) tiré du cycle de vie : sans clé DISABLED,
     banc raté BLOCKED, jamais évalué UNKNOWN, disjoncteur DEGRADED, sinon
@@ -631,7 +653,7 @@ def local_error(e: BaseException) -> str:
     """Ce qui a empêché le modèle local de répondre, en clair."""
     why = mw.friendly_error(e)
     if mw.http_status(e) == 404:
-        return "modèle local absent d'Ollama (TG_LLM_LOCAL_MODEL)"
+        return "modèle local absent d'Ollama (son nom est à vérifier dans .env)"
     return LOCAL_DOWN if why == "réseau injoignable" else why
 
 
@@ -826,14 +848,15 @@ def chat_call(provider: mw.Provider, key: str, model: str, system: str, messages
             text += "\n\nSources consultées : " + " ; ".join(dict.fromkeys(urls))
         return text, tokens
     body: Dict[str, Any] = {"model": model, "messages": [{"role": "system", "content": system}] + messages}
-    if provider.name == "local":
+    here = provider.name in LOCALS
+    if here:
         body.update(LOCAL_NO_THINKING, **LOCAL_STEADY)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     if limit:
         body[LENGTH_FIELD.get(provider.name, "max_tokens")] = int(limit)
     resp = post(provider.url, body, {"Authorization": f"Bearer {key}"} if key else {},
-                timeout=LOCAL_TIMEOUT if provider.name == "local" else 60.0)
+                timeout=LOCAL_TIMEOUT if here else 60.0)
     u = resp.get("usage") or {}
     return resp["choices"][0]["message"]["content"] or "", (u.get("prompt_tokens"), u.get("completion_tokens"))
 
@@ -843,9 +866,7 @@ def resolver(env: Optional[Dict[str, str]] = None) -> Callable[[ModelManifest, s
     moment de l'appel, jamais gardée dans le registre)."""
     env = os.environ if env is None else env
     keys = {p.name: (p, k) for p, k, _m in mw.configured(env)}
-    lp = local_provider(env)
-    if lp is not None:
-        keys[lp.name] = (lp, "")
+    keys.update({p.name: (p, "") for p in local_providers(env)})
 
     def call(m: ModelManifest, system: str, user: str) -> Any:
         p, k = keys[m.provider]
@@ -1106,16 +1127,17 @@ def scorecard(row: Dict[str, Any]) -> List[str]:
 
 def main(argv: Optional[List[str]] = None) -> int:
     """Commande `modeles` : statut (défaut : mode, cycle de vie, fiches,
-    mesures, derniers appels) ou banc d'évaluation."""
+    mesures, derniers appels) ou banc d'évaluation, de tous ou d'un seul."""
     from .config import load_guard_config_from_env
     ap = argparse.ArgumentParser(description="Modèles d'IA de TrendGuard (registre, santé, banc)")
     ap.add_argument("action", nargs="?", default="statut", choices=["statut", "banc"])
+    ap.add_argument("ia", nargs="?", default="", help="une seule IA à évaluer (par exemple : local_rapide)")
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     g = load_guard_config_from_env()
     path = ledger_path(g.watch_db)
     if args.action == "banc":
-        targets = bench_targets()
+        targets = [m for m in bench_targets() if args.ia in ("", m.provider)]
         if not targets:
             print("Aucun modèle configuré : rien à évaluer (aucune mesure n'est inventée).")
             return 0

@@ -8,12 +8,13 @@ import re
 import unicodedata
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
-from trendguard import analyste, sections_texte
+from trendguard import analyste, sections_texte, valeurs
 from trendguard.texte import norm, plain
 
 from . import rachelle_en as en
-from .rachelle_commun import AMOUNT_ASKED, assets_named, values_named
+from .rachelle_commun import AMOUNT_ASKED, advice_asked, assets_named, values_named
 from .rachelle_fr import (
+    ADVICE,
     CLOSERS,
     DATA_NAMES,
     LOST,
@@ -72,7 +73,7 @@ def _weigh_values(others: Sequence[Mapping[str, Any]], opinion: bool, commodity:
     rest = [t for t, s in scores.items() if s >= 2 and t not in SOCIAL | GENERAL | {"valeurs", "analyste"}]
     if "alerts" in rest or (rest and not opinion):
         scores["valeurs"] += 1
-        if {"alerts", "advice"} & set(rest):          # « dois-je acheter de l'or ? » : la réponse prudente d'abord
+        if {"alerts", "advice"} & set(rest):          # « dois-je acheter de l'or ? » : les faits (`advised`), pas l'avis de l'analyste
             scores["analyste"] = min(scores["analyste"], 1)
         return
     scores["valeurs"] += max(4 + (5 if opinion else 0), 1 + max(scores[t] for t in GENERAL))
@@ -107,6 +108,8 @@ def match(message: str, lang: str = "fr", ctx: Optional[Dict[str, Any]] = None) 
             if f" {k} " in (apart if tid == "stablecoin" else text):
                 score += 1 if weak else 2 + k.count(" ") * 2   # une expression pèse plus
         scores[tid] = score
+    if valeurs.asks_place(message):                   # « où est-ce qu'on achète de l'or ? »
+        scores["advice"] = max(scores["advice"], 3)
     opinion = any(f" {w} " in text for w in OPINION)
     if named:
         # Une crypto citée : sa fiche, surtout pour son cours ou un avis. Un autre
@@ -172,10 +175,26 @@ def topic_text(tid: str, ctx: Dict[str, Any], lang: str) -> str:
     return fn(ctx) if fn else en.FRENCH_ONLY + "\n" + TOPIC_BY_ID[tid][2](ctx)
 
 
+def advised(ctx: Dict[str, Any], lang: str) -> Tuple[str, str]:
+    """« Dois-je acheter de l'or ? », « Où acheter des obligations ? », « Que me
+    conseilles-tu ? » : jamais un conseil, mais les faits du jour de ce que la
+    question nomme (rachelle_commun.advice_asked) et ce que dit la règle du bot.
+    Rend le texte, et le sujet dont viennent ces faits."""
+    asked, words = advice_asked(ctx), ADVICE if lang == "fr" else en.ADVICE
+    tips = ((ctx.get("anticipation") or {}).get("advice") or [])[:4] if asked.tips and "trial" in words else []
+    parts = [] if asked.place else [f"{words['open']} {words['facts']}"]
+    parts.append(topic_text(asked.card, ctx, lang))
+    if asked.selling and asked.card != "sell":
+        parts.append(words["sell"])
+    if tips:
+        parts.append("\n".join([words["trial"], *(f"- {t}" for t in tips)]))
+    return "\n\n".join([*parts, words["close"]]), asked.card
+
+
 def local_answer(message: str, ctx: Dict[str, Any], lang: str = "fr") -> Dict[str, Any]:
     """Réponse intégrée, tirée de l'état du bot : le sujet le plus probable
-    (et le second s'il l'est autant), la fiche d'une crypto citée après un
-    conseil ; une question incomprise reçoit des idées de questions."""
+    (et le second s'il l'est autant), les faits du jour pour un achat ou une
+    vente (`advised`) ; une question incomprise reçoit des idées de questions."""
     lang = speaks(lang)
     sugg = SUGGESTIONS if lang == "fr" else en.SUGGESTIONS
     found = match(message, lang, ctx)
@@ -188,18 +207,21 @@ def local_answer(message: str, ctx: Dict[str, Any], lang: str = "fr") -> Dict[st
     if useful:
         found = useful
     best = found[0][1]
+    if best in ("valeurs", "asset", "analyste") and (found[0][0], "advice") in found[1:2]:
+        best = "advice"                       # « Où acheter des obligations ? » : la section, et ce qu'il faut pour en acheter
     tid, _keys, _fn, actions = TOPIC_BY_ID[best]
     ctx = dict(ctx, message=message)          # un sujet peut viser une crypto précise
-    text = topic_text(tid, ctx, lang)
-    shown = [tid]                             # les sujets montrés (le cerveau du bot transmet les autres)
+    text, card = advised(ctx, lang) if tid == "advice" else (topic_text(tid, ctx, lang), "")
+    shown = [tid, card] if card else [tid]    # les sujets montrés (le cerveau du bot transmet les autres)
+    actions = [*actions, *TOPIC_BY_ID[card][3]] if card else actions
     # Deux sujets aussi probables : les deux réponses (ex. « stop et risque »).
     if (tid not in SOCIAL and len(found) > 1 and found[1][0] == found[0][0]
-            and found[1][1] not in SOCIAL):
+            and found[1][1] not in SOCIAL and found[1][1] not in shown):
         text += "\n\n" + topic_text(found[1][1], ctx, lang)
         shown.append(found[1][1])
         actions = [*actions, *(a for a in TOPIC_BY_ID[found[1][1]][3] if a not in actions)]
-    # « Dois-je acheter du bitcoin ? », « … de l'or ? » : la réponse prudente, puis la fiche de la valeur.
-    if tid in ("advice", "comite") and not {"asset", "valeurs"} & set(shown):
+    # « Que pense le comité de l'or ? » : son avis, puis la fiche de la valeur.
+    if tid == "comite" and not {"asset", "valeurs"} & set(shown):
         for card, named in (("valeurs", values_named(message, ctx)), ("asset", assets_named(message, ctx))):
             if named:
                 text += "\n\n" + topic_text(card, ctx, lang)

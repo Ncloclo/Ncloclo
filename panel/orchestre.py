@@ -332,7 +332,7 @@ class Orchestra:
         (`rows` : modeles.status), web, YouTube, bibliothèque, lecture des
         pièces jointes."""
         if self.demo:
-            return {"demo": True, "ai_enabled": False, "local": None, "cloud": [], "web": False, "youtube": False,
+            return {"demo": True, "ai_enabled": False, "local": None, "quick": None, "cloud": [], "web": False, "youtube": False,
                     "library": 0, "attach": False, "tools": {}}
         by = {str(r.get("provider")): r for r in rows or []}
         routes = self.ai.routes() if self.ai is not None else {}
@@ -356,7 +356,8 @@ class Orchestra:
             except Exception:                         # bibliothèque illisible : comptée vide
                 count = 0
         return {"demo": False, "ai_enabled": bool(self.ai is not None and getattr(self.ai, "enabled", False)),
-                "local": known.pop("local", None), "cloud": list(known.values()), "web": self._web_on(),
+                "local": known.pop(modeles.LOCAL, None), "quick": known.pop(modeles.QUICK, None),
+                "cloud": list(known.values()), "web": self._web_on(),
                 "youtube": bool(self.videos.key()), "library": count, "attach": self.library is not None, "tools": self._read_tools()}
 
     def _read_tools(self) -> Dict[str, bool]:

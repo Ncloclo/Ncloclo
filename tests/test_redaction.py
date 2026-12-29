@@ -7,7 +7,7 @@ from dataclasses import replace
 import pytest
 from commun_rachelle import BOTH, KEY, LOCAL, MODELS, AIs, approved, ctx
 
-from panel import composition, redacteur, relecture
+from panel import composition, dossier, redacteur, relecture
 from panel.consultation import AIHelper
 from panel.demande import Job
 from panel.dossier import Block, Gathered, number
@@ -48,14 +48,44 @@ def helper(tmp_path, ai, env=None):
 
 # ---------- Ce que rédige le modèle local ----------
 
+def test_one_of_the_models_of_this_pc_writes(tmp_path):
+    """Le second, plus rapide, une fois approuvé ; jamais les deux."""
+    env = dict(BOTH, TG_LLM_LOCAL_RAPIDE="vif")
+    path = approved(tmp_path, *MODELS)
+    before = redacteur.authors(AIHelper(env, post=AIs(), ledger_path=path))
+    assert [(a.provider, a.kind) for a in before] == [("mistral", "CLOUD"), ("local", "LOCAL")]
+    path = approved(tmp_path, ("local_rapide", "vif"))
+    ai = AIs(local="Le RSI est un indicateur de marché que suivent les investisseurs [1]. " * 3, mots='{"en": "relative strength"}')
+    writers = redacteur.authors(AIHelper(env, post=ai, ledger_path=path))
+    assert [(a.provider, a.kind) for a in writers] == [("mistral", "CLOUD"), ("local_rapide", "LOCAL")] and "(vif)" in writers[-1].label
+    alone = AIHelper(dict(LOCAL, TG_LLM_LOCAL_RAPIDE="vif"), post=ai, ledger_path=path)
+    assert redacteur.translator(alone)("la force relative") == "relative strength" and ai.asked[-1][2]["model"] == "vif"
+
+
 def test_the_most_important_parts_are_written_first():
     """Quatre parties au plus : la réponse d'abord, puis celles qui ont assez à
     dire ou qui ne se lisent qu'en anglais. Les titres de presse se citent."""
     shown = [block("usage", 3), block("actualite", 5), block("limites", 2, "en"), block("quoi", 1), block("comment", 1), block("sujet:1", 4),
              block("preuves", 3), block("reponse", 1)]
-    assert [b.id for b in redacteur.to_write(shown, "fr")] == ["reponse", "sujet:1", "limites", "preuves"]
-    assert [b.id for b in redacteur.to_write([block("quoi", 1), block("comment", 1)], "fr")] == ["quoi"]      # la première, toujours
-    assert redacteur.to_write([block("actualite", 6)], "fr") == []
+    assert [b.id for b in redacteur.to_write(shown, "fr", 4)] == ["reponse", "sujet:1", "limites", "preuves"]
+    assert [b.id for b in redacteur.to_write([block("quoi", 1), block("comment", 1)], "fr", 4)] == ["quoi"]      # la première, toujours
+    assert redacteur.to_write([block("actualite", 6)], "fr", 4) == []
+
+
+def test_the_quicker_model_writes_more_and_reads_more(tmp_path):
+    """Six parties au lieu de quatre, et des extraits plus longs pour chacune."""
+    long = [block(f"sujet:{k}", 6) for k in range(1, 8)]
+    for b in long:
+        b.extracts = [replace(e, text=" ".join([e.text] * 9)) for e in b.extracts]
+    env, sizes = dict(LOCAL, TG_LLM_LOCAL_RAPIDE="vif"), {}
+    for name, model in (("local", "essai"), ("local_rapide", "vif")):
+        ai = AIs(local="Le RSI est un indicateur de marché que suivent les investisseurs [1]. " * 3)
+        by = redacteur.authors(AIHelper(env, post=ai, ledger_path=approved(tmp_path, (name, model))))[-1]
+        assert by.provider == name
+        reach = redacteur.REACH[name]
+        assert len(redacteur.to_write(long, "fr", reach.parts)) == reach.parts
+        sizes[name] = len(dossier.part_brief(long[0], "Le RSI ?", "", reach.brief))
+    assert redacteur.REACH["local_rapide"].parts == 6 and sizes["local_rapide"] > sizes["local"]
 
 
 def test_a_part_is_written_reviewed_and_keeps_its_sources(tmp_path):

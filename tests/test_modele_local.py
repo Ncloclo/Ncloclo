@@ -39,7 +39,7 @@ def ollama(answer):
     Rend son adresse."""
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
-            self.rfile.read(int(self.headers["Content-Length"]))
+            self.read = self.rfile.read(int(self.headers["Content-Length"]))
             answer(self)
 
         def log_message(self, *args):
@@ -166,6 +166,30 @@ def test_a_real_answer_is_heard_word_by_word():
     assert got == ("Bonjour.", (None, None), True) and heard == ["Bon", "Bonjour."]
 
 
+def test_only_one_model_stays_in_the_memory_of_the_pc(monkeypatch):
+    """Changer de modèle : le premier rend sa mémoire avant que le second ne
+    réponde ; redemander au même ne coûte rien. Un serveur qui n'est pas Ollama
+    refuse, et répond quand même."""
+    monkeypatch.setattr(ml, "_LAST", {})
+    told, refused = [], []
+
+    def answer(h):
+        body = json.loads(h.read)
+        told.append((h.path, body.get("model"), body.get("keep_alive")))
+        if h.path == "/api/generate":
+            reply(h, b"{}", status=404 if refused else 200)
+        else:
+            reply(h, piece("Oui."), piece(end="stop"), b"data: [DONE]\n")
+    with ollama(answer) as url:
+        for model in ("posé", "posé", "vif", "posé"):
+            assert ml.listen(url, {"model": model})[0] == "Oui."
+        chat = "/v1/chat/completions"
+        assert told == [(chat, "posé", None), (chat, "posé", None), ("/api/generate", "posé", 0), (chat, "vif", None),
+                        ("/api/generate", "vif", 0), (chat, "posé", None)]
+        refused.append(True)
+        assert ml.listen(url, {"model": "vif"})[0] == "Oui." and not ml.dismiss(url, "posé")
+
+
 def test_stop_is_heard_even_while_the_model_reads():
     """Tant que le modèle lisait la demande (jusqu'à une minute), rien
     n'arrivait, et « Arrêter » attendait son premier mot."""
@@ -283,6 +307,78 @@ def test_what_nobody_asked_for_waits_until_the_talk_is_over(monkeypatch):
     ml.engage()
     alone()
     assert done == [True, "lue"] and ml.engaged() == 0
+
+
+def test_someone_else_using_ollama_is_seen(monkeypatch):
+    """Un modèle que le bot n'a pas demandé (`ollama run …`) : ses lectures de
+    fond attendent. Les siens, ou un modèle oublié là depuis une demi-heure, ne
+    comptent pas ; Ollama n'est interrogé que toutes les vingt secondes."""
+    monkeypatch.setattr(ml, "_LOOKED", [float("-inf")])
+    monkeypatch.setattr(ml, "_OTHERS", {})
+    env = {"TG_LLM_LOCAL_URL": URL, "TG_LLM_LOCAL_MODEL": "Essai/Modele", "TG_LLM_LOCAL_RAPIDE": "vif:latest", "TG_VISION_MODEL": "oeil"}
+    there, looks, now = {}, [], [0.0]
+    monkeypatch.setattr(ml, "kept", lambda url: looks.append(url) or dict(there))
+
+    def seen(after=ml.LOOK, **models):
+        there.clear()
+        there.update({name.replace("_", "/"): leaves for name, leaves in models.items()})
+        now[0] += after
+        return ml.guest(env, lambda: now[0])
+    assert not seen() and not seen(essai_modele="12:05", vif="12:05", oeil="12:05")
+    assert not seen(5, autre="12:05") and len(looks) == 2                      # pas encore regardé de nouveau
+    assert seen(15, autre="12:05", vif="12:05") and len(looks) == 3
+    assert seen(ml.GUEST - 1, autre="12:05") and not seen(ml.LOOK, autre="12:05")        # plus rien ne lui est demandé
+    assert seen(autre="12:55") and not seen()                                  # il a servi de nouveau, puis il est parti
+    with ml.unasked():
+        assert not ml.gives_way(env)
+        there["autre"] = "13:10"
+        monkeypatch.setattr(ml, "_LOOKED", [float("-inf")])
+        assert ml.gives_way(env)
+    assert not ml.gives_way(env)                                               # ce que vous demandez n'attend pas
+
+    def closed(url):
+        raise mw.HttpError(404, "page not found")
+    for cut, value in (("kept", closed), ("_listens", lambda url: False)):     # un autre serveur ; Ollama fermé
+        monkeypatch.setattr(ml, "_LOOKED", [float("-inf")])
+        monkeypatch.setattr(ml, cut, value)
+        assert not ml.guest(env)
+    assert not ml.guest({})                                                    # sans modèle local, personne à ménager
+
+
+def test_a_reading_nobody_asked_for_leaves_the_memory_to_someone_else(monkeypatch):
+    """Quelqu'un ouvre un autre modèle pendant une lecture de fond : elle
+    s'arrête, rend la mémoire, attend qu'il ait fini, puis recommence. Une
+    image jointe ou « Étudier » vont au bout."""
+    here, looks, calls, left = [False], [], [], []
+    monkeypatch.setattr(ml, "guest", lambda env=None: bool(looks.append(1)) or here[0])
+    monkeypatch.setattr(ml, "dismiss", lambda url, model: left.append(model) or True)
+    monkeypatch.setattr(ml, "LOOK", 0.005)
+
+    def opener(req, timeout=0):
+        def rows():
+            yield piece("pre")
+            here[0] = here[0] or not calls
+            calls.append(1)
+            yield piece("mier")
+            yield piece("", "stop")
+        return contextlib.nullcontext(rows())
+    assert ml.background(URL, {"model": "posé"}, 10, opener)[0] == "premier" and len(calls) == 1 and not looks
+    calls.clear()
+    here[0] = False
+    done = []
+
+    def alone():
+        with ml.unasked():
+            done.append(ml.background(URL, {"model": "posé"}, 10, opener)[0])
+    reading = threading.Thread(target=alone, daemon=True)
+    reading.start()
+    until(lambda: left)
+    waited = len(looks) + 3
+    until(lambda: len(looks) >= waited)
+    assert reading.is_alive() and not done and left == ["posé"] and len(calls) == 1
+    here[0] = False
+    reading.join(10)
+    assert done == ["premier"] and len(calls) == 2 and left == ["posé"]
 
 
 def test_the_conversation_is_over_even_after_an_error():

@@ -478,10 +478,15 @@ def a_report(ctx: Dict[str, Any]) -> str:
             "Full report (in French): Settings ▸ Daily report ▸ Full report.")
 
 
+ADVICE = {"open": "I can't decide for you: nobody knows tomorrow's price.",
+          "facts": "Here are today's facts, and what the bot's rule says.",
+          "sell": "To sell, this rule waits for no forecast: it sells when the close falls below its stop, which rises with the price "
+                  "and never goes down.",
+          "close": "Only invest what you can afford to lose."}
+
+
 def a_advice(ctx: Dict[str, Any]) -> str:
-    return ("I give neither personalised investment advice nor price forecasts: nobody knows tomorrow's price. "
-            "The bot applies fixed rules, tested over 8 years, and risks 1% per purchase. Its decision of the day "
-            "and the cryptos it watches are in « What the bot thinks ». Only invest what you can afford to lose.")
+    return f"{ADVICE['open']} {ADVICE['close']}"
 
 
 def a_sell(ctx: Dict[str, Any]) -> str:
@@ -841,10 +846,15 @@ def a_rachelle(ctx: Dict[str, Any]) -> str:
     if r.get("demo"):
         lines.append("- in the demo, the agents are simulated: no AI and no web reading.")
     else:
-        loc = r.get("local")
-        lines.append(f"- local AI: {loc['label']} ({loc['model']}), {loc['state']}; only it reads your documents and "
-                     "attachments; to talk with it: the « Local model » switch of the chat;" if loc else
-                     "- local AI: none (TG_LLM_LOCAL_URL and TG_LLM_LOCAL_MODEL in .env, with Ollama);")
+        loc, quick = r.get("local"), r.get("quick")
+        if loc and quick:
+            lines.append(f"- two AIs of this PC, only one in memory at a time: {quick['model']}, {quick['state']}, writes my "
+                         f"answers and talks with you (« Local model » switch of the chat); {loc['model']}, {loc['state']}, "
+                         "reads and studies your content. Only they read your documents and attachments;")
+        else:
+            lines.append(f"- local AI: {loc['label']} ({loc['model']}), {loc['state']}; only it reads your documents and "
+                         "attachments; to talk with it: the « Local model » switch of the chat;" if loc else
+                         "- local AI: none (TG_LLM_LOCAL_URL and TG_LLM_LOCAL_MODEL in .env, with Ollama);")
         cloud = r.get("cloud") or []
         lines.append("- online AIs: " + ", ".join(f"{c['label']} ({c['state']})" for c in cloud)
                      + "; they receive the question, the bot's facts and public sources, never your documents;"
@@ -1029,8 +1039,8 @@ KEYS: Dict[str, Tuple[str, ...]] = {
                     "database is corrupted", "state unreadable"),
     "report": ("report", "daily report", "security report", "last night s report",
                "report from last night", "tonight s report", "nightly report", "summarize the report"),
-    "advice": ("should i", "advice", "prediction", "forecast", "will it go up", "will it go down", "best crypto",
-               "what to buy", "invest"),
+    "advice": ("should i", "advice", "advise", "recommend", "prediction", "forecast", "will it go up", "will it go down", "best crypto",
+               "what to buy", "invest", "best investment", "best investments"),
     "sell": ("sell", "selling", "sold", "sale", "sales", "take profit", "profits", "gains", "when does it sell"),
     "selection": ("selection", "select", "choose cryptos", "most profitable", "tick", "untick"),
     "sections": ("my sections", "all sections", "asset class", "asset classes", "minimum capital", "minimum amount",

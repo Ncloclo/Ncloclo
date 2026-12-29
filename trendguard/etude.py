@@ -38,7 +38,7 @@ from .etude_aiguilleur import NOT_STUDIED, STUDIED, TRIES, Queue
 from .etude_carnet import SUFFIX
 from .etude_professeur import lesson
 from .etude_rejeu import MIN_TRADES, Market, load_market, prepare
-from .modele_local import engaged, resting, unasked, up
+from .modele_local import engaged, guest, resting, unasked, up
 from .texte import fr
 
 DIR = "strategies"                   # études, dans le dossier de l'Atelier
@@ -288,6 +288,8 @@ class Analyzer:
             return ""
         if engaged():
             return "vous parlez avec le modèle local : l'étude attend la fin de la conversation"
+        if guest(env):
+            return "un autre programme se sert d'Ollama : l'étude attend qu'il ait fini"
         until = resting(env, self.clock())
         if until:
             return (f"le modèle local se repose jusqu'à {time.strftime('%H:%M', time.localtime(until))} : ses dernières "

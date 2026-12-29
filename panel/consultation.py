@@ -10,12 +10,15 @@ from __future__ import annotations
 import contextlib
 import functools
 import os
+import time
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
 from trendguard import market_watch as mw
 from trendguard import modele_local, modeles, profil
 from trendguard.garde_fou import REFUSED
+
+VOICE_LASTS = 30.0             # secondes avant de redemander à la trace lequel des modèles de ce PC parle
 
 
 def system_for(lang: str, base: str) -> str:
@@ -44,9 +47,10 @@ def why_not(ex: Any) -> Tuple[str, str]:
 
 class AIHelper:
     """Les IA que le bot peut consulter pour Rachelle : les IA en ligne dont
-    la clé est dans .env (Claude de préférence) et le modèle local (Ollama), à
-    qui l'orchestre donne un dossier à sa taille. PANEL_ASSISTANT_IA=false :
-    aucune IA. `post` remplace l'envoi des demandes à toutes les IA (essais)."""
+    la clé est dans .env (Claude de préférence) et les modèles de ce PC
+    (Ollama), à qui l'orchestre donne un dossier à leur taille ; de ceux-ci, un
+    seul répond aux personnes (`voice`). PANEL_ASSISTANT_IA=false : aucune IA.
+    `post` remplace l'envoi des demandes à toutes les IA (essais)."""
 
     def __init__(self, env: Optional[Dict[str, str]] = None, post: Optional[Callable[..., Any]] = None,
                  claude_factory: Optional[Callable[[str], Any]] = None, ledger_path: str = ""):
@@ -60,6 +64,7 @@ class AIHelper:
         self.provider = None
         self.model = ""
         self._routes: Dict[str, Tuple[Any, str, str]] = {}
+        self._voice: Optional[Tuple[float, str]] = None
         self.enabled = v29._env_b("PANEL_ASSISTANT_IA", True, env, unknown=False)
         if not self.enabled:
             return
@@ -67,8 +72,7 @@ class AIHelper:
             if p.name == "claude":
                 model = (env.get("PANEL_ASSISTANT_MODEL") or modeles.RACHELLE_CLAUDE_MODEL).strip()
             self._routes[p.name] = (p, key, model)
-        lp = modeles.local_provider(env)
-        if lp is not None:
+        for lp in modeles.local_providers(env):
             self._routes[lp.name] = (lp, "", lp.model)
         if self._routes:
             first = self._routes.get("claude") or next(iter(self._routes.values()))
@@ -82,9 +86,17 @@ class AIHelper:
         """(fournisseur, clé, modèle) de chaque IA consultable, par nom."""
         return dict(self._routes)
 
+    def voice(self) -> str:
+        """Le modèle de ce PC qui écrit les réponses et parle avec vous
+        (modeles.voice) ; "" : aucun."""
+        if self._voice is None or time.monotonic() - self._voice[0] > VOICE_LASTS:
+            with contextlib.closing(modeles.Ledger(self.ledger_path)) as led:
+                self._voice = (time.monotonic(), modeles.voice(self.env, led) if self.enabled else "")
+        return self._voice[1]
+
     def manifests(self) -> List[Any]:
         """Les modèles du registre que Rachelle peut consulter (le modèle de
-        Rachelle pour Claude), le modèle local en dernier."""
+        Rachelle pour Claude), ceux de ce PC en dernier."""
         chosen = {n: r[2] for n, r in self._routes.items()}
         models = [m for m in modeles.with_model(modeles.registry(self.env), chosen) if m.provider in self._routes]
         return sorted(models, key=lambda m: (m.kind == "LOCAL", m.provider != "claude"))
@@ -124,13 +136,13 @@ class AIHelper:
                                            env=self.env, ledger=led, base_privacy=privacy, models=fit, verify=verify,
                                            insist=insist)
         except modele_local.Busy as e:
-            return modeles.Execution(False, attempts=[{"provider": "local", "refused": str(e)}],
+            return modeles.Execution(False, attempts=[{"provider": fit[0].provider, "refused": str(e)}],
                                      code=modeles.UNAVAILABLE)
 
     def _chat(self, name: str, system: str, messages: List[Dict[str, str]], out_tokens: Optional[int], web: bool,
               live: Dict[str, Callable[..., Any]]) -> Any:
         p, key, model = self._routes[name]
-        post = functools.partial(self.local_post, **live) if name == "local" else self.post
+        post = functools.partial(self.local_post, **live) if name in modeles.LOCALS else self.post
         return modeles.chat_call(p, key, model, system, messages, post=post, claude_factory=self.claude_factory,
                                  refusal=REFUSED, web=web, out_tokens=out_tokens)
 
@@ -139,7 +151,7 @@ class AIHelper:
         finit par un message de la personne : la suite n'aura plus qu'à lire
         ce qui s'y ajoute. Aucune réponse n'en sort : rien à vérifier, ni à
         inscrire dans la trace. `leave()` l'arrête."""
-        p, key, model = self._routes["local"]
+        p, key, model = self._routes[self.voice()]
         with modele_local.conversation():
             modeles.chat_call(p, key, model, system, messages, out_tokens=1,
                               post=functools.partial(self.local_glance, leave=leave))

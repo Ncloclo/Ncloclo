@@ -98,7 +98,7 @@ def test_the_two_languages_say_the_same_things():
     assert set(french) == set(english) and set(french["kind"]) == set(english["kind"]) == set(acces.SECTION_NAME)
 
     def fields(text):
-        return set(re.findall(r"{(\w+)}", text))
+        return {k: fields(t) for k, t in text.items()} if isinstance(text, dict) else set(re.findall(r"{(\w+)}", text))
     assert [k for k in french if k != "kind" and fields(french[k]) != fields(english[k])] == []
     units = {r["unit"] for r in everything() if r["section"] == "commodities"}
     assert units <= set(valeurs.UNITS)
