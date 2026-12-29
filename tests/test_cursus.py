@@ -145,6 +145,8 @@ def test_a_question_names_a_notion_of_the_programme():
     assert cursus.named("Comment marchent les contrats à terme ?")[1] == "Futures contract"
     assert cursus.named("What is mean reversion?")[1] == "Mean reversion (finance)"
     assert cursus.named("Comment fonctionne un market maker ?")[0] == "Animateur de marché"      # la page vérifiée
+    assert cursus.named("Comment fonctionne un market maker ?", pages=False) == ("Teneur de marché", "Market maker")
+    assert cursus.named("C'est quoi un stop suiveur ?") is None                     # aucune page à lui : les mots suffisent
     assert cursus.named("Qu'est-ce que le staking ?")[0] == "Preuve d'enjeu"        # rangé sous un autre nom
     assert cursus.named("Comment investir à la BRVM ?")[0] == "Bourse régionale des valeurs mobilières"
     assert set(cursus.USUAL) == {cursus._bare(name) for name in cursus.USUAL}       # écrits comme on les cherche

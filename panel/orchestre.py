@@ -929,18 +929,19 @@ class Orchestra:
                          str(i.get("summary") or i.get("title") or ""), str(i.get("url") or "")) for i in keep]
         return pieces, "ok", _l(job.speak, "news_ok", n=len(pieces))
 
-    def _queries(self, job: Job) -> List[Tuple[str, str, bool]]:
+    def _queries(self, job: Job, pages: bool = True) -> List[Tuple[str, str, bool]]:
         """Ce que cherchent les agents du web : (français, anglais, choisi
         d'avance) pour les valeurs citées et la notion nommée (programme
-        d'études) ou reconnue, sinon les mots du sujet. Le bot n'est jamais
-        cherché : ses faits répondent."""
+        d'études : sa page chez Wikipédia, ou son nom sans `pages`) ou
+        reconnue, sinon les mots du sujet. Le bot n'est jamais cherché : ses
+        faits répondent."""
         out: List[Tuple[str, str, bool]] = []
         for a in assets_named(job.question, job.ctx)[:2]:
             name = asset_label(a).split(" (")[0]
             out.append((f"{name} (cryptomonnaie)", f"{name} (cryptocurrency)", True))
         out += [(*valeurs_noms.article(r), True) for r in values_named(job.question, job.ctx)[:2]]
         words = to_search(job.question)
-        notion = cursus.named(job.question) if words else None
+        notion = cursus.named(job.question, pages) if words else None
         topics = [t for t in list(job.local.get("topics") or [])[:2] if t in WEB_TOPICS]
         precise = [notion] if notion else [WEB_TOPICS[t] for t in topics if t not in BROAD]
         out += [(q_fr, q_en, True) for q_fr, q_en in precise if not (out and assets_named(q_fr))]
@@ -1007,7 +1008,7 @@ class Orchestra:
             several = not curated and best < 3 and len(subject(job.question)) > 1
             pieces += [p for lang, p in kept if several or p is first[lang]][:2]
         if set(job.local.get("topics") or []) & QUANT:
-            papers = self._arxiv(queries[0][1], calls)
+            papers = self._arxiv(self._queries(job, pages=False)[0][1], calls)
             silent |= papers is None
             pieces += papers or []
         if not pieces and silent:
@@ -1068,7 +1069,7 @@ class Orchestra:
             return [], "saute", _l(sp, "yt_nokey")
         if not self._web_on():
             return [], "saute", _l(sp, "web_off")
-        queries = self._queries(job)
+        queries = self._queries(job, pages=False)
         if not queries:
             return [], "vide", _l(sp, "no_terms")
         query, judge = queries[0][1 if sp == "en" else 0], self._judge(job, *queries[0])

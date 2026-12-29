@@ -48,6 +48,8 @@ OTHER = "Finance"            # la matière de tout le reste (théorie, risque, s
 FIELDS: Dict[str, str] = {"Cryptos": "crypto", "Devises": "macro", "Matières premières": "macro",
                           "Obligations": "macro"}                  # où chercher sur la toile (toile.SITES)
 
+_ELSEWHERE = (NONE, WIDER)      # ni l'un ni l'autre n'est une page à soi
+
 # Mots de tous les jours que Wikipédia range sous un autre nom : ses titres
 # français et anglais (vérifiés le 23/12/2026).
 _TREND = ("Tendance (économie)", "Market trend")
@@ -88,16 +90,20 @@ def _bare(text: str) -> str:
     return " ".join(w.rstrip("s") or w for w in key(re.sub(r"\(.*?\)|–", " ", text)).split())
 
 
-def named(question: str) -> Optional[Tuple[str, str]]:
+def named(question: str, pages: bool = True) -> Optional[Tuple[str, str]]:
     """La notion que nomme une question (programme, ou mot courant de
-    `USUAL`) : ses titres français et anglais chez Wikipédia. La plus précise
-    l'emporte (« arbitrage statistique » avant « arbitrage »)."""
+    `USUAL`), en français et en anglais : ses titres chez Wikipédia ou, sans
+    `pages`, son nom, à chercher partout ailleurs (Wikipédia range le
+    « teneur de marché » sous « Animateur de marché », qui est un autre métier
+    chez YouTube). Rien si elle n'a aucune page à elle : les mots de la
+    question la cherchent mieux que le titre d'une page plus large. La plus
+    précise l'emporte (« arbitrage statistique » avant « arbitrage »)."""
     text = f" {_bare(question)} "
-    names = [(name, *(own if page == NONE else page.lstrip(WIDER) for own, page in zip((s.fr, s.en), s.pages)))
-             for s in SUBJECTS for name in {_bare(s.fr), _bare(s.en)}]
-    names += [(name, *titles) for name, titles in USUAL.items()]
-    found = [(len(name), fr, en) for name, fr, en in names if f" {name} " in text]
-    return max(found)[1:] if found else None
+    names = [(name, (s.fr, s.en), tuple(own if page[0] in _ELSEWHERE else page for own, page in zip((s.fr, s.en), s.pages)))
+             for s in SUBJECTS if any(page[0] not in _ELSEWHERE for page in s.pages) for name in {_bare(s.fr), _bare(s.en)}]
+    names += [(name, (name, titles[1]), titles) for name, titles in USUAL.items()]
+    found = [(len(name), called, titles) for name, called, titles in names if f" {name} " in text]
+    return max(found)[2 if pages else 1] if found else None
 
 
 def subjects_in(text: str) -> List[Tuple[str, str]]:

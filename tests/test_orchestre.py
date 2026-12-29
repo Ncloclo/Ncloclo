@@ -238,6 +238,9 @@ RESALE = [("Revente de billets", "La revente de billets (en anglais, ticket scal
                                  "vendus à un prix supérieur, sur un marché secondaire.", "Ticket resale")]
 SCALPING = [("Scalping (trading)", "Scalping, in reference to trading in securities, may refer to arbitrage of small "
                                    "price gaps, or to a form of market manipulation.", "")]
+CALL = [("Marché à terme", "Un marché à terme est un marché de bourse où se négocient des contrats.", "Futures exchange"),
+        ("Appel de marge", "L'appel de marge est la somme demandée par la chambre de compensation quand un compte "
+                           "de bourse ne couvre plus son risque.", "Margin call")]
 SESSION = [("Journal de trading", "Un journal de trading note chaque transaction d'une séance de day trading en bourse.",
             "Trading journal"),
            ("Spéculation sur séance", "La spéculation sur séance consiste à faire des achats puis des ventes durant la "
@@ -302,7 +305,9 @@ def _read_web(question, wiki, **usage):
     # Aucune page française n'est celle du sujet : l'anglaise est lue aussi.
     ("C'est quoi le scalping ?", {("fr", "scalping"): RESALE, ("en", "scalping"): SCALPING}, ["Scalping (trading)"]),
     # Le titre anglais d'une page française dit aussi son sujet.
-    ("C'est quoi le day trading ?", {("fr", "day trading"): SESSION}, ["Spéculation sur séance"]),
+    ("C'est quoi un margin call ?", {("fr", "margin call"): CALL}, ["Appel de marge"]),
+    # Une notion du programme : sa page vérifiée est cherchée sous son titre.
+    ("C'est quoi le day trading ?", {("fr", "Spéculation sur séance"): SESSION}, ["Spéculation sur séance"]),
     # Une page anglaise qui porte le nom sans parler de finance n'aide pas une question française.
     ("C'est quoi un airdrop ?", {("en", "airdrop"): [APPLE]}, []),
     ("C'est quoi un airdrop ?", {("en", "airdrop"): [APPLE, COINS]}, ["Airdrop (cryptocurrency)"]),
@@ -611,8 +616,11 @@ def test_the_panel_follows_a_deep_answer(demo_server):
 def test_a_video_is_cited_at_the_moment_that_answers():
     """Le lien mène au moment écrit par l'auteur ; la part du jour faite, le
     reste des recherches est gardé au propriétaire."""
+    asked = []
+
     def get(url, _timeout, _headers):
         if "/search?" in url:
+            asked.append(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["q"])
             return json.dumps({"items": [{"id": {"videoId": "dQw4w9WgXcQ"}}]}).encode()
         return json.dumps({"items": [{"id": "dQw4w9WgXcQ", "snippet": {
             "title": "Le stop suiveur en bourse", "channelTitle": "Cours",
@@ -622,6 +630,8 @@ def test_a_video_is_cited_at_the_moment_that_answers():
     snap = _run(orch, "C'est quoi un stop suiveur ?", deep=True)
     assert _steps(snap)["videos"]["state"] == "ok" and videos.left("rachelle") == 29
     assert "watch?v=dQw4w9WgXcQ&t=130s" in json.dumps(snap)
+    _run(orch, "C'est quoi un market maker ?", deep=True)
+    assert asked[1:] == ["Teneur de marché"]                 # le nom de la notion, jamais le titre de Wikipédia
     videos._memory["quota"]["rachelle"] = youtube.SHARES["rachelle"]
     snap = _run(orch, "C'est quoi un ETF ?", deep=True)
     assert _steps(snap)["videos"]["state"] == "saute" and videos.left() == 70

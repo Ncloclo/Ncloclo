@@ -304,7 +304,7 @@ def test_prompt_registry_refuses_silent_changes():
                                                      "atelier.interroger", "conseiller.question", "conseiller.synthese", "examen",
                                                      "controle"}
     named = {name for folder in ("trendguard", "panel") for path in (ROOT / folder).rglob("*.py")
-             for name in re.findall(r'"([a-z_.]+)", [A-Z_]*(?:PROMPT|SYSTEM)\b|PROMPT_ID = "([a-z_]+)"', path.read_text(encoding="utf-8"))}
+             for name in re.findall(r'"([a-z_.]+)", [\w.]*(?:PROMPT|SYSTEM)\b|PROMPT_ID = "([a-z_]+)"', path.read_text(encoding="utf-8"))}
     assert {a or b for a, b in named} == {p.prompt_id for p in modeles.PROMPTS}      # aucune n'est libre
     old = {p.prompt_id for p in modeles.PROMPTS if p.version == "1.0.0" and p.status == "DEPRECATED"}
     assert old == {"rachelle", "video_strategie"}                       # avant l'orchestre ; avant le filtre de volume
