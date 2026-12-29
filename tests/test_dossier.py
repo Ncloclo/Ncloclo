@@ -9,13 +9,14 @@ import time
 import pytest
 from commun_ecole import NOW, Net, Web, course
 from commun_rachelle import ctx
+from commun_valeurs import book, everything, row
 
 from panel import collecteurs, dossier, rachelle_sujets
 from panel.demande import Job
 from panel.enqueteur import WEB_CALLS_DAY, WEB_CALLS_QUESTION, Reads, Route, enquire
 from panel.orchestre_textes import L
 from panel.repartiteur import plan
-from trendguard import cours, cursus
+from trendguard import catalogue, cours, cursus
 from trendguard.enquete import Theme, inquire, piece
 from trendguard.enquete_sources import AGENTS, Means
 from trendguard.youtube import Unavailable
@@ -30,11 +31,13 @@ FORUM = piece("forum", "forums", "Is RSI useful?", "In practice I use the RSI on
               "https://exemple.org/1")
 
 
-def job(question="Qu'est-ce que le RSI ?", lang="fr", history=(), **kw):
-    """Une question, telle que la reçoivent les agents."""
-    local = rachelle_sujets.local_answer(question, ctx(), lang)
-    j = Job("essai", question, lang, lang, ctx=ctx(), local=local, history=dossier.recent(list(history)),
-            plan=plan(question, ctx(), local), clock=lambda: NOW, **kw)
+def job(question="Qu'est-ce que le RSI ?", lang="fr", history=(), view=None, **kw):
+    """Une question, telle que la reçoivent les agents ; `view` : ce que montre
+    le panneau."""
+    view = view or ctx()
+    local = rachelle_sujets.local_answer(question, view, lang)
+    j = Job("essai", question, lang, lang, ctx=view, local=local, history=dossier.recent(list(history)),
+            plan=plan(question, view, local), clock=lambda: NOW, **kw)
     j.route([(a, a) for a in ("faits", "cerveau", "cours", "memoire", "actualites", "pieces", *AGENTS, "enqueteur")])
     return j
 
@@ -68,6 +71,18 @@ def test_a_question_about_two_subjects_opens_with_its_answer():
                             inquire(macd, [page])])
     assert [b.id for b in shown][:3] == ["reponse", "sujet:1", "sujet:2"] and shown[1].title == "Relative strength index"
     assert shown[0].ask == asked.question and "quoi" not in {b.id for b in shown}           # ses sujets le disent déjà
+
+
+def test_a_sentence_of_the_answer_is_not_said_again_under_its_subject():
+    """« Le RSI mesure… » répond à la question et définit le RSI : une fois."""
+    asked = RSI._replace(nature="rapport", question="Quelle est la différence entre le RSI et le MACD ?", others=(("MACD", "MACD"),))
+    both = ("Le RSI est un indicateur de marché borné entre 0 et 100, alors que le MACD est un indicateur de tendance qui n'a pas de "
+            "limite.")
+    pages = [piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI", both, "u1", own=True), dict(WIKI)]
+    shown = dossier.blocks([inquire(asked, pages), inquire(RSI._replace(nature="apercu"), pages)])
+    every = [e.text for b in shown for e in b.extracts]
+    assert shown[0].id == "reponse" and shown[0].extracts[0].text == both and every.count(both) == 1
+    assert shown[1].title == RSI.fr and [e.text.split(" en ")[0] for e in shown[1].extracts] == ["Le RSI se calcule"]
 
 
 def test_what_an_ai_reads(monkeypatch):
@@ -122,6 +137,31 @@ def test_the_facts_and_the_brain_of_the_bot():
     assert got.state == "ok" and "SOL" in got.detail and "Solana" in g.facts and "USDT" in g.state
     assert not any(x in g.facts for x in ("Volontiers", "votre disposition"))         # sans ses formules de politesse
     assert collecteurs.brain(job("Bonjour"), dossier.Gathered()).state == "vide"
+
+
+def test_the_card_of_a_value_opens_the_answer():
+    """« Que penses-tu de l'or ? » : ses cours et sa tendance d'abord. À une
+    question sur elle, sa fiche accompagne la réponse sans la remplacer."""
+    view = dict(ctx(), valeurs=catalogue.view(book([row("or", close=4_295.0) if r["key"] == "or" else r for r in everything()]), None, []))
+    j, g = job("Que penses-tu de l'or ?", view=view), dossier.Gathered()
+    collecteurs.facts(j, g)
+    assert g.card.startswith("**Or") and "4 295" in g.card and g.card.count("\n- ") > 1 and "4 295" not in g.facts
+    assert "4 295" in g.exact()                                                       # les IA la lisent aussi
+    j, g = job("Pourquoi l'or monte quand le dollar baisse ?", view=view), dossier.Gathered()
+    collecteurs.facts(j, g)
+    assert not g.card and "4 295" in g.facts
+
+
+@pytest.mark.parametrize("question, unwanted", [
+    ("Comment se protéger de l'inflation ?", "mot de passe"),                   # « protéger » : les conseils de sécurité du panneau
+    ("C'est quoi le carry trade ?", "trades"),                                   # « trade » : les trades du bot
+])
+def test_facts_that_only_share_a_word_are_left_out(question, unwanted):
+    j, g = job(question), dossier.Gathered()
+    assert unwanted in str(j.local.get("answer")).lower()                           # Rachelle, seule, s'y trompait
+    collecteurs.facts(j, g)
+    collecteurs.brain(j, g)
+    assert not g.facts and unwanted not in " ".join(p["text"] for p in g.brain).lower()
 
 
 def test_your_documents_are_marked_as_yours(tmp_path):
@@ -201,9 +241,11 @@ def test_what_the_bot_learnt_answers_first(tmp_path):
     assert "indicateur de marché" in drafts[0][0].parts[0].extracts[0].text and said(j, "cours")[1] == "cours repris : Relative strength index"
     assert said(j, "encyclopedie") == ("saute", L["learnt"][0]) and not [u for u in web.urls if "wikipedia" in u]
     assert found[0].answered() and not [p for p in read if p["agent"] == "encyclopedie"]
-    cours.save(root, dict(learnt, at=NOW - 200 * 86400))
-    enquire(job(), Means(lambda url: web(url), Net()), [], root, True, drafts.append)
-    assert [u for u in web.urls if "wikipedia" in u]
+    for old in (dict(learnt, at=NOW - 200 * 86400), dict(learnt, v=cursus.VERSION - 1)):      # ancien, ou écrit avec la règle d'avant
+        web.urls.clear()
+        cours.save(root, old)
+        enquire(job(), Means(lambda url: web(url), Net()), [], root, True, drafts.append)
+        assert [u for u in web.urls if "wikipedia" in u]
     # Sans web, ce que le bot sait reste sa réponse, et chaque agent dit pourquoi il n'a rien lu.
     j = job()
     found, read = enquire(j, Means(lambda url: web(url), Net()), [], root, False, drafts.append)
@@ -215,7 +257,7 @@ def test_two_subjects_are_looked_up_together(tmp_path):
     web, net = Web(), Net()
     j = job("Quelle est la différence entre le RSI et le MACD ?")
     found, read = enquire(j, Means(lambda url: web(url), net, who="rachelle"), [], str(tmp_path), True, lambda d: None)
-    assert [d.theme.nature for d in found] == ["question", "apercu", "apercu"] and found[2].theme.fr == "MACD"
+    assert [d.theme.nature for d in found] == ["rapport", "apercu", "apercu"] and found[2].theme.fr == "MACD"
     assert {t for _sid, t, _who in net.asked if "MACD" in t} and all(who == "rachelle" for _s, _t, who in net.asked)
     assert said(j, "encyclopedie")[1].count("MACD") == 1 and {cursus.key(p["title"].split(" : ")[1]) for p in read if p["kind"] == "wikipedia"} == {
         "relative strength index", "macd"}

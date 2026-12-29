@@ -24,7 +24,7 @@ from trendguard.texte import plain
 
 from .dialogue_calculs import calculs
 from .rachelle_commun import assets_named, values_named
-from .rachelle_fr import GLOSSARY
+from .rachelle_fr import GLOSSARY, TOPICS
 from .rachelle_sujets import SOCIAL
 
 # Mots (sans accents) d'une question qui demande une explication…
@@ -48,6 +48,11 @@ FACT_TOPICS = frozenset({"status", "positions", "trades", "performance", "univer
 OF_TRADING = ("positions", "trades", "performance", "universe", "selection", "sections")
 HOW = ("comment", "how", "calculer", "calcul", "calculate")
 PROTECTION = ("security", "cyber")
+# Ce que Rachelle sait du monde, et non du bot ni de son panneau.
+WORLD = frozenset(GLOSSARY) | {"asset", "valeurs", "advice", "sell", "analyste", "paiements", "courtiers", "bourses", "news", "conversion"}
+# Le nom entier d'un sujet du bot (« moteur de risque », « comité d'agents ») ; jamais un tour de phrase (« que penses-tu de »).
+NAMES: Dict[str, Tuple[str, ...]] = {tid: tuple(k for k in keys if " " in k and not k.startswith(("que pens", "avis", "analyse de", "comment")))
+                                     for tid, keys, _fn, _acts in TOPICS}
 # « Comment va la bourse ? » : l'état d'un marché, que ses chiffres disent déjà.
 STATE = re.compile(r"\bcomment (?:va|vont|se porte\w*)\b|\bhow (?:is|are) .*\bdoing\b")
 
@@ -72,21 +77,33 @@ NATURAL = frozenset(plain(
     "c'est quoi qu'est-ce est ce que qu un une le la les l des du de d au aux a à en et ou dans sur pour par avec sans "
     "signifie signification veut dire definition definir definis explique expliquer expliquez explication moi me nous parle "
     "parler parlez dis dites plus tout savoir comprendre comprends connaitre comment ca marche marchent fonctionne "
-    "fonctionnent fonctionnement utiliser utilise utilisation sert servir quoi avantage avantages inconvenient inconvenients "
+    "fonctionnent fonctionnement utiliser utilise utilisation lire lit interpreter dechiffrer sert servir quoi avantage avantages "
+    "inconvenient inconvenients "
     "limite limites risque risques exemple exemples detail details detaille detaillee simplement clairement bien s'il te vous "
     "plait merci analyse analyser analyses point avis penses pensez tu il elle on presentation presente histoire origine role "
     "principe calcul calculer calcule trading bourse finance marche marches crypto cryptos cryptomonnaie cryptomonnaies action "
     "actions entreprise valeur valeurs notion terme mot cours prix actualite actualites nouvelles infos information "
     "informations aujourd hui moment actuellement fiche approfondi approfondie approfondis profondeur complet complete "
     "quel quelle quels quelles sont qui je j ai voudrais veux peux pouvez peut faire fais fait donne donner donnez rapide bref "
-    "vaut valent valoir coute coutent disent dit dire etude etudes recherche recherches chercheurs scientifique scientifiques preuve preuves selon va vont vas "
+    "vaut valent valoir coute coutent disent dit dire etude etudes recherche recherches chercheurs scientifique scientifiques "
+    "preuve preuves selon va vont vas "
     "what is are the an of in for to does do mean means meaning work works how explain tell about example examples used use "
-    "uses using advantages drawbacks limits risks definition analysis price news think today please can you i want know it "
+    "uses using read reading interpret advantages drawbacks limits risks definition analysis price news think today please can you i want know it "
     "this that and or on stock coin market rate studies study research say says evidence").split()) - {"pourquoi", "why"}
+# Ce que demande une question sur un seul sujet : sa réponse commence par là (enquete.Theme.first).
+FIRST: Tuple[Tuple[str, "re.Pattern[str]"], ...] = tuple((fid, re.compile(rf"\b(?:{words})\b")) for fid, words in (
+    ("limites", r"risques?|limites?|dangers?|dangereu\w+|inconvenients?|pieges?|arnaques?|fiables?|risks?|limits?|drawbacks?|dangerous|"
+                r"pitfalls?|reliable|safe"),
+    ("preuves", r"etudes?|chercheurs?|scientifiques?|preuves?|studies|study|research|evidence"),
+    ("usage", r"a quoi (?:ca )?sert|servir|utilis\w+|avantages?|exemples?|used?|uses|advantages?|benefits?|examples?"),
+    ("comment", r"comment (?:ca |cela )?(?:marche|fonctionne|se calcule|calculer|analyser|lire|interpreter|dechiffrer|comprendre)|"
+                r"fonctionne\w*|calcul\w*|mecanisme|how (?:does|do) .*work|how .*(?:calculated|measured)|how to (?:read|analy[sz]e|interpret|use)"),
+    ("actualite", r"actualites?|nouvelles|infos?|en ce moment|aujourd hui|actuellement|news|today|right now")))
 # Des mots d'une question qui n'aident pas à chercher.
-IDLE = frozenset("dois doit devrais devrait faut faudrait maintenant should must now entre contre depuis pendant quand lorsque avant apres vers chez face pourquoi comment vraiment plutot toujours jamais "
-                 "souvent tres trop assez encore aussi meme bon bonne bons bonnes est ce que between versus against during since before "
-                 "after why how when really always never often very too also good".split())
+IDLE = frozenset("meilleur meilleure meilleurs meilleures mieux best better pire worst dois doit devrais devrait faut faudrait maintenant "
+                 "should must now entre contre depuis pendant quand lorsque avant apres vers chez face pourquoi comment vraiment plutot "
+                 "toujours jamais souvent tres trop assez encore aussi meme bon bonne bons bonnes est ce que between versus against during "
+                 "since before after why how when really always never often very too also good".split())
 # Le mot qui range une valeur (« l'action Apple ») n'est pas un second sujet.
 KINDS = frozenset("action actions cryptomonnaie devise monnaie indice boursier matiere premiere obligation stock share cryptocurrency "
                   "currency market index commodity bond".split())
@@ -109,6 +126,16 @@ class Plan(NamedTuple):
 
 
 NOTHING = Plan([], [])
+
+
+def touches(question: str, tid: str, planned: Plan) -> bool:
+    """Un sujet de Rachelle répond-il à cette question ? Un mot-clé ne suffit
+    pas quand elle porte sur une notion ou une valeur connue : « se protéger
+    de l'inflation » amenait les conseils de sécurité du panneau, « carry
+    trade » les trades du bot (29/12/2026)."""
+    text = f" {plain(question)} "
+    return (not planned.topics or tid in WORLD or bool(BOT.search(text) or YOURS.search(text))
+            or any(f" {name} " in text for name in NAMES.get(tid, ())))
 
 
 def wanted(message: str, local: Dict[str, Any], deep: bool = False, files: Sequence[str] = (),
@@ -218,6 +245,28 @@ def _phrase(question: str) -> str:
     return re.sub(r"^(?:[ldcsjmtn]|qu)['’]", "", " ".join(words[:PHRASE]), flags=re.I)
 
 
+def _first(question: str) -> str:
+    """La question du bot à laquelle celle-ci demande de répondre d'abord ("" :
+    aucune en particulier)."""
+    text = plain(question)
+    return next((fid for fid, asked in FIRST if asked.search(text)), "")
+
+
+def _subjects(question: str, rows: Sequence[Mapping[str, Any]]) -> List[cursus.Topic]:
+    """Les sujets que nomme une question : les valeurs suivies, puis les
+    notions du programme. Une valeur que l'on appelle comme un sujet du
+    programme (« le pétrole » : le Brent) en prend la page, plus large."""
+    named = cursus.topics_named(question, valeurs.unread())
+    said, asked = _flat(n for r in rows for n in _called(r)) | (KINDS if rows else frozenset()), _flat([question])
+    topics = []
+    for r in rows:
+        own = cursus.value_topic(r)
+        wider = next((t for t in named if _flat([bare(t.fr)]) <= _flat(_called(r))), None) if not _flat([bare(own.fr)]) <= asked else None
+        topics.append(wider._replace(nature="valeur", value=own.value) if wider else own)
+    topics += [t for t in named if not _flat([bare(t.fr)]) <= said]
+    return list({t.key: t for t in topics}.values())
+
+
 def _words(left: Sequence[str], english: bool = False) -> Tuple[str, str]:
     """Les mots d'une question à chercher avec ses sujets : en français, en
     anglais (ceux que l'on sait traduire) ; `english` : elle est en anglais."""
@@ -233,10 +282,7 @@ def plan(question: str, ctx: Mapping[str, Any], local: Mapping[str, Any], hint: 
     text = plain(question)
     ours = bool(BOT.search(text) or YOURS.search(text))
     rows = [] if ours else _rows(question, ctx)
-    topics = [cursus.value_topic(r) for r in rows]
-    said = _flat(n for r in rows for n in _called(r)) | (KINDS if rows else frozenset())
-    topics += [t for t in cursus.topics_named(question, valeurs.unread()) if not _flat([bare(t.fr)]) <= said]
-    topics = list({t.key: t for t in topics}.values())[:1 if ours else SUBJECTS]
+    topics = _subjects(question, rows)[:1 if ours else SUBJECTS]
     if not topics:
         name = next((STUDIED[t] for t in list(local.get("topics") or [])[:2] if t in STUDIED), "")
         known = cursus.called(name) if name and not ours else None
@@ -247,11 +293,11 @@ def plan(question: str, ctx: Mapping[str, Any], local: Mapping[str, Any], hint: 
         return Plan([] if ours else _free(question, hint), [])
     left = [] if ours else _left(question, topics, rows)
     main = topics[0].theme()
-    if len(topics) == 1 and not left:
-        return Plan([main], topics)
-    priced = any(t.nature == "valeur" for t in topics)
-    asked = main._replace(nature="question_valeur" if priced else "question", question=question, words=_words(left, bool(hint)),
-                          others=tuple((t.fr, t.en) for t in topics[1:]))
+    if len(topics) == 1 and not [w for w in left if not _first(w)]:        # « Le RSI est-il fiable ? » : ses limites d'abord
+        return Plan([main._replace(first=_first(question))], topics)
+    kind = ("rapport" if len(topics) > 1 else "question") + ("_valeur" if any(t.nature == "valeur" for t in topics) else "")
+    asked = main._replace(nature=kind, question=question, words=_words(left, bool(hint)), others=tuple((t.fr, t.en) for t in topics[1:]),
+                          values=tuple(t.value for t in topics))
     if len(topics) == 1:
         return Plan([asked], topics)
     looks = [t.theme()._replace(nature="apercu_valeur" if t.nature == "valeur" else "apercu") for t in topics]

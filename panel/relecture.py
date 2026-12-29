@@ -7,8 +7,10 @@ confrontée à ce qu'elle a lu avant de vous être montrée.
              bitcoin conservé ajoutée
     told     ce que ces deux agents en disent dans l'itinéraire
     audit    l'auditeur : la solidité de la réponse, et pourquoi. « Élevée »
-             demande des réponses recoupées par des sources indépendantes, et
-             aucune phrase retirée
+             demande que ce que vous demandez soit recoupé par des sources
+             indépendantes, dont une sûre, et qu'aucune phrase ne soit retirée ;
+             à une question précise, des citations que personne n'a relues ne
+             suffisent pas
 """
 
 from __future__ import annotations
@@ -25,6 +27,7 @@ from .dossier import Block, Gathered, cited, counted
 from .orchestre_textes import listed
 
 ANSWERED, CROSSED = 3, 2       # questions répondues, et recoupées, d'une réponse solide
+SURE = ("wikipedia", "arxiv", "etude")      # les sources relues par d'autres que leur auteur
 AGREE = 0.2                    # accord entre deux IA, au moins
 HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+(.+?)[ \t#]*$", re.M)
 ITEM = re.compile(r"^[ \t]*[-*•][ \t]+", re.M)
@@ -99,15 +102,21 @@ def audit(job: Job, g: Gathered, shown: Sequence[Block], texts: Sequence[Reviewe
     why += [job.say("a_crossed", n=crossed)] if crossed else []
     why += [job.say("a_ai", ok=len(kept), n=len(texts))] if texts else []
     why += [job.say("a_agree", pct=fr(agree * 100, ".0f"))] if agree is not None else []
-    why.append(job.say("a_src", n=sources) if sources else job.say("a_facts" if g.facts else "a_none"))
+    why.append(job.say("a_src", n=sources) if sources else job.say("a_facts" if g.card or g.facts else "a_none"))
     why += [job.say("a_removed", n=removed)] if removed else []
     if demo:
         return "demo", why
     clean = not removed and (agree is None or agree >= AGREE)
     if asked:
-        told_it = any(b.id in ("reponse", "quoi") for b in shown)
-        high = clean and told_it and ok >= ANSWERED and crossed >= CROSSED
-        figures = bool(g.facts) and any(d.theme.nature == "valeur" for d in g.dossiers)      # ses cours et sa tendance sont exacts
+        posed = any(d.theme.question for d in g.dossiers)
+        first = next((b for b in shown if b.id == ("reponse" if posed else "quoi")), None)
+        sure = first is not None and first.crossed and any(e.source["kind"] in SURE for e in first.extracts)
+        if posed and first is None:
+            why.append(job.say("a_undirect"))
+        elif posed and not kept:                         # personne n'a relu ces phrases ensemble : elles sont citées
+            why.append(job.say("a_quotes"))
+        high = clean and sure and ok >= ANSWERED and crossed >= CROSSED and bool(kept or not posed)
+        figures = bool(g.card or g.facts) and any(d.theme.nature == "valeur" for d in g.dossiers)      # ses cours et sa tendance sont exacts
         return ("high" if high else "medium" if ok or figures else "low"), why
     if kept and clean and (g.facts or sources):          # une question sur le bot, ou un fichier : ses faits, exacts, l'appuient
         return "high", why

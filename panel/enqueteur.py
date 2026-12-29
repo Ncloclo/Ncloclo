@@ -22,8 +22,9 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
-from trendguard import cours
-from trendguard.enquete import Dossier, Facet, Piece, Theme, inquire
+from trendguard import cours, cursus
+from trendguard.enquete import Dossier, Piece, Theme, inquire
+from trendguard.enquete_questions import Facet
 from trendguard.enquete_sources import AGENTS, Means, Said, investigate
 from trendguard.programme import NONE
 from trendguard.youtube import Unavailable
@@ -112,13 +113,14 @@ class Route:
 
 
 def recalled(job: Job, root: str) -> Tuple[List[Optional[Dossier]], List[bool]]:
-    """Le cours du bot sur chaque sujet de la question, et s'il est récent."""
+    """Le cours du bot sur chaque sujet de la question, et s'il est récent :
+    écrit avec une règle d'avant, il est relu."""
     found: List[Optional[Dossier]] = []
     fresh: List[bool] = []
     for topic in job.plan.topics:
         course = cours.load(root, topic.key) if root else None
         found.append(cours.recall(course) if course else None)
-        fresh.append(bool(course and job.clock() - float(course.get("at") or 0) < FRESH))
+        fresh.append(bool(course and course.get("v") == cursus.VERSION and job.clock() - float(course.get("at") or 0) < FRESH))
     names = [t.fr if job.speak == "fr" else t.en or t.fr for t, d in zip(job.plan.topics, found) if d]
     job.step("cours", "ok" if names else "vide", job.say("course_ok", names=", ".join(names)) if names else job.say("course_none"))
     return found, fresh

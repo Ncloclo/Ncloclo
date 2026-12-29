@@ -7,11 +7,11 @@ attend », et « C'est quoi un ETF ? » la compagnie aérienne ETF Airways.
 from __future__ import annotations
 
 import re
-import unicodedata
-from typing import Iterable, List, Optional, Set, Tuple
+from functools import lru_cache
+from typing import AbstractSet, Iterable, List, Optional, Pattern, Set, Tuple
 
 from . import documents
-from .texte import a_plat, plain
+from .texte import a_plat, a_plat_ponctue, plain
 
 # Mots trop généraux pour qu'une question dise quelque chose (« bot », « faire »…).
 GENERIC = frozenset(documents.words(
@@ -116,15 +116,64 @@ MARKETS = frozenset(documents.words(
     "marches prix obligation obligations actionnaire investisseur investisseurs investissement portefeuille financier financiers "
     "finance financial market markets stock stocks price prices investor investors investment portfolio currency currencies bond bonds "
     "broker hedge"))
-# « Or » : trop court pour compter comme un mot, et une conjonction (« or, le cours… », « stock or bond »).
+# « Or » : trop court pour compter comme un mot, et une conjonction (« or, le cours… », « stock or bond ») ; « maïs » en
+# est une aussi, sans son tréma (« Pour aller plus loin : Maïs », proposé à tout propos le 29/12/2026) ; « l'argent déposé
+# à la banque » n'est pas le métal.
 GOLD = re.compile(r"\b[ld]['’]\s?or\b|\ben or\b", re.I)
+SILVER = re.compile(r"\bargent[- ]métal\b|\b(?:cours|prix|onces?|lingots?|mines?|marché) (?:de l['’]|d['’])\s?argent\b|\bor et (?:de |d['’]|l['’])?\s?argent\b|"
+                    r"\bargent \(métal\)|\bsilver\b", re.I)
+SPELT = {"or": GOLD, "mais": re.compile(r"\bmaïs\b", re.I), "argent": SILVER}
 SEARCH_WORDS = 5               # mots cherchés sur le web pour une question, au plus
+CORE = 4                       # mots d'une définition à partir desquels elle dit le sens d'un nom
+FAR = 5                        # mots entre une chose et le verbe qui la définit, au plus
+APPOSED = re.compile(r",[^,]{1,120},")                                        # « le carry trade, sans autre précision, désigne… »
+# Des mots de tous les sujets : deux textes qui ne partagent qu'eux ne parlent pas de la même chose.
+EVERYWHERE = frozenset(documents.words(
+    "above according actual actually additional addition against all allow almost along already alternative although always among amount analysis "
+    "another any application applied apply approach around article aspect associated author available away back based basic because become before "
+    "behavior being below benefit between beyond both break but call called cannot case cause central certain change characteristic claim clear close "
+    "code combination come common compared complete concept condition consider consistent construction context control correct cost current data day "
+    "decision default define depending described design despite determine develop different direct discuss does down due during dynamic each early "
+    "effect either element empirical end enough entire equal especially estimate even event ever every evidence evolution examine example except "
+    "existing expect experience explain extensive external face fact factor feature few final find finding first focus following form found framework "
+    "free frequently from full function further future general generate get given giving good great group grow had hand happen hard has having help "
+    "here high higher history hold however huge idea impact implement important improve include including increase increasing independent indicate "
+    "individual information initial instance instead interesting introduce issue its itself keep key kind know known lack large last later lead least "
+    "less let level like likely limit limited line list little local long look low lower made main maintain major make many mean measure meet method "
+    "might model modern moment month more most move movement much multiple must nature near necessary need new next non nor not number object observe "
+    "obtain occur off offer often old one online only open operation optimal order original other our outcome output over overall own paper part "
+    "participant particular past pattern pay people per performance perhaps period person perspective place plan platform play point policy popular "
+    "possible potential practice present previous primary problem process produce product project proper propose provide public purpose put quality "
+    "question quickly range rather real reason recent reduce refer reference region relation relationship relative remain report require research "
+    "resource respect result reveal right role rule run same sample say second section see seem select sense separate series service set several shall "
+    "short should show side significant similar simple since single site situation size small social some something source special specific stage "
+    "standard start state step still strong structure study subject such sufficient suggest support system take target technique technology term test "
+    "than their them then theory there therefore these they thing think third this those though three through thus time together tool top topic total "
+    "toward traditional true try turn two type typical under understand understanding unique unit until upon use used useful user using usually "
+    "value variable variation various very view want way week well were what when where whether which while who whole wide widely will within without "
+    "word work world would wrong year yet "
+    "activite ailleurs ajout alors annee apres assez aucun aujourd aussi autant autour autre avant avantage base besoin bien but cadre caractere cas "
+    "cause celle celui cependant certain chacun chaque chose circonstance clair combien comme comment concerne condition contexte contre cours courant "
+    "date debut deja demande dernier description deux different difficile dire direct dispose divers document domaine donner dont duree effet element "
+    "elle encore enfin ensemble ensuite entre equipe espace etape etat etude evolution exemple existe exterieur facile facon faible faire fin fois "
+    "fonction fond force forme fort general genre grand groupe habituel haut histoire homme idee important indique information interieur issue jour "
+    "jusqu juste ligne limite liste local long lors maintenant maison maniere matiere meilleur meme mesure methode mettre mieux mise mode modele "
+    "moins mois moment monde montre moyen nature necessaire niveau nom nombre nombreux nouveau objectif objet obtenir occasion offre operation "
+    "organisation origine outil ouvert page parce parfois parmi part particulier partie partir passe pays pendant periode permet personne petit peu "
+    "place plan plein plupart plusieurs plutot point position possible pourtant pouvoir pratique premier presence present presque principal principe "
+    "probleme processus produit programme projet propos propre public puis qualite question raison rapide rapport reel reference regle relation reponse "
+    "reste resultat role sans second selon semble sens sera serie seul seulement simple site situation social soit solution sorte source souvent "
+    "suite suivant sujet systeme technique temps tenir terme titre total toujours tout travail tres trois trouver type unique utilise utilisation "
+    "valeur vers vie voir vrai zone"))
 # Ce que dit une phrase qui définit : « est un… », « désigne », « is, in finance, a… » ; et ce qui peut précéder la chose
 # définie : ses autres noms entre parenthèses, « En bourse, … », « Le terme… » ; pas une date (« En 2016, les ETF
 # représentent… » dit un chiffre, pas ce qu'ils sont).
+# « Beating a stock market index is a zero-sum game », « Acheter une obligation est… » : une action, pas la chose.
+DOING = re.compile(r"(\w+(?:ing|er|ir|re)) (?:an?|the|your|my|in|on|with|from|un|une|le|la|les|des|dans|en|sur|avec)\b")
 IS_A = re.compile(r"\b(?:(?:est|sont|is|are)(?:\s*,[^,]{1,60},)?\s+(?:(?:un|une|le|la|l|les|des|du|a|an|the|one|ce)\b|"
-                  r"(?:defini|considere|define|considered)\w*)|designe\w*|signifie\w*|consiste\w*|correspond\w*|"
-                  r"represente\w*|mesure\w*|means?|refers?|denotes?|describes?|consists?|measures?)\b")
+                  r"(?:defini|considere|define|considered|connue?s? comme|known as|(?:examined|described|understood|viewed|seen|regarded) as)\w*)|"
+                  r"designe\w*|signifie\w*|consiste\w*|correspond\w*|"
+                  r"(?<!est )(?<!sont )(?<!ete )(?<!etre )represente(?:nt)?|mesure\w*|means?|refers?|denotes?|describes?|consists?|measures?)\b")
 BEFORE_IT = re.compile(r"\([^)]*\)|^\W*(?:en|dans|in|on|sur)\b[^,\d]{0,60},|\b(?:terme|mot|sigle|acronyme|expression|notion|"
                        r"term|word|acronym)\b")
 
@@ -237,12 +286,26 @@ def speaks_of(question: str, text: str) -> bool:
     return _enough(_roots(" ".join(_full_name(question))), _roots(text))
 
 
+@lru_cache(maxsize=512)
+def _exact(name: str) -> Optional[Pattern[str]]:
+    """Un nom que distingue un mot d'une ou deux lettres (« livret A »,
+    « S&P 500 », « M2 », « étalon-or ») se lit tel quel, ses capitales
+    comprises ; None : les autres noms. « Livret » seul citait un opéra."""
+    said = re.findall(r"\w+", name)
+    short = [w for w in said if len(w) < 3 and not w.isdigit() and (w.isupper() or (w.lower() == "or" and len(said) > 1))]
+    if not short or len(documents.words(name)) > 1:
+        return None
+    parts = [w if w in short and w.lower() != "or" else f"(?i:{w})s?" for w in said]
+    return re.compile(r"\b" + r"[\W_]{0,3}".join(parts) + r"\b(?!['’]\w)")
+
+
 def _says(name: str, text: str) -> bool:
     """`speaks_of`, et un nom de deux mots s'y lit d'un seul tenant : « carry
-    trade », jamais « carry-along trade »."""
+    trade », jamais « carry-along trade » ; un nom court, tel quel."""
+    exact = SPELT.get(plain(name)) or _exact(name)
+    if exact is not None:
+        return bool(exact.search(text))
     names = _roots(name)
-    if not names and plain(name) == "or":
-        return bool(GOLD.search(text))
     if len(names) != 2:
         return speaks_of(name, text)
     said = [SAME.get(r, r) for r in (w.rstrip("s") or w for w in documents.words(text))]
@@ -299,12 +362,16 @@ def defines(question: str, sentence: str) -> bool:
     négocié en bourse (ETF) est un fonds… » pour « ETF », jamais
     « L'inconvénient d'un ETF est le risque… »."""
     names = _roots(" ".join(_full_name(question)))
-    flat = "".join(unicodedata.normalize("NFD", c)[0] for c in sentence).lower()       # même longueur, sans accents
+    flat = a_plat_ponctue(sentence)
     verb = IS_A.search(flat)
     if not names or verb is None:
         return False
-    head = flat[:verb.start()]
+    head, doing = flat[:verb.start()], DOING.match(flat)
+    if doing and not _roots(doing.group(1)) & names:
+        return False
     said = documents.words(BEFORE_IT.sub(" ", head))
+    if len(set(documents.words(APPOSED.sub(" ", BEFORE_IT.sub(" ", head))))) > len(names) + FAR:
+        return False                                     # « Apple a présenté en 2016 un iPhone dont le nom est… »
     return names <= _roots(" ".join(re.findall(r"\((.*?)\)", head))) or _enough(names, _roots(" ".join(said[:len(names)])))
 
 
@@ -347,3 +414,25 @@ def closeness(question: str, text: str, title: str = "") -> int:
     if money and (enough or (named and named <= names and not alone)):
         return 2
     return int(exact and asks_about(asked) if alone else enough)
+
+
+def around(name: str, text: str) -> Set[str]:
+    """Les mots qui entourent un sujet dans un texte qui l'explique : ni les
+    siens (« stake » pour « staking »), ni ceux de tous les sujets."""
+    stems = {r[:4] for r in _roots(name)}
+    general = {w.rstrip("s") for w in EVERYWHERE | NO_SUBJECT}
+    return {r for r in _roots(text) if r[:4] not in stems and r not in general and not r.isdigit()}
+
+
+def same_sense(name: str, text: str, known: AbstractSet[str], core: AbstractSet[str] = frozenset()) -> bool:
+    """Ce texte emploie-t-il ce nom dans le sens de l'encyclopédie, dont voici
+    les mots (`around`) ? Il en partage deux, un seul s'il est court, dont un de
+    la finance, et un de ceux qui la définissent (`core` : ses premières
+    phrases). Le « staking » des ateliers de rivetage et l'« ordre stop-loss »
+    des assureurs, une relation entre deux risques, étaient cités avec ceux des
+    marchés (29/12/2026)."""
+    mine = around(name, text)
+    both = mine & known
+    if len(core) >= CORE and not mine & core:
+        return False
+    return len(both) >= (1 if len(mine) <= 12 else 2) and any(b in FINANCE or f"{b}s" in FINANCE for b in both)

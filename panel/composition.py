@@ -9,17 +9,20 @@ pendant qu'ils travaillent encore, puis une fois pour toutes.
               documents, ce qui reste ouvert, où aller ensuite, les sources
               avec leur lien, l'avis de chaque IA, les limites, la solidité
 
-Une partie que personne n'a rédigée cite ses sources mot pour mot.
+Une partie que personne n'a rédigée cite ses sources mot pour mot, votre langue
+d'abord. L'essentiel est alors la fiche de la valeur demandée, ou la phrase
+d'une source sûre qui répond ; quand aucune ne répond, il le dit.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Sequence, Tuple
 
 from trendguard import cursus
 from trendguard.assimilation import agreement
-from trendguard.enquete import ANSWER, NEWS, Extract, Piece
+from trendguard.enquete import Extract, Piece
+from trendguard.enquete_questions import ANSWER, NEWS, VOICES
 from trendguard.extraits import excerpt, gist
 from trendguard.garde_fou import redact
 from trendguard.texte import fr, langue
@@ -32,6 +35,8 @@ from .redacteur import WHOLE
 from .relecture import Author, Reviewed
 
 QUOTES = 4                     # phrases citées pour une partie que personne n'a rédigée, au plus
+FOREIGN = 2                    # … dans l'autre langue, quand la vôtre en a déjà
+UNSURE = frozenset(NEWS) | (frozenset(VOICES) - {"forum"})       # une vidéo, un titre, un message n'ouvrent jamais une réponse
 NEXT = 4                       # sujets proposés ensuite
 CUT = "\x1e"                   # sépare deux morceaux de la réponse le temps de renuméroter ses sources
 
@@ -66,25 +71,53 @@ def lay_out(job: Job, g: Gathered) -> Page:
 # Le corps de la réponse
 # ══════════════════════════════════════════════════════════════════════
 
-def _quote(job: Job, e: Extract) -> str:
+def _quote(job: Job, e: Extract, shown: str = "") -> str:
     """Une phrase d'une source, telle qu'elle est écrite ; sa langue est dite
-    quand ce n'est pas celle de la personne. Le titre d'un article se donne
-    avec son journal et sa date."""
+    quand ce n'est pas celle de la personne. Celle à qui elle renvoie la
+    précède, si on ne l'a pas lue plus haut (`shown`), même en entier quand elle
+    est ici coupée. Le titre d'un article se donne avec son journal et sa
+    date."""
     if e.source["kind"] in NEWS:
         return f"{e.source['title']} [{e.source['n']}]"
-    said = f"“{e.text}”" if job.speak == "en" else f"« {e.text} »"
+    text = e.text if e.lead.rstrip(" …,;:.") in shown else e.whole()
+    said = f"“{text}”" if job.speak == "en" else f"« {text} »"
     other = "" if e.lang == job.speak or e.lang not in ("fr", "en") else job.say("in_" + e.lang)
     return f"{said}{other} [{e.source['n']}]"
 
 
-def _told(job: Job, b: Block, but: Optional[Extract] = None) -> str:
+def _told(job: Job, b: Block, but: Sequence[Extract] = (), shown: str = "") -> str:
     """Le texte d'une partie : ce qu'en a rédigé le modèle local, sinon ses
-    sources ; `but` : la phrase déjà citée au-dessus."""
+    sources, celles dans votre langue d'abord ; `but` : les phrases déjà citées
+    au-dessus ; `shown` : tout ce que l'on a lu jusque-là."""
     if b.text:
         return b.text
     if b.id == "pieces":
         return "\n".join(f"- [{e.source['n']}] {e.source['title']} : {excerpt(e.text, 600)}" for e in b.extracts)
-    return "\n".join(f"- {_quote(job, e)}" for e in [e for e in b.extracts if e is not but][:QUOTES])
+    left = [e for e in b.extracts if not any(e is x for x in but)]
+    mine = [e for e in left if e.lang == job.speak][:QUOTES]
+    other = [e for e in left if e.lang != job.speak][:min(QUOTES - len(mine), FOREIGN if mine or but else QUOTES - 1)]
+    lines: List[str] = []
+    for e in [*mine, *other]:
+        lines.append(f"- {_quote(job, e, shown + ''.join(lines))}")
+    return "\n".join(lines)
+
+
+def _opening(page: Page) -> Tuple[str, List[Extract]]:
+    """Ce qui ouvre une réponse que personne n'a rédigée, et les phrases qu'il
+    cite : la fiche de la valeur demandée ; à une question posée, la phrase qui
+    y répond le mieux, ou l'aveu qu'aucune n'y répond ; d'une notion, ce
+    qu'elle est, puis ce que l'on en demande."""
+    job, by = page.job, {b.id: b for b in page.shown}
+    if page.g.card:
+        return page.g.card, []
+    posed = any(d.theme.question for d in page.g.dossiers)
+    if posed and ANSWER.id not in by:
+        return job.say("no_direct"), []
+    quoted: List[Extract] = []
+    for bid in [ANSWER.id] if posed else dict.fromkeys(("quoi", page.shown[0].id)):
+        sure = [e for e in by[bid].extracts if e.source["kind"] not in UNSURE] if bid in by and not by[bid].text else []
+        quoted += sorted(sure, key=lambda e: -e.score)[:1]         # votre langue y compte déjà
+    return "\n".join(_quote(job, e) for e in quoted), quoted
 
 
 def _body(page: Page) -> List[str]:
@@ -98,16 +131,17 @@ def _body(page: Page) -> List[str]:
         lead, text = gist(said)
         text = text if text.startswith("**") else f"**{job.say('detail')}**\n{text}"
     else:
-        first: Optional[Extract] = None
-        top = page.shown[0]
-        if not lead and not top.text and top.id != "pieces" and top.extracts:
-            first = next((e for e in top.extracts if e.lang == job.speak), top.extracts[0])
-        told = [(b.title, _told(job, b, first)) for b in page.shown]
-        text = "\n\n".join(f"**{title}**\n{x}" for title, x in told if x)
-        if first:
-            lead = _quote(job, first)
-        elif not lead:
+        quoted: List[Extract] = []
+        if not lead and not page.shown[0].text and page.shown[0].id != "pieces":
+            lead, quoted = _opening(page)
+        text = ""
+        for b in page.shown:
+            x = _told(job, b, quoted, f"{lead}\n{text}")
+            text += (f"\n\n**{b.title}**\n{x}" if text else f"**{b.title}**\n{x}") if x else ""
+        if not lead:
             lead, text = gist(text)
+        elif page.g.card and page.g.card not in lead:      # rédigée par une IA : la fiche exacte la suit
+            lead = f"{lead}\n\n{page.g.card}"
     parts = [f"**{job.say('essentiel')}**\n{lead}"] if lead else []
     parts += [text] if text else []
     parts += [sep.strip() + tail] if tail else []          # les pages que l'IA a consultées elle-même
@@ -227,8 +261,7 @@ def _limits(page: Page, texts: Sequence[Reviewed], ais: Sequence[Author], grade:
     """Ce qu'il faut savoir avant de se fier à cette réponse."""
     job = page.job
     cut = [r["code"] for t in texts if t.ok for r in t.removed]
-    out = [job.say("no_direct")] if any(d.theme.question and d.open() for d in page.g.dossiers) else []
-    out += [job.say("removed", n=len(cut), why=_reasons(job, cut))] if cut else []
+    out = [job.say("removed", n=len(cut), why=_reasons(job, cut))] if cut else []
     out += [job.say("kept_local")] if page.g.private else []
     if demo:
         out.append(job.say("demo_note"))

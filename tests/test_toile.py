@@ -221,6 +221,12 @@ def test_what_comes_back_is_a_clean_text_with_a_web_link_only():
     assert len(toile.find("t", "mot " * 5000, "https://exemple.org")["text"]) == toile.TEXT
 
 
+def test_a_title_does_not_stick_to_the_sentence_below_it():
+    """« … votre épargne Le Livret A reste utile » (Mastodon, 29/12/2026)."""
+    said = "<p>Où placer votre épargne</p><p>Le Livret A reste utile,<br>même quand son taux baisse.</p>"
+    assert toile.find("x", said, "https://a.b/1")["text"] == "Où placer votre épargne. Le Livret A reste utile, même quand son taux baisse."
+
+
 def test_the_key_is_checked_before_it_is_kept_and_lifts_the_break(tmp_path):
     env, said, clock = tmp_path / ".env", [], Clock()
     refused = client(tmp_path, Web(fail=HttpError(401, "Unauthorized")), clock)

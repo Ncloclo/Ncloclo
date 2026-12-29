@@ -38,11 +38,12 @@ def wiki(url, pages=None):
     return json.dumps({"query": {"pages": {"1": page} if text else {}}}).encode()
 
 
-def test_a_wider_page_only_counts_where_it_names_the_subject():
+def test_a_wider_page_counts_where_it_opens_and_where_it_names_the_subject():
     d, found = investigate(Means(wiki), STOP, ("encyclopedie",))
     said = [e.text for p in d.parts for e in p.extracts]
     assert any("ne redescend jamais" in t for t in said) and any("follows the market" in t for t in said)
-    assert not any("ordre limité" in t or "An order is" in t for t in said)             # vrai, mais d'un autre sujet
+    assert any(t.startswith("Un ordre de bourse est") for t in said)                    # il dit d'abord de quoi le stop suiveur est une sorte
+    assert not any("ordre limité" in t for t in said)                                   # vrai, mais d'un autre sujet
     assert found["encyclopedie"].state == "ok" and found["encyclopedie"].detail[0] == "2 articles : Ordre de bourse ; Order (exchange)"
     # Un article à son nom : chaque phrase en parle, même sans le redire.
     d, _ = investigate(Means(wiki), Theme("Ordre de bourse", "Order (exchange)"), ("encyclopedie",))

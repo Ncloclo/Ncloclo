@@ -160,10 +160,11 @@ panneau de contrôle ») :
   crypto et financiers (avec les chiffres du moment), le trading, la connexion
   et la configuration d'un téléphone, l'utilisation de l'interface et l'accès au
   panneau. Réponse immédiate tirée des données du bot ; quand la question le
-  mérite, ses agents l'approfondissent (`docs/RACHELLE.md`) : faits et cerveau
-  du bot, vos documents, Wikipédia, arXiv, YouTube, pièces jointes, modèle local
-  et IA en ligne approuvées, chaque phrase vérifiée, réponses fusionnées et
-  notées, itinéraire affiché (`PANEL_ASSISTANT_IA=false` pour s'en passer).
+  mérite, les agents du bot l'approfondissent (`docs/RACHELLE.md`) : ce qu'il
+  sait déjà, vos documents, encyclopédies, travaux de recherche, forums, réseaux
+  sociaux, web, Google Actualités, YouTube, pièces jointes, modèle local et IA
+  en ligne approuvées ; chaque phrase vérifiée, réponses harmonisées et notées,
+  itinéraire affiché (`PANEL_ASSISTANT_IA=false` pour s'en passer).
   Garde-fou appliqué avant toute réponse : une clé, un mot de passe, un code ou
   une phrase de récupération collés sont masqués sans jamais quitter la page,
   avec le conseil de les révoquer ; toute demande qui toucherait à la sécurité

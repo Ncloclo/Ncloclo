@@ -17,6 +17,15 @@ EN_WORDS = frozenset("the and is are of to for that with this you not it be in b
                      "at we my before after how would should will than then its into".split())
 
 
+# Ceux d'autres langues (allemand, espagnol, italien, portugais), qui ne sont ni français ni anglais.
+OTHER_WORDS = frozenset("der das und ist nicht eine einen einem einer ein von mit auf dem auch wird werden sich für zum "
+                        "el los las una por como más pero está cuando también muy según della delle dei degli che gli sono più nel nella questo "
+                        "questa não uma dos das pela pelo são também".split())
+
+LONG_ENOUGH = 14               # mots à partir desquels un texte sans nos petits mots est d'une autre langue
+OURS = 0.06                    # leur part, en dessous de laquelle il l'est
+
+
 def en(x: float, spec: str = ".2f") -> str:
     """Un nombre écrit à l'anglaise, avec un vrai signe moins : 1234.5 avec
     ',.1f' → « 1,234.5 » ; -0.5 → « −0.50 ». Arrondi à zéro, il n'a pas de
@@ -59,6 +68,12 @@ def a_plat(text: object) -> str:
     return re.sub(r"[^a-z0-9]+", " ", kept).strip()
 
 
+def a_plat_ponctue(text: str) -> str:
+    """En minuscules, sans accents, avec sa ponctuation : de la même longueur,
+    pour y chercher un renvoi, un verbe ou ce qui suit un nom."""
+    return "".join(unicodedata.normalize("NFD", c)[0] for c in str(text or "")).lower().replace("’", "'")
+
+
 def norm(text: str) -> str:
     """Minuscules, sans accents, ponctuation → espaces."""
     t = unicodedata.normalize("NFKD", text or "")
@@ -83,6 +98,15 @@ def langue(text: str) -> str:
     s'il est trop court, ou écrit dans une autre."""
     f, e = _said(text)
     return "fr" if f >= 3 and f > 2 * e else "en" if e >= 3 and e > 2 * f else ""
+
+
+def etrangere(text: str) -> bool:
+    """Ce texte est-il écrit dans une langue que le bot ne lit pas ? Par ses
+    petits mots, sinon parce qu'il n'en a presque aucun des nôtres : une étude
+    autrichienne était citée en allemand, une autre en turc (29/12/2026)."""
+    toks = re.findall(r"[^\W\d_]+", str(text or "").lower())
+    others, ours = sum(t in OTHER_WORDS for t in toks), _said(text)
+    return (others >= 3 and others > max(ours)) or (len(toks) >= LONG_ENOUGH and sum(ours) < OURS * len(toks))
 
 
 def autre_langue(text: str, speak: str) -> bool:

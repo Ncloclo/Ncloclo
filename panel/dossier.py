@@ -18,7 +18,9 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, Sequence, Set, Tuple
 
 from trendguard.cours import voice
-from trendguard.enquete import FACETS, NOTION, SHORT, Dossier, Extract, Part, Piece, asked
+from trendguard.enquete import Dossier, Extract, Part, Piece, asked, said_once, told_in
+from trendguard.enquete_lecture import SHORT
+from trendguard.enquete_questions import FACETS, NOTION
 from trendguard.extraits import excerpt
 from trendguard.garde_fou import guard
 from trendguard.verificateur import CONSULTED
@@ -76,6 +78,7 @@ def recent(history: Any) -> List[Dict[str, str]]:
 @dataclass
 class Gathered:
     """Ce que les agents ont réuni pour une question."""
+    card: str = ""                                   # la fiche de la valeur demandée : elle ouvre la réponse
     facts: str = ""                                  # la réponse immédiate et les fiches des valeurs citées
     state: str = ""                                  # l'état du bot, pour les IA seulement
     brain: List[Piece] = field(default_factory=list)        # ses autres analyses
@@ -92,7 +95,7 @@ class Gathered:
 
     def exact(self) -> str:
         """Les faits du bot pour une IA : sa réponse, son état, ses analyses."""
-        return "\n\n".join(t for t in (self.facts, self.state, *(p["text"] for p in self.brain)) if t).replace("**", "")
+        return "\n\n".join(t for t in (self.card, self.facts, self.state, *(p["text"] for p in self.brain)) if t).replace("**", "")
 
 
 @dataclass
@@ -113,15 +116,18 @@ class Block:
 def blocks(dossiers: Sequence[Dossier], speak: str = "fr") -> List[Block]:
     """Les parties de la réponse, dans l'ordre où les lire : les questions du
     thème principal, puis l'essentiel de chaque sujet qu'il met en rapport (ses
-    questions à lui ne sont alors pas répétées). Leurs sources sont des copies :
-    les numéroter ne touche pas aux enquêtes, encore en cours peut-être."""
+    questions à lui ne sont alors pas répétées, ni ses phrases). Leurs sources
+    sont des copies : les numéroter ne touche pas aux enquêtes, encore en cours
+    peut-être."""
     out: List[Block] = []
     k = 1 if speak == "en" else 0
     apart: Set[str] = {f.id for d in dossiers[1:] for f in FACETS.get(d.theme.nature, NOTION)}
     for part in dossiers[0].answered() if dossiers else ():
         if part.facet.id not in apart:
             out.append(Block(part.facet.id, part.facet.title[k], asked(part.facet, dossiers[0].theme, speak), _copied(part.extracts)))
-    subjects = [Block(f"sujet:{n}", d.theme.named(speak), d.theme.named(speak), _copied(_essential(d.parts)))
+    told = told_in([e for b in out for e in b.extracts])
+    subjects = [Block(f"sujet:{n}", d.theme.named(speak), d.theme.named(speak),
+                      [x for e in _copied(_essential(d.parts)) for x in [said_once(e, told)] if x is not None])
                 for n, d in enumerate(dossiers[1:], 1)]
     first = [b for b in out if b.id == "reponse"]
     return [*first, *(b for b in subjects if b.extracts), *(b for b in out if b not in first)]
@@ -170,7 +176,7 @@ def _lines(extracts: Sequence[Extract], width: int, private: bool) -> List[str]:
     for e in extracts:
         if e.source["private"] and not private:
             continue
-        line = excerpt(f"[{e.source['n']}] {e.text}", max(0, width - used))
+        line = excerpt(f"[{e.source['n']}] {e.whole()}", max(0, width - used))
         if len(line) > SHORT:
             out.append(line)
         used += len(line)

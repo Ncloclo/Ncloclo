@@ -27,9 +27,21 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from . import bibliotheque, documents, wikipedia, youtube
-from .enquete import EXTRACTS, PRICED, Dossier, Facet, Piece, Theme, bare, inquire, piece, spoken
+from .enquete import (
+    EXTRACTS,
+    Dossier,
+    Piece,
+    Reading,
+    Theme,
+    bare,
+    headline_about,
+    inquire,
+    piece,
+    spoken,
+)
+from .enquete_questions import VALUES, Facet
 from .extraits import excerpt
-from .pertinence import FINANCE, Named, closeness, speaks_of
+from .pertinence import Named, closeness, speaks_of
 from .programme import NONE, WIDER
 from .texte import plain
 from .toile import BY_ID, Terms, Toile
@@ -130,7 +142,7 @@ def _encyclopedia(m: Means, theme: Theme, name: Name, more: str) -> Found:
         if not wanted or checked == NONE:
             continue
         said = theme.question if theme.question and lang == m.reader else bare(wanted)
-        sure = checked or wanted in linked or theme.nature in PRICED
+        sure = checked or wanted in linked or theme.nature in VALUES
         try:
             page = wikipedia.article(m.read, lang, wanted, lambda title, text, said=said: closeness(said, text, title),
                                      0 if sure else 1 if lang == m.reader and m.who != "atelier" else wikipedia.GOOD)
@@ -150,7 +162,7 @@ def _encyclopedia(m: Means, theme: Theme, name: Name, more: str) -> Found:
         text = page["extract"][:ARTICLE]
         own = not checked.startswith(WIDER) if checked else _devoted(theme, lang, page)
         pieces.append(piece("wikipedia", "encyclopedie", f"Wikipédia ({lang}) : {page['title']}", excerpt(text, SHOWN),
-                            wikipedia.url(lang, page["title"]), full=text, own=own))
+                            wikipedia.url(lang, page["title"]), full=text, own=own, wide=checked.startswith(WIDER)))
     if not pieces:
         return _nothing(silent, ("aucun article sur ce sujet", "no article on this subject"))
     return Found(pieces, "ok", _listed("article", [p["title"].split(" : ", 1)[1] for p in pieces]))
@@ -185,9 +197,9 @@ def _papers(m: Means, theme: Theme, name: Name, more: str) -> Found:
     if quiet or not got:
         other, quiet = _search(m, ("crossref",), theme, english, more)
         got += other
-    pieces += [piece("etude", "recherche", f"{x['title']}{f' ({x['at'][:4]})' if x['at'] else ''}", x["text"], x["url"],
-                     full=x["text"], at=x["at"]) for x in got
-               if Named((bare(english), *theme.names()), f"{x['title']} {x['text']}", theme.loose).within(f"{x['title']} {x['text']}")]
+    pieces += [p for x in got for p in [piece("etude", "recherche", f"{x['title']}{f' ({x['at'][:4]})' if x['at'] else ''}", x["text"],
+                                              x["url"], full=x["text"], at=x["at"])]
+               if Reading(theme._replace(en=theme.en or bare(english)), p).named(f"{x['title']} {x['text']}")]
     if not pieces:
         return _nothing(silent + quiet, ("aucun travail sur ce sujet", "no paper on this subject"))
     return Found(pieces, "ok", _listed("travail", [p["title"].removeprefix("arXiv : ") for p in pieces]))
@@ -223,16 +235,7 @@ def _headlines(m: Means, theme: Theme, name: Name, more: str) -> Found:
     """Google Actualités : les titres du mois qui nomment le sujet."""
     name.get() if m.reader == "en" else None
     got, silent = _search(m, ("google",), theme, name.value, more)
-    wanted = theme.named(m.reader)
-    double = "(" in (theme.en if m.reader == "en" else theme.fr)
-
-    def about(title: str) -> bool:
-        """Il nomme le sujet, et parle bien de lui : « Obligation (finance) »,
-        pas « obligation de vigilance » ; d'une valeur, il parle d'argent."""
-        if not Named((wanted, bare(name.value), *theme.names()), title, theme.loose).within(title):
-            return False
-        return bool(FINANCE & set(documents.words(title))) if theme.nature in PRICED else not double or closeness(wanted, "", title) >= 2
-    good = [x for x in got if about(x["title"])][:6]
+    good = [x for x in got if headline_about(theme._replace(en=theme.en or bare(name.value)), x["title"], m.reader)][:6]
     if not good:
         return _nothing(silent, ("aucun titre récent", "no recent headline"))
     return Found([piece("actualite", "google", f"{x['title']} ({x['who']})", x["title"], x["url"], at=x["at"]) for x in good],

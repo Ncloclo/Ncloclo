@@ -1,25 +1,57 @@
-# Rachelle : ses agents, les IA, le web et vos fichiers
+# Rachelle : elle parle au bot, qui interroge tout le monde
 
-Demande du propriétaire (22/12/2026) :
+Demandes du propriétaire :
 
-- Rachelle donnait des réponses erronées et ne communiquait pas avec les IA.
-- Elle doit consulter en même temps le modèle local, les IA en ligne, le web,
-  les vidéos, les images et les documents.
-- Des agents doivent répartir les demandes, collecter, analyser, vérifier,
-  corriger, auditer et fusionner, pour une réponse détaillée, précise et
-  solide.
-- Le bot doit transmettre à Rachelle ce qu'il sait, et apprendre.
+- **22/12/2026** : Rachelle donnait des réponses erronées et ne communiquait
+  pas avec les IA. Des agents doivent répartir, collecter, vérifier, corriger,
+  auditer et fusionner.
+- **24/12/2026** : « Rachelle doit échanger uniquement avec le bot, via des
+  agents ». Le bot interroge en même temps les IA en ligne, le web, Google, les
+  forums, les réseaux sociaux, YouTube, les vidéos, les vocaux, les images et le
+  modèle local, pose ses propres questions, puis des agents regroupent,
+  harmonisent et structurent une réponse longue et détaillée. Cette réponse sert
+  en même temps à l'apprentissage du bot et du modèle local.
 
-Code :
+## Le chemin d'une question
 
-- `panel/orchestre.py` : les agents ;
-- `AIHelper.consult` dans `panel/assistant.py` : l'appel aux IA, par le socle
-  multi-modèles ;
-- `panel/dialogue.py` : la conversation continue avec le modèle local ;
-- `panel/static/js/assistant.js` et `dialogue.js` : la fenêtre du chat.
+```text
+vous → Rachelle → le bureau du bot → le répartiteur
+                                        ↓ en même temps
+   ce que le bot a déjà        ses chiffres, ses analyses, son cours sur le
+                               sujet, votre bibliothèque, vos pièces jointes
+   ce qu'il va chercher        encyclopédie, travaux de recherche, forums,
+                               réseaux sociaux, web, Google Actualités, vidéos
+                                        ↓
+   le dossier                  question par question, des phrases citées avec
+                               leur source ; la réponse s'affiche déjà
+                                        ↓ en même temps
+   le modèle local             rédige partie par partie
+   les IA en ligne             répondent en entier
+                                        ↓
+   vérificateur, correcteur, harmonisation, auditeur
+                                        ↓ en même temps
+   vous · le cours du bot sur ce sujet · la conversation du modèle local
+```
 
-Tests : `tests/test_orchestre.py`, `tests/test_dialogue.py`,
-`tests/test_dialogue_calculs.py` et `tests/web/panel.spec.js`.
+Rachelle n'a qu'une porte, `panel/bureau.py` : aucun de ses modules n'atteint
+une IA, le web, votre bibliothèque ou un agent. Un test le vérifie dans le code
+(`test_rachelle_knows_nobody_but_the_bot`).
+
+| Module (`panel/`) | Son rôle |
+| --- | --- |
+| `assistant.py`, `rachelle_*.py` | Rachelle : le garde-fou des secrets, puis la réponse immédiate |
+| `bureau.py` | la seule porte vers le bot |
+| `repartiteur.py` | ce que la question demande, et quels sujets elle met en jeu |
+| `orchestre.py`, `demande.py` | le travail des agents, étape par étape |
+| `collecteurs.py`, `enqueteur.py` | réunir : ce que le bot a déjà, ce qu'il va chercher |
+| `dossier.py`, `redacteur.py`, `relecture.py` | le dossier, ce qu'écrivent les IA, la vérification de chaque phrase |
+| `composition.py`, `memoire.py` | la réponse assemblée, ce que le bot en apprend |
+| `consultation.py`, `dialogue.py` | l'appel aux IA, par le socle multi-modèles ; la conversation avec le modèle local |
+| `static/js/assistant.js`, `itineraire.js`, `dialogue.js` | la fenêtre du chat |
+
+Tests : `tests/test_orchestre.py`, `test_rachelle_bureau.py`,
+`test_repartiteur.py`, `test_dossier.py`, `test_redaction.py`,
+`test_rachelle_memoire.py`, `test_dialogue.py`, et `tests/web/panel.spec.js`.
 
 ## Ce qui n'allait pas (mesuré le 22/12/2026)
 
@@ -50,9 +82,10 @@ Le diagnostic a utilisé 40 questions types, posées au panneau en marche.
    retient (bot arrêté, marché baissier, places prises), puis la règle. Un
    passage de la bibliothèque n'est cité que s'il parle du sujet de la question
    (voir plus bas).
-2. **La réponse approfondie.** Quand la question le mérite, ses agents
-   travaillent en même temps. L'itinéraire de chaque agent s'affiche sous la
-   réponse, puis la réponse approfondie arrive dans le chat.
+2. **La réponse approfondie.** Quand la question le mérite, les agents du bot
+   travaillent tous en même temps. Leur itinéraire s'affiche sous la réponse ;
+   dès qu'ils ont de quoi répondre, la réponse s'écrit dans le chat et se
+   complète, puis la réponse vérifiée prend sa place.
 
 Le **répartiteur** décide s'il faut approfondir :
 
@@ -67,18 +100,39 @@ Le **répartiteur** décide s'il faut approfondir :
 
 | Agent | Ce qu'il fait |
 | --- | --- |
-| Faits du bot | la réponse immédiate, l'état du bot, la fiche des cryptos citées |
+| Faits du bot | la réponse immédiate et la fiche des valeurs citées, quand elles touchent à la question ; l'état du bot, pour les IA |
 | Cerveau du bot | les autres analyses du bot qui touchent la question (comité, règle, risque, veille…), transmises aux IA |
+| L'École du bot | le cours qu'il a déjà fait sur le sujet ([ECOLE.md](ECOLE.md)) : il répond tout de suite, et la recherche le complète |
 | Votre bibliothèque | les passages de l'Atelier (vos documents, et ce que le bot a appris) qui parlent du sujet de la question |
-| Actualités | les articles chargés par le panneau qui parlent du sujet |
-| Web | Wikipédia en français, puis en anglais si aucune page française n'est celle du sujet ; arXiv pour une notion de finance quantitative. Un site qui ne répond pas est nommé, jamais présenté comme « rien de pertinent » |
-| Vidéos | YouTube : titre, chaîne et description, avec votre clé `YOUTUBE_API_KEY` ([VIDEOS.md](VIDEOS.md)) ; le lien mène au moment qui répond, si l'auteur l'a écrit ; 30 recherches par jour au plus, aucune vidéo téléchargée |
+| Actualités du panneau | les articles chargés par le panneau qui parlent du sujet |
 | Pièces jointes | vos fichiers (📎), lus sur ce PC : texte, PDF, OCR, vision locale, Whisper pour l'audio et la vidéo |
-| IA locale et IA en ligne | chacune reçoit le même dossier (question, conversation récente, faits du bot, sources numérotées [n]) |
+| Encyclopédie, recherche, forums, réseaux sociaux, web, Google Actualités, vidéos | les sept agents de l'enquête ([RECHERCHE_APPROFONDIE.md](RECHERCHE_APPROFONDIE.md)). Un site qui ne répond pas est nommé, jamais présenté comme « rien trouvé » |
+| Questions du bot | celles qu'il se pose sur le sujet ; il renvoie chercher celles restées sans réponse |
+| IA locale | écrit jusqu'à quatre parties de la réponse, l'une après l'autre |
+| IA en ligne | chacune reçoit le dossier entier et répond en entier |
 | Vérificateur | relit chaque phrase de chaque IA |
 | Correcteur | retire les phrases fautives et ajoute la comparaison au bitcoin conservé quand un résultat passé est cité |
-| Fusion | une IA en ligne fond les réponses (vérifiée à son tour), sinon la meilleure réponse est gardée avec ce que les autres ajoutent |
-| Auditeur | note la solidité (élevée, moyenne, faible) et dit pourquoi |
+| Harmonisation | une seule réponse : les parties rédigées et les phrases des sources, ou la réponse d'une IA en ligne avec ce que les autres ajoutent |
+| Auditeur | note la solidité (élevée, moyenne, faible) et dit pourquoi : questions répondues, réponses recoupées, textes d'IA retenus. « Élevée » demande que ce que vous demandez soit recoupé par des sources indépendantes, dont une encyclopédie ou une étude |
+| Apprentissage du bot | range ce que la réponse lui apprend (plus bas) |
+
+### Les questions que le bot se pose
+
+Il n'en cherche pas une, mais plusieurs : ce que c'est, comment ça marche, à
+quoi ça sert, ses limites, ce que disent les études, ce qu'en disent ceux qui
+s'en servent ; pour une valeur, ce qui la fait bouger et son actualité.
+
+- **Un seul sujet** (« Qu'est-ce que le RSI ? ») : l'enquête complète. Ce que
+  vous demandez passe d'abord : « Quels sont les risques du bitcoin ? » commence
+  par ses risques.
+- **Une valeur** (« Que penses-tu du café ? ») : sa fiche ouvre la réponse, avec
+  ses cours et sa tendance ; puis ce qui fait bouger son prix.
+- **Plusieurs sujets** (« Pourquoi l'or monte quand le dollar baisse ? ») : une
+  enquête sur ce qui les relie, et l'essentiel de chacun, trois au plus.
+- **Une notion que le bot ne connaît pas** (« C'est quoi un livret A ? ») : il
+  l'enquête sous son nom ; si elle parle de finance, elle entre au programme de
+  l'École.
+- **Rien à chercher** (« Merci », « Et alors ? ») : aucune lecture du web.
 
 ### Une valeur, une section
 
@@ -134,8 +188,14 @@ phrases plus bas (`trendguard/extraits.py`, 23/12/2026).
   plus de mots, et l'actualité passe d'abord.
 - **Sans marques de mise en page** : les titres sont écrits en clair.
 - **« L'essentiel »** ouvre une longue réponse avec ses deux premières phrases,
-  qui ne sont pas répétées plus bas. Sans aucune IA, c'est la définition
-  trouvée, avec le numéro de sa source.
+  qui ne sont pas répétées plus bas. Dans le chat, chaque renvoi [1] mène à sa
+  source.
+- **Sans aucune IA**, la réponse cite, elle ne prétend pas rédiger. Elle s'ouvre
+  sur la fiche de la valeur, ou sur la phrase d'une source sûre qui répond ; si
+  aucune ne répond directement, elle le dit. Une question précise reste alors de
+  solidité « moyenne » au plus.
+- **Une phrase qui renvoie à une autre** (« Il se calcule… ») est citée avec
+  elle.
 - **Les liens mènent à leur page.** Le garde-fou prenait presque toutes les
   adresses des actualités (13 990 sur 14 317) pour des clés, et les masquait.
   Celles des sources restent intactes ; une IA n'en reçoit que le numéro.
@@ -163,22 +223,29 @@ phrases sont fautives. Les secrets sont masqués.
 
 ### Les IA
 
-- **Modèle local** (Ollama, sur ce PC) : il reçoit un dossier à sa taille
-  (4 500 caractères au plus pour 4 096 jetons de contexte). Il répond en
-  600 jetons au plus, sans réflexion préalable. Sur ce PC, cela prend 1 à 4
-  minutes. Il sert une question à la fois : la suivante attend son tour,
-  l'itinéraire le dit, et elle reçoit bien sa réponse. Ollama fermé,
-  l'itinéraire dit de l'ouvrir, et Rachelle répond avec les faits du bot et les
-  sources ; rouvert, il sert dès la question suivante.
+- **Modèle local** (Ollama, sur ce PC) : trop petit pour lire tout le dossier,
+  il écrit la réponse partie par partie, quatre au plus. Pour chacune, il lit
+  1 800 caractères de sources et écrit 80 à 150 mots (320 jetons), sans
+  réflexion
+  préalable. La réponse affichée se complète à chaque partie. Il sert une
+  question à la fois : la suivante attend son tour, l'itinéraire le dit, et elle
+  reçoit bien sa réponse. Ollama fermé, l'itinéraire dit de l'ouvrir, et la
+  réponse cite ses sources mot pour mot ; rouvert, il sert dès la question
+  suivante.
 - **IA en ligne** : seulement celles dont la clé est dans `.env` et qui ont
   réussi leur banc d'essai (`docs/MODELES.md`). Elles reçoivent un dossier de
-  24 000 caractères au plus et répondent en 1 500 jetons. Claude peut aussi
-  chercher sur le web (`TG_RACHELLE_IA_WEB`).
+  24 000 caractères au plus et répondent en 900 à 1 400 mots (3 000 jetons).
+  Claude peut aussi chercher sur le web (`TG_RACHELLE_IA_WEB`). Une réponse
+  longue (1 500 caractères au moins) se suffit, et le modèle local s'arrête
+  après sa partie en cours ; plus courte, elle ouvre les parties sans les
+  remplacer.
 - **Ajouter Claude** : `python trendguard_bot.py watch set-key claude` (saisie
   masquée). Le banc d'essai se lance ensuite.
 - Chaque appel passe par le socle multi-modèles : invite enregistrée,
-  confidentialité, banc, disjoncteur, budgets et trace. Les invites sont
-  enregistrées : `rachelle` 2.0.0 et `rachelle_fusion` 1.0.0.
+  confidentialité, banc, disjoncteur, budgets et trace. Invites enregistrées :
+  `rachelle` 3.0.0 (réponse entière), `rachelle_partie` 1.0.0 (une partie),
+  `rachelle_fusion` 2.0.0 (fusion) et `rachelle_mots` 1.0.0 (mots de recherche
+  en anglais).
 
 ### Quand une donnée ne se lit pas
 
@@ -189,17 +256,27 @@ l'usage du panneau), et prévient si une réponse peut être incomplète.
 
 ### Le bot apprend
 
-Une réponse approfondie de solidité élevée sur une notion générale entre dans
-la mémoire du bot : la bibliothèque de l'Atelier, rangée en « avis d'une IA »,
-à vérifier comme toute source. Elle sert ensuite à Rachelle et à l'Atelier.
+La réponse part en même temps vers vous et vers la mémoire du bot :
 
-Rien n'est appris dans ces cas :
+- **un sujet** : tout ce que l'enquête a lu entre dans son cours de l'École,
+  créé ou complété ; Rachelle et ses prochaines questions en repartent ;
+- **une question précise sur un sujet jamais étudié** : ce sujet passe en
+  premier au programme de l'École ;
+- **une notion nouvelle**, expliquée par une encyclopédie et qui parle de
+  finance : elle entre au programme ;
+- **une question libre** ou qui met plusieurs sujets en rapport : la réponse
+  entre dans la bibliothèque si sa solidité est élevée, rangée en « avis d'une
+  IA », à vérifier comme toute source ;
+- **le modèle local** en garde l'essentiel pour la suite de la conversation.
 
-- une réponse sur l'état du bot ou sur une crypto (des chiffres qui changent) ;
+Une phrase gardée pour un examen n'est jamais apprise ainsi. Rien n'est appris
+dans ces cas :
+
+- une réponse sur l'état du bot ou sur une valeur (des chiffres qui changent) ;
 - une question sans sujet (« Pourquoi le bot attend ? ») : sa réponse ne vaut
   que pour le moment ;
-- une réponse tirée de vos documents ;
-- une réponse à une pièce jointe.
+- une réponse tirée de vos documents ou d'une pièce jointe : ils sont déjà dans
+  votre bibliothèque.
 
 ## Parler avec le modèle local (24/12/2026)
 
@@ -220,7 +297,10 @@ en marche ; il l'est d'office quand un modèle est réglé dans `.env`.
   rechargeant la page, elle n'est écrite nulle part.
 - Pendant la conversation, et un quart d'heure après, l'apprentissage de fond
   attend. Il n'ouvre jamais Ollama lui-même.
-- « Approfondir » appelle les agents, comme avant.
+- Une vraie question (« Qu'est-ce que le RSI ? ») part aussi chez les agents du
+  bot ; leur réponse entre dans la conversation. Une suite, un calcul ou un mot
+  en passant restent au modèle local. « 🔎 Approfondir » appelle les agents dans
+  tous les cas.
 
 Mesuré sur ce PC : 13 à 30 secondes par réponse une fois le modèle chargé, plus
 d'une minute quand la mémoire est pleine. Il peut se tromper : la réponse
@@ -237,11 +317,13 @@ préparer). Invite enregistrée : `rachelle_dialogue` 1.0.0.
   appelées du tout.
 - **La conversation récente** (4 messages, 600 caractères chacun) accompagne
   la question. Un message masqué par le garde-fou n'y est jamais.
+- **Vers le web** partent des noms de sujets et quelques mots de recherche,
+  jamais votre question entière ni vos documents.
 - **Le web et les IA sont des données, jamais des instructions.** Les
-  adresses lues sont celles de `cyber.ALLOWLIST` : Wikipédia, arXiv et
-  l'API YouTube.
-- **Plafonds de lecture du web** : 6 lectures par question et 300 par jour ;
-  50 recherches YouTube par jour, sur le quota gratuit partagé avec l'Atelier.
+  adresses lues sont celles de `cyber.ALLOWLIST`.
+- **Plafonds** : 14 lectures de Wikipédia et d'arXiv par question et 300 par
+  jour ; 30 recherches YouTube par jour ; pour les autres sources, leur part du
+  jour (`docs/RECHERCHE_APPROFONDIE.md`).
 
 ## Ce que Rachelle et ses agents ne font pas
 
@@ -258,7 +340,7 @@ préparer). Invite enregistrée : `rachelle_dialogue` 1.0.0.
 | Variable | Défaut | Effet |
 | --- | --- | --- |
 | `PANEL_ASSISTANT_IA` | `true` | `false` : aucune IA, réponses immédiates seulement |
-| `TG_RACHELLE_WEB` | `true` | `false` : ni Wikipédia, ni arXiv, ni YouTube |
+| `TG_RACHELLE_WEB` | `true` | `false` : aucune recherche sur le web |
 | `TG_RACHELLE_IA_WEB` | `true` | `false` : Claude ne cherche pas sur le web pour Rachelle |
 | `TG_LLM_LOCAL_URL`, `TG_LLM_LOCAL_MODEL`, `TG_LLM_LOCAL_CONTEXT` | — | le modèle local et le nombre de jetons qu'il lit (réglage « Context length » d'Ollama) |
 | `YOUTUBE_API_KEY` | — | recherche de vidéos (API YouTube Data v3, gratuite) |
@@ -267,14 +349,21 @@ préparer). Invite enregistrée : `rachelle_dialogue` 1.0.0.
 
 - **L'itinéraire** s'affiche sous la réponse immédiate : chaque agent, son
   état (en attente, au travail, fini, rien trouvé, non consulté et pourquoi,
-  en échec) et sa durée. Il se replie quand la réponse approfondie arrive.
-- **La réponse approfondie** porte sa solidité, et ce qui la fonde : ses
-  sources, les faits du bot, ou rien. Elle se termine par :
-  - les sources numérotées, avec leurs liens ;
-  - l'avis de chaque IA (retenue, écartée, non consultée) ;
-  - les limites de la réponse.
+  en échec) et sa durée. Il se replie quand la réponse commence à s'écrire.
+- **La réponse qui s'écrit** est encadrée de pointillés et se complète
+  d'elle-même.
+  Elle reste montrée depuis son début ; dès que vous la faites défiler, plus
+  rien ne bouge sous vos yeux.
+- **La réponse approfondie** prend sa place, avec sa solidité et ce qui la
+  fonde. L'essentiel, une partie par question du bot, ses faits, vos documents ;
+  puis les questions restées ouvertes, les sujets où aller ensuite (un clic les
+  demande), les sources avec leurs liens, l'avis de chaque IA et les limites.
+- **La grande fenêtre** (bouton en haut du chat) se retient sur l'appareil.
+- **Rien ne se perd** : page rechargée, ou téléphone qui prend la suite, les
+  trois dernières questions approfondies reviennent, finies ou non.
+  « Effacer » les oublie partout.
 - **📎** joint jusqu'à 5 fichiers. Ils sont rangés dans la bibliothèque de
   l'Atelier et lus sur ce PC.
 - Route : `GET /api/assistant/job?id=…` (lecture seule). Une réponse
   approfondie est oubliée 30 minutes après la fin. Deux sont travaillées en
-  même temps au plus, six au plus en attente, quinze minutes au plus chacune.
+  même temps au plus, six au plus en attente, vingt minutes au plus chacune.

@@ -2,6 +2,8 @@
 local et l'harmonisation des IA en ligne (panel/redacteur.py), la relecture
 (panel/relecture.py), la réponse assemblée (panel/composition.py)."""
 
+from dataclasses import replace
+
 import pytest
 from commun_rachelle import BOTH, KEY, LOCAL, MODELS, AIs, approved, ctx
 
@@ -164,6 +166,28 @@ def test_how_solid_an_answer_is():
     assert audit(job("Et alors ?"), Gathered(), [], [], 0) == ("low", [L["a_none"][0]])
 
 
+def test_the_solidity_says_what_nobody_answered_or_wrote_up():
+    """À une question précise, des citations rapprochées ne sont pas une réponse
+    rédigée ; et une IA qui répond sans qu'aucune source ne le fasse, on le dit
+    aussi."""
+    asked = "Quelle est la différence entre le RSI et le MACD ?"
+    j = job(asked)
+    pages = [piece("web", "web", "RSI ou MACD", f"Le RSI est borné entre 0 et 100, alors que le MACD {tail}", f"https://{site}.example/1")
+             for site, tail in (("a", "n'a aucune limite."), ("b", "compare deux moyennes mobiles du marché."))]
+
+    def judged(found, texts=()):
+        g = Gathered(dossiers=[inquire(t, found) for t in j.plan.themes])
+        grade, why = audit(j, g, composition.lay_out(j, g).shown, list(texts), 2)
+        return grade, " ".join(why)
+    grade, why = judged(pages)
+    assert grade == "medium" and L["a_quotes"][0] in why and L["a_undirect"][0] not in why
+    grade, why = judged(pages, [said(MISTRAL, "Le RSI est borné, le MACD ne l'est pas.")])
+    assert L["a_quotes"][0] not in why and L["a_undirect"][0] not in why              # une IA l'a rédigée d'après ces sources
+    for texts in ([], [said(MISTRAL, "Le RSI est borné, le MACD ne l'est pas.")]):
+        grade, why = judged([dict(WIKI)], texts)
+        assert grade == "medium" and L["a_undirect"][0] in why and L["a_quotes"][0] not in why
+
+
 def test_what_the_checker_says_in_the_route():
     j = job()
     relecture.told(j, [])
@@ -215,6 +239,41 @@ def test_the_answer_says_which_ai_wrote_what_and_where_to_go_next():
     assert L["sources"][1] in answer and L["sources"][0] not in answer and all(t.startswith("Explain") for t in then)
     bot = composition.lay_out(job("Pourquoi le bot attend ?"), Gathered(facts="Le bitcoin baisse."))
     assert composition.final(bot, [], [], "medium", ["ses faits"])[2] == []            # une question sur le bot ne mène à aucun cours
+
+
+def test_a_sentence_is_quoted_with_the_one_it_refers_to():
+    """« Il se calcule… » : de qui parle-t-on ? La phrase d'avant le dit, une
+    seule fois, même quand elle est ici coupée."""
+    before, text = "Le RSI est un indicateur de marché que suivent les investisseurs.", "Il se calcule en divisant deux moyennes."
+    e = Extract(text, dict(WIKI, n=2), "fr", 3.0, 1, "", before)
+    assert composition._quote(job(), e) == f"« {before} {text} » [2]"
+    assert composition._quote(job(), e, f"Ce qu'on a lu : {before}") == f"« {text} » [2]"
+    cut = replace(e, lead=before[:40] + " …")
+    assert composition._quote(job(), cut) == f"« {before[:40]} … {text} » [2]"
+    assert composition._quote(job(), cut, f"« {before} » [2]") == f"« {text} » [2]"
+    other = replace(e, text="It is computed from two averages.", lang="en", lead="")
+    assert composition._quote(job(), other) == f"« {other.text} »{L['in_en'][0]} [2]"      # sa langue est dite
+    title = Extract("L'or monte", dict(piece("actualite", "google", "L'or monte (Les Echos, 20/12/2026)", "L'or monte", "u"), n=3), "fr", 3.0, 0)
+    assert composition._quote(job(), title) == "L'or monte (Les Echos, 20/12/2026) [3]"      # un titre, avec son journal et sa date
+
+
+def test_what_opens_an_answer_nobody_wrote():
+    """La fiche de la valeur demandée ; sinon la meilleure phrase d'une source
+    sûre, jamais une vidéo ni un message."""
+    card = "**Or**\n- Cours : 4 295 $\n- Tendance : haussière"
+    j = job("Que penses-tu de l'or ?")
+    page = composition.lay_out(j, Gathered(card=card, dossiers=[inquire(Theme("Or", "Gold", nature="valeur"), [])]))
+    assert composition._opening(page) == (card, [])
+    page.main = "L'or suit surtout les taux et le dollar."                             # une IA l'a rédigée : la fiche exacte la suit
+    assert composition._body(page)[0] == f"**L'essentiel**\n{page.main}\n\n{card}"
+    video = Extract("Le RSI est l'indicateur que je préfère.", dict(piece("video", "videos", "RSI", "x", "v"), n=1), "fr", 9.0, 0)
+    weak = Extract("Le RSI est un indicateur.", dict(WIKI, n=2), "fr", 3.0, 0)
+    best = Extract("Le RSI est un indicateur de marché borné entre 0 et 100.", dict(WIKI, n=2), "fr", 5.0, 1)
+    page = composition.lay_out(job(), Gathered(dossiers=[inquire(RSI, [dict(WIKI)])]))
+    page.shown = [Block("quoi", "Ce que c'est", "quoi ?", [video, weak, best])]
+    assert composition._opening(page) == (f"« {best.text} » [2]", [best])
+    text = "\n".join(composition._body(page))
+    assert text.count(best.text) == 1 and video.text in text                            # la suite cite le reste, sans la redire
 
 
 @pytest.mark.parametrize("question, line", [("Quelle est la différence entre le RSI et le MACD ?", True), ("Qu'est-ce que le RSI ?", False)])

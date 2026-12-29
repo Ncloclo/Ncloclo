@@ -119,6 +119,8 @@ L: Dict[str, Tuple[str, str]] = {
     "a_facts": ("appuyée sur les faits du bot", "based on the bot's facts"),
     "a_none": ("aucune source", "no source"),
     "a_removed": ("{n} phrase(s) retirée(s)", "{n} sentence(s) removed"),
+    "a_quotes": ("réponse faite de citations, qu'aucune IA n'a rédigée", "an answer made of quotes that no AI has written up"),
+    "a_undirect": ("aucune source n'y répond directement", "no source answers it directly"),
     # Apprendre
     "learn_course": ("le bot en a fait un cours : « {name} », {n} source(s)", "the bot turned it into a course: “{name}”, {n} source(s)"),
     "learn_later": ("le bot étudie en ce moment : il en fera un cours juste après", "the bot is studying right now: it will make a course of it next"),

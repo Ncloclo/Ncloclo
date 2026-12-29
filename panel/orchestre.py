@@ -61,7 +61,7 @@ from .orchestre_textes import listed, name_of
 from .rachelle_sujets import speaks
 from .redacteur import WHOLE, answers, authors, fuse, parts, translator
 from .relecture import Author, Reviewed, audit, told
-from .repartiteur import plan, wanted
+from .repartiteur import plan, touches, wanted
 
 MAX_JOBS = 20                  # réponses approfondies gardées en mémoire, au plus
 JOB_TTL = 30 * 60              # une réponse approfondie est oubliée 30 minutes après la fin
@@ -139,8 +139,9 @@ class Orchestra:
     @staticmethod
     def _first(job: Job) -> str:
         """Ce que Rachelle dit tout de suite, avant ce que les agents
-        trouvent."""
-        ready = job.local.get("topics") or job.local.get("documents")
+        trouvent : sa réponse toute prête, si elle touche à la question."""
+        told = job.local.get("shown") or (job.local.get("topics") or [])[:1]
+        ready = any(touches(job.question, tid, job.plan) for tid in told) or job.local.get("documents")
         return str(job.local.get("answer") or "") if ready else job.say("asking")
 
     def recent(self) -> List[Dict[str, Any]]:

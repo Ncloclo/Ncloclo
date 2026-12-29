@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import commun_ecole
 import pytest
 from commun_ecole import Net, Web, find, pupil
 from commun_rachelle import BOTH, KEY, LOCAL, MODELS, AIs, approved, ask, ctx, demo_server, steps  # noqa: F401
@@ -41,6 +42,10 @@ DIFFERENCE = find("RSI or MACD?", "The difference between the relative strength 
                                   "strength of price moves on the market while the second one compares two averages.")
 UNLIKE = find("MACD versus RSI", "Unlike the relative strength index, which stays between two bounds, the MACD has no limit because it shows how fast "
                                  "two moving averages of the market drift apart.", "https://web.example/2")
+USED = (find("Which one do you use?", "In my experience the relative strength index helps to wait while the MACD helps to follow a trend of the market.",
+             "https://exemple.org/4"),
+        find("RSI and MACD", "I use the relative strength index and the MACD together, in practice most traders do so on the stock market.",
+             "https://m.example/2", "bob"))
 HEADLINE = find(f"Le {RSI} du CAC 40 repasse sous 30 en bourse", "", "https://presse.example/1", "Les Echos", "2026-12-20")
 # Une adresse d'actualité comme elles sont presque toutes : elle a l'air d'une clé.
 NEWS = "https://news.google.com/rss/articles/CBMi" + "aB3xY" * 12 + "?oc=5"
@@ -343,7 +348,7 @@ def test_a_notion_the_bot_did_not_know_enters_its_programme(tmp_path):
     assert [x["fr"] for x in extra] == ["Livret A"] and "« Livret A »" in steps(snap)["apprentissage"]["detail"]
 
 
-def test_only_a_solid_answer_to_a_general_question_is_kept(tmp_path):
+def test_only_a_solid_answer_to_a_general_question_is_kept(tmp_path, monkeypatch):
     """Jamais l'état du bot, jamais ce qui parle d'une valeur : vrai
     aujourd'hui, faux demain."""
     orch, lr = bot(tmp_path, AIs(local=PART, ligne=SHORT), net=Net(stackexchange=[FORUM]))
@@ -351,11 +356,13 @@ def test_only_a_solid_answer_to_a_general_question_is_kept(tmp_path):
     def kept():
         return [e for e in lr.lib.entries() if e["kind"] == "avis_ia"]
     snap = ask(orch, "Quelle est la différence entre le RSI et le MACD ?")
-    assert snap["grade"] == "moyenne" and not kept() and L["no_direct"][0] in snap["answer"]      # aucune source ne répond à la question même
-    orch.web = Net(stackexchange=[DIFFERENCE, dict(FORUM, url="https://exemple.org/3")], ollama=[UNLIKE], mastodon=[SOCIAL])
+    assert snap["grade"] == "moyenne" and not kept() and L["a_undirect"][0] in snap["answer"]      # aucune source ne répond à la question même
+    monkeypatch.setattr(commun_ecole, "FR", commun_ecole.FR + (
+        "Le relative strength index reste borné entre 0 et 100, alors que le MACD n'a aucune limite sur le marché.\n"))
+    orch.web = Net(stackexchange=[DIFFERENCE, USED[0]], ollama=[UNLIKE], mastodon=[USED[1]])
     snap = ask(orch, "Quelle est la différence entre le RSI et le MACD ?")
     assert snap["grade"] == "élevée" and steps(snap)["apprentissage"]["detail"] == L["learn_answer"][0]
-    assert L["no_direct"][0] not in snap["answer"]
+    assert L["a_undirect"][0] not in snap["answer"]
     entry = kept()[0]
     text = lr.lib.text_of(entry["id"])
     assert "Réponse vérifiée de Rachelle" in text and "Sources : [1] RSI or MACD? (https://exemple.org/1)" in text

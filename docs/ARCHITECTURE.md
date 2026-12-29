@@ -124,7 +124,9 @@ Internet, échoue (`tests/conftest.py`).
 | `identification.py` | l'agent d'identification : ce qu'est un contenu (technique, cours, consignes, actualité, données, autre), par des signes que l'on peut relire ; votre mot l'emporte |
 | `recoupement.py` | l'agent de contrôle : ce qu'affirme un contenu, comparé aux cours et aux pages publiques ; le modèle local n'est cru qu'avec les mots exacts de la source |
 | `parcours.py` | le parcours d'un contenu : ce que les cinq agents en ont fait, et les étapes de vos consignes que le bot suit déjà ; relit, ne décide rien |
-| `enquete.py` | l'enquête (`docs/RECHERCHE_APPROFONDIE.md`) : les questions que le bot se pose sur un sujet, et les phrases qui y répondent, citées avec leur source ; sans IA ni réseau |
+| `enquete.py` | l'enquête (`docs/RECHERCHE_APPROFONDIE.md`) : juge chaque phrase d'une source, question par question, et garde celles qui répondent, citées avec leur source ; sans IA ni réseau |
+| `enquete_questions.py` | les questions que le bot se pose sur un sujet, et les mots, en français et en anglais, d'une phrase qui y répond ; des données |
+| `enquete_lecture.py` | lire une source de l'enquête : ses vraies phrases, chacune avec celle à qui elle renvoie |
 | `enquete_sources.py` | les sept agents qui réunissent les sources d'une enquête, tous en même temps, puis la seconde recherche sur ce qui manque ; une source muette est dite |
 | `wikipedia.py` | lire Wikipédia, en français et en anglais : un seul endroit, une panne jamais prise pour « aucune page », un homonyme jamais pris pour le sujet |
 | `anglais.py` | les mots d'une question en anglais, pour les forums et les travaux de recherche : une table, sans IA ; un mot inconnu n'est jamais deviné |

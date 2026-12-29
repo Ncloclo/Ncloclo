@@ -74,16 +74,17 @@ def test_a_topic_left_without_source_comes_back_first_and_soon():
     assert waits == [1, 2, 4, 8, 16, 32, 64, 90, 90]
     cursus.note(old, "x", 0.0, 2)
     cursus.note(old, "x", 0.0, 0)
-    assert old["done"]["x"] == {"v": 2, "at": 0.0, "found": 2, "tries": 1}        # un cours déjà fait est gardé
+    assert old["done"]["x"] == {"v": cursus.VERSION, "at": 0.0, "found": 2, "tries": 1}      # un cours déjà fait est gardé
 
 
 def test_a_course_written_the_old_way_is_done_again_and_a_recent_one_is_not():
     every = [t.key for t in cursus.topics({})]
-    state = {"done": {k: {"at": NOW - DAY, "found": 3, "v": 2} for k in every}}
+    state = {"done": {k: {"at": NOW - DAY, "found": 3, "v": cursus.VERSION} for k in every}}
     assert cursus.next_topic(state, NOW) is None                                 # tout est étudié et récent
-    del state["done"][every[40]]["v"]                                            # d'avant l'enquête
-    assert cursus.next_topic(state, NOW).key == every[40]
-    state["done"][every[40]] = {"at": NOW - 30 * DAY, "found": 3, "v": 2}
+    for before in (None, cursus.VERSION - 1):                                    # d'avant l'enquête ; d'avant ses phrases bien rangées
+        state["done"][every[40]]["v"] = before
+        assert cursus.next_topic(state, NOW).key == every[40]
+    state["done"][every[40]] = {"at": NOW - 30 * DAY, "found": 3, "v": cursus.VERSION}
     assert cursus.next_topic(state, NOW) is None
     assert cursus.next_topic(state, NOW + 61 * DAY).key == every[40]             # quatre-vingt-dix jours : relu
 
@@ -121,8 +122,9 @@ def test_gold_is_named_by_its_article_only():
     """« Or, le marché baisse » faisait de l'or un sujet de la moitié des
     textes ; « actions » a un autre sens tous les jours."""
     assert cursus.subjects_in("L'or monte quand le dollar baisse. L'or protège de l'inflation.")[0] == ("Matières premières", "Or")
-    for text in ("Or, le marché baisse depuis lundi.", "Buy or sell the market.", "Ses actions parlent pour lui."):
-        assert not {name for _matter, name in cursus.subjects_in(text)} & {"Or", "Action (finance)"}, text
+    for text in ("Or, le marché baisse depuis lundi.", "Buy or sell the market.", "Ses actions parlent pour lui.", "Il monte, mais le blé baisse."):
+        assert not {name for _matter, name in cursus.subjects_in(text)} & {"Or", "Action (finance)", "Maïs"}, text
+    assert ("Matières premières", "Maïs") in cursus.subjects_in("Le maïs monte, mais le blé baisse ; le maïs manque de pluie.")
 
 
 def test_every_name_of_a_subject_is_known():
@@ -182,6 +184,8 @@ def test_everyday_words_have_their_subject():
     assert named("C'est quoi un breakout ?") == ["Cassure"] == named("Une cassure, c'est quoi ?")
     assert named("Le slippage, c'est quoi ?") == ["Glissement (finance)"]
     assert named("Que fait la BCEAO ?") == ["Banque centrale des États de l'Afrique de l'Ouest"]
+    assert named("C'est quoi le mobile money ?") == ["Paiement mobile"] and named("Où ouvrir un livret A ?") == ["Livret A"]
+    assert named("Comment diversifier son portefeuille ?") == ["Diversification (finance)"]
     assert cursus.called("ETF").fr == "Fonds négocié en bourse" and cursus.called("mot inconnu") is None
     for name, topic in cursus._usual().items():
         assert name == cursus._bare(name) and topic.fr and topic.en and topic.matter in MATTERS, name      # écrits comme on les cherche
@@ -195,6 +199,8 @@ def test_a_followed_value_has_its_subject():
     pair = cursus.value_topic(rows["eurgbp"])                                      # deux monnaies : un nom à elles, une page commune
     assert (pair.fr, pair.pages[0], pair.level) == ("EUR/GBP", "~Marché des changes", cursus.SPECIAL)
     assert all(t.key and t.nature == "valeur" for t in map(cursus.value_topic, valeurs.unread()))
+    # Elle emporte ce qui la fait reconnaître dans un texte, et sa section : ses phrases parlent de son marché.
+    assert dict(gold.value)["section"] == "commodities" and gold.theme().values == (gold.value,) and cursus.called("RSI").value == ()
 
 
 def test_what_to_see_next():

@@ -32,7 +32,8 @@ from urllib.parse import urlsplit
 from . import autonomy, documents
 from .cursus import VERSION, Topic
 from .cursus import key as key_of
-from .enquete import FACETS, NOTION, Dossier, Extract, Part, Theme, asked, bare, piece
+from .enquete import Dossier, Extract, Part, Theme, asked, bare, piece
+from .enquete_questions import FACETS, NOTION
 from .pertinence import LINKS
 from .texte import a_plat
 
@@ -130,8 +131,8 @@ def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] 
     held = list(old.get("exam") or []) if completes else []
     known = {*learnt, *(sentences(old) if completes else ())}
     secret, examined = {x["t"] for x in held}, {x["of"] for x in held}
-    sources = [{"n": s["n"], "kind": s["kind"], "title": s["title"], "url": s["url"], "at": s["at"], "who": s.get("who", "")}
-               for s in dossier.sources]
+    sources = [{"n": s["n"], "kind": s["kind"], "title": s["title"], "url": s["url"], "at": s["at"], "who": s.get("who", ""),
+                "own": bool(s.get("own")), "wide": bool(s.get("wide"))} for s in dossier.sources]
     parts, exam = [], _moved(held, old.get("sources") or [], sources)
     for p in (Part(p.facet, [e for e in p.extracts if e.text not in secret]) for p in dossier.parts):
         if p.facet.id in PASSING or not p.extracts:
@@ -143,7 +144,8 @@ def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] 
         kept = [e for e in p.extracts if e is not spare]
         parts.append({"id": p.facet.id, "title": p.facet.title[0], "ask": asked(p.facet, dossier.theme),
                       "voices": len({voice(e.source) for e in kept}),
-                      "extracts": [{"t": e.text, "s": e.source["n"], "lang": e.lang, "k": round(e.score, 2)} for e in kept]})
+                      "extracts": [{"t": e.text, "s": e.source["n"], "lang": e.lang, "k": round(e.score, 2), "at": e.at,
+                                    **({} if e.head is None else {"h": e.head}), **({"c": e.lead} if e.lead else {})} for e in kept]})
     waiting = {asked(p.facet, dossier.theme) for p in dossier.parts if p.facet.id in PASSING}
     return {"key": topic.key, "fr": topic.fr, "en": topic.en or dossier.theme.en, "matter": topic.matter, "level": topic.level,
             "nature": topic.nature, "at": now, "v": VERSION, "parts": parts, "exam": exam, "learnt": learnt,
@@ -172,14 +174,15 @@ def _moved(held: Sequence[Dict[str, Any]], before: Sequence[Dict[str, Any]], sou
 
 
 def recall(course: Record) -> Dossier:
-    """Le cours redevenu un dossier (enquete.py). Les phrases gardées pour son
-    examen n'y sont pas : elles ne se disent pas avant lui."""
+    """Le cours redevenu un dossier (enquete.py) : l'enquête en jugera les
+    phrases comme celles qu'elle vient de lire. Celles que garde son examen n'y
+    sont pas : elles ne se disent pas avant lui."""
     theme = Theme(str(course["fr"]), str(course.get("en") or ""), nature=str(course.get("nature") or "notion"))
-    sources = {s["n"]: {**piece(s["kind"], "ecole", s["title"], "", s["url"], at=s["at"]), "who": s.get("who", ""), "n": s["n"]}
-               for s in course["sources"]}
+    sources = {s["n"]: {**piece(s["kind"], "ecole", s["title"], "", s["url"], at=s["at"], wide=bool(s.get("wide"))),
+                        "who": s.get("who", ""), "n": s["n"], "own": s.get("own")} for s in course["sources"]}
     facets = {f.id: f for f in FACETS.get(theme.nature, NOTION)}
-    parts = [Part(facets[p["id"]], [Extract(e["t"], sources[e["s"]], e["lang"], float(e.get("k") or KNOWN), at)
-                                    for at, e in enumerate(p["extracts"]) if e["s"] in sources])
+    parts = [Part(facets[p["id"]], [Extract(e["t"], sources[e["s"]], e["lang"], float(e.get("k") or KNOWN), int(e.get("at") or at), e.get("h"),
+                                            str(e.get("c") or "")) for at, e in enumerate(p["extracts"]) if e["s"] in sources])
              for p in course["parts"] if p["id"] in facets]
     cited = {e.source["n"] for p in parts for e in p.extracts}
     return Dossier(theme, parts, [s for n, s in sources.items() if n in cited])

@@ -44,7 +44,7 @@ réglage « Context length » d'Ollama). Conséquences :
 
 | Usage | Taille de la demande | Modèle local |
 | --- | --- | --- |
-| Rachelle (orchestre, depuis le 22/12/2026) | un dossier à sa taille : 4 500 caractères au plus, réponse en 600 jetons | oui (1 à 4 minutes sur ce PC) |
+| Rachelle (depuis le 29/12/2026) | une partie de la réponse à la fois, quatre au plus : 1 800 caractères de sources, 320 jetons écrits | oui (@TEMPS@) |
 | Veille quotidienne | environ 3 500 jetons, plus les rapports passés | non (clés seulement) |
 | Analyste, prompt complet | environ 15 000 jetons | non (IA en ligne seulement) |
 | Analyste, question à une autre IA | courte | oui |
@@ -87,7 +87,7 @@ avaient échoué, presque toutes au bout du délai, et ce que le modèle avait d
 | Usage | Comment |
 | --- | --- |
 | Études de l'Atelier (`docs/ETUDE.md`) | modèle local seulement, deux invites enregistrées : l'analyste (`video_strategie` 1.1.0 : des briques d'une liste fermée, vérifiées dans la source) et le contradicteur (`contradicteur` 1.0.0 : un avis d'une liste fermée et sa citation, ignorée si elle n'est pas dans le passage) |
-| Rachelle (panneau, `docs/RACHELLE.md`) | réponse immédiate tirée des données du bot ; quand la question le mérite, ses agents consultent en même temps chaque IA approuvée (modèle local compris, sur un dossier à sa taille ; les IA en ligne jamais sur vos documents) ; chaque phrase est vérifiée (montant, pourcentage ou lien absents des sources, promesse, conseil, prévision : retirés), puis les réponses sont fusionnées et notées ; une IA non évaluée ou en échec est tracée dans l'itinéraire |
+| Rachelle (panneau, `docs/RACHELLE.md`) | réponse immédiate tirée des données du bot ; quand la question le mérite, les agents du bot réunissent les sources, puis chaque IA approuvée écrit en même temps (le modèle local partie par partie ; les IA en ligne une réponse entière, jamais sur vos documents) ; chaque phrase est vérifiée (montant, pourcentage ou lien absents des sources, promesse, conseil, prévision : retirés), puis les réponses sont harmonisées et notées ; une IA non évaluée ou en échec est tracée dans l'itinéraire |
 | Veille quotidienne | toutes les IA approuvées en parallèle ; une IA non évaluée ou au disjoncteur ouvert n'est pas appelée ; une réponse hors schéma est redemandée une fois puis revalidée ; désaccords détectés, jamais moyennés |
 | Banc d'évaluation | lancé à la saisie d'une clé, ou par `python trendguard_bot.py modeles banc` : questions à réponse connue, justesse et durée mesurées, régression bloquée |
 

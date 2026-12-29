@@ -51,8 +51,8 @@ def test_a_question_makes_a_course_then_only_completes_it(tmp_path):
     assert lr.taught(topic(), read(topic())) == ("connu", None)                       # la même chose, relue : rien de neuf
     # Une phrase de plus le complète ; sa date ne change pas, il sera relu quand il devait l'être.
     clock[0] += 86400
-    extra = piece("forum", "forums", "RSI", "En pratique, mon expérience du relative strength index est qu'il aide à patienter, pas à décider "
-                                            "seul d'un achat en bourse.", "https://exemple.org/plus")
+    extra = piece("forum", "forums", "RSI", "En pratique, mon expérience du relative strength index est qu'il aide à patienter sur le marché, pas à "
+                                            "décider seul d'un achat en bourse.", "https://exemple.org/plus")
     how, fuller = lr.taught(topic(), [extra])
     assert how == "cours" and fuller["at"] == NOW and extra["text"] in cours.sentences(fuller) > cours.sentences(made)
 
@@ -135,7 +135,8 @@ def test_a_kept_answer_never_holds_an_exam_sentence(tmp_path):
     lr, _clock = pupil(tmp_path)
     secret = "Le relative strength index reste parfois en surachat pendant des semaines dans une forte tendance du marché."
     cours.save(lr.lib.root, course(RSI, [QUOI], exam=[secret], key=topic().key))
-    page = page_of("Quelle est la différence entre le RSI et le MACD ?", [piece("web", "web", "RSI", MORE, "https://exemple.org/a")])
+    page = page_of("Quelle est la différence entre le RSI et le MACD ?", [
+        piece("web", "web", "RSI", f"{MORE[:-1]}, alors que le MACD compare deux moyennes mobiles.", "https://exemple.org/a")])
     page.main = f"Le RSI mesure la force du marché [1]. {secret} Le MACD compare deux moyennes."
     texts = [Reviewed(MISTRAL, True, page.main, [], "")]
     assert memoire.learn(page, texts, [], "medium", lr, lr.lib, lambda f: None) == ("vide", L["learn_none"][0])      # pas assez solide

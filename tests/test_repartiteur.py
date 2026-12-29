@@ -6,7 +6,7 @@ import pytest
 from commun_rachelle import ctx
 
 from panel import rachelle_sujets
-from panel.repartiteur import in_talk, plan, taught, wanted
+from panel.repartiteur import in_talk, plan, taught, touches, wanted
 
 
 def answered(question, lang="fr"):
@@ -58,11 +58,12 @@ def test_a_file_or_your_request_always_opens_one():
     ("Quel est le meilleur moment pour acheter du café ?", [("Café", "question_valeur")]),
     # Deux sujets mis en rapport : la question, puis l'essentiel de chacun.
     ("Quelle est la différence entre le RSI et le MACD ?", [
-        ("Relative strength index", "question"), ("Relative strength index", "apercu"), ("MACD", "apercu")]),
+        ("Relative strength index", "rapport"), ("Relative strength index", "apercu"), ("MACD", "apercu")]),
     ("Compare l'action Apple et l'action Microsoft", [
-        ("Apple (entreprise)", "question_valeur"), ("Apple (entreprise)", "apercu_valeur"), ("Microsoft (entreprise)", "apercu_valeur")]),
-    # Une notion que le programme ne connaît pas : son nom, tel qu'il est écrit.
-    ("C'est quoi un livret A ?", [("livret A", "notion")]),
+        ("Apple (entreprise)", "rapport_valeur"), ("Apple (entreprise)", "apercu_valeur"), ("Microsoft (entreprise)", "apercu_valeur")]),
+    # Un placement de tous les jours, un moyen de payer : le programme les connaît (cursus.USUAL).
+    ("C'est quoi un livret A ?", [("Livret A", "notion")]), ("C'est quoi le mobile money ?", [("Paiement mobile", "notion")]),
+    # Une notion qu'il ne connaît pas : son nom, tel qu'il est écrit.
     ("C'est quoi l'indice de Gini ?", [("indice de Gini", "notion")]),
     ("C'est quoi le théorème de l'impossibilité d'Arrow ?", [("théorème de l'impossibilité d'Arrow", "notion")]),
     # Le bot et ce qui est à vous ne se cherchent jamais sur le web.
@@ -70,6 +71,40 @@ def test_a_file_or_your_request_always_opens_one():
 ])
 def test_what_the_bot_looks_for(question, themes):
     assert names(question) == themes
+
+
+@pytest.mark.parametrize("question, first", [
+    ("Quels sont les risques du bitcoin ?", "limites"), ("Le RSI est-il fiable ?", "limites"), ("Quels sont les dangers du staking ?", "limites"),
+    ("Que disent les études sur le halving ?", "preuves"), ("À quoi sert un stop suiveur ?", "usage"), ("Que penses-tu du café en ce moment ?", "actualite"),
+    ("Comment lire un graphique en chandeliers ?", "comment"), ("How is the RSI calculated?", "comment"), ("Qu'est-ce que le RSI ?", ""),
+])
+def test_what_is_asked_of_a_subject_is_answered_first(question, first):
+    """« Quels sont les risques du bitcoin ? » : tout le sujet, ses risques en
+    tête."""
+    (theme,) = planned(question).themes
+    assert (theme.first, theme.question) == (first, "") and theme.nature in ("notion", "valeur")
+
+
+def test_a_value_is_known_by_its_section_and_its_wider_page():
+    """« Le pétrole » est le Brent que suit le bot, et l'article sur tout le
+    marché du pétrole ; « le Brent », le sien."""
+    oil, brent = planned("Et le pétrole ?").themes[0], planned("Que penses-tu du Brent ?").themes[0]
+    assert (oil.fr, brent.fr) == ("Pétrole", "Brent (pétrole)") and oil.values == brent.values and dict(oil.values[0])["section"] == "commodities"
+    both = planned("Compare l'action Apple et l'action Microsoft").themes[0]
+    assert [dict(v)["name"] for v in both.values] == ["Apple", "Microsoft"]
+
+
+@pytest.mark.parametrize("question, kept", [
+    # Un mot-clé en commun ne suffit pas : ni les conseils de sécurité du panneau, ni les trades du bot.
+    ("Comment se protéger de l'inflation ?", []), ("C'est quoi le carry trade ?", []), ("Comment diversifier son portefeuille ?", []),
+    # Ce qu'elle sait du monde, le bot lui-même, ce qui est à vous, un sujet nommé en entier.
+    ("Qu'est-ce que le RSI ?", ["rsi"]), ("Explique le stop suiveur du bot", ["stop"]), ("Comment diversifier mon portefeuille ?", ["portefeuille"]),
+    ("C'est quoi le moteur de risque ?", ["moteur_risque"]),
+])
+def test_what_the_bot_adds_must_touch_the_question(question, kept):
+    local = answered(question)
+    told = local.get("shown") or local["topics"][:1]
+    assert [tid for tid in told if touches(question, tid, planned(question))] == kept
 
 
 def test_a_question_with_no_known_subject_goes_with_its_own_words():
@@ -105,5 +140,5 @@ def test_only_a_question_about_one_subject_teaches_it():
     assert taught(planned("Qu'est-ce que le RSI ?")).fr == "Relative strength index"
     assert taught(planned("Pourquoi les obligations baissent quand les taux montent ?")).fr == "Obligation (finance)"
     assert taught(planned("Quelle est la différence entre le RSI et le MACD ?")) is None
-    assert taught(planned("C'est quoi un livret A ?")) is None and taught(planned("Bonjour")) is None
+    assert taught(planned("C'est quoi l'indice de Gini ?")) is None and taught(planned("Bonjour")) is None
     assert not planned("Qu'est-ce que le RSI ?").poses() and planned("Pourquoi le RSI donne-t-il de faux signaux ?").poses()

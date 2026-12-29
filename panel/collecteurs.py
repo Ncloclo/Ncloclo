@@ -2,7 +2,7 @@
 web (docs/RACHELLE.md) :
 
     facts        la réponse immédiate, l'état du bot et la fiche des valeurs
-                 citées
+                 citées, quand ils touchent à la question
     brain        ses autres analyses proches de la question (comité, veille,
                  régime, diagnostic…)
     passages     vos documents, et ce que le bot a appris hors de ses cours
@@ -32,6 +32,7 @@ from .orchestre_textes import listed
 from .rachelle_commun import assets_named, values_named
 from .rachelle_passages import PUBLIC_KINDS, best_passages
 from .rachelle_sujets import SOCIAL, match, topic_text
+from .repartiteur import touches
 
 ATTACH_WAIT = 600              # attente de la lecture d'une pièce jointe (audio, vidéo : Whisper)
 NEWS = 6                       # actualités retenues, au plus
@@ -46,19 +47,32 @@ class Got(NamedTuple):
 
 def facts(job: Job, g: Gathered) -> Got:
     """Les faits du bot : la réponse immédiate et la fiche des valeurs citées,
-    qui se montrent (`g.facts`) ; l'état du bot, pour les IA (`g.state`)."""
+    qui se montrent (`g.facts`) ; d'une question sur une valeur elle-même
+    (« Que penses-tu du café ? »), sa fiche ouvre la réponse (`g.card`) ;
+    l'état du bot, pour les IA (`g.state`)."""
     ctx = dict(job.ctx, message=job.question)
     topics = list(job.local.get("topics") or [])
     named, others = assets_named(job.question, ctx), values_named(job.question, ctx)
-    shown = [written(job.local)] if topics else []
+    told = list(job.local.get("shown") or topics[:1])
+    mine = [tid for tid in told if touches(job.question, tid, job.plan)]
+    shown = [written(job.local)] if topics and mine == told else [topic_text(tid, ctx, job.speak) for tid in mine]
     for tid, asked in (("asset", named), ("valeurs", others)):
         card = topic_text(tid, ctx, job.speak) if asked else ""
         if card and card.split("\n", 1)[0] not in "\n".join(shown):    # la fiche, si la réponse ne l'a pas montrée
             shown.append(card)
     g.facts = "\n\n".join(p for p in shown if p)
+    if job.plan.themes and job.plan.themes[0].nature == "valeur":
+        g.card, g.facts = _card(g.facts)
     g.state = "" if "status" in topics else topic_text("status", ctx, job.speak)
     names = [a.upper() for a in named] + [valeurs.short_name(r) for r in others]
     return Got([], "ok", job.say("facts_ok", names=", ".join(names) or "–"))
+
+
+def _card(facts: str) -> Tuple[str, str]:
+    """La fiche d'une valeur (son premier paragraphe, quand il a ses cours) et
+    le reste des faits."""
+    first, _cut, rest = facts.partition("\n\n")
+    return (first, rest) if first.count("\n- ") > 1 else ("", facts)
 
 
 def brain(job: Job, g: Gathered) -> Got:
@@ -68,7 +82,8 @@ def brain(job: Job, g: Gathered) -> Got:
     ctx = dict(job.ctx, message=job.question)
     topics = list(job.local.get("topics") or [])
     shown = set(job.local.get("shown") or topics[:1]) | set(SOCIAL) | {"asset", "valeurs", "meteo"}
-    related = [tid for score, tid in match(job.question, job.speak, job.ctx) if score >= 2 and tid not in shown][:3]
+    related = [tid for score, tid in match(job.question, job.speak, job.ctx)
+               if score >= 2 and tid not in shown and touches(job.question, tid, job.plan)][:3]
     for tid in related:
         text = topic_text(tid, ctx, job.speak).strip()
         if text:

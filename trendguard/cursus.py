@@ -29,15 +29,15 @@ from collections import Counter
 from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
 from . import valeurs_noms
-from .enquete import Theme
-from .pertinence import GOLD, asks_what
+from .enquete import Theme, Value
+from .pertinence import SPELT, asks_what
 from .programme import LEVELS as PROGRAMME_LEVELS
 from .programme import MATTERS, SUBJECTS, WIDER
 
 REFRESH_DAYS = 90            # un cours est relu (mis à jour) tous les 90 jours
 EXTRA_MAX = 1000             # sujets ajoutés par le bot lui-même, au plus
 ASKED_MAX = 20               # sujets demandés à Rachelle qui attendent leur cours, au plus
-VERSION = 2                  # façon d'écrire un cours : une enquête (cours.py)
+VERSION = 3                  # façon d'écrire un cours : 2, une enquête (cours.py) ; 3, ses phrases répondent à la question (29/12/2026)
 SPECIAL, DEEPER = "Spécialités", "Approfondissements"
 DEFAULT_LEVEL = "Master"        # niveau proposé pour un sujet découvert, quand celui de son cours est inconnu
 LEVELS: Tuple[str, ...] = (*PROGRAMME_LEVELS, SPECIAL, DEEPER)
@@ -53,7 +53,7 @@ FIELDS: Dict[str, str] = {"Cryptos": "crypto", "Devises": "macro", "Matières pr
 class Topic(NamedTuple):
     """Un sujet à étudier. `pages` : ses titres vérifiés chez Wikipédia
     (programme.py ; "" : inconnus) ; `nature` : « notion » ou « valeur »
-    (enquete.Theme)."""
+    (enquete.Theme) ; `value` : la valeur suivie qu'il est (`known_as`)."""
     key: str
     matter: str
     level: str
@@ -61,10 +61,17 @@ class Topic(NamedTuple):
     en: str = ""
     pages: Tuple[str, str] = ("", "")
     nature: str = "notion"
+    value: Value = ()
 
     def theme(self) -> Theme:
         """Le sujet tel que l'enquête le cherche (enquete.py)."""
-        return Theme(self.fr, self.en, FIELDS.get(self.matter, ""), self.nature, pages=self.pages)
+        return Theme(self.fr, self.en, FIELDS.get(self.matter, ""), self.nature, pages=self.pages, values=(self.value,))
+
+
+def known_as(row: Mapping[str, Any]) -> Value:
+    """Ce qui fait reconnaître une valeur suivie dans un texte
+    (valeurs_noms.find) : ses noms, son symbole, sa section."""
+    return tuple((k, str(row.get(k) or "")) for k in ("key", "code", "section", "name", "full", "symbol"))
 
 
 def key(text: str) -> str:
@@ -83,13 +90,14 @@ def subjects_in(text: str) -> List[Tuple[str, str]]:
     """Les sujets du programme que nomme un texte : (matière, nom), du plus
     cité au moins cité. Un mot que le programme précise entre parenthèses
     (« Action (finance) ») a un autre sens tous les jours : il ne compte pas ;
-    « or » non plus, conjonction dans les deux langues, sauf dans « l'or »."""
+    « or » et « mais » non plus, deux conjonctions, sauf dans « l'or » et
+    « maïs »."""
     said = f" {_bare(text)} "
 
     def count(name: str) -> int:
         bare = _bare(name)
-        if bare == "or":
-            return len(GOLD.findall(text))
+        if key(name) in SPELT:
+            return len(SPELT[key(name)].findall(text))
         return said.count(f" {bare} ") if " " in bare or "(" not in name else 0
     times = [(max(count(name) for name in (s.fr, s.en)), s) for s in SUBJECTS]
     return [(s.matter, s.fr) for n, s in sorted(times, key=lambda x: -x[0]) if n]
@@ -133,6 +141,17 @@ plus value, capital gain | Plus-value | Capital gain | Finance | = | =
 offre et demande, loi de l offre et de la demande, l offre et la demande | Offre et demande | Supply and demand | Finance | = | =
 appel de marge, margin call | Appel de marge | Margin call | Trading | = | Margin (finance)
 ico, initial coin offering | Initial coin offering | Initial coin offering | Cryptos | = | =
+mobile money, argent mobile, paiement mobile, mobile payment | Paiement mobile | Mobile payment | Finance | = | =
+fonds commun de placement, fonds commun, fcp, fonds mutuel, sicav, opcvm, mutual fund | Fonds commun de placement | Mutual fund | Finance | = | =
+livret a | Livret A | Livret A | Finance | = | =
+assurance vie, life insurance | Assurance vie | Life insurance | Finance | = | =
+tontine, tontines | Tontine | Rotating savings and credit association | Finance | = | =
+epargne, epargner, savings | Épargne | Saving | Finance | = | =
+microcredit, micro credit | Microcrédit | Microcredit | Finance | = | =
+pouvoir d achat, purchasing power | Pouvoir d'achat | Purchasing power | Finance | = | =
+pea, plan d epargne en actions | Plan d'épargne en actions | Plan d'épargne en actions | Actions | = | -
+copy trading | Copy trading | Copy trading | Trading | = | =
+trading social, social trading | Trading social | Social trading | Trading | = | =
 """
 # D'autres noms des sujets du programme.
 ALSO: Dict[str, str] = {
@@ -140,7 +159,9 @@ ALSO: Dict[str, str] = {
     "backtest": "Test sur données historiques", "drawdown": "Perte maximale (finance)", "slippage": "Glissement (finance)",
     "spread": "Fourchette de prix", "chandelier": "Chandeliers japonais", "trading de tendance": "Suivi de tendance",
     "short": "Vente à découvert", "levier": "Effet de levier", "p e": "Price earning ratio",
-    "un support": "Support et résistance", "une resistance": "Support et résistance",
+    "un support": "Support et résistance", "une resistance": "Support et résistance", "graphique en chandelier": "Chandeliers japonais",
+    "graphique en bougie": "Chandeliers japonais",
+    **dict.fromkeys(("diversifier", "diversifie", "diversifiee", "diversify", "diversified"), "Diversification (finance)"),
     # au singulier et sans accents, comme `_bare` les écrit
     **dict.fromkeys(("bear market", "bull market", "bull run", "bearish", "bullish", "baissier", "haussier"), "Tendance de marché"),
 }
@@ -218,9 +239,9 @@ def value_topic(row: Mapping[str, Any]) -> Topic:
     if fr in _SHARED:
         own, code = str(row.get("full") or row["name"]).partition(" (")[0], str(row["code"])
         return Topic(key(own), SECTIONS[row["section"]], SPECIAL, own, valeurs_noms.ENGLISH.get(code, own).partition(" (")[0],
-                     (WIDER + fr, WIDER + en), "valeur")
-    known = _NAMED.get(_bare(fr)) or _NAMED.get(_bare(en))
-    return known._replace(nature="valeur") if known else Topic(key(fr), SECTIONS[row["section"]], SPECIAL, fr, en, nature="valeur")
+                     (WIDER + fr, WIDER + en), "valeur", known_as(row))
+    known = _NAMED.get(_bare(fr)) or _NAMED.get(_bare(en)) or Topic(key(fr), SECTIONS[row["section"]], SPECIAL, fr, en)
+    return known._replace(nature="valeur", value=known_as(row))
 
 
 def related(topic: Optional[Topic], text: str, n: int = 4) -> List[Topic]:
@@ -246,7 +267,7 @@ def specialities(values: Sequence[Mapping[str, Any]]) -> List[Topic]:
         if not name or name in seen or _bare(en) in seen:
             continue
         seen |= {name, _bare(en)}
-        out.append(Topic(key(fr), SECTIONS[r["section"]], SPECIAL, fr, en, nature="valeur"))
+        out.append(Topic(key(fr), SECTIONS[r["section"]], SPECIAL, fr, en, nature="valeur", value=known_as(r)))
     return out
 
 

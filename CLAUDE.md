@@ -206,8 +206,8 @@ survivant).
   tout appel local. PC : Core Ultra 5 135U, 16 Go (13,7 utilisables), sans
   carte graphique. Le modèle ne reçoit que ce qui tient dans les trois quarts
   de son contexte (`modeles.fits`). La veille et le prompt complet de
-  l'analyste passent par les IA en ligne ; Rachelle lui donne un dossier à
-  sa taille (voir « Orchestre de Rachelle »).
+  l'analyste passent par les IA en ligne ; Rachelle lui confie une partie de
+  la réponse à la fois (voir « Rachelle ne parle qu'au bot »).
 - Claude : `claude-opus-5-5` (veille, analyse) et `claude-sonnet-5-5`
   (Rachelle) ; recherche web par Claude pour l'analyste. Aucune clé d'IA en
   ligne saisie à cette date.
@@ -266,10 +266,18 @@ modifié « après ma validation » (`docs/ECOLE.md`,
   (`cursus.py`) : avant, 44 des 100 premiers cours portaient sur le risque et 5
   sur les cryptos. Un tour sur deux va à ce que nomment les contenus de
   l'utilisateur.
-- **Un cours est une enquête** : `enquete.py` (questions, tri, sans aucune IA ni
-  aucun réseau) et `enquete_sources.py` (sept agents en même temps, seconde
-  recherche). Les phrases sont citées telles quelles, avec leur source ; jamais
-  d'actualité ni de texte de YouTube (effacé après 30 jours) dans un cours.
+- **Un cours est une enquête** : `enquete.py` (tri), `enquete_questions.py`
+  (questions, mots qui y répondent), `enquete_lecture.py` (phrases d'une
+  source), sans aucune IA ni aucun réseau, et `enquete_sources.py` (sept agents
+  en même temps, seconde recherche). Les phrases sont citées telles quelles,
+  avec leur source ; jamais d'actualité ni de texte de YouTube (effacé après 30
+  jours) dans un cours. Changer la règle de tri : monter `cursus.VERSION` (3
+  depuis le 29/12/2026), les cours d'avant sont refaits à leur tour.
+- **Une phrase doit répondre** (29/12/2026) : chaque règle du tri vient d'une
+  vraie page citée à tort. Toucher au tri : faire passer
+  `tests/test_enquete_lecture.py` et `test_enquete_tri.py`, faits de ces pages.
+  Une question sans réponse reste ouverte ; ne pas baisser la barre pour remplir
+  une case.
 - **Examens** (`examens.py`) : une phrase mise de côté pour l'examen n'est ni
   dans le cours, ni dans la bibliothèque, ni dans les exercices. Y toucher
   ôterait tout sens aux notes. Une note se lit contre le hasard : une bonne
@@ -294,31 +302,43 @@ modifié « après ma validation » (`docs/ECOLE.md`,
 - **Code** : le Conseiller n'applique qu'une ligne de `programme.py`, sur le
   clic de l'utilisateur ; consignes et techniques restent des propositions.
 
-### Orchestre de Rachelle (22/12/2026)
+### Rachelle ne parle qu'au bot (22 et 29/12/2026)
 
-Demande de l'utilisateur : Rachelle donnait des réponses erronées et ne
-parlait à aucune IA ; elle doit consulter en même temps modèle local, IA en
-ligne, web et fichiers, par des agents qui vérifient, corrigent, fusionnent ;
-le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
+Demandes de l'utilisateur : Rachelle donnait des réponses erronées et ne
+parlait à aucune IA ; elle doit « échanger uniquement avec le bot, via des
+agents », et le bot interroger en même temps IA en ligne, web, Google, forums,
+réseaux sociaux, YouTube, fichiers et modèle local, poser ses propres
+questions, puis rendre une réponse longue et détaillée, dont lui et le modèle
+local apprennent (`docs/RACHELLE.md`).
 
 - Cause mesurée : 18 réponses sur 40 hors sujet (batterie de questions), et
   aucune IA appelée (contexte de ~14 000 jetons, modèle local à 4 096, aucune
   clé en ligne).
-- `panel/orchestre.py` : réponse immédiate d'abord, puis, si le répartiteur
-  le juge utile (notion, crypto, explication, question inconnue, pièce
-  jointe, bouton « Approfondir » ; jamais l'état du bot sans demande, ni la
-  météo), agents en parallèle : faits du bot, cerveau du bot (ses autres
-  analyses), vos documents, actualités, Wikipédia/arXiv, YouTube, pièces
-  jointes ; IA locale (dossier de 4 500 caractères, 600 jetons) et IA en
-  ligne approuvées ; vérificateur phrase par phrase (`verificateur.check`),
-  correcteur, fusion, auditeur. Itinéraire affiché dans le chat
-  (`/api/assistant/job`). Invites `rachelle` 2.0.0 et `rachelle_fusion`
-  1.0.0.
+- **Une seule porte** : `panel/bureau.py`. Aucun module de Rachelle
+  (`assistant.py`, `rachelle_*.py`) n'atteint une IA, le web, la bibliothèque ou
+  un agent (`test_rachelle_knows_nobody_but_the_bot`).
+- **Le chemin** : réponse immédiate ; puis, si le répartiteur le juge utile
+  (notion, valeur, explication, question inconnue, pièce jointe, bouton
+  « Approfondir » ; jamais l'état du bot sans demande, ni la météo), ce que le
+  bot a déjà (faits, analyses, cours, documents) et la même enquête que l'École
+  (`panel/enqueteur.py`), en même temps ; un dossier par question
+  (`dossier.py`) ; les IA écrivent (`redacteur.py`) : le modèle local quatre
+  parties au plus (1 800 caractères lus, 320 jetons écrits chacune), les IA en
+  ligne une réponse entière (24 000 caractères lus) ; relecture phrase par
+  phrase et solidité (`relecture.py`) ; réponse assemblée (`composition.py`).
+  La réponse se lit pendant qu'elle s'écrit (`/api/assistant/job`).
+- **Invites** : `rachelle` 3.0.0, `rachelle_partie` 1.0.0, `rachelle_fusion`
+  2.0.0, `rachelle_mots` 1.0.0.
+- **Sans IA, la réponse cite** : elle s'ouvre sur la fiche de la valeur ou sur
+  la phrase d'une source sûre qui répond, et dit quand aucune ne répond. Une
+  question précise que personne n'a rédigée n'est jamais « élevée ».
 - Vos documents et pièces jointes : modèle local seulement ; s'ils servent la
-  réponse, aucune IA en ligne n'est appelée.
-- Le bot apprend : une réponse de solidité élevée sur une notion générale
-  entre dans la bibliothèque (« avis d'une IA ») ; jamais l'état du bot, une
-  crypto, vos documents.
+  réponse, aucune IA en ligne n'est appelée et rien n'en est appris.
+- **Le bot apprend** (`panel/memoire.py`) : ce que l'enquête a lu sur un sujet
+  entre dans son cours ; une question précise sur un sujet jamais étudié le met
+  en tête du programme ; une notion de finance inconnue y entre ; une réponse
+  libre de solidité élevée devient « avis d'une IA ». Jamais l'état du bot, une
+  valeur, vos documents, ni une phrase d'examen.
 - Refusé : que le bot réorganise seul son code (pas d'auto-modification) ;
   il propose dans le Conseiller, l'utilisateur valide.
 - Ce qu'elle cite (23/12/2026) : une seule règle, `trendguard/pertinence.py`
