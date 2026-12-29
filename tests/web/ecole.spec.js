@@ -150,7 +150,8 @@ test("entraînement : ce que le bot apprend, ses notes avec et sans la couche, e
   await show({ off: true, in_use: false });
   await expect(card.locator(".en-layer")).toContainText("mise de côté");
   await expect(card.getByRole("button")).toHaveText(["Reprendre la couche entraînée"]);
-  const absent = { missing: "réseau à installer", in_use: false, runs: [], library: { read: 0, left: 0 } };
+  // Les outils sont dits présents : l'état de démonstration, lui, dit ce qui manque sur la machine qui passe les essais.
+  const absent = { missing: "réseau à installer", tools: "", in_use: false, runs: [], library: { read: 0, left: 0 } };
   await show({ ...absent, failed: "réseau injoignable" });
   await expect(card.locator(".en-net")).toContainText("le bot cherche par les mots seulement");
   await expect(card.locator(".en-net")).toContainText("Le téléchargement a échoué (réseau injoignable)");
