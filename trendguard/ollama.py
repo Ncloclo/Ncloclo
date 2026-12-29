@@ -24,6 +24,8 @@ KEEP = "15m"                         # le modèle reste en mémoire après son d
 OPENS = 20.0                         # secondes laissées à Ollama pour répondre une fois lancé (mesuré : 1,7)
 LOADS = 240.0                        # … et au modèle pour se charger (mesuré : 74, mémoire du PC presque pleine)
 FULL = "la mémoire du PC est trop pleine pour le modèle local : fermez des programmes"
+RESERVE = "LLAMA_ARG_CACHE_RAM"      # Mo gardés pour les demandes passées : 8 192 si rien ne le dit (docs/MODELES.md)
+ROOM = "1024"                        # … et bien assez pour une conversation (environ 200 Mo par demande)
 
 
 def base(env: Optional[Dict[str, str]] = None) -> str:
@@ -51,7 +53,8 @@ def open_app(env: Optional[Dict[str, str]] = None, sleep: Callable[[float], None
     l'ouvrir à la main."""
     if up(env):
         return True
-    if not can_open(env) or not systeme.open_apart([program(), "--hide", "--fast-startup"]):
+    limit = {RESERVE: os.environ.get(RESERVE) or ROOM}          # le choix de la personne passe avant
+    if not can_open(env) or not systeme.open_apart([program(), "--hide", "--fast-startup"], **limit):
         return False
     for _ in range(int(OPENS / 0.5)):
         sleep(0.5)
@@ -85,3 +88,17 @@ def load(env: Optional[Dict[str, str]] = None) -> str:
     except Exception as e:
         return FULL if "system memory" in str(e) else modeles.local_error(e)
     return ""
+
+
+def unload(env: Optional[Dict[str, str]] = None) -> bool:
+    """Retire le modèle de la mémoire du PC, avec les demandes passées qu'il y
+    gardait ; une réponse en cours se termine d'abord, et la prochaine demande
+    le rechargera. Faux : ce n'est pas fait (Ollama fermé, autre serveur)."""
+    at, provider = base(env), modeles.local_provider(os.environ if env is None else env)
+    if not at or provider is None:
+        return False
+    try:
+        mw.http_post_json(at + "/api/generate", {"model": provider.model, "keep_alive": 0}, {}, timeout=OPENS)
+    except Exception:                    # fermé à l'instant : sa mémoire est déjà rendue ; sinon, ce sera pour la suite
+        return False
+    return True

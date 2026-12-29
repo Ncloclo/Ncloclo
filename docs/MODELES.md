@@ -44,7 +44,7 @@ réglage « Context length » d'Ollama). Conséquences :
 
 | Usage | Taille de la demande | Modèle local |
 | --- | --- | --- |
-| Rachelle (depuis le 29/12/2026) | une partie de la réponse à la fois, quatre au plus : 1 800 caractères de sources, 320 jetons écrits | oui (@TEMPS@) |
+| Rachelle (depuis le 29/12/2026) | une partie de la réponse à la fois, quatre au plus : 1 800 caractères de sources, 320 jetons écrits | oui : 1 min à 1 min 35 s par partie, PC occupé (29/12/2026) |
 | Veille quotidienne | environ 3 500 jetons, plus les rapports passés | non (clés seulement) |
 | Analyste, prompt complet | environ 15 000 jetons | non (IA en ligne seulement) |
 | Analyste, question à une autre IA | courte | oui |
@@ -71,6 +71,15 @@ avaient échoué, presque toutes au bout du délai, et ce que le modèle avait d
   perdues sur 7 dans la nuit du 23/12/2026. Une réponse, même à Rachelle, met
   fin au repos. Ce que vous demandez (question, image chargée, « Étudier »)
   n'attend jamais.
+- Ollama garde en mémoire chaque demande passée, au cas où elle reviendrait :
+  environ 200 Mo l'une, jusqu'à 8 Go. Le 29/12/2026, après 41 demandes, le
+  modèle occupait ainsi 15 Go sur un PC qui en a 13,7 : Windows se servait du
+  disque, et tout ralentissait. Le bot vide cette réserve toutes les dix
+  lectures, jamais pendant une conversation (`cadence.lighten` : le modèle se
+  recharge ensuite en 13 à 21 secondes). Quand il ouvre lui-même Ollama, il la
+  borne à 1 Go. Pour la borner aussi quand Ollama s'ouvre avec Windows, tapez
+  `setx LLAMA_ARG_CACHE_RAM 1024` dans un terminal, puis fermez et rouvrez
+  Ollama.
 - Ollama fermé, le bot le dit (« modèle local arrêté : ouvrez Ollama »). Ce
   n'est ni un échec du modèle, ni une lecture perdue : les lectures de fond
   attendent qu'il rouvre, et il sert de nouveau dès la question suivante.

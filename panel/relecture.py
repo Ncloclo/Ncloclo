@@ -5,6 +5,8 @@ confrontée à ce qu'elle a lu avant de vous être montrée.
              retirées, texte trop fautif écarté, renvois à des sources
              inconnues effacés, titres et listes mis en forme, comparaison au
              bitcoin conservé ajoutée
+    spoken   l'IA parle du sujet, pas des extraits qu'elle a lus : vous ne les
+             voyez pas
     told     ce que ces deux agents en disent dans l'itinéraire
     audit    l'auditeur : la solidité de la réponse, et pourquoi. « Élevée »
              demande que ce que vous demandez soit recoupé par des sources
@@ -19,8 +21,16 @@ import re
 from typing import Any, Dict, List, NamedTuple, Sequence, Tuple
 
 from trendguard.assimilation import agreement
-from trendguard.texte import fr
-from trendguard.verificateur import CONSULTED, check, needs_btc, reproach
+from trendguard.texte import fr, plain
+from trendguard.verificateur import (
+    BULLET,
+    CONSULTED,
+    NEGATION,
+    SENTENCE,
+    check,
+    needs_btc,
+    reproach,
+)
 
 from .demande import Job
 from .dossier import Block, Gathered, cited, counted
@@ -32,6 +42,26 @@ AGREE = 0.2                    # accord entre deux IA, au moins
 HEADING = re.compile(r"^[ \t]*#{1,6}[ \t]+(.+?)[ \t#]*$", re.M)
 ITEM = re.compile(r"^[ \t]*[-*•][ \t]+", re.M)
 RULED = re.compile(r"^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*\n?", re.M)
+BARE = re.compile(r"^\*\*[^*\n]+\*\*(?:\n+(?=\*\*[^*\n]+\*\*$)|\s*\Z)", re.M)      # un titre sous lequel il ne reste rien
+
+# Ce qu'une IA dit de son dossier. « Les extraits ne précisent pas… », « Il manque des détails sur… », « … n'est pas donné
+# dans le texte » : la phrase part. « Le texte indique que… », « Selon les extraits, … » : ce qu'il indique reste.
+_LINK = r"((?:(?:cependant|toutefois|néanmoins|en revanche|enfin|de plus|par ailleurs|however|moreover)\s*,?\s+)?)"
+_PAGES = (r"(?:(?:les?|ces?|cet|aucun(?: des)?|the|these|this|no)\s+|l['’]\s*)(?:extraits?|passages?|textes?|excerpts?|extracts?|text)"
+          r"(?:\s+(?:fournis?|donnés?|reçus?|cités?|numérotés?|disponibles?|provided|given))?(?:\s*\[\d{1,3}\])*")
+_ALSO = r"(?:\s+(?:également|aussi|clairement|notamment|ensuite|also|clearly))?"
+_SAY = (r"(?:(?:indique|mentionne|précise|montre|explique|souligne|rappelle|suggère|affirme|note|confirme|révèle|dise)(?:nt)?|dit|"
+        r"(?:state|say|show|explain|note|mention|indicate|suggest|specify|specifie)s?)")
+_THAT = r"(?:que\s+|qu['’]\s*|that\s+)"
+_HOLD = (r"(?:contien(?:nen)?t|donne(?:nt)?|fourni(?:ssen)?t|permet(?:tent)?|répond(?:ent)?|aborde(?:nt)?|couvre(?:nt)?|détaille(?:nt)?|"
+         r"défini(?:ssen)?t|parle(?:nt)?|décri(?:ven)?t|évoque(?:nt)?|traite(?:nt)?)")
+TOLD = re.compile(rf"^{_LINK}(?:{_PAGES}{_ALSO}\s+{_SAY}{_ALSO}\s+{_THAT}|(?:selon|d['’]après|according to)\s+{_PAGES}\s*,\s*)", re.I)
+LACKS = re.compile(rf"^{_LINK}{_PAGES}\s+(?:(?:ne\s+|n['’]\s*)(?:(?:le|la|les|en|y)\s+|l['’]\s*)?(?:{_SAY}|{_HOLD})|"
+                   r"(?:do|does|did)(?:\s+not|n['’]t))\b", re.I)
+STILL = re.compile(rf"\b(?:mais|but)\s+(?:(?:ils?|they|it)\s+)?{_SAY}{_ALSO}\s+{_THAT}(.+)$", re.I | re.S)
+MISSING = re.compile(rf"^{_LINK}il manque\s+(?:(?:des|les|une?|certaine?s|quelques|ces)\s+|d['’]\s*)?"
+                     r"(?:détails?|informations?|précisions?|données|éléments?|explications?|exemples?|chiffres?)\b", re.I)
+WITHIN = re.compile(rf"\b(?:dans|par|in|by)\s+{_PAGES}", re.I)
 
 
 class Author(NamedTuple):
@@ -61,11 +91,46 @@ def tidy(text: str) -> str:
     return ITEM.sub("- ", text)
 
 
+def _on_topic(sentence: str) -> str:
+    """La phrase, sans ce qu'elle dit des extraits ; "" : elle ne parlait que
+    de ce qui y manque."""
+    if LACKS.match(sentence):
+        still = STILL.search(sentence)
+        return still.group(1)[:1].upper() + still.group(1)[1:] if still else ""
+    if MISSING.match(sentence) or (WITHIN.search(sentence) and NEGATION.search(plain(sentence))):
+        return ""
+    m = TOLD.match(sentence)
+    if not m:
+        return sentence
+    rest = sentence[m.end():]
+    return m.group(1) + rest if m.group(1) else rest[:1].upper() + rest[1:]
+
+
+def spoken(text: str) -> str:
+    """Le texte d'une IA, qui parle du sujet et non des extraits qu'elle a
+    lus : un titre sous lequel il ne reste rien part aussi."""
+    lines: List[str] = []
+    cut = False
+    for line in text.split("\n"):
+        m = BULLET.match(line)
+        prefix = m.group(1) if m else ""
+        keep: List[str] = []
+        said = line
+        for s in SENTENCE.split(line[len(prefix):]) if line.strip() else ():
+            said = _on_topic(s if said else re.sub(r"^(?:\[\d{1,3}\]\s*)+", "", s))      # un renvoi [n] part avec sa phrase
+            cut = cut or not said
+            keep += [said] if said else []
+        if keep or not line.strip():
+            lines.append(prefix + " ".join(keep))
+    out = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return BARE.sub("", out).strip() if cut else out
+
+
 def review(job: Job, by: Author, text: str, brief: str, sources: Sequence[Dict[str, Any]], part: str = "") -> Reviewed:
     """Relit un texte d'IA : `brief` est tout ce qu'elle a lu, `sources` ce
     qu'elle peut citer."""
     lang = job.lang.split("-")[0]
-    got = check(tidy(text), "\n".join((job.message, job.hint, brief)), [s["url"] for s in sources if s["url"]],
+    got = check(spoken(tidy(text)), "\n".join((job.message, job.hint, brief)), [s["url"] for s in sources if s["url"]],
                 job.speak if lang in ("fr", "en") else "", lang)
     if not got["ok"]:
         return Reviewed(by, False, "", got["removed"], got["reason"], part=part)

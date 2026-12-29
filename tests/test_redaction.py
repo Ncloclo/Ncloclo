@@ -136,6 +136,52 @@ def test_a_text_is_checked_against_what_its_ai_read():
     assert got.compared and L["compare"][0] in got.text                             # un résultat se compare au bitcoin conservé
 
 
+@pytest.mark.parametrize("wrote, said", [
+    # Ce que le vrai modèle local a écrit le 29/12/2026, à trois questions.
+    ("Les obligations sont remboursées d'abord [1]. Le texte ne précise pas si l'ordre de paiement varie selon les termes spécifiques "
+     "des instruments [2].", "Les obligations sont remboursées d'abord [1]."),
+    ("La perte peut être illimitée [4]. Les extraits ne précisent pas les caractéristiques spécifiques d'une obligation pour comparer "
+     "directement les deux instruments.", "La perte peut être illimitée [4]."),
+    ("L'écart se resserre [6]. Il manque des détails sur la manière exacte dont cette corrélation évolue dans le temps.",
+     "L'écart se resserre [6]."),
+    ("Le dollar est à 106,4 points. L'extraits mentionne que la hausse du dollar a pesé sur les cours de l'or [2].",
+     "Le dollar est à 106,4 points. La hausse du dollar a pesé sur les cours de l'or [2]."),
+    ("Les extraits ne précisent pas le mécanisme direct de la baisse du dollar, mais indiquent que l'or agit comme un refuge [4].",
+     "L'or agit comme un refuge [4]."),
+    ("Les extraits fournis ne contiennent pas d'explication directe sur le lien inverse entre l'or et le dollar, donc il manque ces "
+     "éléments pour répondre complètement à votre question.", ""),
+    # Les autres tours, et l'anglais.
+    ("Selon les extraits, le taux monte. D'après le texte [2], il baisse ensuite. Le texte précise également qu'il remonte.",
+     "Le taux monte. Il baisse ensuite. Il remonte."),
+    ("Cependant, les extraits [1] [2] montrent que les prix varient. Aucun chiffre n'est donné dans les extraits. [3] Le reste suit.",
+     "Cependant, les prix varient. Le reste suit."),
+    ("The excerpts do not mention the fee. According to the excerpts, a bond pays a coupon [1].", "A bond pays a coupon [1]."),
+    ("**Le prix**\nIl varie [1].\n\n**Les limites**\nLes extraits ne les détaillent pas.", "**Le prix**\nIl varie [1]."),
+    ("- Le prix varie [1].\n- Les extraits n'indiquent rien de plus.", "- Le prix varie [1]."),
+])
+def test_an_ai_speaks_of_the_subject_not_of_its_excerpts(wrote, said):
+    assert relecture.spoken(wrote) == said
+
+
+def test_what_is_about_the_subject_stays():
+    """Un texte de loi, une étude, un écart de prix : rien à voir avec les
+    extraits que l'IA a lus."""
+    for kept in ("Le texte de loi prévoit une amende.", "Les études ne précisent pas l'horizon [3].", "Le passage à l'euro ne permet plus de dévaluer.",
+                 "Il manque 0,2 % à la valeur pour dépasser son plus haut.", "Le dossier ne contient pas de pièce d'identité.",
+                 "**Un titre**\n\n**Un autre**\nDu texte."):
+        assert relecture.spoken(kept) == kept
+
+
+def test_a_part_that_only_says_what_is_missing_keeps_its_quotes(tmp_path):
+    """Elle n'arrête pas les parties suivantes."""
+    ai = AIs(local=lambda read: "Les extraits ne répondent pas à cette question." if "quoi ?" in read else
+             "Le RSI se calcule sur les séances récentes. Il sert surtout à patienter avant un achat.")
+    j, shown = job(), [block("quoi", 3), block("comment", 3)]
+    got = redacteur.parts(j, helper(tmp_path, ai, LOCAL), HERE, Gathered(), shown, number(shown), j.clock() + 900, lambda: None)
+    assert [(t.part, t.ok, t.reason) for t in got] == [("quoi", False, "short"), ("comment", True, "")]
+    assert not shown[0].text and shown[1].text
+
+
 def test_titles_and_lists_look_the_same_whatever_the_ai():
     """« ### Titre » et « * point » s'affichaient tels quels dans le chat."""
     assert relecture.tidy("### Le calcul ###\nIl se calcule ainsi :\n* une moyenne\n  - une autre\n---\n## **Les limites**\n• un risque\n**Fin**") == (

@@ -221,17 +221,25 @@ Une réponse est écartée entière si elle est trop courte, si c'est un refus,
 si elle n'est pas dans la bonne langue, ou si plus de la moitié de ses
 phrases sont fautives. Les secrets sont masqués.
 
+Une IA parle parfois de ce qu'elle a lu au lieu de vous répondre. Vous ne voyez
+pas ces extraits, ces mots sont donc retirés, sans compter comme une faute :
+
+- « Les extraits ne précisent pas… », « Il manque des détails sur… » : la phrase
+  part. Une partie qui ne dirait que cela garde les phrases de ses sources ;
+- « Le texte indique que… », « Selon les extraits, … » : ce qu'il indique
+  reste.
+
 ### Les IA
 
 - **Modèle local** (Ollama, sur ce PC) : trop petit pour lire tout le dossier,
   il écrit la réponse partie par partie, quatre au plus. Pour chacune, il lit
   1 800 caractères de sources et écrit 80 à 150 mots (320 jetons), sans
-  réflexion
-  préalable. La réponse affichée se complète à chaque partie. Il sert une
-  question à la fois : la suivante attend son tour, l'itinéraire le dit, et elle
-  reçoit bien sa réponse. Ollama fermé, l'itinéraire dit de l'ouvrir, et la
-  réponse cite ses sources mot pour mot ; rouvert, il sert dès la question
-  suivante.
+  réflexion préalable : trois à six minutes par réponse, mesurées le 29/12/2026
+  sur trois vraies questions, le PC occupé. La réponse affichée se complète à
+  chaque partie. Il sert une question à la fois : la suivante attend son tour,
+  l'itinéraire le dit, et elle reçoit bien sa réponse. Ollama fermé,
+  l'itinéraire dit de l'ouvrir, et la réponse cite ses sources mot pour mot ;
+  rouvert, il sert dès la question suivante.
 - **IA en ligne** : seulement celles dont la clé est dans `.env` et qui ont
   réussi leur banc d'essai (`docs/MODELES.md`). Elles reçoivent un dossier de
   24 000 caractères au plus et répondent en 900 à 1 400 mots (3 000 jetons).

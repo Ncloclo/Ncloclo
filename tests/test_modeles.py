@@ -291,8 +291,8 @@ def test_prompt_registry_refuses_silent_changes():
     """Une invite changée sans nouvelle version n'est jamais envoyée : mettre
     à jour PROMPTS (version et empreinte) le dit, et ce test le tient."""
     assert modeles.prompt_label("veille", mw.SYSTEM) == "1.0.0#e131eba32e6a"
-    assert modeles.prompt_label("rachelle", redacteur.EXPERT_SYSTEM) == "3.0.0#341031ccacef"
-    assert modeles.prompt_label("rachelle_partie", redacteur.PART_SYSTEM) == "1.0.0#070d97123518"
+    assert modeles.prompt_label("rachelle", redacteur.EXPERT_SYSTEM) == "3.0.0#b6ea236e1806"
+    assert modeles.prompt_label("rachelle_partie", redacteur.PART_SYSTEM) == "1.0.0#9a7537da3f5d"
     assert modeles.prompt_label("rachelle_fusion", redacteur.FUSION_SYSTEM) == "2.0.0#9c2c40d64d43"
     assert modeles.prompt_label("rachelle_mots", redacteur.WORDS_SYSTEM) == "1.0.0#4ed2bd5d6f4f"
     assert modeles.prompt_label("banc", modeles.BENCH_SYSTEM) == "2.0.0#ba4b78a4e40b"
