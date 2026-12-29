@@ -705,6 +705,8 @@ TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
                                   "chercher <mots> | relire | etudier <élément> (treize agents) | idees"),
          "videos": ("videos", "vidéos YouTube, avec votre clé (information) : cle (saisie masquée) | chercher <mots> | "
                               "moments [mots]"),
+         "toile": ("toile", "sources publiques interrogées par le bot (web, forums, réseau social, articles) : [etat] | "
+                            "cle [marginalia] (saisie masquée) | chercher <mots>"),
          "formateur": ("formateur_securite", "formateur sécurité, cours défensif (éducatif) : [programme] | <leçon> | --out"),
          "courtiers": ("courtiers", "courtiers et plateformes, démonstration seulement : [etat] | annuaire | cours "
                                     "| verifier | set-key <mt5|alpaca|testnet>"),

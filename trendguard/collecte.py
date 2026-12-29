@@ -154,12 +154,12 @@ READINGS: Tuple[Tuple[Reading, str], ...] = (                       # lecture, c
 )
 
 
-def collect(memory: savoir.Memory, gcfg: Any, held: Sequence[str], now: datetime,
-            say: Callable[[str], None] = print, readings: Sequence[Tuple[Reading, str]] = READINGS) -> None:
+def collect(memory: savoir.Memory, gcfg: Any, now: datetime, say: Callable[[str], None] = print,
+            readings: Sequence[Tuple[Reading, str]] = READINGS) -> None:
     """Une lecture complète : les textes, puis chaque carnet dont l'heure est
     venue. Chaque ligne du journal porte l'instant de la lecture."""
     stamp = f"{now:%Y-%m-%d %H:%M:%S} UTC"
-    run = savoir.collect(memory, [a.lower() for a in gcfg.universe], held, now, watch_db=gcfg.watch_db)
+    run = savoir.collect(memory, [a.lower() for a in gcfg.universe], now, watch_db=gcfg.watch_db)
     for read, failure in readings:
         try:
             for line in read(memory, now, gcfg):
@@ -176,7 +176,6 @@ def main(argv: Optional[List[str]] = None) -> int:
     (collecter), calendrier économique et carnets compris."""
     ap = argparse.ArgumentParser(description="Noyau de savoir de TrendGuard")
     ap.add_argument("action", nargs="?", default="bilan", choices=["bilan", "collecter"])
-    ap.add_argument("--detenues", default="", help="(collecter) cryptos détenues, séparées par des virgules")
     args = ap.parse_args(argv)
     v29.ensure_utf8_stdio()
     gcfg = load_guard_config_from_env()
@@ -184,7 +183,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     memory = savoir.Memory(gcfg.savoir_db or savoir.DEFAULT_DB)
     try:
         if args.action == "collecter":
-            collect(memory, gcfg, [a for a in args.detenues.split(",") if a], now)
+            collect(memory, gcfg, now)
         else:
             print(savoir.render(savoir.summary(memory, now.date().isoformat())))
         return 0

@@ -183,6 +183,25 @@ def power_source(deps: Optional[Deps] = None) -> Optional[Dict[str, Any]]:
     return {"ac": s.ac == 1, "battery_pct": int(s.pct) if battery else None}
 
 
+def idle_seconds() -> Optional[float]:
+    """Les secondes depuis le dernier geste au clavier ou à la souris (Windows) ;
+    None ailleurs, ou si Windows ne le dit pas."""
+    if not sys.platform.startswith("win"):
+        return None
+    try:
+        import ctypes
+
+        class LastInput(ctypes.Structure):
+            _fields_ = [("size", ctypes.c_uint), ("tick", ctypes.c_uint)]
+        got = LastInput(ctypes.sizeof(LastInput))
+        if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(got)):
+            return None
+        now = ctypes.windll.kernel32.GetTickCount()
+    except (OSError, AttributeError):
+        return None
+    return ((now - got.tick) & 0xFFFFFFFF) / 1000      # ce compteur repart de zéro tous les 49 jours
+
+
 def pc_resources(deps: Optional[Deps] = None, root: str = "") -> Optional[Dict[str, Any]]:
     """Place sur le disque du bot et mémoire du PC, en Go comme Windows les
     affiche (1 Go = 2^30 octets) : {"disk_free", "disk_total", "memory_used",

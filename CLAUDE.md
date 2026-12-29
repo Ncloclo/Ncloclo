@@ -231,10 +231,9 @@ survivant).
   Envoi de fichiers par morceaux (`/api/atelier/upload`, 2 Go), accès vérifié
   avant de lire le corps.
 - Apprentissage continu (20/12/2026, demande de l'utilisateur) :
-  `trendguard/assimilation.py` ; toutes les 20 minutes (fil lancé par
-  `panel/server.main`, jamais par `build_app`) : comprendre (modèle local
-  seul), chercher (Wikipédia, arXiv, YouTube avec `YOUTUBE_API_KEY`, aucune
-  vidéo téléchargée), interroger les IA en ligne, s'exercer (Leitner). Choix
+  `trendguard/assimilation.py`, à la cadence de `trendguard/cadence.py` (fil
+  lancé par `panel/server.main`, jamais par `build_app`) : comprendre (modèle
+  local seul), chercher, interroger les IA en ligne, s'exercer (Leitner). Choix
   de l'utilisateur : seuls les sujets partent (`TG_ATELIER_PARTAGE`), 1 $ par
   jour (`TG_ATELIER_BUDGET_USD_JOUR`), IA sans prix déclaré jamais appelée.
   Rachelle ne transmet plus aucun passage de vos documents à une IA en ligne.
@@ -248,14 +247,52 @@ survivant).
   l'utilisateur : il valide chaque modification (la règle « pas
   d'auto-modification » reste) ; seule sa question part vers les IA en ligne.
 - Programme d'études (20/12/2026, demande d'un « cerveau d'expert en finance
-  qui apprend seul ») : `trendguard/cursus.py`, 71 sujets en 9 thèmes ; un
-  cours par cycle (Wikipédia fr et en, arXiv q-fin seulement), compris et
-  exercé comme un document, après les documents du propriétaire ; les
-  notions relevées par le modèle local élargissent le programme (300 au
-  plus) ; relu tous les 90 jours ; 24 cours par jour au plus. Refusé de
-  nouveau : le « dark web » (aucun savoir fiable, risque pour le PC et la
-  clé Binance) et toute règle changée par un cours sans étude hors
-  échantillon.
+  qui apprend seul ») : devenu l'École (section suivante). Refusé de nouveau :
+  le « dark web » (aucun savoir fiable, risque pour le PC et la clé Binance) et
+  toute règle changée par un cours sans étude hors échantillon.
+
+### L'École du bot (29/12/2026)
+
+Demande de l'utilisateur (24/12/2026) : que le bot et le modèle local soient
+« en apprentissage constant et continu », experts en trading, finance et dans
+les six sections ; que des agents d'identification, d'analyse, de contrôle, de
+validation et de conseil étudient chaque vidéo, vocal, image ou document ; code
+modifié « après ma validation » (`docs/ECOLE.md`,
+`docs/RECHERCHE_APPROFONDIE.md`).
+
+- **Huit matières au même titre** : `trendguard/programme.py` (285 sujets relus
+  un à un, trois niveaux), plus un sujet par valeur suivie et les notions
+  découvertes (1 000 au plus). La matière la moins avancée passe d'abord
+  (`cursus.py`) : avant, 44 des 100 premiers cours portaient sur le risque et 5
+  sur les cryptos. Un tour sur deux va à ce que nomment les contenus de
+  l'utilisateur.
+- **Un cours est une enquête** : `enquete.py` (questions, tri, sans aucune IA ni
+  aucun réseau) et `enquete_sources.py` (sept agents en même temps, seconde
+  recherche). Les phrases sont citées telles quelles, avec leur source ; jamais
+  d'actualité ni de texte de YouTube (effacé après 30 jours) dans un cours.
+- **Examens** (`examens.py`) : une phrase mise de côté pour l'examen n'est ni
+  dans le cours, ni dans la bibliothèque, ni dans les exercices. Y toucher
+  ôterait tout sens aux notes. Une note se lit contre le hasard : une bonne
+  réponse sur quatre.
+- **Cadence** (`cadence.py`) : un pas après l'autre quand personne n'est au
+  clavier, moitié moins sinon, toutes les vingt minutes sur batterie. Une
+  question à Rachelle passe toujours d'abord.
+- **Nature d'un contenu** (`identification.py`) : par des signes lisibles, sans
+  IA ; la parole de l'utilisateur l'emporte. Des consignes de construction ne
+  sont ni étudiées comme une stratégie, ni exercées, ni cherchées sur le web (la
+  moitié des études y passait) : le parcours dit quel document du bot les suit.
+- **Contrôle** (`recoupement.py`) : le modèle local n'est cru que s'il recopie
+  les mots exacts de la source. Essai du 28/12/2026 sur douze affirmations :
+  aucune confirmée à tort.
+- **À la cadence des sites** : `market_watch.PACES` (Wikipédia, arXiv : tout le
+  bot partage le même compte) et `toile.SOURCES`. Une source muette est dite,
+  jamais prise pour « rien trouvé ». Jamais lus (`toile.CLOSED`, vérifié le
+  24/12/2026) : StockTwits, Reddit, DuckDuckGo, X, Facebook, Instagram, TikTok,
+  Bluesky.
+- **N'entraînent jamais un modèle** : Mastodon (il l'interdit), Stack Exchange,
+  YouTube, les extraits des moteurs de recherche, les réponses des IA en ligne.
+- **Code** : le Conseiller n'applique qu'une ligne de `programme.py`, sur le
+  clic de l'utilisateur ; consignes et techniques restent des propositions.
 
 ### Orchestre de Rachelle (22/12/2026)
 
@@ -284,12 +321,12 @@ le bot doit lui transmettre ce qu'il sait et apprendre (`docs/RACHELLE.md`).
   crypto, vos documents.
 - Refusé : que le bot réorganise seul son code (pas d'auto-modification) ;
   il propose dans le Conseiller, l'utilisateur valide.
-- Ce qu'elle cite (23/12/2026) : une seule règle, `panel/rachelle_pertinence.py`
+- Ce qu'elle cite (23/12/2026) : une seule règle, `trendguard/pertinence.py`
   (`subject`, `to_search`, `closeness`), pour documents, actualités, web, vidéos
   et Conseiller. « Pourquoi le bot attend ? » citait le dessin animé « Satan
-  attend ». Toucher à cette règle : faire passer `tests/test_rachelle_pertinence.py`,
+  attend ». Toucher à cette règle : faire passer `tests/test_pertinence.py`,
   fait des vraies pages qui l'avaient trompée.
-- Comment elle le cite (23/12/2026) : `panel/rachelle_extraits.py`, sans marques
+- Comment elle le cite (23/12/2026) : `trendguard/extraits.py`, sans marques
   de mise en page, en commençant par la phrase qui répond ; « C'est quoi… ? » :
   ce qui définit d'abord ; sinon l'actualité d'abord. Les adresses des sources
   passent le garde-fou (`redact(texte, adresses)`) : presque toutes celles des
@@ -408,7 +445,10 @@ le risque ou les verrous du réel.
   `savoir._each` (un refus ne coûte que sa part, dite « en partie » dans le
   journal) et a son rang dans `recherche.SOURCES`. Reddit retiré le 24/12/2026 :
   son `robots.txt` interdit toute lecture automatique, 1 429 refus sur 1 429. Ne
-  pas le remettre sans application déclarée chez lui.
+  pas le remettre sans application déclarée chez lui. StockTwits retiré le
+  29/12/2026 : ses conditions interdisent la lecture par un programme
+  (`savoir.RETIRED` : ses avis passés restent, sans être jugés). Mastodon le
+  remplace : l'humeur par auteur, sans garder ni texte ni nom.
 - **Fichiers d'état** : `autonomy.read_json` pour afficher seulement ;
   `read_to_rewrite` dès qu'on réécrit ensuite (un fichier abîmé est mis de côté
   en `.abime`) ; `read_strict` pour décider ; `write_json` ou `write_text` pour

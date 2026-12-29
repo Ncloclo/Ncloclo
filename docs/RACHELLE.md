@@ -91,7 +91,7 @@ règle, jamais un conseil, et rappelle que le bot n'agit pas sur une actualité.
 
 ### Le sujet d'une question, et ce qui en parle
 
-Une seule règle (`panel/rachelle_pertinence.py`, 23/12/2026) choisit tout ce
+Une seule règle (`trendguard/pertinence.py`, 23/12/2026) choisit tout ce
 que Rachelle cite : passages de la bibliothèque, actualités, pages du web et
 vidéos. Le Conseiller suit la même. Avant elle, « Pourquoi le bot attend ? »
 citait un dessin animé, « Satan attend », et « C'est quoi un ETF ? » la
@@ -126,7 +126,7 @@ jamais vues avant, le premier essai donnait 18 bons résultats, 2 silences et
 
 Une citation commençait au début du passage : à « C'est quoi un ETF ? », on
 lisait « == Historique et vue d'ensemble », alors que la définition était deux
-phrases plus bas (`panel/rachelle_extraits.py`, 23/12/2026).
+phrases plus bas (`trendguard/extraits.py`, 23/12/2026).
 
 - **« C'est quoi… ? »** : la citation commence à la phrase qui définit la
   chose, et les sources qui la définissent passent d'abord.

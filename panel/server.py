@@ -40,6 +40,7 @@ from trendguard import (
     assimilation,
     autonomy,
     autorisation,
+    cadence,
     chantiers,
     controle,
     cyber,
@@ -751,6 +752,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/atelier/lesson": lambda: self.atelier_lesson(body),
             "/api/atelier/remove": lambda: self.atelier_remove(body),
             "/api/atelier/retry": lambda: self.atelier_retry(body),
+            "/api/atelier/nature": lambda: self.atelier_nature(body),
             "/api/atelier/cycle": lambda: self.atelier_cycle(body),
             "/api/atelier/etudier": lambda: self.atelier_study(body),
             "/api/atelier/save": lambda: self.atelier_save(body),
@@ -793,7 +795,7 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/videos/search": "ANALYZE", "/api/videos/moment": "TEACH_BOT",
                 "/api/atelier/upload": "TEACH_BOT", "/api/atelier/note": "TEACH_BOT",
                 "/api/atelier/lesson": "TEACH_BOT", "/api/atelier/remove": "TEACH_BOT",
-                "/api/atelier/retry": "TEACH_BOT", "/api/atelier/cycle": "TEACH_BOT",
+                "/api/atelier/retry": "TEACH_BOT", "/api/atelier/cycle": "TEACH_BOT", "/api/atelier/nature": "TEACH_BOT",
                 "/api/atelier/etudier": "TEACH_BOT",
                 "/api/atelier/save": "EDIT_CODE",
                 "/api/atelier/undo": "EDIT_CODE",
@@ -1031,7 +1033,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=followed),
                     assistant=Assistant(ai, library, Orchestra(ai, library), Dialogue(ai)),
-                    library=library, editor=editor, runner=assimilation.Runner(learner, studies=studies),
+                    library=library, editor=editor, runner=cadence.Runner(learner, studies=studies),
                     advisor=advisor, studies=studies)
 
 

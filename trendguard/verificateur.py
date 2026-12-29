@@ -10,10 +10,9 @@ import re
 import urllib.parse
 from typing import Any, Callable, Collection, Dict, List, Optional, Sequence, Set, Tuple
 
-from trendguard import valeurs, valeurs_noms
-
-from .rachelle_commun import plain
-from .rachelle_garde import redact
+from . import valeurs, valeurs_noms
+from .garde_fou import redact
+from .texte import autre_langue, plain
 
 MIN_ANSWER = 40                # caractères : une réponse plus courte est écartée
 MAX_CUT = 0.5                  # part de phrases fautives au-delà de laquelle une réponse est écartée
@@ -62,8 +61,6 @@ FORECAST = re.compile(rf"\b(?:{_SUBJECTS})\b(?:\s+\S+){{0,3}}?\s+(?:(?:va|vont|d
 NEGATION = re.compile(r"\b(?:aucun|aucune|pas|jamais|ni|personne|impossible|rien|no|not|never|nobody|cannot)\b")
 SAFE = re.compile(r"pouvez (?:vous permettre de )?perdre|can afford to lose")
 BACKTEST = re.compile(r"\b(?:backtests?|historique|resultats? passes?|par an|annualises?|per year|historical)\b")
-FR_WORDS = frozenset("le la les des est et une pour que qui dans sur pas vous du au avec ce cette sont".split())
-EN_WORDS = frozenset("the and is are of to for that with this you not it on be".split())
 
 
 _NUM = r"(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d+))?"      # espace des milliers, insécable ou non
@@ -92,17 +89,6 @@ def _url_key(url: str) -> str:
 def links(text: str) -> Set[str]:
     """Les adresses d'un texte, sous la forme que compare `problem`."""
     return {_url_key(u) for u in URL.findall(text or "")}
-
-
-def _wrong_language(text: str, speak: str) -> bool:
-    toks = re.findall(r"[a-zà-ÿ]+", text.lower())
-    f = sum(t in FR_WORDS for t in toks)
-    e = sum(t in EN_WORDS for t in toks)
-    if speak == "fr":
-        return e >= 8 and e > 2 * f
-    if speak == "en":
-        return f >= 8 and f > 2 * e
-    return False
 
 
 def problem(sentence: str, known: Sequence[float], urls: Collection[str]) -> Tuple[str, str]:
@@ -182,7 +168,7 @@ def check(text: str, sources: str, allowed: Sequence[str] = (), speak: str = "")
         return rejected("short")
     if body.lstrip().startswith("🔒"):
         return rejected("refusal")
-    if speak and _wrong_language(body, speak):
+    if autre_langue(body, speak):
         return rejected("language")
     known = numbers(sources)
     urls = {_url_key(u) for u in list(allowed) + consulted}

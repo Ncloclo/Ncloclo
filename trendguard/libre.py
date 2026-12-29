@@ -30,6 +30,7 @@ import math
 from datetime import date, timedelta
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from .savoir import RETIRED
 from .texte import fr, jour
 
 MIN_VIEW = 0.2              # avis net d'une source
@@ -195,7 +196,7 @@ def summary(book: Optional[Dict[str, Any]], main_equity: Optional[float] = None,
     eq = book["equity"][-1][1] if book.get("equity") else book["capital"]
     pct = (eq / book["capital"] - 1) * 100 if book["capital"] else 0.0
     main_pct = ((main_equity / main_start - 1) * 100 if main_equity and main_start else None)
-    top = sorted((book.get("weights") or {}).items(), key=lambda kv: -kv[1])[:3]
+    top = sorted(((s, w) for s, w in (book.get("weights") or {}).items() if s not in RETIRED), key=lambda kv: -kv[1])[:3]
     text = (f"Bot libre (argent fictif) : {fr(eq, ',.2f')} USDT ({fr(pct, '+.1f')} % depuis le "
             f"{jour(book.get('started'))}), {len(book['holdings'])} position(s)"
             + (f" ; bot principal : {fr(main_pct, '+.1f')} %" if main_pct is not None else "")

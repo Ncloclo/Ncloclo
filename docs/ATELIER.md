@@ -59,9 +59,15 @@ les autres IA, s'exerce, et recommence sans arrêt. Choix du propriétaire :
 seuls les **sujets** partent vers les IA en ligne, avec **1 $ par jour** au
 plus. Code : `trendguard/assimilation.py`.
 
-Toutes les 20 minutes tant que le panneau est ouvert (ou `atelier continu`),
-le bot fait un cycle :
+Tant que le panneau est ouvert (ou avec `atelier continu`), le bot enchaîne les
+cycles : sans arrêt quand personne ne se sert du PC, au ralenti quand vous
+travaillez, toutes les vingt minutes sur batterie (`trendguard/cadence.py`). À
+chaque cycle :
 
+0. **Identifier** vos nouveaux contenus : technique de trading, cours,
+   consignes, actualité, données ou autre. Le chemin de chacun en dépend, et se
+   lit dans « Vos contenus » ([ECOLE.md](ECOLE.md)). Seul ce qui s'apprend est
+   exercé ; seul ce qui s'apprend et parle de finance fait chercher sur le web.
 1. **Comprendre** un document lu : les mots qui disent son sujet (rares dans
    la bibliothèque), un résumé fait de ses phrases les plus parlantes et, si
    le modèle local (Ollama) est là, son résumé, ses notions clés et des
@@ -77,9 +83,9 @@ le bot fait un cycle :
    (français, anglais), arXiv et, avec votre clé YouTube
    ([VIDEOS.md](VIDEOS.md)), les vidéos YouTube : titre, chaîne, description,
    moments écrits et lien, retirés au bout de 30 jours. Aucune vidéo n'est
-   téléchargée (conditions de YouTube). Au plus 200 lectures du web et 40
-   recherches YouTube par jour,
-   une seconde entre deux lectures. Recherches refaites chaque semaine.
+   téléchargée (conditions de YouTube). Au plus 1 000 lectures de Wikipédia et
+   d'arXiv, et 40 recherches YouTube par jour, à la cadence que ces sites
+   demandent. Recherches refaites chaque semaine.
    Depuis le 21/12/2026, la recherche part des **notions** comprises par le
    modèle local (« gestion du risque »), à défaut des mots-clés, et une
    trouvaille n'est **gardée que si elle parle du sujet** : elle doit
@@ -105,7 +111,10 @@ le bot fait un cycle :
    appel qui pourrait le dépasser n'est pas fait. Le plafond atteint, il
    continue avec le modèle local, Wikipédia et arXiv. Si aucune IA ne répond,
    il réessaie le lendemain. `TG_ATELIER_PARTAGE=rien` : aucune IA en ligne.
-4. **S'exercer** : les questions (du modèle local, des phrases à trou, vos
+4. **Contrôler** ce qu'affirment vos contenus : chaque affirmation est comparée
+   aux cours du bot et aux pages publiques qu'il a lues ; une contradiction est
+   montrée avec les mots exacts de la source.
+5. **S'exercer** : les questions (du modèle local, des phrases à trou, vos
    leçons) reviennent à 1, 2, 4, 8 puis 16 jours (boîtes de Leitner). Le bot
    répond en cherchant dans sa mémoire ; une question ratée revient le
    lendemain et relance la recherche sur son document.
@@ -122,7 +131,7 @@ Limites, dites franchement :
   10 000 unités par jour) et les conditions des sites.
 - La règle de trading ne change jamais à cause de cet apprentissage.
 
-Dans le panneau : carte « Apprentissage continu » (bouton « Apprendre
+Dans le panneau : carte « L'École du bot » (bouton « Apprendre
 maintenant »). Dans le terminal : `atelier apprendre` (un cycle), `atelier
 continu` (jusqu'à Ctrl+C), `atelier progres`.
 
@@ -139,35 +148,15 @@ le PC est sur secteur (`TG_ATELIER_ETUDE=false` : jamais sans vous). Aucune
 vidéo n'est téléchargée : seulement les fichiers que vous chargez. Détails :
 `docs/ETUDE.md`.
 
-## Programme d'études : finance et trading (20/12/2026)
+## L'École : finance, trading et les six sections
 
-Demande du propriétaire : un « cerveau » d'expert en finance et en trading,
-qui a soif de connaissance et apprend seul. Sans document, l'apprentissage
-continu n'avait rien à apprendre ; il suit désormais un programme
-(`trendguard/cursus.py`), avant chaque cycle et après vos documents :
-
-- **71 sujets** de niveau universitaire, en 9 thèmes : marchés et
-  microstructure, théorie (efficience, CAPM, Fama-French, Markowitz, finance
-  comportementale), stratégies (tendance, momentum, retour à la moyenne,
-  arbitrage statistique), risque (VaR, Sharpe, Kelly, perte maximale,
-  levier), statistique (GARCH, Monte-Carlo, surapprentissage, dragage de
-  données), produits (contrats à terme, options, perpétuels), cryptoactifs,
-  macroéconomie (politique monétaire, courbe des taux, COT, El Niño) et
-  régulation (manipulation, délit d'initié).
-- **Un cours par sujet** : l'article de Wikipédia en français puis en anglais
-  (en entier, 14 000 caractères au plus chacun) et trois résumés d'arXiv en
-  finance quantitative (catégories q-fin seulement), rangés « cours du
-  programme (à vérifier) ». Le cours est ensuite compris (modèle local),
-  exercé (Leitner) et soumis aux IA en ligne s'il y en a, comme un document.
-- **Le programme grandit seul** : les notions que le modèle local relève dans
-  un cours deviennent de nouveaux sujets (300 au plus). Chaque cours est relu
-  tous les 90 jours.
-- **Un sujet resté sans source** (web coupé, page introuvable) revient le
-  lendemain, puis deux fois plus tard à chaque essai vain, 90 jours au plus. Il
-  passe avant les sujets jamais étudiés. Avant le 23/12/2026, il était compté
-  comme étudié et attendait 90 jours : 5 sujets sur 67, pendant une coupure.
-- **Bornes** : 24 cours par jour au plus, dans les 200 lectures du web du
-  jour ; vos documents passent toujours avant les cours.
+Demande du propriétaire : un « cerveau » d'expert en finance et en trading, qui
+a soif de connaissance et apprend seul (20/12/2026) ; puis, le 24/12/2026, un
+apprentissage « constant et continu », au même titre dans les six sections. Sans
+attendre vos documents, le bot suit un programme de 285 sujets en huit matières,
+écrit un cours par sujet à partir de toutes ses sources publiques, s'exerce, et
+passe chaque semaine un examen par matière. Tout est dans [ECOLE.md](ECOLE.md) ;
+la façon de chercher, dans [RECHERCHE_APPROFONDIE.md](RECHERCHE_APPROFONDIE.md).
 
 Ce que le programme ne fait pas, et pourquoi :
 
@@ -194,7 +183,7 @@ modifiés : le bot en garde une copie) :
 .venv\Scripts\python trendguard_bot.py atelier chercher "gestion du risque"
 .venv\Scripts\python trendguard_bot.py atelier relire                # après l'installation d'un outil
 .venv\Scripts\python trendguard_bot.py atelier apprendre             # un cycle d'apprentissage
-.venv\Scripts\python trendguard_bot.py atelier continu               # un cycle toutes les 20 minutes
+.venv\Scripts\python trendguard_bot.py atelier continu               # la cadence du panneau, jusqu'à Ctrl+C
 .venv\Scripts\python trendguard_bot.py atelier progres               # ce que le bot a appris
 .venv\Scripts\python trendguard_bot.py atelier etudier "ma vidéo"     # treize agents (docs/ETUDE.md)
 .venv\Scripts\python trendguard_bot.py atelier idees                 # idées déjà essayées sur la règle du bot

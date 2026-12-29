@@ -20,9 +20,9 @@ from trendguard import (
     politique,
     porte_examen,
 )
-from trendguard.texte import fr, jour, jour_heure
+from trendguard.texte import fr, jour, jour_heure, norm
 
-from .rachelle_commun import held_back, nombre, norm, rule_settings
+from .rachelle_commun import held_back, nombre, rule_settings
 
 HELD_BACK = {"stopped": "Le bot est arrêté : il n'achète rien tant qu'il n'est pas relancé.",
              "bear": "Le marché est baissier (bitcoin sous sa moyenne {sma} jours) : la règle n'achète rien tant "
@@ -341,7 +341,7 @@ def a_recherche(ctx: Dict[str, Any]) -> str:
     return "\n".join([
         "**Recherche et connaissances** : une information lue sur Internet n'est jamais tenue pour vraie d'office. "
         "Chaque source a son rang (officielle : Binance ; professionnelle : calendrier, Fear & Greed, CoinGecko ; "
-        "presse ; communauté : Hacker News, StockTwits, les IA), sa confiance (rang, fiabilité mesurée "
+        "presse ; communauté : Hacker News, Mastodon, les IA), sa confiance (rang, fiabilité mesurée "
         "sur les vrais cours, fraîcheur) et sa durée de validité. Un agrégateur qui reprend la presse n'est pas une "
         "confirmation de plus.",
         "Seule une annonce officielle de Binance peut empêcher un achat ; le savoir ne peut que reporter un achat, "

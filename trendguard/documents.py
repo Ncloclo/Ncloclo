@@ -37,6 +37,7 @@ import os
 import posixpath
 import re
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -810,7 +811,7 @@ class Library:
         with self.lock:
             old = next((e for e in self.entries() if e.get("kind") == "cours" and e.get("name") == name), None)
             if old is not None:
-                return self._update(old["id"], read_at=time.time(), url=url,
+                return self._update(old["id"], read_at=time.time(), url=url, theme=theme or old.get("theme", ""),
                                     **self._write_text(old["id"], text)) or old
             e = self._new(name=name, kind="cours", url=url, theme=theme, status="lu",
                           how="étudié par le bot (programme)", size=len(text.encode("utf-8")), read_at=time.time())
@@ -837,6 +838,11 @@ class Library:
             e = self._new(name=name, kind=kind, source=source, url=url, status="lu", how="appris par le bot",
                           size=len(text.encode("utf-8")), read_at=time.time(), **meta)
             return self._update(e["id"], **self._write_text(e["id"], text)) or e
+
+    def set_nature(self, eid: str, nature: str) -> Optional[Dict[str, Any]]:
+        """Votre choix : ce qu'est un contenu (identification.NATURES ; "" :
+        le bot en juge)."""
+        return self._update(eid, nature=nature)
 
     def remove(self, eid: str) -> bool:
         """Retire un élément, ses fichiers et ce que le bot en avait appris."""
@@ -920,7 +926,7 @@ class Library:
         known = self._cut.get(e["id"])
         if known is not None and known[0] == mark and known[1]:
             return known
-        counted = ((chunk, collections.Counter(words(chunk)))
+        counted = ((chunk, collections.Counter(map(sys.intern, words(chunk))))          # 85 000 mots, 11 750 passages
                    for chunk in ([mark] if lesson else passages(self.text_of(e["id"]))))
         return mark, [(chunk, tf) for chunk, tf in counted if tf]
 
@@ -1129,8 +1135,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         if not lesson and not lib.search(q, 1):
             print("Rien trouvé dans la bibliothèque pour cette question.")
     elif a.action in ("apprendre", "continu", "progres"):
-        from . import assimilation
-        assimilation.learn_main(lib, a.action)
+        from . import cadence
+        cadence.learn_main(lib, a.action)
     elif a.action in ("etudier", "strategie"):
         from . import etude
         return etude.cli(lib, " ".join(a.args))
@@ -1149,6 +1155,4 @@ def main(argv: Optional[List[str]] = None) -> int:
 
 
 if __name__ == "__main__":
-    import sys
-
     sys.exit(main(sys.argv[1:]))

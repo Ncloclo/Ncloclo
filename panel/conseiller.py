@@ -21,8 +21,9 @@ Internet du code, outils de lecture, apprentissage, état du dépôt. Chaque
 constat devient une proposition expliquée. Le bot ne change jamais son code
 seul (choix du propriétaire du 20/12/2026 : vous validez) : « Appliquer »
 passe par l'éditeur protégé (contrôles, commit, annulable ; fichiers de
-l'argent réel en lecture seule). Seules les corrections sûres de Ruff sont
-préparées d'avance. Rien ici ne touche à la règle de trading.
+l'argent réel en lecture seule). Sont préparées d'avance : les corrections
+sûres de Ruff, et l'entrée au programme d'un sujet que le bot a découvert et
+bien étudié. Rien ici ne touche à la règle de trading.
 """
 
 from __future__ import annotations
@@ -39,14 +40,26 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from trendguard import assimilation as asm
-from trendguard import autonomy, cyber, documents, etude, gouvernance, modeles, systeme
+from trendguard import (
+    autonomy,
+    cours,
+    cursus,
+    cyber,
+    documents,
+    etude,
+    gouvernance,
+    modeles,
+    parcours,
+    programme,
+    systeme,
+)
 from trendguard import market_watch as mw
+from trendguard.extraits import excerpt, extract
+from trendguard.garde_fou import guard, redact
+from trendguard.pertinence import closeness, to_search
 from trendguard.texte import fr
 
-from .rachelle_extraits import excerpt, extract
-from .rachelle_garde import guard, redact
 from .rachelle_passages import PUBLIC_KINDS, best_passages
-from .rachelle_pertinence import closeness, to_search
 from .rachelle_sujets import local_answer
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -57,6 +70,9 @@ MIN_SUPPORT = 0.25                    # part des mots d'une phrase reprise par l
 KEEP_ANSWERS = 30
 STUDY = "stratégie"                   # proposition des agents d'étude : gardée par le diagnostic
 KEEP_STUDIES = 20
+SUBJECT = "programme"                 # proposition : un sujet découvert par le bot entre à son programme
+PROGRAMME = "trendguard/programme.py"
+NEW_SUBJECTS = 5                      # sujets proposés à la fois, au plus
 RUFF_DIRS = ("trendguard", "panel", "research", "tests")
 DEEP_PROMPT = (
     "Tu aides un bot à répondre en profondeur à son propriétaire. Tu ne reçois que sa question. "
@@ -196,15 +212,15 @@ class Advisor:
             self.learner.missed = []
             if terms:
                 tries = [" ".join(terms[:3]), " ".join(terms[:2]), terms[0]]
-                _n, english = self.learner.wikipedia("fr", asm.WIKI_FR, tries, src, day, keep)
+                _n, english = self.learner.wikipedia("fr", tries, src, day, keep)
                 en_query = english[0] if english else " ".join(terms[:3])      # le titre anglais de la page gardée
-                self.learner.wikipedia("en", asm.WIKI_EN, [en_query], src, day, None if english else keep)
+                self.learner.wikipedia("en", [en_query], src, day, None if english else keep)
                 self.learner.arxiv(en_query, src, day, asm.about(documents.words(en_query)))
             web = [e for e in self.lib.entries() if e.get("source") == src and e.get("kind") == "web"]
             why = " ; ".join(self.learner.missed) if not web else ""
             steps.append(f"web : {len(web)} page(s)" + (f" ({why})" if why else ""))
             if asm.share_mode(self.learner.env) != "rien":
-                answers, tried = self.learner.consult(lst, question, DEEP_PROMPT, src, excerpt(question, 80))
+                answers, tried = self.learner.consult(lst, question, ("conseiller.question", DEEP_PROMPT), src, excerpt(question, 80))
                 steps.append(f"IA en ligne : {len(answers)} réponse(s) sur {tried} interrogée(s)" if tried
                              else "IA en ligne : aucune (clé et prix à déclarer)")
             spent = lst["days"].get(asm.today(self.clock()), {}).get("usd", "0")
@@ -302,9 +318,9 @@ class Advisor:
         proposition (expliquée, jamais appliquée sans vous) ou une question."""
         found: List[Dict[str, Any]] = []
 
-        def add(kind: str, title: str, why: str, advice: str, path: str = "", fix: str = "") -> None:
+        def add(kind: str, title: str, why: str, advice: str, path: str = "", fix: str = "", **more: Any) -> None:
             found.append({"id": _id(kind, title, path), "kind": kind, "title": title, "why": why,
-                          "advice": advice, "path": path, "fix": fix})
+                          "advice": advice, "path": path, "fix": fix, **more})
         by_file: Dict[str, List[Dict[str, Any]]] = {}
         remarks = self._ruff()
         if remarks is None:
@@ -338,6 +354,7 @@ class Advisor:
                 " ; ".join(f"{e['name']} : {e.get('error') or e['status']}" for e in waiting[:5]),
                 "La cause levée, cliquez sur « Relire » dans la bibliothèque de l'Atelier. Un outil de lecture qui "
                 "manque s'installe : docs/ATELIER.md.")
+        self._school(add)
         s = self.learner.status()
         if s["accuracy"] is not None and s["accuracy"] < 60:
             add("apprentissage", f"Réussite aux exercices : {s['accuracy']} %", "moins de 60 % sur 7 jours",
@@ -375,6 +392,30 @@ class Advisor:
             st["review_at"] = self.clock()
             self.save(st)
         return {"ok": True, "message": f"Diagnostic fait : {len(found)} proposition(s).", "count": len(found)}
+
+    def _school(self, add: Callable[..., None]) -> None:
+        """Ce que l'École propose : les sujets que le bot a découverts et bien
+        étudiés entrent à son programme ; vos consignes qu'aucun document du
+        bot ne dit suivre sont à décider avec vous."""
+        st = self.learner.state()
+        sure = [c for c in cours.every(self.lib.root) if cours.solid(c)]
+        for c, level in cursus.candidates(st.get("cursus") or {}, sure)[:NEW_SUBJECTS]:
+            fr_page, en_page = cours.titles(c)
+            crossed = sum(p["voices"] > 1 for p in c["parts"])
+            add(SUBJECT, f"Entrer « {c['fr']} » au programme ({c['matter']}, {level})",
+                f"Le bot a découvert ce sujet dans ses lectures et l'a étudié : {len(c['sources'])} sources, "
+                f"{len(c['parts'])} questions répondues, dont {crossed} recoupées.",
+                f"Appliquer ajoute une ligne à {PROGRAMME}, contrôlée, gardée par un commit et annulable : le sujet sera relu "
+                "et passera aux examens.", PROGRAMME, SUBJECT,
+                subject=[c["matter"], level, c["fr"], en_page or c["en"] or c["fr"], [fr_page, en_page]])
+        left = parcours.missing(self.learner.own(), st["docs"])
+        if left:
+            steps = sorted({n for _e, numbers in left for n in numbers})
+            add("consignes", f"{len(left)} consigne(s) sans suite connue (étapes {parcours.spans(steps)})",
+                "; ".join(str(e.get("name") or "") for e, _n in left[:4]) + ("…" if len(left) > 4 else ""),
+                "Aucun document du bot ne dit les suivre. Le bot ne construit rien seul : ouvrez ce projet dans VS Code et "
+                "demandez à Claude de lire une de ces consignes dans l'Atelier, de la comparer au code, et de vous proposer ce "
+                "qui manque avant de le faire.")
 
     def propose_study(self, rep: Dict[str, Any]) -> List[Dict[str, Any]]:
         """Ce qui, dans une étude (trendguard/etude.py), a réussi toutes les
@@ -431,10 +472,24 @@ class Advisor:
                 self.auto = True
         threading.Thread(target=work, name="conseiller-diagnostic", daemon=True).start()
 
+    def _ruffed(self, path: str, content: str) -> str:
+        """Un fichier corrigé par Ruff (corrections sûres)."""
+        try:
+            r = self.run([sys.executable, "-m", "ruff", "check", "--fix", "--stdin-filename", path, "-"],
+                         cwd=str(self.root), input=content, timeout=120)
+        except (OSError, subprocess.SubprocessError) as x:
+            raise ValueError(f"Ruff n'a pas répondu ({type(x).__name__}) : rien n'a changé")
+        fixed = str(r.stdout or "")
+        if not fixed.strip():
+            raise ValueError("Ruff n'a pas pu lire ce fichier : rien n'a changé")
+        if fixed == content:
+            raise ValueError("Ruff n'a rien corrigé : la proposition est peut-être déjà appliquée")
+        return fixed
+
     def apply(self, pid: str) -> Dict[str, Any]:
         """Applique une proposition que vous avez validée, par l'éditeur
-        protégé (contrôles, commit, annulable). Seules les corrections sûres
-        de Ruff sont préparées d'avance."""
+        protégé (contrôles, commit, annulable) : une correction sûre de Ruff,
+        ou un sujet qui entre au programme."""
         with self.lock:
             st = self.state()
             p = st["proposals"].get(str(pid))
@@ -443,23 +498,18 @@ class Advisor:
             if p.get("kind") == STUDY:
                 raise ValueError("une stratégie ne s'applique pas d'un bouton : une étude reproductible (research/) "
                                  "et votre accord d'abord")
-            if p.get("fix") != "ruff":
+            if p.get("fix") not in ("ruff", SUBJECT):
                 raise ValueError("cette proposition se corrige à la main dans l'éditeur (rien n'est préparé)")
             if self.editor is None:
                 raise ValueError("éditeur indisponible")
             f = self.editor.read(p["path"])
             if f.get("protected"):
                 raise ValueError("fichier en lecture seule (argent réel) : aucune modification")
-            try:
-                r = self.run([sys.executable, "-m", "ruff", "check", "--fix", "--stdin-filename", p["path"], "-"],
-                             cwd=str(self.root), input=f["content"], timeout=120)
-            except (OSError, subprocess.SubprocessError) as x:
-                raise ValueError(f"Ruff n'a pas répondu ({type(x).__name__}) : rien n'a changé")
-            fixed = r.stdout or ""
-            if not fixed.strip():
-                raise ValueError("Ruff n'a pas pu lire ce fichier : rien n'a changé")
-            if fixed == f["content"]:
-                raise ValueError("Ruff n'a rien corrigé : la proposition est peut-être déjà appliquée")
+            if p["fix"] == SUBJECT:
+                matter, level, name, en, pages = p["subject"]
+                fixed = programme.with_subject(f["content"], matter, level, name, en, (pages[0], pages[1]))
+            else:
+                fixed = self._ruffed(p["path"], f["content"])
             res = self.editor.save(p["path"], fixed, f"Conseiller : {p['title']}", f["sha"])
             if res.get("ok"):
                 p["status"] = "appliquée"

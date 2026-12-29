@@ -115,8 +115,18 @@ Internet, échoue (`tests/conftest.py`).
 | `paiements.py` | moyens de payer de chaque pays et de sa zone (paiement mobile, cartes, passerelles, banque, envoi d'argent, USDT), en français et en anglais ; information seulement |
 | `analyste.py` | analyste des 17 matières premières (méthode du prompt v1.2, sans IA) : régime, conseil d'experts, probabilité, invalidation, audit, journal et post-mortem, prévisions d'entraînement notées, relations mesurées, lacunes (data_analyste/) |
 | `documents.py` | bibliothèque du propriétaire (Atelier) : fichiers, textes et leçons lus sur ce PC sans IA en ligne (Office, PDF, images par RapidOCR et vision locale, audio et vidéo par Whisper et FFmpeg), passages et recherche ; jamais la règle de trading ; commande `atelier` |
-| `assimilation.py` | apprentissage continu de l'Atelier : comprendre un document (modèle local seul), chercher des cas semblables (Wikipédia, arXiv, YouTube ; notions ou mots-clés seulement ; seules les trouvailles qui parlent du sujet sont gardées), interroger les IA en ligne sur les seuls sujets (1 $ par jour), s'exercer (boîtes de Leitner) ; un cycle toutes les 20 minutes, lancé par le panneau ; commandes `atelier apprendre/continu/progres` |
-| `cursus.py` | programme d'études du bot en finance et trading (71 sujets, 9 thèmes) : un cours par cycle (Wikipédia fr et en, arXiv q-fin), compris et exercé comme un document ; les notions découvertes élargissent le programme ; relu tous les 90 jours ; jamais la règle de trading |
+| `assimilation.py` | apprentissage continu (`docs/ECOLE.md`), un cycle après l'autre : identifier vos contenus, les comprendre (modèle local seul), chercher des cas semblables (sujets et mots-clés seulement), contrôler, s'exercer (boîtes de Leitner), aller à l'École, passer ses examens ; IA en ligne sur les seuls sujets, 1 $ par jour ; commandes `atelier apprendre/continu/progres` |
+| `cursus.py` | l'ordre des études : huit matières au même titre, la moins avancée d'abord, valeurs suivies et notions découvertes comprises ; un cours relu tous les 90 jours, un sujet sans source repris dès le lendemain |
+| `programme.py` | le programme d'études : 285 sujets, huit matières, trois niveaux, et où Wikipédia range chacun ; des données, et l'ajout d'un sujet que vous validez |
+| `cadence.py` | quand le bot apprend : sans arrêt si personne ne se sert du PC, au ralenti sinon, peu sur batterie ; un cycle ou une étude, chacun son tour |
+| `cours.py` | un cours : les phrases qui répondent à chaque question, avec leur source ; celles mises de côté pour l'examen ; exercices et corrections (data_atelier/cours/) |
+| `examens.py` | l'examen de chaque matière, chaque semaine : le bot, le modèle local seul, le modèle avec les notes du bot ; bulletin et niveaux validés |
+| `identification.py` | l'agent d'identification : ce qu'est un contenu (technique, cours, consignes, actualité, données, autre), par des signes que l'on peut relire ; votre mot l'emporte |
+| `recoupement.py` | l'agent de contrôle : ce qu'affirme un contenu, comparé aux cours et aux pages publiques ; le modèle local n'est cru qu'avec les mots exacts de la source |
+| `parcours.py` | le parcours d'un contenu : ce que les cinq agents en ont fait, et les étapes de vos consignes que le bot suit déjà ; relit, ne décide rien |
+| `enquete.py` | l'enquête (`docs/RECHERCHE_APPROFONDIE.md`) : les questions que le bot se pose sur un sujet, et les phrases qui y répondent, citées avec leur source ; sans IA ni réseau |
+| `enquete_sources.py` | les sept agents qui réunissent les sources d'une enquête, tous en même temps, puis la seconde recherche sur ce qui manque ; une source muette est dite |
+| `wikipedia.py` | lire Wikipédia, en français et en anglais : un seul endroit, une panne jamais prise pour « aucune page » |
 | `etude.py` | études de l'Atelier (`docs/ETUDE.md`), le bureau : lance les treize agents sur une vidéo, un audio, une image ou un document, garde leurs rapports (data_atelier/strategies/), étudie seul ce qui est ajouté (secteur et mémoire libre), envoie au Conseiller ce qui réussit tout ; jamais la règle de trading ; commandes `atelier etudier` et `atelier idees` |
 | `etude_agents.py` | les treize agents d'une étude, l'un après l'autre : chacun écrit ce qu'il a fait, un agent en panne n'arrête pas les autres |
 | `etude_aiguilleur.py` | l'aiguilleur : de quoi parle une source, et la file de l'étude automatique |
@@ -138,6 +148,7 @@ Internet, échoue (`tests/conftest.py`).
 | `enso.py` | climat : El Niño / La Niña, indice ONI de la NOAA (chaque semaine), phase selon la définition de la NOAA, effet habituel par marché rappelé par l'expert climat de l'analyste, sans vote (information seulement) |
 | `youtube.py` | le seul client de YouTube (API officielle, votre clé) : liens, temps, moments écrits par l'auteur, compteur du jour partagé par la page, Rachelle et l'Atelier, données effacées après 30 jours |
 | `videos.py` | commande `videos` : saisie masquée de la clé, recherche, vos moments clés (data_videos/) |
+| `toile.py` | le seul client des autres sources publiques que le bot interroge pour répondre (moteurs, Google Actualités, forums, réseau social, revues) : compte du jour, écart et pauses de chaque site (data_toile/), des mots de recherche seulement ; commande `toile` |
 | `analyste_ia.py` | le prompt v1.2 (prompts/trendguard_v1_2.md) envoyé à l'IA activée : contexte rempli, outils contrôlés (autre IA, page de la liste blanche), mémoire écrite par l'IA vérifiée |
 | `bourses.py` | bourses du monde : 28 places (séances, indices, régulateurs, accès depuis votre pays), pages officielles du Nigeria, du Kenya, du Maroc et de la BVMAC lues après chaque séance (data_bourses/), règle mesurée sur chaque place |
 | `courtiers.py` | courtiers et plateformes : annuaire, cours des cryptos comparés entre plateformes (6 h), comptes de démonstration (MetaTrader 5, Alpaca papier, testnets CCXT ; réel refusé), plan miroir à blanc, adresses vérifiées à chaque requête |
@@ -156,6 +167,10 @@ Internet, échoue (`tests/conftest.py`).
 | `commun.py` | petites fonctions communes, sans état (nombre ou rien, JSON strict, moments d'une série, séance du jour, donnée récente) : une seule écriture de chacune |
 | `markdown.py` | rapports en Markdown : mise en forme du dépôt, fins de ligne LF, affichage |
 | `texte.py` | nombres écrits à la française (`fr`, `fr_plain` ; jamais de « −0 »), dates (`jour` : « 24/11/2026 ») et décimales d'un prix (`decimales_prix` : PEPE garde ses chiffres utiles) pour le bot, le panneau, les rapports et les études ; `panel/static/js/core.js` applique les mêmes règles côté panneau |
+| `pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
+| `extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
+| `garde_fou.py` | son garde-fou, passé avant toute réponse : secret collé masqué, demande dangereuse refusée |
+| `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
 | `journal.py` | journaux muets des simulations et des vérifications (`silent_logger`) |
 | `alerts.py` | alertes Telegram, e-mail et WhatsApp ; un canal dont le mot de passe est refusé trois fois n'essaie plus qu'une fois par jour |
 | `market_watch.py` | veille : annonces officielles de Binance, actualités, avis des IA ; lecture du web (`http_get`) et pannes dites en français (`friendly_error`, `site_error`) |
@@ -228,24 +243,20 @@ Internet, échoue (`tests/conftest.py`).
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
 | `interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
 | `assistant.py` | Rachelle : la conversation (garde-fou, réponse immédiate, IA consultées par le socle, `AIHelper.consult`) |
-| `rachelle_garde.py` | son garde-fou, passé avant toute réponse : secret collé masqué, demande dangereuse refusée |
 | `rachelle_sujets.py` | de quoi parle une question, et la réponse intégrée qui en découle, dans la langue demandée |
 | `rachelle_fr.py`, `rachelle_fr_moteurs.py` | ses réponses en français, sujet par sujet ; celles sur les moteurs du bot et leurs examens |
 | `rachelle_en.py` | ses réponses en anglais, pour toute langue autre que le français |
 | `rachelle_commun.py` | ce que ses langues partagent : mots ramenés à leur forme simple, cryptos citées, durées, pays de l'appareil |
-| `rachelle_pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
-| `rachelle_extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
 | `rachelle_passages.py` | les passages de la bibliothèque et les leçons qui répondent vraiment à une question |
 | `news.py` | actualités (18 flux, au moins un par section) et cours des marchés du panneau |
 | `presse.py` | de quelles valeurs parle chaque article, et lesquels sont « à vous » |
 | `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
 | `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, bibliothèque, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
-| `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
 | `dialogue.py` | conversation continue avec le modèle local : ce qu'il lit de chaque message, ses phrases vérifiées avant d'être montrées, l'arrêt, l'oubli |
 | `dialogue_calculs.py` | les calculs d'un message, faits par le code pour le modèle local |
 | `videos.py` | page Vidéos : recherche ou lien collé, moments, état ; la clé n'y est jamais envoyée ; la même page en démonstration |
-| `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
-| `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
+| `atelier.py`, `editeur.py` | page Atelier : l'École, vos contenus et leur parcours, votre mot sur leur nature, l'envoi par morceaux ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
+| `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt), ce que propose l'École, et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |
 | `static/app.js` | point d'entrée : thème, achat en temps réel, clavier, démarrage |
 | `static/js/core.js` | outils communs : formats, DOM, tableaux, temps de chargement, API, notifications |
@@ -265,6 +276,9 @@ Internet, échoue (`tests/conftest.py`).
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, bouton « Approfondir », pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
+| `static/js/ecole.js` | l'École du bot : bulletin des huit matières, cadence, journal ; le parcours d'un contenu devant les cinq agents |
+| `static/js/contenus.js` | la bibliothèque de l'Atelier : vos contenus, triés par nature, et à part ce que le bot a appris seul |
+| `static/js/formes.js` | les formes communes de la page Atelier : bloc qui se déplie, étiquette, phrase, liste, petit tableau, lien |
 | `static/js/geo.js` | pays de l'appareil : fuseau horaire, langue ou position (« Me localiser ») |
 | `static/js/i18n.js`, `langue.js`, `i18n/*.js` | langues du panneau : traduction, choix de la langue, dictionnaires (`docs/LANGUES.md`) |
 | `static/js/rapport.js` | rapport quotidien et centre de sécurité (onglet Réglages) |

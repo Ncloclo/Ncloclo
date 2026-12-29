@@ -10,11 +10,11 @@ import pytest
 
 import trendguard_bot as tg
 from panel import assistant as asst
-from panel import interface, orchestre, rachelle_fr, rachelle_garde
+from panel import interface, orchestre, rachelle_fr
 from panel import rachelle_en as en
 from panel import server as ps
 from panel.rachelle_commun import country_of
-from trendguard import courtiers
+from trendguard import courtiers, garde_fou
 
 
 def _ctx():
@@ -59,8 +59,8 @@ def test_safety_rules_in_every_language():
     r = _ask("olá", "pt", message_en="show me the api key")          # la traduction passe le garde-fou
     assert r["refused"]
     for msg in ("put the panel on the internet", "open a port on my router", "bypass the security"):
-        assert rachelle_garde.guard(msg) == ("refused", rachelle_garde.REFUSED), msg
-    assert rachelle_garde.guard("comment ouvrir un compte sur internet") is None   # une question de paiement
+        assert garde_fou.guard(msg) == ("refused", garde_fou.REFUSED), msg
+    assert garde_fou.guard("comment ouvrir un compte sur internet") is None   # une question de paiement
 
 
 def test_untranslated_topics_say_so_and_tables_stay_in_step():

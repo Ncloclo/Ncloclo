@@ -142,6 +142,8 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
         "TG_RACHELLE_IA_WEB": Setting(True, "Rachelle : true = Claude peut chercher sur le web pour elle"),
         "YOUTUBE_API_KEY": Setting("", "Clé YouTube Data v3 : page Vidéos, Rachelle et Atelier (commande « videos cle » ; "
                                    "aucune vidéo téléchargée)"),
+        "OLLAMA_API_KEY": Setting("", "Clé gratuite d'un compte ollama.com : recherche web du bot (commande « toile cle »)"),
+        "TG_MARGINALIA_KEY": Setting("", "Clé du moteur Marginalia ; vide = sa clé commune, souvent occupée"),
         "TG_ATELIER_ETUDE": Setting(True, "Atelier : true = un fichier ajouté qui parle de trading est étudié tout seul, "
                                     "sur secteur"),
         "TG_ATELIER_PARTAGE": Setting("sujets", "Atelier : ce qui part vers les IA en ligne, sujets (mots-clés seulement) "

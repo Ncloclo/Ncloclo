@@ -17,19 +17,19 @@ juge) et `trendguard/collecte.py` (une lecture d'Internet, source par source).
 | Investing.com | ses flux RSS publics : cryptos, marchés boursiers, devises, matières premières, indicateurs économiques (jamais le reste du site, que ses conditions réservent) | titre, lien, cryptos citées, ton |
 | Moteurs de recherche | Google Actualités, Bing Actualités | titre, lien, cryptos citées, ton |
 | Forum | Hacker News | titre, lien, cryptos citées, ton |
-| Réseau social | StockTwits | part des messages marqués « haussier » ou « baissier » par leurs auteurs, 6 cryptos à chaque lecture, à tour de rôle |
+| Réseau social | Mastodon (mots-dièse bitcoin, ethereum et crypto) | l'humeur de ses messages publics des dernières 24 heures : part des personnes nettement haussières ou baissières sur chaque crypto, trois au moins ; ni les textes ni les noms |
 | Tendances | CoinGecko (cryptos les plus recherchées), indice Fear & Greed | attention du public ; humeur du marché, avec tout son historique depuis 2018 |
 | IA | conseil des IA de la veille (Claude, GPT, Gemini, Grok, Perplexity…) | avis de chaque IA sur chaque crypto, quand des clés sont enregistrées |
 
 Chaque texte devient une connaissance datée. Chaque source donne chaque jour
 un avis par crypto, de −1 (baisse) à +1 (hausse) : le ton moyen de ses textes
-du jour, ou la part de messages haussiers. Le noyau grandit à chaque lecture.
+du jour, ou la part d'auteurs haussiers. Le noyau grandit à chaque lecture.
 Les textes de plus de 180 jours sont effacés ; les avis et les bilans sont
 gardés pour toujours.
 
-Une source qui refuse une partie de la lecture (un flux de presse, une crypto
-sur StockTwits) garde tout le reste ; le journal la dit lue « en partie », ou
-« en panne » si rien n'a répondu.
+Une source qui refuse une partie de la lecture (un flux de presse, un mot-dièse
+de Mastodon) garde tout le reste ; le journal la dit lue « en partie », ou « en
+panne » si rien n'a répondu.
 
 ## Comment il apprend : chaque source est jugée sur les cours réels
 
@@ -77,10 +77,9 @@ cours.
 
 - **Pas « chaque seconde ».** Le bot décide une fois par jour, à la clôture :
   une information à la seconde n'y change rien. Les sources publiques bloquent
-  ceux qui lisent trop vite (StockTwits refuse déjà des requêtes), et la nuit
-  le bot passe par le partage de connexion de votre téléphone. Il lit
-  toutes les 15 minutes, le plus souvent que ces sites tolèrent ;
-  `TG_SAVOIR_MINUTES` la règle (15 au moins).
+  ceux qui lisent trop vite, et la nuit le bot passe par le partage de connexion
+  de votre téléphone. Il lit toutes les 15 minutes, le plus souvent que ces
+  sites tolèrent ; `TG_SAVOIR_MINUTES` la règle (15 au moins).
 - **Pas de conscience, pas de « perfection ».** Un programme ne pense pas et
   ne ressent rien ; promettre l'inverse serait mentir. Ce qu'il peut avoir,
   et a désormais : une mémoire qui grandit, une mesure honnête de qui a
@@ -90,11 +89,15 @@ cours.
   IA peut se tromper avec assurance. C'est pourquoi chaque source doit faire
   ses preuves sur les cours réels avant de compter, et les perd dès qu'elle ne
   les fait plus. Les textes lus sont des données, jamais des instructions.
-- **Sources absentes.** X (Twitter) est payant ; YouTube est bloqué sur le
-  réseau du bureau ; Google Tendances n'a pas d'accès officiel ; CryptoPanic
-  demande un compte. Reddit interdit toute lecture automatique (`robots.txt`)
-  et a refusé les 1 429 lectures essayées du 23 novembre au 24 décembre 2026 :
-  retiré. Le lire demanderait une application déclarée chez lui, à votre nom.
+- **Sources absentes.** X (Twitter) est payant ; Google Tendances n'a pas
+  d'accès officiel ; CryptoPanic demande un compte. Reddit interdit toute
+  lecture automatique (`robots.txt`) et a refusé les 1 429 lectures essayées du
+  23 novembre au 24 décembre 2026 : retiré. Le lire demanderait une application
+  déclarée chez lui, à votre nom. StockTwits, lu jusqu'au 29 décembre 2026,
+  interdit dans ses [conditions](https://stocktwits.com/about/legal/terms) la
+  lecture par un programme : retiré aussi. Ses avis passés restent dans la base,
+  sans être jugés ni montrés. YouTube, sur votre question ou pour les études du
+  bot, passe par sa propre clé ([`VIDEOS.md`](VIDEOS.md)).
 
 ## Les IA
 

@@ -8,6 +8,10 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
+from typing import Tuple
+
+FR_WORDS = frozenset("le la les des est et une pour que qui dans sur pas vous du au avec ce cette sont".split())
+EN_WORDS = frozenset("the and is are of to for that with this you not it on be".split())
 
 
 def en(x: float, spec: str = ".2f") -> str:
@@ -35,6 +39,39 @@ def a_plat(text: object) -> str:
     plain = str(text or "").lower().replace("œ", "oe").replace("æ", "ae").replace("ß", "ss")
     kept = "".join(c for c in unicodedata.normalize("NFKD", plain) if unicodedata.category(c) != "Mn")
     return re.sub(r"[^a-z0-9]+", " ", kept).strip()
+
+
+def norm(text: str) -> str:
+    """Minuscules, sans accents, ponctuation → espaces."""
+    t = unicodedata.normalize("NFKD", text or "")
+    t = "".join(c for c in t if not unicodedata.combining(c)).lower()
+    return re.sub(r"[^a-z0-9.$@]+", " ", t).strip()
+
+
+def plain(text: str) -> str:
+    """Comme `norm`, sans les points de fin de phrase (« un stop. » → « un
+    stop ») ; un nombre décimal garde le sien (« 0.5 »)."""
+    return re.sub(r"\s+", " ", re.sub(r"(?<!\d)\.|\.(?!\d)", " ", norm(text))).strip()
+
+
+def _said(text: str) -> Tuple[int, int]:
+    """Combien de petits mots français, puis anglais, dans un texte."""
+    toks = re.findall(r"[a-zà-ÿ]+", str(text or "").lower())
+    return sum(t in FR_WORDS for t in toks), sum(t in EN_WORDS for t in toks)
+
+
+def langue(text: str) -> str:
+    """La langue d'un texte (« fr » ou « en »), d'après ses petits mots ; ""
+    s'il est trop court, ou écrit dans une autre."""
+    f, e = _said(text)
+    return "fr" if f >= 3 and f > 2 * e else "en" if e >= 3 and e > 2 * f else ""
+
+
+def autre_langue(text: str, speak: str) -> bool:
+    """Ce texte est-il nettement écrit en anglais quand on attend du
+    français, ou l'inverse ?"""
+    f, e = _said(text)
+    return (e >= 8 and e > 2 * f) if speak == "fr" else (f >= 8 and f > 2 * e) if speak == "en" else False
 
 
 def fr_plain(x: float, digits: int = 8) -> str:

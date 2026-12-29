@@ -17,12 +17,11 @@ import pytest
 
 import trendguard_bot as tg
 from panel import assistant as asst
-from panel import interface, rachelle_garde, rachelle_sujets
+from panel import interface, rachelle_sujets
 from panel import orchestre as orc
 from panel import server as ps
-from panel import verificateur as ver
-from trendguard import assimilation as asm
-from trendguard import modele_local, modeles, youtube
+from trendguard import garde_fou, modele_local, modeles, wikipedia, youtube
+from trendguard import verificateur as ver
 
 KEY = "k" * 20
 LOCAL_URL = "http://127.0.0.1:11434/v1/chat/completions"
@@ -185,7 +184,7 @@ def test_agents_consult_local_and_online_ais_verify_and_merge(tmp_path):
     ai = asst.AIHelper(ENV, post=_post(answers, seen), ledger_path=path)
     orch = orc.Orchestra(ai, env=ENV, fetch=_fetch, sync=True)
     history = [{"role": "user", "text": "mon mot de passe est Soleil2024!"},
-               {"role": "assistant", "text": rachelle_garde.MASKED},
+               {"role": "assistant", "text": garde_fou.MASKED},
                {"role": "user", "text": "Et la bourse ?"}, {"role": "assistant", "text": "Le CAC 40 recule."}]
     snap = _run(orch, "Qu'est-ce que le RSI ?", history)
     st = _steps(snap)
@@ -239,6 +238,9 @@ RESALE = [("Revente de billets", "La revente de billets (en anglais, ticket scal
                                  "vendus à un prix supérieur, sur un marché secondaire.", "Ticket resale")]
 SCALPING = [("Scalping (trading)", "Scalping, in reference to trading in securities, may refer to arbitrage of small "
                                    "price gaps, or to a form of market manipulation.", "")]
+CALL = [("Marché à terme", "Un marché à terme est un marché de bourse où se négocient des contrats.", "Futures exchange"),
+        ("Appel de marge", "L'appel de marge est la somme demandée par la chambre de compensation quand un compte "
+                           "de bourse ne couvre plus son risque.", "Margin call")]
 SESSION = [("Journal de trading", "Un journal de trading note chaque transaction d'une séance de day trading en bourse.",
             "Trading journal"),
            ("Spéculation sur séance", "La spéculation sur séance consiste à faire des achats puis des ventes durant la "
@@ -303,7 +305,9 @@ def _read_web(question, wiki, **usage):
     # Aucune page française n'est celle du sujet : l'anglaise est lue aussi.
     ("C'est quoi le scalping ?", {("fr", "scalping"): RESALE, ("en", "scalping"): SCALPING}, ["Scalping (trading)"]),
     # Le titre anglais d'une page française dit aussi son sujet.
-    ("C'est quoi le day trading ?", {("fr", "day trading"): SESSION}, ["Spéculation sur séance"]),
+    ("C'est quoi un margin call ?", {("fr", "margin call"): CALL}, ["Appel de marge"]),
+    # Une notion du programme : sa page vérifiée est cherchée sous son titre.
+    ("C'est quoi le day trading ?", {("fr", "Spéculation sur séance"): SESSION}, ["Spéculation sur séance"]),
     # Une page anglaise qui porte le nom sans parler de finance n'aide pas une question française.
     ("C'est quoi un airdrop ?", {("en", "airdrop"): [APPLE]}, []),
     ("C'est quoi un airdrop ?", {("en", "airdrop"): [APPLE, COINS]}, ["Airdrop (cryptocurrency)"]),
@@ -328,7 +332,7 @@ def test_the_web_agent_says_what_it_could_not_read(monkeypatch):
     """« Rien de pertinent » est réservé à ce qui a été lu : Wikipédia trop
     occupée, un plafond atteint ou une question sur le bot se disent
     autrement. Avant le 23/12/2026, l'étape affichait une erreur Python."""
-    monkeypatch.setattr(asm, "RETRY_PAUSE", 0)
+    monkeypatch.setattr(wikipedia, "RETRY_PAUSE", 0)
     ask, pages = "C'est quoi un ETF ?", {("fr", "ETF"): ETF}
     wiki = Wiki({})
     assert _read_web("Pourquoi le bot attend ?", wiki)[1]["detail"] == orc.L["no_terms"][0] and not wiki.reads
@@ -422,7 +426,7 @@ def test_a_news_item_keeps_its_link_and_does_not_send_online_ais_away(tmp_path):
 
 def test_a_key_is_masked_and_the_address_of_a_source_is_not():
     key = "aB3xY" * 8
-    said = rachelle_garde.redact(f"Voir {NEWS} ; clé {key} ; https://exemple.com/{key}", [NEWS, ""])
+    said = garde_fou.redact(f"Voir {NEWS} ; clé {key} ; https://exemple.com/{key}", [NEWS, ""])
     assert NEWS in said and key not in said.replace(NEWS, "") and said.count("•••") == 2
 
 
@@ -612,8 +616,11 @@ def test_the_panel_follows_a_deep_answer(demo_server):
 def test_a_video_is_cited_at_the_moment_that_answers():
     """Le lien mène au moment écrit par l'auteur ; la part du jour faite, le
     reste des recherches est gardé au propriétaire."""
+    asked = []
+
     def get(url, _timeout, _headers):
         if "/search?" in url:
+            asked.append(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))["q"])
             return json.dumps({"items": [{"id": {"videoId": "dQw4w9WgXcQ"}}]}).encode()
         return json.dumps({"items": [{"id": "dQw4w9WgXcQ", "snippet": {
             "title": "Le stop suiveur en bourse", "channelTitle": "Cours",
@@ -623,6 +630,8 @@ def test_a_video_is_cited_at_the_moment_that_answers():
     snap = _run(orch, "C'est quoi un stop suiveur ?", deep=True)
     assert _steps(snap)["videos"]["state"] == "ok" and videos.left("rachelle") == 29
     assert "watch?v=dQw4w9WgXcQ&t=130s" in json.dumps(snap)
+    _run(orch, "C'est quoi un market maker ?", deep=True)
+    assert asked[1:] == ["Teneur de marché"]                 # le nom de la notion, jamais le titre de Wikipédia
     videos._memory["quota"]["rachelle"] = youtube.SHARES["rachelle"]
     snap = _run(orch, "C'est quoi un ETF ?", deep=True)
     assert _steps(snap)["videos"]["state"] == "saute" and videos.left() == 70

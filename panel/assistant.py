@@ -38,13 +38,13 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 import v29
 from trendguard import market_watch as mw
 from trendguard import modele_local, modeles
+from trendguard.garde_fou import REFUSED, guard
 
 from . import rachelle_en as en
 from .dialogue import FACTS, answers_alone
 from .orchestre import written
 from .rachelle_commun import NAME, country_of
 from .rachelle_fr import SUGGESTIONS, WELCOME
-from .rachelle_garde import REFUSED, guard
 from .rachelle_passages import from_documents, lesson_answer
 from .rachelle_sujets import local_answer, speaks, unread_note
 

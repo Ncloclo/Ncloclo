@@ -103,6 +103,22 @@ test("zoom des cartes et période de la page, qui glisse avec le temps", async (
   expect(errors).toEqual([]);
 });
 
+test("une période changée pendant la lecture des courbes : aucune erreur, la nouvelle période s'affiche", async ({ page }) => {
+  const errors = watchErrors(page);
+  let late = 0;
+  await page.route(/\/api\/(?:candles|market)\?/, async (route) => {                 // chaque courbe arrive en retard
+    late += 1;
+    await new Promise((r) => setTimeout(r, 1200));
+    await route.continue().catch(() => { /* page déjà fermée */ });
+  });
+  await page.goto(BASE + "/#charts");
+  await expect.poll(() => late).toBeGreaterThan(0);                                  // les premières lectures sont parties
+  await page.locator('#charts-windows [data-cwin="7d"]').click();
+  await expect(chart(page, /essai du bot · /).first().locator(".zoom-range")).toContainText("→", { timeout: 15_000 });
+  await page.waitForTimeout(400);                                                    // le temps d'un dessin en retard
+  expect(errors).toEqual([]);
+});
+
 test("détail d'une crypto : la période choisit l'unité de temps, le zoom à la main se recadre", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#charts");

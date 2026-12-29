@@ -29,7 +29,7 @@ import pandas as pd
 
 import v29
 
-from . import autonomy, greffes, modeles, systeme
+from . import autonomy, greffes, identification, modeles, systeme
 from . import market_watch as mw
 from .commun import strict_json
 from .config import LIVE_UNIVERSE_DEFAULT
@@ -109,6 +109,7 @@ class Analyzer:
         self.thread: Optional[threading.Thread] = None
         self.paused = ""                               # pourquoi rien n'est étudié tout seul en ce moment
         self._market: Optional[Market] = None
+        self._briefs: Dict[str, Tuple[int, Dict[str, Any]]] = {}
 
     def env(self) -> Dict[str, str]:
         e = self._env if self._env is not None else getattr(self.lib, "env", None)
@@ -155,6 +156,23 @@ class Analyzer:
         agents en avaient lu partent avec elle, son nom aussi."""
         self._drop(eid)
         self.memory().forget(eid)
+
+    def brief(self, eid: str) -> Dict[str, Any]:
+        """L'étude d'une source en quelques mots, pour son parcours
+        (parcours.py) ; {} si elle n'en a pas. Relue si elle a changé."""
+        try:
+            at = os.stat(self._path(eid)).st_mtime_ns
+        except (OSError, ValueError):
+            return {}
+        if self._briefs.get(eid, (0, {}))[0] != at:
+            rep = self.report(eid)
+            spec, grafts = rep.get("spec") or {}, rep.get("greffes") or {}
+            self._briefs[eid] = (at, {
+                "status": rep.get("status") or "", "verdict": (rep.get("verdict") or {}).get("code") or "", "passed": passed(rep),
+                "rules": len(spec.get("entree") or []) + len(spec.get("sortie") or []), "dropped": len(rep.get("ecartees") or []),
+                "ideas": len(grafts.get("essais") or [])})
+        seen = self._briefs[eid][1]
+        return dict(seen, status="interrompue") if seen["status"] == "en cours" and self.busy != eid else seen
 
     def reports(self, n: int = SHOWN) -> List[Dict[str, Any]]:
         """Les dernières études, de la plus récente à la plus ancienne ; une
@@ -287,7 +305,9 @@ class Analyzer:
         if self.paused:
             return None
         self.follow()
-        e = self._unfinished() or Queue(self.folder()).next(self.lib, self.clock())
+        now = self.clock()
+        e = self._unfinished() or Queue(self.folder()).next(
+            self.lib, now, lambda x, text: identification.wants(x, text, now))
         if e is None:
             return None
         try:

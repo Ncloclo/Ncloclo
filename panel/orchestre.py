@@ -53,18 +53,23 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 import v29
-from trendguard import acces, cursus, documents, modeles, profil, valeurs, valeurs_noms, youtube
+from trendguard import (
+    acces,
+    bibliotheque,
+    cursus,
+    documents,
+    modeles,
+    profil,
+    valeurs,
+    valeurs_noms,
+    wikipedia,
+    youtube,
+)
 from trendguard import assimilation as asm
 from trendguard import market_watch as mw
-from trendguard.texte import fr, jour_heure
-
-from . import presse
-from .rachelle_commun import asset_label, assets_named, plain, values_named
-from .rachelle_extraits import definition, excerpt, extract, gist
-from .rachelle_fr import GLOSSARY
-from .rachelle_garde import guard, redact
-from .rachelle_passages import PUBLIC_KINDS, best_passages
-from .rachelle_pertinence import (
+from trendguard.extraits import definition, excerpt, extract, gist
+from trendguard.garde_fou import guard, redact
+from trendguard.pertinence import (
     asks_about,
     asks_what,
     closeness,
@@ -73,8 +78,14 @@ from .rachelle_pertinence import (
     subject,
     to_search,
 )
+from trendguard.texte import fr, jour_heure, plain
+from trendguard.verificateur import CONSULTED, MIN_ANSWER, SENTENCE, check, needs_btc, reproach
+
+from . import presse
+from .rachelle_commun import asset_label, assets_named, values_named
+from .rachelle_fr import GLOSSARY
+from .rachelle_passages import PUBLIC_KINDS, best_passages
 from .rachelle_sujets import SOCIAL, match, speaks, topic_text
-from .verificateur import CONSULTED, MIN_ANSWER, SENTENCE, check, needs_btc, reproach
 
 MAX_JOBS = 20                  # réponses approfondies gardées en mémoire, au plus
 JOB_TTL = 30 * 60              # une réponse approfondie est oubliée 30 minutes après la fin
@@ -918,18 +929,19 @@ class Orchestra:
                          str(i.get("summary") or i.get("title") or ""), str(i.get("url") or "")) for i in keep]
         return pieces, "ok", _l(job.speak, "news_ok", n=len(pieces))
 
-    def _queries(self, job: Job) -> List[Tuple[str, str, bool]]:
+    def _queries(self, job: Job, pages: bool = True) -> List[Tuple[str, str, bool]]:
         """Ce que cherchent les agents du web : (français, anglais, choisi
         d'avance) pour les valeurs citées et la notion nommée (programme
-        d'études) ou reconnue, sinon les mots du sujet. Le bot n'est jamais
-        cherché : ses faits répondent."""
+        d'études : sa page chez Wikipédia, ou son nom sans `pages`) ou
+        reconnue, sinon les mots du sujet. Le bot n'est jamais cherché : ses
+        faits répondent."""
         out: List[Tuple[str, str, bool]] = []
         for a in assets_named(job.question, job.ctx)[:2]:
             name = asset_label(a).split(" (")[0]
             out.append((f"{name} (cryptomonnaie)", f"{name} (cryptocurrency)", True))
         out += [(*valeurs_noms.article(r), True) for r in values_named(job.question, job.ctx)[:2]]
         words = to_search(job.question)
-        notion = cursus.named(job.question) if words else None
+        notion = cursus.named(job.question, pages) if words else None
         topics = [t for t in list(job.local.get("topics") or [])[:2] if t in WEB_TOPICS]
         precise = [notion] if notion else [WEB_TOPICS[t] for t in topics if t not in BROAD]
         out += [(q_fr, q_en, True) for q_fr, q_en in precise if not (out and assets_named(q_fr))]
@@ -996,7 +1008,7 @@ class Orchestra:
             several = not curated and best < 3 and len(subject(job.question)) > 1
             pieces += [p for lang, p in kept if several or p is first[lang]][:2]
         if set(job.local.get("topics") or []) & QUANT:
-            papers = self._arxiv(queries[0][1], calls)
+            papers = self._arxiv(self._queries(job, pages=False)[0][1], calls)
             silent |= papers is None
             pieces += papers or []
         if not pieces and silent:
@@ -1021,25 +1033,24 @@ class Orchestra:
                 raise RuntimeError("plafond de lectures du web atteint")
             return self.fetch(url, WEB_TIMEOUT)
         try:
-            pages = asm.wiki_pages(read, asm.WIKI_FR if lang == "fr" else asm.WIKI_EN, query, WIKI_READ, 2500)
+            pages = wikipedia.pages(read, lang, query, WIKI_READ, wikipedia.INTRO)
         except Exception:                             # injoignable, trop occupée ou illisible : l'agent le dit
             return None
         # L'introduction d'un article est déjà son résumé : gardée entière (coupée entre deux mots).
         found = [(max(judge(title, p["extract"]) for title in (p["title"], *p["english"])),
                   _piece("wikipedia", "web", f"Wikipédia ({lang}) : {p['title']}", excerpt(p["extract"], 1500),
-                         asm.wiki_url(lang, p["title"]))) for p in pages]
+                         wikipedia.url(lang, p["title"]))) for p in pages]
         return [(close, p) for close, p in found if close]
 
     def _arxiv(self, query: str, calls: List[int]) -> Optional[List[Dict[str, Any]]]:
         """Un résumé d'arXiv en finance quantitative (q-fin), s'il parle du
         sujet ; None si arXiv n'a pas répondu."""
-        from trendguard.bibliotheque import parse
         words = re.findall(r"[A-Za-z]{3,}", query)[:3]
         if not words or not self._take(1, calls):
             return []
         try:
-            papers = parse(self.fetch(asm.ARXIV + urllib.parse.urlencode(
-                {"search_query": asm.QFIN + " AND " + " AND ".join(f"all:{w}" for w in words), "max_results": 2}),
+            papers = bibliotheque.parse(self.fetch(bibliotheque.API + urllib.parse.urlencode(
+                {"search_query": bibliotheque.QFIN + " AND " + " AND ".join(f"all:{w}" for w in words), "max_results": 2}),
                 WEB_TIMEOUT))
         except Exception:                             # arXiv injoignable : l'agent garde Wikipédia
             return None
@@ -1058,7 +1069,7 @@ class Orchestra:
             return [], "saute", _l(sp, "yt_nokey")
         if not self._web_on():
             return [], "saute", _l(sp, "web_off")
-        queries = self._queries(job)
+        queries = self._queries(job, pages=False)
         if not queries:
             return [], "vide", _l(sp, "no_terms")
         query, judge = queries[0][1 if sp == "en" else 0], self._judge(job, *queries[0])

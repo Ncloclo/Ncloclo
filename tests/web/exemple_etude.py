@@ -169,8 +169,9 @@ def texts(desk, market, told):
 
 
 def build(folder):
-    """L'exemple entier, dans un dossier vide."""
+    """L'exemple entier, dans un dossier vide, et le bureau des études (l'École
+    d'exemple s'en sert : exemple_ecole.py)."""
     _simulate()
     market, told = rejeu.prepare(*synthetic()), set()
     desk = _studies(folder, market, told)
-    return {"vue": _view(desk), "textes": texts(desk, market, told)}
+    return {"vue": _view(desk), "textes": texts(desk, market, told)}, desk

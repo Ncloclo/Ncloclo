@@ -21,8 +21,6 @@ import time
 import uuid
 from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence
 
-import v29
-
 from . import autonomy, config, youtube
 from .texte import jour, jour_heure
 
@@ -89,22 +87,9 @@ def set_key(ask: Optional[Callable[[str], str]] = None, env_path: str = "", chec
             say: Callable[[str], None] = print) -> int:
     """Saisie masquée de votre clé YouTube : vérifiée auprès de YouTube, puis
     rangée dans .env. Refusée, rien n'est écrit."""
-    import getpass
     say("Votre clé YouTube (YouTube Data API v3). Rien ne s'affiche pendant la saisie : collez-la, puis Entrée.")
-    key = (ask or getpass.getpass)("Clé YouTube : ").strip()
-    if not key:
-        say("Aucune clé saisie : rien n'a changé.")
+    if not config.enter_key(youtube.KEY, "Clé YouTube : ", "YouTube", check, ask, env_path, say):
         return 1
-    why = config.why_unsafe(key)
-    if why:
-        say(f"Clé refusée : {why}. Rien n'a été écrit.")
-        return 1
-    say("Vérification auprès de YouTube…")
-    why = check(key)
-    if why:
-        say(f"Clé non gardée : {why}")
-        return 1
-    config.set_env_vars(env_path or os.path.join(v29.FILES_DIR, ".env"), {youtube.KEY: key})
     say("Clé vérifiée et rangée sur ce PC (.env). La recherche marche tout de suite dans la page « Vidéos ».")
     return 0
 

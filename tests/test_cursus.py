@@ -1,184 +1,153 @@
-"""Programme d'études du bot (trendguard/cursus.py) : sans aucun document,
-l'apprentissage continu étudie la finance et le trading sur le web public
-(Wikipédia, arXiv q-fin), range chaque sujet en cours « à vérifier », le
-comprend, et élargit son programme aux notions découvertes ; il relit un
-cours après 90 jours. Aucun accès au réseau : les pages sont simulées."""
+"""L'ordre des études du bot (trendguard/cursus.py) : huit matières au même
+titre, de la licence au doctorat, puis chaque valeur suivie et les notions
+découvertes ; un sujet sans source revient vite, un cours est relu après
+quatre-vingt-dix jours."""
 
-import json
-import urllib.parse
+from collections import Counter
 
-from panel import rachelle_passages
-from trendguard import assimilation as asm
-from trendguard import cursus
-from trendguard import documents as doc
+from trendguard import cursus, valeurs
+from trendguard.programme import LEVELS, MATTERS, NONE, SUBJECTS, WIDER
 
 NOW = 1_800_000_000.0
-ATOM = ('<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom"><entry>'
-        "<id>http://arxiv.org/abs/2612.04321v1</id><title>Pricing efficiency in crypto markets</title>"
-        "<summary>Prices follow a random walk at daily horizons.</summary><published>2026-12-02</published>"
-        "</entry></feed>").encode()
+DAY = 86400
+GOLD = {"code": "GC=F", "key": "GC=F", "section": "commodities", "name": "Or", "symbol": "GC=F", "full": "Or"}
+ALGO = {"code": "ALGO", "key": "ALGO/USDT", "section": "crypto", "name": "ALGO", "symbol": "ALGO", "full": "Algorand"}
 
 
-class Web:
-    """Le web simulé : un article par langue, un résumé d'arXiv."""
-
-    def __init__(self, empty=False):
-        self.urls, self.empty = [], empty
-
-    def __call__(self, url):
-        self.urls.append(url)
-        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
-        if "wikipedia.org" in url and q.get("list") == "search":
-            hits = [] if self.empty else [{"pageid": 11, "title": "Marché financier"}]
-            return json.dumps({"query": {"search": hits}}).encode()
-        if "wikipedia.org" in url:
-            lang = "fr" if "fr.wikipedia" in url else "en"
-            return json.dumps({"query": {"pages": {"11": {
-                "title": "Marché financier" if lang == "fr" else "Financial market",
-                "extract": "Un marché financier réunit acheteurs et vendeurs d'actifs. " * 3,
-                "langlinks": [{"lang": "en", "*": "Financial market"}]}}}}).encode()
-        if "arxiv.org" in url:
-            assert "cat:q-fin" in q["search_query"]                # la recherche reste en finance
-            return b'<feed xmlns="http://www.w3.org/2005/Atom"></feed>' if self.empty else ATOM
-        raise AssertionError(url)
+def study(state, n, now=NOW, values=(), found=3):
+    """Les `n` sujets suivants, étudiés l'un après l'autre."""
+    out = []
+    for _ in range(n):
+        t = cursus.next_topic(state, now, values)
+        cursus.note(state, t.key, now, found)
+        out.append(t)
+    return out
 
 
-def _learner(tmp_path, web=None):
-    lib = doc.Library(str(tmp_path / "lib"))
-    clock = [NOW]
-    lr = asm.Learner(lib, {"TG_LLM_DB": str(tmp_path / "llm.db")}, fetch=web or Web(),
-                     clock=lambda: clock[0], pause=0)
-    return lr, clock
+def test_the_programme_puts_the_eight_matters_on_the_same_footing():
+    assert MATTERS == ("Trading", "Finance", "Cryptos", "Devises", "Matières premières", "Indices", "Actions", "Obligations")
+    assert set(cursus.SECTIONS.values()) < set(MATTERS)
+    count = Counter((s.matter, s.level) for s in SUBJECTS)
+    assert all(count[(m, lv)] >= 8 for m in MATTERS for lv in LEVELS)            # chaque matière a ses trois niveaux
+    keys = [cursus.key(s.fr) for s in SUBJECTS]
+    assert len(keys) == len(set(keys)) >= 285 and all(s.fr and s.en for s in SUBJECTS)
+    for s in SUBJECTS:
+        assert all(p == NONE or p.lstrip(WIDER) for p in s.pages), s
 
 
-def test_the_programme_covers_finance_and_trading_without_duplicates():
-    keys = [cursus.key(fr) for _th, fr, _en in cursus.PROGRAMME]
-    assert len(keys) == len(set(keys)) and len(keys) >= 60
-    themes = {th for th, _fr, _en in cursus.PROGRAMME}
-    assert {"Marchés", "Stratégies", "Risque", "Cryptoactifs", "Macroéconomie"} <= themes
-    assert all(fr and en for _th, fr, en in cursus.PROGRAMME)
+def test_no_matter_waits_for_another():
+    """Au 28/12/2026, 44 des 100 cours portaient sur le risque, 5 sur les cryptos."""
+    state = {}
+    first = study(state, 16)
+    assert [t.matter for t in first[:8]] == list(MATTERS) == [t.matter for t in first[8:]]
+    assert {t.level for t in first} == {"Licence"}                               # le niveau le plus bas d'abord
+    seen = Counter(t.matter for t in study(state, 200))
+    assert max(seen.values()) - min(seen.values()) <= 1 or min(seen.values()) >= 20
+    levels = [t.level for t in first + study(state, 69) if t.matter == "Trading"]
+    assert levels == sorted(levels, key=cursus.LEVELS.index)
 
 
-def test_with_no_document_the_bot_studies_its_programme(tmp_path):
-    web = Web()
-    lr, _ = _learner(tmp_path, web)
-    out = lr.cycle()
-    first = cursus.PROGRAMME[0][1]
-    assert any(f"étudié « {first} »" in m for m in out["done"])
-    course = [e for e in lr.lib.entries() if e["kind"] == "cours"]
-    assert len(course) == 1 and course[0]["name"] == f"Cours : {first}" and course[0]["status"] == "lu"
-    text = lr.lib.text_of(course[0]["id"])
-    assert "Wikipédia (français)" in text and "Wikipédia (anglais)" in text and "arXiv" in text
-    assert "ne change jamais la règle de trading" in text
-    # Le nouveau cours est compris dans le même cycle et donne des exercices.
-    st = lr.state()
-    assert (st["docs"].get(course[0]["id"]) or {}).get("understood_at")
-    assert st["quiz"]
-    s = lr.status()
-    assert s["cursus"]["studied"] == 1 and s["cursus"]["next"] == cursus.PROGRAMME[1][1]
-    assert all(("wikipedia.org" in u or "arxiv.org" in u) for u in web.urls)
+def test_every_followed_value_is_a_subject_once():
+    more = cursus.specialities([GOLD, ALGO, ALGO])
+    assert [(t.fr, t.matter, t.level, t.nature) for t in more] == [
+        ("Algorand (cryptomonnaie)", "Cryptos", "Spécialités", "valeur")]                # l'or : au programme
+    every = cursus.specialities(valeurs.unread())
+    keys = [t.key for t in every]
+    assert len(keys) == len(set(keys)) > 300 and not set(keys) & {cursus.key(s.fr) for s in SUBJECTS}
+    assert {t.matter for t in every} >= {"Cryptos", "Devises", "Matières premières", "Indices", "Actions"}
+    assert more[0].theme().field == "crypto" and more[0].theme().nature == "valeur"
 
 
-def test_the_bot_moves_on_and_rereads_a_course_after_ninety_days(tmp_path):
-    lr, clock = _learner(tmp_path)
-    st = lr.state()
-    for _ in cursus.PROGRAMME:
-        st["days"] = {}                                            # nouveau jour : quota remis à zéro
-        lr.study(st)
-    assert len(st["cursus"]["done"]) == len(cursus.PROGRAMME)
-    assert cursus.next_topic(st["cursus"], clock[0]) is None       # tout est étudié et récent
-    clock[0] += (cursus.REFRESH_DAYS + 1) * 86400
-    st["days"] = {}
-    assert "étudié" in lr.study(st)
-    # Relire un cours le remplace, sans le doubler.
-    names = [e["name"] for e in lr.lib.entries() if e["kind"] == "cours"]
-    assert len(names) == len(set(names))
-
-
-def test_the_daily_quota_and_web_budget_are_kept(tmp_path):
-    lr, _ = _learner(tmp_path)
-    st = lr.state()
-    lr.day(st)["studied"] = cursus.STUDY_DAY
-    assert lr.study(st) == ""
-    lr.day(st).update(studied=0, web=asm.WEB_CALLS_DAY - 1)
-    assert lr.study(st) == ""
-
-
-def test_a_topic_with_nothing_found_is_noted_and_skipped(tmp_path):
-    lr, _ = _learner(tmp_path, Web(empty=True))
-    st = lr.state()
-    assert "rien trouvé" in lr.study(st)
-    assert not [e for e in lr.lib.entries() if e["kind"] == "cours"]
-    assert cursus.next_topic(st["cursus"], NOW)["fr"] == cursus.PROGRAMME[1][1]
-
-
-def test_a_topic_left_without_source_comes_back_first_and_soon(tmp_path):
-    """Internet coupé : le sujet n'est ni étudié ni compté, et revient dès le
-    lendemain, avant les nouveaux. Il attendait 90 jours (cinq sujets perdus
-    dans la nuit du 22/12/2026)."""
-    lr, clock = _learner(tmp_path)
-    web = lr.fetch
-
-    def cut(url):
-        raise OSError("réseau coupé")
-    first, second = (cursus.PROGRAMME[k][1] for k in (0, 1))
-    lr.fetch, st = cut, lr.state()
-    said = lr.study(st)
-    assert f"« {first} » sera repris" in said and "Wikipédia (fr) sans réponse" in said
-    assert lr.day(st)["studied"] == 0 and lr.status()["cursus"]["studied"] == 0
-    assert cursus.next_topic(st["cursus"], clock[0])["fr"] == second             # aujourd'hui : le suivant
-    clock[0] += 86400
-    lr.fetch = web
-    assert f"étudié « {first} »" in lr.study(st)                                 # le lendemain : lui d'abord
-    assert cursus.progress(st["cursus"], clock[0])["studied"] == 1
-    # Jamais trouvé : deux fois plus tard à chaque essai, 90 jours au plus ; un cours déjà fait est gardé.
-    state = {"done": {"x": {"at": 0.0, "found": 0}}}                             # noté ainsi avant le 23/12/2026
-    waits = [cursus._back(state["done"]["x"]) / 86400]
+def test_a_topic_left_without_source_comes_back_first_and_soon():
+    """Internet coupé : le sujet attendait 90 jours (cinq sujets perdus dans la
+    nuit du 22/12/2026)."""
+    state = {}
+    lost = study(state, 1, found=0)[0]
+    after = cursus.next_topic(state, NOW)
+    assert after.key != lost.key and cursus.progress(state, NOW)["studied"] == 0
+    assert cursus.next_topic(state, NOW + DAY).key == lost.key                   # le lendemain : lui d'abord
+    old = {"done": {"x": {"at": 0.0, "found": 0}}}                               # noté ainsi avant le 23/12/2026
+    waits = [cursus._back(old["done"]["x"]) / DAY]
     for _ in range(8):
-        cursus.note(state, "x", 0.0, 0)
-        waits.append(cursus._back(state["done"]["x"]) / 86400)
+        cursus.note(old, "x", 0.0, 0)
+        waits.append(cursus._back(old["done"]["x"]) / DAY)
     assert waits == [1, 2, 4, 8, 16, 32, 64, 90, 90]
-    cursus.note(state, "x", 0.0, 2)
-    cursus.note(state, "x", 0.0, 0)
-    assert state["done"]["x"] == {"at": 0.0, "found": 2, "tries": 1}
+    cursus.note(old, "x", 0.0, 2)
+    cursus.note(old, "x", 0.0, 0)
+    assert old["done"]["x"] == {"v": 2, "at": 0.0, "found": 2, "tries": 1}        # un cours déjà fait est gardé
 
 
-def test_a_question_names_a_notion_of_the_programme():
-    assert cursus.named("C'est quoi l'arbitrage statistique ?") == ("Arbitrage statistique", "Statistical arbitrage")
-    assert cursus.named("Comment marchent les contrats à terme ?") == ("Contrat à terme", "Futures contract")
-    assert cursus.named("What is mean reversion?")[1] == "Mean reversion (finance)"
-    assert cursus.named("Comment fonctionne un market maker ?")[0] == "Teneur de marché"
-    assert cursus.named("Qu'est-ce que le staking ?")[0] == "Preuve d'enjeu"        # rangé sous un autre nom
-    assert cursus.named("Comment investir à la BRVM ?")[0] == "Bourse régionale des valeurs mobilières"
-    assert set(cursus.USUAL) == {cursus._bare(name) for name in cursus.USUAL}       # écrits comme on les cherche
-    assert cursus.named("Pourquoi le bot attend ?") is None and cursus.named("") is None
+def test_a_course_written_the_old_way_is_done_again_and_a_recent_one_is_not():
+    every = [t.key for t in cursus.topics({})]
+    state = {"done": {k: {"at": NOW - DAY, "found": 3, "v": 2} for k in every}}
+    assert cursus.next_topic(state, NOW) is None                                 # tout est étudié et récent
+    del state["done"][every[40]]["v"]                                            # d'avant l'enquête
+    assert cursus.next_topic(state, NOW).key == every[40]
+    state["done"][every[40]] = {"at": NOW - 30 * DAY, "found": 3, "v": 2}
+    assert cursus.next_topic(state, NOW) is None
+    assert cursus.next_topic(state, NOW + 61 * DAY).key == every[40]             # quatre-vingt-dix jours : relu
 
 
 def test_the_programme_grows_with_the_notions_it_discovers():
     state = {}
-    added = cursus.extend(state, ["Prime de risque", "prime de risque", "Momentum (finance)", "x",
-                                  "une notion beaucoup trop longue pour être un sujet de cours raisonnable ici"],
-                          "Théorie")
-    assert added == 1                                              # doublon, sujet du programme, trop court/long
-    assert cursus.topics(state)[-1] == {"key": "prime de risque", "theme": "Théorie", "fr": "Prime de risque",
-                                        "en": ""}
+    added = cursus.extend(state, ["Prime de risque obligataire", "prime de risque obligataire", "Momentum (finance)", "x",
+                                  "une notion beaucoup trop longue pour être un sujet de cours raisonnable ici"], "Obligations")
+    assert added == 1                                              # doublon, sujet du programme, trop court ou trop long
+    new = cursus.topics(state)[-1]
+    assert (new.fr, new.matter, new.level) == ("Prime de risque obligataire", "Obligations", "Approfondissements")
+    assert cursus.extend(state, ["Algorand"], "Cryptos", [ALGO]) == 0               # une valeur suivie est déjà au programme
+    assert [cursus.matter_of(x) for x in ("Marchés", "Cryptoactifs", "Risque", "Indices", "")] == [
+        "Trading", "Cryptos", "Finance", "Indices", "Finance"]                    # les thèmes d'avant ont leur matière
     state["extra"] = [{"key": f"n{i}", "theme": "", "fr": f"n{i}", "en": ""} for i in range(cursus.EXTRA_MAX)]
-    assert cursus.extend(state, ["Nouvelle notion"], "Théorie") == 0  # plafond atteint
+    assert cursus.extend(state, ["Nouvelle notion"], "Finance") == 0             # plafond atteint
 
 
-def test_courses_are_public_passages_to_check():
-    assert "cours" in rachelle_passages.PUBLIC_KINDS and "cours" in doc.KIND_FR and "cours" not in doc.DERIVED
+def test_every_other_turn_goes_to_what_your_contents_name():
+    """Vos vidéos parlent de stop suiveur : le bot l'étudie avant de finir la
+    licence des huit matières, sans les laisser attendre."""
+    state = {}
+    cursus.want(state, ["Stop suiveur", "Surapprentissage", "Stop suiveur"])
+    assert state["wanted"] == ["stop suiveur", "surapprentissage"]
+    first = study(state, 24)
+    assert [t.fr for t in first[:4:2]] == ["Stop suiveur", "Surapprentissage"]               # Master, Doctorat : sans attendre
+    assert {t.level for t in first[1:2] + first[3:]} == {"Licence"}
+    seen = Counter(t.matter for t in first)
+    assert max(seen.values()) - min(seen.values()) <= 1                      # les huit matières avancent toujours ensemble
+    cursus.want(state, [])
+    assert state["wanted"] == []
 
 
-def test_your_documents_come_before_the_programme(tmp_path):
-    web = Web()
-    lr, _ = _learner(tmp_path, web)
-    mine = lr.lib.add_text("Mes notes", "Le stop suit la volatilité. La volatilité mesure les écarts du marché. " * 2)
-    done = lr.cycle()["done"]
-    st = lr.state()
-    assert any(d.startswith("étudié") for d in done)
-    assert (st["docs"].get(mine["id"]) or {}).get("understood_at")     # vos documents d'abord
-    course = next(e for e in lr.lib.entries() if e["kind"] == "cours")
-    assert not (st["docs"].get(course["id"]) or {}).get("understood_at")
-    assert not (st["docs"].get(course["id"]) or {}).get("researched_at")   # un cours n'est pas recherché
-    assert lr.status()["documents"] == 1                                   # les cours sont comptés à part
+def test_a_subject_it_discovered_can_enter_the_programme():
+    state = {}
+    cursus.extend(state, ["Prime de risque obligataire"], "Obligations", level="Doctorat")
+    cursus.extend(state, ["Coin toss effect"], "Trading", level="Spécialités")                # pas un niveau du programme
+    first, second = state["extra"]
+    assert (first["level"], second["level"]) == ("Doctorat", "")
+    courses = [{"key": first["key"]}, {"key": second["key"]}, {"key": cursus.key("Moyenne mobile")}, {"key": "inconnu"}]
+    assert [(c["key"], level) for c, level in cursus.candidates(state, courses)] == [
+        (first["key"], "Doctorat"), (second["key"], cursus.DEFAULT_LEVEL)]
+
+
+def test_the_progress_is_counted_by_matter_and_level():
+    state = {}
+    study(state, 9, values=[ALGO])
+    p = cursus.progress(state, NOW, [ALGO])
+    assert p["total"] == len(SUBJECTS) + 1 and p["studied"] == 9 and p["added"] == 0 and p["next"]
+    trading, finance = p["matters"][:2]
+    assert trading["matter"] == "Trading" and trading["studied"] == 2 and finance["studied"] == 1
+    assert trading["levels"][0] == {"level": "Licence", "studied": 2, "total": trading["levels"][0]["total"]}
+    cryptos = next(m for m in p["matters"] if m["matter"] == "Cryptos")
+    assert cryptos["levels"][-1] == {"level": "Spécialités", "studied": 0, "total": 1}
+
+
+def test_a_question_names_a_notion_of_the_programme():
+    assert cursus.named("C'est quoi l'arbitrage statistique ?") == ("Arbitrage statistique", "Statistical arbitrage")
+    assert cursus.named("Comment marchent les contrats à terme ?")[1] == "Futures contract"
+    assert cursus.named("What is mean reversion?")[1] == "Mean reversion (finance)"
+    assert cursus.named("Comment fonctionne un market maker ?")[0] == "Animateur de marché"      # la page vérifiée
+    assert cursus.named("Comment fonctionne un market maker ?", pages=False) == ("Teneur de marché", "Market maker")
+    assert cursus.named("C'est quoi un stop suiveur ?") is None                     # aucune page à lui : les mots suffisent
+    assert cursus.named("Qu'est-ce que le staking ?")[0] == "Preuve d'enjeu"        # rangé sous un autre nom
+    assert cursus.named("Comment investir à la BRVM ?")[0] == "Bourse régionale des valeurs mobilières"
+    assert set(cursus.USUAL) == {cursus._bare(name) for name in cursus.USUAL}       # écrits comme on les cherche
+    assert cursus.named("Pourquoi le bot attend ?") is None and cursus.named("") is None

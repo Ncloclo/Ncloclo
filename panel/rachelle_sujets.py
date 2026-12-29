@@ -9,9 +9,10 @@ import unicodedata
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from trendguard import analyste, sections_texte
+from trendguard.texte import norm, plain
 
 from . import rachelle_en as en
-from .rachelle_commun import AMOUNT_ASKED, assets_named, norm, plain, values_named
+from .rachelle_commun import AMOUNT_ASKED, assets_named, values_named
 from .rachelle_fr import (
     CLOSERS,
     DATA_NAMES,

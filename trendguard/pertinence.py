@@ -1,6 +1,6 @@
 """Le sujet d'une question, et ce qui en parle vraiment : une seule règle pour
-tout ce que Rachelle cite (passages de la bibliothèque, pages du web, vidéos,
-actualités). Sans elle, « Pourquoi le bot attend ? » citait l'album « Satan
+tout ce que Rachelle cite et tout ce que le bot étudie (passages de la
+bibliothèque, pages du web, vidéos, actualités). Sans elle, « Pourquoi le bot attend ? » citait l'album « Satan
 attend », et « C'est quoi un ETF ? » la compagnie aérienne ETF Airways.
 """
 
@@ -8,11 +8,10 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import List, Optional, Set, Tuple
+from typing import Iterable, List, Optional, Set, Tuple
 
-from trendguard import documents
-
-from .rachelle_commun import plain
+from . import documents
+from .texte import a_plat, plain
 
 # Mots trop généraux pour qu'une question dise quelque chose (« bot », « faire »…).
 GENERIC = frozenset(documents.words(
@@ -110,6 +109,13 @@ ASKED = re.compile(
 SAME = dict.fromkeys(("cryptomonnaie", "cryptoactif", "cryptodevise", "cryptocurrency", "cryptocurrencie"), "crypto")
 LISTS = re.compile(r"(?:listes?|lists?)\b")     # « Liste des pays par PIB » ne dit pas ce qu'est le PIB
 ARTICLES = frozenset("le la les l un une des du de d au aux the a an of".split())
+LINKS = ARTICLES | frozenset("et and en in".split())                          # les petits mots, absents d'un sigle
+# Un mot des marchés : sans aucun, un sigle peut en cacher un autre (« RSI » est aussi un trouble musculaire).
+MARKETS = frozenset(documents.words(
+    "trading trader traders trade trades bourse bourses boursier boursiere crypto cryptomonnaie bitcoin forex devise devises marche "
+    "marches prix obligation obligations actionnaire investisseur investisseurs investissement portefeuille financier financiers "
+    "finance financial market markets stock stocks price prices investor investors investment portfolio currency currencies bond bonds "
+    "broker hedge"))
 SEARCH_WORDS = 5               # mots cherchés sur le web pour une question, au plus
 # Ce que dit une phrase qui définit : « est un… », « désigne », « is, in finance, a… » ; et ce qui peut précéder la chose
 # définie : ses autres noms entre parenthèses, « En bourse, … », « Le terme… » ; pas une date (« En 2016, les ETF
@@ -182,11 +188,13 @@ def _roots(text: str) -> Set[str]:
     return {SAME.get(r, r) for r in (w.rstrip("s") or w for w in documents.words(text))}
 
 
-def _spells(title: str, word: str) -> bool:
-    """Les initiales d'un titre épellent-elles ce sigle ? « Fear of missing
-    out » : FOMO ; « Offre publique d'achat » : OPA (articles retirés)."""
-    said = plain(title).split()
-    return len(word) > 2 and word in ("".join(w[0] for w in said), "".join(w[0] for w in said if w not in ARTICLES))
+def initials(name: str) -> Set[str]:
+    """Les sigles possibles d'un nom, de trois lettres au moins, avec et sans
+    ses petits mots : « Fear of missing out » : FOMO ; « Offre publique
+    d'achat » : OPA."""
+    said = re.findall(r"[a-z0-9]+", a_plat(name))
+    both = ("".join(w[0] for w in said), "".join(w[0] for w in said if w not in LINKS))
+    return {s.upper() for s in both if len(s) > 2}
 
 
 def to_search(question: str) -> str:
@@ -225,6 +233,59 @@ def shared(question: str, text: str) -> int:
 def speaks_of(question: str, text: str) -> bool:
     """Ce texte nomme-t-il le sujet de la question ?"""
     return _enough(_roots(" ".join(_full_name(question))), _roots(text))
+
+
+def _says(name: str, text: str) -> bool:
+    """`speaks_of`, et un nom de deux mots s'y lit d'un seul tenant : « carry
+    trade », jamais « carry-along trade »."""
+    names = _roots(name)
+    if len(names) != 2:
+        return speaks_of(name, text)
+    said = [SAME.get(r, r) for r in (w.rstrip("s") or w for w in documents.words(text))]
+    return any({a, b} == names for a, b in zip(said, said[1:]))
+
+
+def _spelt(short: str, text: str) -> List[str]:
+    """Ce qu'un sigle veut dire dans un texte, là où il l'épelle :
+    « repetitive strain injury (RSI) », « RSI (relative strength index) »."""
+    out = [said for said in re.findall(rf"\b{short}s?\s*\(([^()]{{5,80}})\)", text) if short in initials(said)]
+    for m in re.finditer(rf"\(\s*{short}s?\s*\)", text):
+        said = text[max(0, m.start() - 120):m.start()].split()
+        out += next(([" ".join(said[-k:])] for k in range(2, min(len(said), 8) + 1) if short in initials(" ".join(said[-k:]))), [])
+    return out
+
+
+class Named:
+    """Ce qui nomme un sujet dans une source : son nom, dans chacune de ses
+    langues, et son sigle (« RSI »), quand la source parle des marchés et ne
+    l'épelle pas autrement (« repetitive strain injury (RSI) »)."""
+
+    def __init__(self, names: Iterable[str], source: str):
+        self.names = tuple(n for n in dict.fromkeys(names) if n)
+        self.short: List[str] = []
+        for s in sorted({s for n in self.names for s in initials(n)}) if MARKETS & set(documents.words(source)) else ():
+            spelt = _spelt(s, source)
+            if not spelt or any(_roots(n) <= _roots(x) for x in spelt for n in self.names):
+                self.short.append(s)
+        inner = ("".join(c if k in (0, len(s) - 1) else f"[{c}{c.lower()}]" for k, c in enumerate(s)) for s in self.short)
+        self._short = re.compile(rf"\b(?:{'|'.join(inner)})s?\b") if self.short else None                          # « VaR », « PoW »
+
+    def by_initials(self, text: str) -> bool:
+        """Ce texte de la source dit-il le sigle du sujet ?"""
+        return self._short is not None and bool(self._short.search(text))
+
+    def within(self, text: str) -> bool:
+        """Ce texte de la source nomme-t-il le sujet ?"""
+        return self.by_initials(text) or any(_says(n, text) for n in self.names)
+
+    def defined_by(self, sentence: str) -> bool:
+        """Cette phrase de la source dit-elle ce qu'il est (`defines`) ?"""
+        return any(defines(n, sentence) for n in (*self.names, *self.short))
+
+
+def tells_of(name: str, text: str) -> bool:
+    """Ce texte nomme-t-il ce sujet, par son nom ou par son sigle ?"""
+    return Named((name,), text).within(text)
 
 
 def defines(question: str, sentence: str) -> bool:
@@ -268,7 +329,7 @@ def closeness(question: str, text: str, title: str = "") -> int:
     named = _roots(re.sub(r"\(.*?\)", " ", title))
     field = set(documents.words(" ".join(re.findall(r"\((.*?)\)", title))))       # « Action (finance) »
     exact = named == full and (not field or bool(field & FINANCE))               # jamais « Action (enseigne) »
-    exact |= alone and any(_spells(title, name) for name in names)
+    exact |= alone and any(name.upper() in initials(title) for name in names)
     if alone:
         both = _names(question)
         enough = full <= said and (not both or bool(both & _side_by_side(f"{title} {text}")))

@@ -12,9 +12,10 @@ from __future__ import annotations
 import os
 from typing import Any, Dict, Optional, Tuple
 
-from trendguard import documents
+from trendguard import documents, identification, parcours
 
 DEMO = "Atelier indisponible en démonstration"
+SHOWN, LEARNT = 300, 40            # de vos contenus, et de ce que le bot a appris seul, montrés au plus
 NOTES = [
     "Les fichiers, textes et leçons restent sur ce PC (dossier data_atelier) : aucun n'est envoyé à un "
     "service extérieur, aucune IA en ligne ne les lit.",
@@ -22,9 +23,13 @@ NOTES = [
     "réponse intégrée.",
     "La règle de trading ne change jamais à cause d'un document : une idée passe d'abord par une étude "
     "reproductible, jugée hors échantillon (paramètres gelés).",
-    "Apprentissage continu : toutes les 20 minutes, le bot résume vos documents, cherche des cas semblables "
-    "(Wikipédia, arXiv, YouTube avec une clé) et s'exerce. Seuls les mots du sujet partent vers le web et les "
-    "IA en ligne (1 $ par jour au plus) ; ce qu'il en rapporte est marqué « à vérifier ».",
+    "Apprentissage continu : sans arrêt quand personne ne se sert du PC, plus doucement sinon, le bot résume vos "
+    "documents, cherche des cas semblables (Wikipédia, arXiv, YouTube avec une clé) et s'exerce. Seuls les mots du "
+    "sujet partent vers le web et les IA en ligne (1 $ par jour au plus) ; ce qu'il en rapporte est marqué « à "
+    "vérifier ».",
+    "École : huit matières au même titre, de la licence au doctorat, puis chaque valeur suivie. Un cours naît d'une "
+    "enquête : le bot se pose ses questions et cite la phrase qui répond à chacune. Chaque semaine, un examen fait de "
+    "phrases qu'il n'a jamais lues mesure ce que le bot et le modèle local savent.",
     "Code : les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est "
     "contrôlée, gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage.",
     "Études : treize agents lisent, écoutent et regardent sur ce PC les vidéos, audios, images et documents que vous "
@@ -41,7 +46,7 @@ class AtelierRoutes:
 
     library: Any
     editor: Any
-    runner: Any                                     # apprentissage continu (trendguard/assimilation.py)
+    runner: Any                                     # apprentissage continu (trendguard/cadence.py)
     advisor: Any                                    # conseiller (panel/conseiller.py)
     studies: Any                                    # agents d'étude (trendguard/etude.py)
     loopback: bool
@@ -78,14 +83,19 @@ class AtelierRoutes:
             out["editor"]["history"] = self.editor.history(20)
         if self.library is not None:
             self.library.start()                       # fichiers restés en attente
-            items = self.library.entries()
-            out["library"] = {"summary": self.library.summary(), "items": items[:300],
-                              "tools": documents.tools(getattr(self.library, "env", None)),
-                              "kinds": documents.KIND_FR}
+            items, taught = self.library.entries(), documents.DERIVED + ("cours",)
+            yours = [e for e in items if e.get("kind") not in taught]
+            out["library"] = {"summary": {**self.library.summary(), "yours": len(yours)}, "kinds": documents.KIND_FR,
+                              "items": yours[:SHOWN],
+                              "learnt": [e for e in items if e.get("kind") in taught][:LEARNT],      # par le bot : à part des vôtres
+                              "tools": documents.tools(getattr(self.library, "env", None))}
         runner = getattr(self, "runner", None)
-        out["learning"] = runner.learner.status() if runner is not None else None
+        out["learning"] = runner.status() if runner is not None else None
         studies = getattr(self, "studies", None)
         out["studies"] = studies.view() if studies is not None and not self.demo else None
+        if runner is not None and not self.demo:          # ce que les agents de l'École ont fait de chacun de vos contenus
+            learner = runner.learner
+            out["routes"] = parcours.every(learner.own()[:SHOWN], learner.state(), studies.brief if studies is not None else lambda eid: {})
         return out
 
     # ---------- Bibliothèque ----------
@@ -119,14 +129,34 @@ class AtelierRoutes:
             studies.forget(eid)
         return {"ok": ok, "message": "Retiré de la bibliothèque." if ok else "Élément introuvable."}
 
+    def atelier_nature(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """Votre choix : ce qu'est un contenu ("" : le bot en juge). Il passe
+        avant ses signes et l'avis du modèle local ; une technique part à
+        l'étude si elle ne l'a pas été."""
+        nature = str(body.get("nature") or "")
+        if nature and nature not in identification.NATURES:
+            raise ValueError("nature inconnue")
+        e = self._lib().set_nature(str(body.get("id") or ""), nature)
+        if e is None:
+            return {"ok": False, "message": "Élément introuvable."}
+        studies = getattr(self, "studies", None)
+        msg = "C'est noté : le bot en tient compte dès son prochain cycle."
+        if nature == identification.TECHNIQUE and studies is not None and not self.demo and not studies.brief(e["id"]):
+            try:
+                studies.start(e["id"])
+                msg = "C'est noté : son étude par les treize agents commence."
+            except ValueError as x:                   # une étude à la fois : celle-ci se lancera ensuite
+                msg = f"C'est noté. Son étude n'a pas commencé : {x}."
+        return {"ok": True, "message": msg, "item": e}
+
     def atelier_retry(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """Relit un fichier (après l'installation d'un outil)."""
         e = self._lib().retry(str(body.get("id") or ""))
         return {"ok": e is not None, "message": "Lecture relancée." if e else "Élément introuvable."}
 
     def atelier_cycle(self, body: Dict[str, Any]) -> Dict[str, Any]:
-        """Un cycle d'apprentissage tout de suite (comprendre, chercher,
-        interroger, s'exercer), sans attendre les 20 minutes."""
+        """Un cycle d'apprentissage tout de suite (étudier, comprendre, chercher,
+        interroger, s'exercer), sans attendre le prochain."""
         runner = getattr(self, "runner", None)
         if self.demo or runner is None:
             raise ValueError(DEMO)

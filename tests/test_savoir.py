@@ -44,11 +44,20 @@ RSS = b"""<?xml version="1.0"?><rss><channel>
 </channel></rss>"""
 
 
-def _stocktwits(bull, bear, other=0):
-    msgs = ([{"entities": {"sentiment": {"basic": "Bullish"}}}] * bull
-            + [{"entities": {"sentiment": {"basic": "Bearish"}}}] * bear
-            + [{"entities": {"sentiment": None}}] * other)
-    return json.dumps({"messages": msgs}).encode()
+def _message(n, who, text, hours=1, bot=False):
+    at = (NOW - timedelta(hours=hours)).isoformat().replace("+00:00", ".000Z")
+    return {"id": str(n), "content": f"<p>{text}</p>", "created_at": at, "account": {"acct": who, "bot": bot}}
+
+
+UP, DOWN = "Bitcoin surges again, new record high", "Bitcoin plunges, a crash is near"
+MASTODON = {
+    "bitcoin": ([_message(n, f"personne{n}", UP) for n in range(4)] + [_message(4, "prudente", DOWN)]
+                + [_message(10 + n, "bavard", DOWN) for n in range(9)]                        # neuf messages : une seule voix
+                + [_message(30 + n, f"robot{n}", UP, bot=True) for n in range(6)]
+                + [_message(40 + n, f"ancien{n}", UP, hours=30) for n in range(6)]),
+    "ethereum": [_message(50, "zoe", "Ethereum rallies"), _message(51, "leo", "Ethereum is a chain")],
+    "crypto": [_message(0, "personne0", UP)],                                                  # déjà vu sous un autre mot-dièse
+}
 
 
 def fake_internet(calls=None, broken=()):
@@ -64,8 +73,8 @@ def fake_internet(calls=None, broken=()):
         if "hn.algolia.com" in url:
             return json.dumps({"hits": [{"title": "Ethereum upgrade approved", "objectID": "42",
                                          "created_at_i": int(NOW.timestamp()) - 3600}]}).encode()
-        if "stocktwits" in url:
-            return _stocktwits(8, 2, 5) if "/BTC.X" in url else _stocktwits(1, 1)
+        if "mastodon" in url:
+            return json.dumps(MASTODON[url.split("/tag/")[1].split("?")[0]]).encode()
         if "coingecko" in url:
             return json.dumps({"coins": [{"item": {"symbol": "XRP"}}, {"item": {"symbol": "NEAR"}}]}).encode()
         if "alternative.me" in url:
@@ -77,15 +86,14 @@ def fake_internet(calls=None, broken=()):
 
 def test_collect_reads_every_family_and_keeps_knowledge(memory, tmp_path):
     calls = []
-    run = savoir.collect(memory, UNIVERSE, ["aave"], NOW, fetch=fake_internet(calls))
+    run = savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet(calls))
     assert not run["errors"]
     assert set(run["read"]) == {name for name, _r in savoir.READERS}
     day = NOW.date().isoformat()
     views = memory.views_of(day)
     assert views["Presse spécialisée"]["btc"] == 1.0 and views["Presse spécialisée"]["aave"] == -1.0
     assert views["Hacker News"]["eth"] == 1.0
-    assert views["StockTwits"]["btc"] == 0.6                    # (8 − 2) / 10 marqués
-    assert "aave" not in views["StockTwits"]                    # moins de 5 messages marqués : pas d'avis
+    assert views["Mastodon"] == {"btc": 0.333}                  # (4 − 2) / 6 auteurs ; ETH, une seule voix : pas d'avis
     assert views["Tendances CoinGecko"] == {"xrp": 0.5}         # NEAR hors de l'univers
     assert views["Fear & Greed"]["btc"] == pytest.approx((20 - 50) / 50)
     # Un texte manipulateur n'est qu'une donnée : il ne cite aucune crypto, il ne compte pour rien.
@@ -93,19 +101,35 @@ def test_collect_reads_every_family_and_keeps_knowledge(memory, tmp_path):
     # Historique de Fear & Greed appris dès la première lecture, une seule fois.
     assert len([v for v in memory.views() if v[1] == "Fear & Greed"]) == 400
     calls.clear()
-    savoir.collect(memory, UNIVERSE, ["aave"], NOW + timedelta(hours=1), fetch=fake_internet(calls))
+    savoir.collect(memory, UNIVERSE, NOW + timedelta(hours=1), fetch=fake_internet(calls))
     assert not any("limit=0" in u for u in calls)
     # Les textes déjà lus ne sont pas comptés deux fois ; les relevés horaires, si.
     c = memory.counts(day)
-    assert c["docs"] == 4 * 3 + 1 + 2 + 2 + 1 and c["sources"] == 8       # presse, Investing.com, moteurs, HN, StockTwits, tendances, F&G
-    assert sum("stocktwits" in u for u in calls) == len(UNIVERSE)
-    # Reddit interdit toute lecture automatique (robots.txt) : jamais demandé.
-    assert not any("reddit" in u for u in calls) and "www.reddit.com" not in cyber.ALLOWLIST
+    assert c["docs"] == 4 * 3 + 1 + 2 + 2 + 1 and c["sources"] == 8       # presse, Investing.com, moteurs, HN, Mastodon, tendances, F&G
+    # Reddit (robots.txt) et StockTwits (ses conditions) interdisent toute lecture automatique : jamais demandés.
+    assert not any(site in u for u in calls for site in ("reddit", "stocktwits"))
+    assert not any(site in host for host in cyber.ALLOWLIST for site in ("reddit", "stocktwits"))
+
+
+def test_the_social_mood_counts_people_and_keeps_neither_words_nor_names(memory):
+    savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet())
+    rows = memory.conn.execute("SELECT title, url, assets, tone FROM docs WHERE family = 'Mastodon'").fetchall()
+    assert rows == [("Mastodon, BTC : 4 auteur(s) haussier(s), 2 baissier(s) sur 6", "https://mastodon.social/tags/crypto",
+                     '["btc"]', 0.333)]
+    assert not any(who in str(rows) for who in ("personne", "prudente", "bavard", "robot", "zoe"))
+
+
+def test_a_source_no_longer_read_is_neither_judged_nor_shown(memory):
+    """Les avis passés de StockTwits restent dans la base du propriétaire."""
+    day = NOW.date().isoformat()
+    memory.put_views([(day, "StockTwits", "btc", 0.9), (day, "Hacker News", "btc", 0.4)])
+    assert memory.views_of(day) == {"Hacker News": {"btc": 0.4}} and [v[1] for v in memory.views()] == ["Hacker News"]
+    assert memory.counts(day)["sources"] == 1 and memory.counts(day)["views"] == 2
 
 
 def test_a_broken_source_never_stops_the_others(memory):
-    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(broken=("stocktwits", "algolia")))
-    assert set(run["errors"]) == {"StockTwits", "Hacker News"} and "réseau coupé" in run["errors"]["Hacker News"]
+    run = savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet(broken=("mastodon", "algolia")))
+    assert set(run["errors"]) == {"Mastodon", "Hacker News"} and "réseau coupé" in run["errors"]["Hacker News"]
     assert run["read"]["Presse spécialisée"] == 9 and not run["partial"]       # 3 flux de 3 articles
     assert memory.get("last_run")["errors"] == run["errors"]
     from trendguard import market_watch as mw
@@ -115,34 +139,20 @@ def test_a_broken_source_never_stops_the_others(memory):
                for code in (401, 403, 404, 429))
 
 
-def test_one_refused_crypto_costs_only_its_own_reading(memory):
-    """StockTwits refuse une requête de temps en temps : elle emportait les
-    cinq autres relevés du passage (31 lectures sur 74 le 23/12/2026)."""
-    internet = fake_internet()
-
-    def fetch(url):
-        if "stocktwits" in url and "/BTC.X" not in url:
-            raise OSError("refusé")
-        return internet(url)
-    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fetch)
-    assert memory.views_of(NOW.date().isoformat())["StockTwits"]["btc"] == 0.6 and not run["errors"]
-    assert list(run["partial"]) == ["StockTwits"] and "refusé" in run["partial"]["StockTwits"]      # gardé, et dit
+def test_one_refused_part_costs_only_its_own_reading(memory):
+    """Un refus emportait tout le reste de la source (31 lectures sur 74 le
+    23/12/2026)."""
+    run = savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet(broken=("tag/ethereum",)))
+    assert memory.views_of(NOW.date().isoformat())["Mastodon"]["btc"] == 0.333 and not run["errors"]
+    assert list(run["partial"]) == ["Mastodon"] and "réseau coupé" in run["partial"]["Mastodon"]      # gardé, et dit
 
 
 def test_old_texts_are_pruned_but_views_are_kept(memory):
-    savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet())
+    savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet())
     before = len(memory.views())
     assert memory.prune(NOW + timedelta(days=savoir.KEEP_DAYS + 2)) > 0
     assert memory.counts(NOW.date().isoformat())["docs"] == 0
     assert len(memory.views()) == before
-
-
-def test_social_targets_rotate_starting_with_btc_and_held():
-    uni = [f"c{i}" for i in range(10)] + ["btc"]
-    runs = [savoir.social_targets(uni, ["c3"], r, limit=4) for r in range(3)]
-    assert runs[0] == ["btc", "c3", "c0", "c1"]
-    assert set(runs[0]).isdisjoint(runs[1]) and set().union(*runs) == set(uni)   # toutes lues en 3 lectures
-    assert savoir.social_targets(["btc", "eth"], [], 5) == ["btc", "eth"]
 
 
 def test_ai_opinions_become_sources(memory, tmp_path):
@@ -150,7 +160,7 @@ def test_ai_opinions_become_sources(memory, tmp_path):
     w = mw.WatchMemory(str(tmp_path / "veille.db"))
     w.save_opinions("2026-09-30", "claude", {"btc": 0.6, "eth": -0.4})
     w.close()
-    savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(), watch_db=str(tmp_path / "veille.db"))
+    savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet(), watch_db=str(tmp_path / "veille.db"))
     assert memory.views_of("2026-09-30")["IA claude"] == {"btc": 0.6, "eth": -0.4}
 
 
@@ -296,7 +306,7 @@ def test_panel_and_report_read_the_knowledge_core(memory, tmp_path):
     import trendguard_bot as tg
     from panel.data import BotData
     from trendguard import report_health
-    savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet())
+    savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet())
     close = _market()
     memory.put_views(_views(close, "Optimiste", "optimiste"))
     savoir.judge(memory, close, str(close.index[-1].date()))
@@ -317,12 +327,12 @@ def test_investing_com_is_read_by_its_public_feeds_only(memory):
     """Investing.com : ses flux RSS publics seulement, une source à part ; un
     flux en panne n'empêche pas les autres, tous en panne : source en erreur."""
     calls = []
-    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(calls, broken=("news_1.rss",)))
+    run = savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet(calls, broken=("news_1.rss",)))
     reads = [u for u in calls if "investing.com" in u]
     assert reads == [u for _n, u in savoir.INVESTING_FEEDS] and all("/rss/" in u for u in reads)
     assert "Investing.com" not in run["errors"] and run["read"]["Investing.com"] > 0
     assert memory.views_of(NOW.date().isoformat())["Investing.com"]["btc"] == 1.0
-    down = savoir.collect(memory, UNIVERSE, [], NOW + timedelta(hours=2), fetch=fake_internet(broken=("investing.com",)))
+    down = savoir.collect(memory, UNIVERSE, NOW + timedelta(hours=2), fetch=fake_internet(broken=("investing.com",)))
     assert "Investing.com" in down["errors"]
     assert "www.investing.com" in cyber.ALLOWLIST and "www.tradingview.com" not in cyber.ALLOWLIST
 
@@ -332,11 +342,11 @@ def test_one_press_feed_down_does_not_silence_the_press(memory):
     la source ne tombe que si tous ses flux échouent."""
     from trendguard import market_watch as mw
     first = mw.FEEDS[0][1].split("/")[2]
-    run = savoir.collect(memory, UNIVERSE, [], NOW, fetch=fake_internet(broken=(first,)))
+    run = savoir.collect(memory, UNIVERSE, NOW, fetch=fake_internet(broken=(first,)))
     assert "Presse spécialisée" not in run["errors"] and run["read"]["Presse spécialisée"] == 6
     assert list(run["partial"]) == ["Presse spécialisée"]
     hosts = tuple(u.split("/")[2] for _n, u in mw.FEEDS)
-    down = savoir.collect(memory, UNIVERSE, [], NOW + timedelta(hours=2), fetch=fake_internet(broken=hosts))
+    down = savoir.collect(memory, UNIVERSE, NOW + timedelta(hours=2), fetch=fake_internet(broken=hosts))
     assert "Presse spécialisée" in down["errors"]
 
 

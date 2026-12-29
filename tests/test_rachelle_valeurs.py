@@ -4,16 +4,9 @@ trendguard/valeurs.py), sans prendre un autre sujet pour une valeur."""
 
 import pytest
 
-from panel import (
-    orchestre,
-    rachelle_commun,
-    rachelle_en,
-    rachelle_fr,
-    rachelle_sujets,
-    verificateur,
-)
+from panel import orchestre, rachelle_commun, rachelle_en, rachelle_fr, rachelle_sujets
 from tests.commun_valeurs import book, everything, row
-from trendguard import catalogue, valeurs, valeurs_noms
+from trendguard import catalogue, valeurs, valeurs_noms, verificateur
 
 
 @pytest.fixture(scope="module")

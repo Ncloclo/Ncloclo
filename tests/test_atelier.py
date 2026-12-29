@@ -410,6 +410,9 @@ def test_files_are_sent_streamed_and_read_on_this_pc(tmp_path):
         code, view = app.api("GET", "/api/atelier", {}, {})
         item = view["library"]["items"][0]
         assert item["status"] == "lu" and item["note"] == "ma méthode" and item["passages"] > 10
+        app.library.add_course("RSI", "Le RSI compare les hausses et les baisses.", "https://x", "Trading")
+        library = app.api("GET", "/api/atelier", {}, {})[1]["library"]           # vos contenus d'un côté, ses cours de l'autre
+        assert [e["name"] for e in library["items"]] == ["méthode.txt"] and [e["kind"] for e in library["learnt"]] == ["cours"]
         code, found = app.api("GET", "/api/atelier/search", {"q": ["cassures de 30 jours"]}, {})
         assert code == 200 and found["passages"][0]["name"] == "méthode.txt"
         code, t = app.api("GET", "/api/atelier/text", {"id": [item["id"]]}, {})

@@ -1,11 +1,11 @@
-"""Les extraits que Rachelle cite (panel/rachelle_extraits.py) : ils commencent
+"""Les extraits que Rachelle cite (trendguard/extraits.py) : ils commencent
 par ce qui répond, sans marques de mise en page, et sa réponse ne dit rien
 deux fois. Textes tirés de cours réels (Wikipédia, CC BY-SA 4.0)."""
 
 import pytest
 
-from panel import rachelle_extraits as rx
 from panel import rachelle_passages as passages
+from trendguard import extraits as rx
 
 ASK = "C'est quoi un ETF ?"
 FNB = ("Un fonds négocié en bourse (FNB), appelé en anglais : exchange-traded fund (ETF), est un fonds de placement qui "
@@ -53,7 +53,23 @@ def test_layout_marks_never_reach_the_reader():
     assert said == "Résumé : Wikipédia Le marché : Un ETF se vend. code Une puce Une question ? Oui."
     assert rx.sentences("Créé par J. Welles Wilder en 1978. Il va de 0 à 100.") == [
         "Créé par J. Welles Wilder en 1978.", "Il va de 0 à 100."]
+    assert rx.sentences("You buy metals (e.g. Gold) in one year. Then you wait.") == ["You buy metals (e.g. Gold) in one year.", "Then you wait."]
     assert rx.excerpt("un deux trois quatre", 12) == "un deux…" and rx.excerpt(None) == ""
+
+
+def test_every_sentence_knows_its_section():
+    """Un titre vaut pour toutes les phrases qui le suivent, et un titre sans
+    texte pour aucune : l'enquête y lit à quelle question elles répondent."""
+    said = rx.sections(COURSE)
+    assert [s.title for s in said] == ["Historique et vue d'ensemble du marché des FNB"] * 2 + ["Définition"] * 2
+    assert said[2].text == FNB
+
+
+def test_a_note_call_goes_a_link_stays():
+    """« [3] » renvoie à une source que le lecteur n'a pas sous les yeux."""
+    text = "Un ordre stop vend sous un seuil [3]. Voir [1](https://exemple.org) pour la suite."
+    assert rx.extract("À quoi sert un ordre stop ?", text) == (
+        "Un ordre stop vend sous un seuil. Voir [1](https://exemple.org) pour la suite.")
 
 
 def test_the_gist_moves_out_of_the_answer_instead_of_being_repeated():

@@ -62,6 +62,8 @@ maintenant » :
 | Réussite aux exercices sous 60 % | leçons ou documents plus précis |
 | Fichiers modifiés hors commit | les garder par un commit ou les annuler |
 | Contrôle impossible (Ruff ou git sans réponse) | dit « non vérifié », jamais « aucune remarque » |
+| Un sujet découvert et bien étudié à l'École | l'ajouter au programme (`trendguard/programme.py`) : « Appliquer » écrit la ligne, contrôlée et annulable |
+| Des consignes qu'aucun document du bot ne dit suivre | la liste de leurs étapes ; rien n'est construit seul ([ECOLE.md](ECOLE.md)) |
 
 Une proposition écartée ne revient pas tant que le constat ne change pas.
 
