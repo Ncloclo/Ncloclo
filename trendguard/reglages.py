@@ -49,7 +49,8 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
         "TG_PALIER_REEL": Setting("controle", "Palier du réel, changé seulement par vous : controle (2 achats par jour, "
                                   "40 % du capital par jour, TG_MAX_CAPITAL exigé), limite (4 achats, 75 %), production",
                                   ("controle", "limite", "production")),
-        "TG_MAX_CAPITAL": Setting(0.0, "Capital max géré par le bot en USDT (0 = tout le compte)"),
+        "TG_MAX_CAPITAL": Setting(0.0, "Compte Live : capital du bot en USDT, la somme que vous lui confiez "
+                                  "(0 = tout le compte)"),
         "BINANCE_API_KEY": Setting("", "Clé API Binance (trading autorisé, retraits INTERDITS)"),
         "BINANCE_API_SECRET": Setting("", "Secret API Binance"),
     }),
@@ -68,7 +69,9 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
         "TG_ENTRY_RETRY_HOURS": Setting(6.0, "Ruse : durée des nouveaux essais d'un achat différé (heures)"),
     }),
     ("Argent fictif (paper)", {
-        "TG_PAPER_CAPITAL": Setting(10_000.0, "Capital initial du mode paper (USDT)"),
+        "TG_PAPER_CAPITAL": Setting(10_000.0, "Compte Démo : sa somme de départ, fictive (USDT)"),
+        "TG_PAPER_MAX_CAPITAL": Setting(0.0, "Compte Démo : capital du bot, la somme que vous lui confiez (0 = tout le "
+                                        "compte)"),
         "TG_PAPER_REEL": Setting(True, "true : achats et ventes au vrai carnet d'ordres de Binance (niveau par niveau), "
                                  "quantités arrondies aux règles de la paire, stops surveillés sur les plus bas de "
                                  "chaque minute"),

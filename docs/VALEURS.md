@@ -55,8 +55,8 @@ Rachelle :
 | Trop récente | pas assez de séances pour en juger |
 
 C'est la règle du bot, mesurée partout de la même façon. Ce n'est pas un
-conseil, et seul l'essai du bot, sur ses cryptos, peut un jour mener à l'argent
-réel ([`DEPLOIEMENT_REEL.md`](DEPLOIEMENT_REEL.md)).
+conseil, et seul le capital du bot, sur ses cryptos, peut un jour mener à
+l'argent réel ([`COMPTES.md`](COMPTES.md)).
 
 ## Où les voir
 
@@ -67,7 +67,7 @@ réel ([`DEPLOIEMENT_REEL.md`](DEPLOIEMENT_REEL.md)).
 - **Toutes les valeurs** : une seule liste. Filtrer (achat possible, proches, en
   hausse, achetables, votre choix, détenues), trier, chercher.
 - **Une page par section** : les mêmes cartes et les mêmes filtres.
-- **Positions** : celles de vos sections, puis celles de l'essai du bot.
+- **Positions** : celles de vos sections, puis celles du capital du bot.
 - **Graphiques** : vos deux portefeuilles, une valeur de chaque section, vos
   positions, et toute valeur que vous ajoutez.
 - **Actualités** : 18 flux, au moins un par section. Chaque article est relié

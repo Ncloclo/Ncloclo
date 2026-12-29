@@ -7,6 +7,7 @@ export let S = null, lastOk = 0, nextDecisionAt = 0, statusErr = false;
 // La panne que dit le panneau quand l'état du bot ne se lit pas ; "" sinon.
 export let lost = "";
 export async function refreshStatus() {
+  const before = S && S.mode;
   try {
     S = await api("/api/status");
   } catch (e) {
@@ -15,6 +16,7 @@ export async function refreshStatus() {
     else if (e.message !== "connexion requise") showLost(e.message);
     return;
   }
+  if (before && before !== S.mode) location.reload();            // l'autre compte est en service : rien de l'ancien ne reste affiché
   lastOk = Date.now();
   statusErr = false;
   nextDecisionAt = Date.now() + S.next_decision_s * 1000;
@@ -50,10 +52,11 @@ function renderStatus() {
   const label = { running: "En marche", stopped: "Arrêté", starting: "Démarrage…", stopping: "Arrêt en cours…", restarting: "Relance automatique…" }[S.state] || S.state;
   pill.className = "pill " + (S.state === "running" ? "running" : S.state === "stopped" ? "stopped" : "pending");
   pill.querySelector("span").textContent = S.halted ? "Arrêt d'urgence" : label;
-  const mode = $("#mode-badge");
-  mode.textContent = S.demo ? "DÉMO" : S.mode === "live" ? (S.testnet ? "RÉEL · TESTNET" : "RÉEL") : "PAPER";
-  mode.className = "badge " + (S.mode === "live" ? "live" : "paper");
-  $("#brand-mode").textContent = S.demo ? "Démonstration" : S.mode === "live" ? "Mode réel" : "Mode paper (argent fictif)";
+  $$("#mode-seg button").forEach((b) => b.setAttribute("aria-current", String(b.dataset.account === S.mode)));     // cliqués : pages/comptes.js
+  const badge = $("#mode-badge");
+  badge.hidden = !S.demo && !S.testnet;
+  badge.textContent = S.demo ? "EXEMPLE" : "TESTNET";
+  $("#brand-mode").textContent = S.demo ? "Démonstration" : S.mode === "live" ? "Compte Live : argent réel" : "Compte Démo : argent fictif";
   const running = S.state === "running" || S.state === "restarting", busy = S.state === "starting" || S.state === "stopping";
   btn.disabled = busy;
   btn.classList.toggle("is-running", running);
@@ -64,7 +67,7 @@ function renderStatus() {
   $("#logout-btn").hidden = !S.password;
   renderBadge();
 }
-// Onglet Positions : celles de l'essai du bot et celles de vos sections.
+// Onglet Positions : celles du capital du bot et celles de vos sections.
 let fictional = 0;
 function renderBadge() {
   const n = ((S && S.positions) || 0) + fictional;

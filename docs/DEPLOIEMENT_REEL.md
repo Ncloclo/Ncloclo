@@ -44,6 +44,11 @@ Une porte ouverte ne fait pas monter : elle dit seulement que les conditions
 mesurées sont réunies ; c'est vous qui changez le réglage. Sans
 `TG_PALIER_REEL`, le réel commence toujours au réel contrôlé.
 
+Dans le panneau, le paper est le compte Démo et le réel le compte Live. « Passer
+en Live » écrit `RUN_MODE=live` à votre place, une fois les cinq étapes de la
+page « Comptes » faites ([`COMPTES.md`](COMPTES.md)) ; il n'écrit jamais les
+deux réglages du réel. La porte du réel y est exigée même sur le testnet.
+
 ## Les plafonds du palier (réel seulement)
 
 | Palier | achats par jour | montant acheté par jour | capital confié au bot |

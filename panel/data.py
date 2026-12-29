@@ -20,11 +20,13 @@ from trendguard import (
     analyste,
     analyste_ia,
     attribution,
+    autonomy,
     bibliotheque,
     bourses,
     brvm,
     catalogue,
     clotures,
+    comptes,
     courtiers,
     evenements,
     levier,
@@ -43,7 +45,6 @@ from trendguard import (
 )
 from trendguard import market_watch as mw
 from trendguard.config import GuardConfig
-from trendguard.journal import silent_logger
 from trendguard.systeme import known_state, read_state
 
 from .market import Market
@@ -203,6 +204,14 @@ class BotData:
         la panne (503), au lieu de montrer un bot arrêté sans position."""
         return read_state(self.g.db_file)
 
+    def demo_state(self) -> Dict[str, Any]:
+        """L'état du compte Démo, quel que soit le compte en service."""
+        return self.state() if self.g.run_mode == "paper" else read_state(autonomy.of_mode(self.g.db_file, "paper"))
+
+    def sections_capital(self) -> float:
+        """La somme du portefeuille fictif de vos sections."""
+        return float(sections.current(sections.read_choices(self.g)["history"])["capital"])
+
     def _applied(self, state: Optional[Dict[str, Any]] = None) -> GuardConfig:
         """La configuration, avec les cryptos que le bot suit vraiment
         (reglages.as_applied) ; `state` : son état, s'il est déjà lu."""
@@ -212,8 +221,8 @@ class BotData:
         """Courbe du capital de l'essai en cours : les relevés d'avant son
         départ (`started_at` ; un essai paper à un autre capital, par
         exemple) n'y sont jamais mêlés."""
-        since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-        born = self.state().get("started_at")
+        since, st = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(), self.state()
+        born = st.get("capital_since") or st.get("started_at")         # Live : la courbe repart quand la somme confiée change
         if isinstance(born, str) and born > since:
             since = born
         con = _ro(self.g.db_file)
@@ -235,28 +244,9 @@ class BotData:
 
     def holdings(self, state: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
         state = self.state() if state is None else state
-        out: List[Dict[str, Any]] = []
         if self.g.run_mode == "paper":
-            for a, h in sorted((state.get("paper") or {}).get("holdings", {}).items()):
-                out.append({"asset": a, "qty": h["qty"], "entry": h["entry"], "stop": h["stop"],
-                            "disaster": h.get("disaster"), "risk": h["risk_quote"],
-                            "cost": h.get("cost"), "entry_date": h.get("entry_date")})
-            return out
-        if not os.path.exists(self.g.db_file):
-            return out
-        store = v29.Store(self.g.db_file, silent_logger("trendguard.panel.store"))
-        try:
-            for base in self._applied(state).universe:
-                ctx = store.load_context(key=f"ctx:{base}/{self.g.quote}")
-                if ctx and ctx.position.in_position:
-                    p = ctx.position
-                    out.append({"asset": base.lower(), "qty": p.amount_held, "entry": p.buy_price,
-                                "stop": p.soft_stop or p.sl_price, "disaster": p.sl_price,
-                                "risk": p.risk_quote_initial,
-                                "cost": p.cost_basis * p.amount_held, "entry_date": p.opened_at})
-        finally:
-            store.close()
-        return out
+            return comptes.demo_rows(state)
+        return comptes.real_rows(self.g.db_file, self._applied(state).universe, self.g.quote)
 
     def positions(self, state: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         rows = self.holdings(state)

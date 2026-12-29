@@ -17,8 +17,8 @@ from trendguard.contrats_rapports import PlanReport
 
 NOW = datetime(2026, 10, 9, 9, 0, tzinfo=timezone.utc)
 GATE = {"open": False, "items": [("Portes 1 à 7", True, "franchies"),
-                                 ("Essai paper : durée", False, "20 jour(s) sur 60 au moins"),
-                                 ("Essai paper : trades clos", False, "3 sur 10 au moins"),
+                                 ("Essai Démo : durée", False, "20 jour(s) sur 60 au moins"),
+                                 ("Essai Démo : trades clos", False, "3 sur 10 au moins"),
                                  ("Alertes configurées", True, "au moins un canal"),
                                  ("Vérification sans ordre", False, "à faire : python trendguard_bot.py verify")]}
 STATE = {"started_at": (NOW - timedelta(days=20)).isoformat(), "trades": [{}] * 3}
@@ -26,8 +26,8 @@ STATE = {"started_at": (NOW - timedelta(days=20)).isoformat(), "trades": [{}] * 
 
 def test_goals_are_measurable():
     gs = {g["id"]: g for g in objectifs.goals(GATE, STATE, NOW)}
-    assert gs["Portes 1 à 7"]["status"] == "COMPLETED" and gs["Essai paper : durée"]["status"] == "EXECUTING"
-    assert abs(gs["Essai paper : durée"]["progress"] - 20 / 60) < 1e-3 and gs["Essai paper : trades clos"]["progress"] == 0.3
+    assert gs["Portes 1 à 7"]["status"] == "COMPLETED" and gs["Essai Démo : durée"]["status"] == "EXECUTING"
+    assert abs(gs["Essai Démo : durée"]["progress"] - 20 / 60) < 1e-3 and gs["Essai Démo : trades clos"]["progress"] == 0.3
     assert gs["Vérification sans ordre"]["status"] == "BLOCKED" and gs["Vérification sans ordre"]["who"] == "vous"
     assert gs["porte du réel"]["status"] == "PLANNING" and gs["réel simulé (testnet)"]["status"] == "PLANNING"
     assert all(g["criterion"] and g["who"] and g["status"] in objectifs.STATES for g in gs.values())
@@ -43,18 +43,18 @@ def test_the_estimate_is_a_range_never_a_promise():
     assert e["kind"] == "PREDICTION" and e["guarantee"] is False
     assert e["days_left"] == 40.0 and e["trades_left"] == 7
     lo, mid, hi = e["range_days"]
-    assert 40 <= lo <= mid <= hi and hi > 2 * 40 and e["critical"] == "trades clos de l'essai paper"
+    assert 40 <= lo <= mid <= hi and hi > 2 * 40 and e["critical"] == "trades clos de l'essai Démo"
     done = objectifs.eta({"started_at": (NOW - timedelta(days=70)).isoformat(), "trades": [{}] * 12}, NOW)
     assert done["range_days"] == (0, 0, 0)
     slow = objectifs.eta({"started_at": (NOW - timedelta(days=1)).isoformat(), "trades": [{}] * 9}, NOW)
-    assert slow["critical"] == "durée de l'essai paper"
+    assert slow["critical"] == "durée de l'essai Démo"
 
 
 def test_critical_path_and_owner_actions():
     gs = objectifs.goals(GATE, STATE, NOW)
     path = objectifs.critical_path(gs)
     assert path[-1] == "réel contrôlé" and "porte du réel" in path and path[0] in (
-        "Essai paper : durée", "Essai paper : trades clos", "Vérification sans ordre")
+        "Essai Démo : durée", "Essai Démo : trades clos", "Vérification sans ordre")
     acts = objectifs.owner_actions(gs)
     assert acts == ["Vérification sans ordre : à faire : python trendguard_bot.py verify"]
 

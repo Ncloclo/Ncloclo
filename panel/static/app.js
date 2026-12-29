@@ -30,6 +30,7 @@ import { handleDetailEscape, restyleDetail } from "./js/detail.js";
 import { showLogin } from "./js/connexion.js";
 import { readOverview } from "./js/valeurs.js";
 import "./js/pages/tableau.js";
+import "./js/pages/comptes.js";
 import "./js/pages/sections.js";
 import "./js/pages/valeurs.js";
 import "./js/pages/actualites.js";

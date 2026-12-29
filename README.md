@@ -144,8 +144,13 @@ panneau de contrôle ») :
 
 - **AUTO** démarre l'automatisation du bot, relancé seul s'il plante,
   **ARRÊTER** l'arrête proprement (fin du cycle en cours, état enregistré, stops
-  Binance laissés en place) et sans relance. En mode réel, une confirmation est
+  Binance laissés en place) et sans relance. En Live, une confirmation est
   demandée ;
+- **Démo** et **Live**, à côté, ouvrent la page **Comptes** : le compte Démo
+  (argent fictif, 10 000 USDT ou la somme de votre choix), le compte Live
+  (votre compte Binance) et le capital du bot, la seule somme dont il dispose.
+  Passer en Live demande cinq étapes et une phrase recopiée ; les clés et les
+  verrous restent à votre main ([`docs/COMPTES.md`](docs/COMPTES.md)) ;
 - **Actualités** : bandeau qui défile lentement en haut du tableau de bord (il
   s'arrête sous la souris) ; un clic ouvre la page Marchés et actualités :
   capitalisation crypto, dominance du bitcoin, indice Peur & Avidité, indices
@@ -214,8 +219,8 @@ panneau de contrôle ») :
   carte (cours, variation, courbe sur 1 mois à 5 ans, avis de la règle) et sa
   fiche (graphique, niveau à dépasser, stop, volatilité, position fictive). Hors
   cryptos, argent fictif seulement : aucun ordre réel ;
-- **Celles du bot**, dans la page Cryptos : les cryptos de son essai (21 par
-  défaut), la raison de son choix et sa rentabilité sur 2 ans (achats ET
+- **Celles du bot**, dans la page Cryptos : les cryptos qu'il peut acheter (21
+  par défaut), la raison de son choix et sa rentabilité sur 2 ans (achats ET
   ventes), filtres (sélectionnées, détenues, surveillées, bloquées) et
   recherche. **Choix des cryptos du bot**
   (il n'en achète une que sur son signal, en marché haussier) : « Sélection
@@ -232,7 +237,7 @@ panneau de contrôle ») :
 - **Vos sections** (menu Mon bot) : la somme minimale selon le nombre de
   valeurs de chaque section, en USDT ou dans votre monnaie ; votre choix de
   sections et de valeurs ; leur portefeuille fictif, une poche égale par
-  section ; où s'achète chaque valeur. L'essai du bot n'est pas touché, et
+  section ; où s'achète chaque valeur. Le capital du bot n'est pas touché, et
   l'étude le dit : tout réunir a moins rapporté que les cryptos seules, avec des
   baisses bien plus petites ([`docs/SECTIONS.md`](docs/SECTIONS.md)) ;
 - **Pays du monde** : les 87 pays classés par MSCI (revue de juin 2026 :
@@ -764,6 +769,7 @@ python trendguard_bot.py docs                                   # tous les régl
 RUN_MODE=paper python trendguard_bot.py run                     # paper, prix réels Binance
 python trendguard_bot.py replay --data data --start 2025-06-01  # paper rejoué sur l'historique réel
 python trendguard_bot.py status                                 # état du portefeuille
+python trendguard_bot.py comptes                                # vos comptes : Démo, Live, capital du bot
 python trendguard_bot.py diagnose                               # auto-diagnostic complet (lecture seule)
 python trendguard_bot.py verify                                 # sans clé : test réel des ordres du jour, sans envoi
 python trendguard_bot.py set-keys                               # clés API vérifiées par Binance, saisie masquée
@@ -839,9 +845,12 @@ Compte réel :
    commande fait déjà un test réel en lecture seule : connexion, règles
    Binance des 21 paires, et ordres du jour construits aux pas de quantité et
    de prix réels (capital simulé : `TG_MAX_CAPITAL` ou `TG_PAPER_CAPITAL`).
-4. Fixez `TG_MAX_CAPITAL`, le capital en USDT confié au bot. Le bot gère alors
-   un sous-compte virtuel (ce plafond, plus ses propres gains et pertes), quel
-   que soit le solde réel du compte. L'arrêt d'urgence s'applique à ce capital.
+4. Fixez le capital du bot, la somme en USDT que vous lui confiez : page
+   « Comptes » du panneau, ou `TG_MAX_CAPITAL`. Le bot gère alors un sous-compte
+   virtuel (cette somme, plus ses propres gains et pertes), quel que soit le
+   solde réel du compte. L'arrêt d'urgence s'applique à ce capital.
+5. Passez en Live, page « Comptes » (en terminal : `comptes live`). Tout est
+   vérifié, la porte du réel comprise ; ce qui manque est dit.
 
 Le bot prend ses décisions une fois par jour, juste après la clôture de 00:00
 UTC. Il appelle **exactement les mêmes fonctions** que le backtest. Un test

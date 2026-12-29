@@ -43,6 +43,7 @@ from .contrats_base import ContractError
 from .contrats_ordres import OrderIntent
 from .contrats_rapports import PaperAcceptanceReport
 from .markdown import show_report
+from .systeme import account_start
 from .texte import fr, jour
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -246,7 +247,7 @@ def _account_measures(ctx: Dict[str, Any]) -> Dict[str, Tuple[str, str]]:
     st, p, mode = ctx["state"], ctx["params"], getattr(ctx["gcfg"], "run_mode", "paper")
     paper, trades = st.get("paper") or {}, st.get("trades") or []
     holdings = paper.get("holdings") or {}
-    started, start_eq = _parse(st.get("started_at")), float(st.get("start_equity") or 0)
+    started, start_eq = _parse(st.get("started_at")), account_start(st)
     halted = bool(st.get("halted"))
     cash = float(paper.get("cash", 0.0))
     cost = sum(float(h.get("cost", 0.0)) for h in holdings.values())

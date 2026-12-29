@@ -57,7 +57,7 @@ test("cryptos : toutes celles de Binance d'abord, celles du bot à côté", asyn
   await page.goto(BASE + "/#assets");
   await expect(sec.locator('[data-cview="all"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#bot-cryptos")).toBeHidden();
-  await sec.locator(".value-search").fill("shiba");                             // une crypto que l'essai du bot n'achète pas
+  await sec.locator(".value-search").fill("shiba");                             // une crypto que le bot n'achète pas
   await sec.locator('.value[data-key="shib/usdt"]').click();
   await expect(page.locator("#detail-title")).toHaveText("SHIB/USDT");
   await expect(page.locator("#detail-chart canvas").first()).toBeVisible();

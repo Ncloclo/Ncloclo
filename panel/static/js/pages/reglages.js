@@ -82,7 +82,7 @@ async function renderSettings() {
   ];
   $("#s-auto").replaceChildren(...dlRows(autoRows));
   const dl = $("#s-bot");
-  const rows = [["Mode", S.demo ? "Démonstration" : S.mode === "live" ? (S.testnet ? "Réel (testnet)" : "Réel") : "Paper (argent fictif)"],
+  const rows = [["Compte en service", S.demo ? "Démonstration" : S.mode === "live" ? (S.testnet ? "Live (testnet)" : "Live") : "Démo (argent fictif)"],
     ["Risque par achat", `${fmax2.format(S.risk_now_pct ?? S.risk_pct)} % à la dernière décision`], ["Positions au plus", String(S.max_positions)],
     ["Palier de risque", riskStepText(S), ((S.evolution || {}).risk || {}).last_text || null],
     ["Risque cumulé au plus", `${nf(0).format(S.max_total_risk_pct)} %`],

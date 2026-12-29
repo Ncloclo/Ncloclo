@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import v29
 from trendguard import autonomy
+from trendguard.config import ACCOUNT_NAMES
 from trendguard.systeme import power_source, quiet
 
 BOT_SCRIPT = autonomy.BOT_SCRIPT
@@ -126,8 +127,7 @@ class BotControl:
         cmd: List[str] = [python, BOT_SCRIPT, "supervise"]
         self._proc = self._launch(cmd, kwargs)
         self._starting_until = time.time() + START_GRACE_SEC
-        mode = "RÉEL" if self.g.run_mode == "live" else "paper"
-        return True, (f"Automatisation démarrée (mode {mode}) : le bot sera relancé "
+        return True, (f"Automatisation démarrée (compte {ACCOUNT_NAMES[self.g.run_mode]}) : le bot sera relancé "
                       f"automatiquement en cas de plantage.")
 
     def _launch(self, cmd: List[str], kwargs: Dict[str, Any]) -> Optional[Any]:

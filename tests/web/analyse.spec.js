@@ -95,7 +95,7 @@ const chart = (page, name) => page.locator("#chart-grid .chart-card", { has: pag
 test("graphique détaillé : barre d'outils, indicateurs, panneaux et lecture technique", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#charts");
-  const position = chart(page, /essai du bot · /).first();         // une position détenue
+  const position = chart(page, /capital du bot · /).first();         // une position détenue
   await position.click();
   const dlg = page.locator("#detail"), panes = page.locator("#detail-chart .pane");
   await expect(page.locator("#detail-tech")).toContainText("Lecture technique");
@@ -152,7 +152,7 @@ test("graphique détaillé : barre d'outils, indicateurs, panneaux et lecture te
 test("capital et régime : baisse depuis le plus haut, écart à la moyenne", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#charts");
-  await chart(page, "Capital du bot").click();
+  await chart(page, /^Capital du bot$/).click();
   await expect(page.locator('[data-pane="dd"] .pane-legend')).toContainText("Baisse depuis le plus haut");
   await expect(page.locator("#detail-stats")).toContainText("Pire baisse");
   await expect(page.locator("#detail-readout")).toContainText("Capital");

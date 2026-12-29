@@ -48,7 +48,7 @@ from . import trend_strategy as ts
 from .bot_execution import ExecutionMixin
 from .bot_routines import RoutinesMixin
 from .bot_types import DecisionDeferred, Slot, last_closed_day  # noqa: F401  (réexportés)
-from .config import DAY_MS, GuardConfig
+from .config import DAY_MS, NEW_TRIAL, GuardConfig
 from .explain import EXIT_SHORT, explain_decision
 from .selection import read_selection
 from .texte import fr, jour, prix
@@ -174,8 +174,9 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         self.state.setdefault("trades", [])
         self.state.setdefault("started_at", v29._utcnow_iso())
         if not self.live:
-            self.state.setdefault("paper", {"cash": self.g.paper_capital,
-                                            "holdings": {}})
+            if "paper" not in self.state:           # premier démarrage
+                self.state.update(paper={"cash": self.g.paper_capital, "holdings": {}}, start_equity=self._entrusted(),
+                                  capital_basis=self._basis())
             self.state.setdefault("start_equity", self.g.paper_capital)
         else:
             btc = self.slots["BTC"]
@@ -244,16 +245,27 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
 
     # ---------- Capital confié au bot ----------
 
+    def _basis(self) -> Dict[str, Optional[float]]:
+        """Les sommes qui commandent ce compte : capital du bot, compte Démo."""
+        return {"max_capital": float(self.g.max_capital), "paper_capital": None if self.live else float(self.g.paper_capital)}
+
+    def _entrusted(self) -> float:
+        """Le départ du bot dans le compte Démo : la somme confiée, ou tout le
+        compte. Ses gains se comptent depuis elle."""
+        whole = float(self.g.paper_capital)
+        return min(whole, float(self.g.max_capital)) if self.g.max_capital > 0 else whole
+
     def _capital_basis(self) -> None:
-        """Capital confié au bot (TG_MAX_CAPITAL, et TG_PAPER_CAPITAL en paper)
-        changé depuis le dernier démarrage. En paper : nouvel essai avec le
-        nouveau capital, l'ancien portefeuille fictif archivé (ses positions,
-        taillées pour l'ancien capital, n'ont plus de sens). Dans tous les cas :
-        le plus haut repart du nouveau capital. Sans cela, l'arrêt d'urgence
-        comparerait le nouveau capital au plus haut de l'ancien et se
+        """Capital du bot (TG_MAX_CAPITAL ; en Démo TG_PAPER_MAX_CAPITAL) ou somme
+        du compte Démo (TG_PAPER_CAPITAL) changés depuis le dernier démarrage,
+        ou essai à recommencer. En Démo : nouvel essai avec les nouvelles
+        sommes, l'ancien portefeuille fictif archivé (ses positions, taillées
+        pour l'ancien capital, n'ont plus de sens). En Live : les positions
+        restent, et les gains se comptent depuis la nouvelle somme. Dans tous
+        les cas : le plus haut repart du nouveau capital. Sans cela, l'arrêt
+        d'urgence comparerait le nouveau capital au plus haut de l'ancien et se
         déclencherait à tort (le 4 octobre : 10 074 USDT contre 100)."""
-        basis = {"max_capital": float(self.g.max_capital),
-                 "paper_capital": None if self.live else float(self.g.paper_capital)}
+        basis = self._basis()
         old = self.state.get("capital_basis")
         if not isinstance(old, dict):
             # Suivi absent (version précédente) : le capital du paper se lit
@@ -262,38 +274,62 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
                    "paper_capital": None if self.live else float(self.state.get("start_equity")
                                                                  or basis["paper_capital"])}
         self.state["capital_basis"] = basis
-        if old == basis:
+        again = not self.live and self._asked_again()
+        if old == basis and not again:
             return
-        if not self.live and old.get("paper_capital") != basis["paper_capital"]:
+        if not self.live:
             self._restart_paper(old.get("paper_capital"))
             return
-        self.state["peak_equity"] = None          # repart du capital actuel à la décision
+        # Le plus haut et la courbe repartent du capital actuel ; « tout le compte » : son montant se lira à la décision.
+        self.state.update(peak_equity=None, start_equity=self.g.max_capital or None, capital_since=v29._utcnow_iso(),
+                          realized_before=float(self.state.get("realized_pnl_total") or 0))
+        if not self.state["start_equity"]:
+            del self.state["start_equity"]
         self.logger.warning(f"[CAPITAL] plafond confié au bot changé : {fr(old.get('max_capital') or 0, ',.0f')} → "
                             f"{fr(basis['max_capital'], ',.0f')} {self.g.quote} ; le plus haut repart du "
                             "capital actuel (arrêt d'urgence mesuré sur ce capital)")
+
+    def _asked_again(self) -> bool:
+        """« Recommencer » (page « Comptes ») : un nouvel essai à la même somme.
+        La demande sert une fois."""
+        mark = autonomy.sidecar(self.g.lock_file, NEW_TRIAL)
+        if not mark or not os.path.exists(mark):
+            return False
+        try:
+            os.remove(mark)
+        except OSError as e:                      # elle resterait, et chaque démarrage effacerait l'essai
+            self.logger.warning(f"[CAPITAL] nouvel essai demandé, mais la demande ne s'efface pas ({type(e).__name__}) : "
+                                "ignorée")
+            return False
+        return True
 
     def _restart_paper(self, old_capital: Any) -> None:
         """Nouvel essai paper au capital de TG_PAPER_CAPITAL ; l'ancien
         (portefeuille, trades clos, dates) est gardé dans paper_archive."""
         st, book = self.state, self.state.get("paper") or {}
         st.setdefault("paper_archive", []).append({
-            "capital": old_capital, "started_at": st.get("started_at"), "ended_at": v29._utcnow_iso(),
+            "capital": old_capital, "entrusted": st.get("start_equity"), "started_at": st.get("started_at"),
+            "ended_at": v29._utcnow_iso(),
             "cash": book.get("cash"), "holdings": book.get("holdings") or {}, "trades": st.get("trades") or [],
             "realized_pnl_total": st.get("realized_pnl_total", 0.0),
             "halted": bool(st.get("halted")), "halt_reason": st.get("halt_reason")})
         st["paper"] = {"cash": float(self.g.paper_capital), "holdings": {}}
-        st.update(start_equity=float(self.g.paper_capital), peak_equity=None, last_equity=None,
+        st.update(start_equity=self._entrusted(), peak_equity=None, last_equity=None,
                   trades=[], realized_pnl_total=0.0, started_at=v29._utcnow_iso(), halted=False,
                   halt_reason=None, halted_at=None, resume_note=None, risk_mult=1.0)
         for k in ("pending_entries", "pending_exits", "auto_resumed_at", "auto_resumes", "devise"):
             st.pop(k, None)       # devise : le nouveau départ a son propre taux de change
         held = ", ".join(a.upper() for a in sorted(book.get("holdings") or {})) or "aucune position"
-        msg = (f"capital du paper changé : {fr(float(old_capital or 0), ',.0f')} → "
-               f"{fr(self.g.paper_capital, ',.0f')} {self.g.quote}. Nouvel essai paper avec ce capital ; "
-               f"l'ancien ({held}) est archivé. Un arrêt d'urgence venu de ce changement, et non d'une "
-               "perte, est levé.")
+        now = f"{fr(self.g.paper_capital, ',.0f')} {self.g.quote}"
+        if self._entrusted() < self.g.paper_capital:
+            now += f", dont {fr(self._entrusted(), ',.0f')} confiés au bot"
+        same = float(old_capital or 0) == float(self.g.paper_capital)
+        msg = ((f"compte Démo recommencé à {now}. " if same else
+                f"somme du compte Démo changée : {fr(float(old_capital or 0), ',.0f')} → {now}. ")
+               + f"Nouvel essai avec cette somme ; l'ancien ({held}) est archivé. Un arrêt d'urgence venu de ce "
+               "changement, et non d'une perte, est levé.")
         self.logger.warning(f"[CAPITAL] {msg}")
-        self.notifier(f"ℹ️ TrendGuard : {msg}", dedup_key=f"tg-capital-{self.g.paper_capital}")
+        self.notifier(f"ℹ️ TrendGuard : {msg}", dedup_key=f"tg-capital-{self.g.paper_capital}-{st['started_at'][:10]}")
         self._audit("capital.nouvel_essai", "paper", "appliqué", reason=msg,
                     before={"capital": old_capital}, after={"capital": float(self.g.paper_capital)})
 
@@ -788,17 +824,18 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
 
     def _apply_capital_cap(self, equity: float, cash: float,
                            prices: Dict[str, float]) -> Tuple[float, float]:
-        """Plafond de capital (TG_MAX_CAPITAL) : le bot gère un « sous-compte
-        virtuel » = plafond + ses gains et pertes, quel que soit le solde du
-        compte. L'arrêt d'urgence porte alors sur ce capital, pas sur le compte."""
+        """Capital du bot (TG_MAX_CAPITAL ; TG_PAPER_MAX_CAPITAL en Démo) : il gère
+        un « sous-compte virtuel » = somme confiée + ses gains et pertes, quel que
+        soit le solde du compte. L'arrêt d'urgence porte alors sur ce capital, pas
+        sur le compte. La page « Comptes » le montre par le même calcul
+        (comptes.bot_part)."""
         cap = self.g.max_capital
         if cap <= 0:
             return equity, cash
         holdings = self._holdings()
         invested = sum(h.qty * prices.get(a, h.entry) for a, h in holdings.items())
         cost = sum(h.cost for h in holdings.values())
-        bot_equity = (cap + float(self.state.get("realized_pnl_total", 0.0))
-                      + invested - cost)
+        bot_equity = cap + systeme.realized_since(self.state) + invested - cost
         return (max(0.0, min(equity, bot_equity)),
                 max(0.0, min(cash, bot_equity - invested)))
 

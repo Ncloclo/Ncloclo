@@ -9,6 +9,7 @@ from __future__ import annotations
 import html
 from typing import Any, Dict, List, Optional, Tuple
 
+from .config import ACCOUNT_NAMES
 from .systeme import Check
 from .texte import jour, jour_heure
 
@@ -46,7 +47,7 @@ def render_text(r: Dict[str, Any]) -> str:
     """Le rapport en texte : verdict, pourquoi, sécurité, changements, ce que
     le bot a fait seul, à faire, chaque section, propositions, règles."""
     s = r["score"]
-    lines = [f"RAPPORT QUOTIDIEN TRENDGUARD — {jour(r['day'])} ({jour_heure(r.get('generated_at'))} UTC, mode {r['mode']})",
+    lines = [f"RAPPORT QUOTIDIEN TRENDGUARD — {jour(r['day'])} ({jour_heure(r.get('generated_at'))} UTC, compte {ACCOUNT_NAMES[r['mode']]})",
              "",
              f"Verdict : {r['verdict']}. {s['ok']} contrôle(s) conforme(s), {s['warn']} à corriger, "
              f"{s['info']} information(s), sur {s['total']}."] + head_lines(r) + [""]
@@ -124,7 +125,7 @@ def render_html(r: Dict[str, Any]) -> str:
         f"<div style='font-size:13px;opacity:.9'>TrendGuard · rapport quotidien du {esc(jour(r['day']))}</div>"
         f"<div style='font-size:22px;font-weight:700;margin-top:4px'>{esc(r['verdict'])}</div>"
         f"<div style='font-size:13px;margin-top:4px'>{ok} contrôles conformes sur {n} vérifiés · "
-        f"{esc(when)} UTC · mode {esc(r['mode'])}</div></div>",
+        f"{esc(when)} UTC · compte {ACCOUNT_NAMES[r['mode']]}</div></div>",
         "<div style='padding:6px 22px 20px;color:#0f172a'>",
         "".join(f"<p style='margin:12px 0 0;font-size:14px'>{esc(line)}</p>" for line in head_lines(r)),
         ("<h3 style='margin:18px 0 0;font-size:15px'>Depuis le dernier rapport</h3>"

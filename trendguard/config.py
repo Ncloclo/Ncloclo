@@ -28,6 +28,18 @@ LIVE_UNIVERSE_DEFAULT: Tuple[str, ...] = (
     "ICP")
 
 
+# Le réglage du capital du bot, un par compte : préparer le Live ne change
+# rien à la Démo, et la Démo ne décide jamais d'une somme réelle.
+ACCOUNT_NAMES = {"paper": "Démo", "live": "Live"}      # RUN_MODE, avec les mots de la page « Comptes »
+BOT_CAPITAL = {"paper": "TG_PAPER_MAX_CAPITAL", "live": "TG_MAX_CAPITAL"}
+# À côté du verrou du bot : un nouvel essai Démo est demandé, à la même somme
+# (écrit par comptes.py, lu une fois par bot.py à son démarrage).
+NEW_TRIAL = ".recommencer"
+# Les deux verrous de l'argent réel : votre signature, écrite à la main dans
+# `.env`. Aucun programme du bot ne les écrit (set_env_vars le refuse).
+BY_HAND = ("ENABLE_LIVE_TRADING", "LIVE_TRADING_CONFIRMATION")
+
+
 class BadSettings(ValueError):
     """Un réglage du .env illisible ou interdit : rien ne démarre, et le
     message dit lequel, sans répéter sa valeur (ce peut être un secret)."""
@@ -86,7 +98,10 @@ class GuardConfig:
     # Bot libre (libre.py) : second portefeuille fictif, sans épreuves, à côté
     # du bot principal ; activé par l'environnement.
     libre: bool = False
-    max_capital: float = 0.0            # 0 = tout le compte
+    # Le capital du bot dans le compte en service (0 = tout le compte) : Démo,
+    # TG_PAPER_MAX_CAPITAL ; Live, TG_MAX_CAPITAL (comptes.py).
+    max_capital: float = 0.0
+    live_capital: float = 0.0           # celui du compte Live, connu aussi en Démo (verify)
     # Palier du réel (deploiement.py) : changé seulement par vous ; le bot ne
     # monte jamais seul d'un palier. « production » dans le code (essais),
     # « controle » par défaut dans l'environnement (TG_PALIER_REEL).
@@ -138,8 +153,10 @@ class GuardConfig:
                 raise ValueError("LIVE refusé: LIVE_TRADING_CONFIRMATION requis.")
         if "BTC" not in self.universe:
             raise ValueError("BTC doit faire partie de l'univers (régime).")
-        if self.max_capital < 0:
+        if self.live_capital < 0:
             raise ValueError("TG_MAX_CAPITAL doit être >= 0.")
+        if self.max_capital < 0:
+            raise ValueError(f"{BOT_CAPITAL[self.run_mode]} doit être >= 0.")
         if self.paper_capital <= 0:
             raise ValueError("TG_PAPER_CAPITAL doit être > 0 (USDT fictifs).")
         if self.live_stage not in ("controle", "limite", "production"):
@@ -278,6 +295,7 @@ def _read_config() -> GuardConfig:
     if params.max_total_risk < params.risk_pct:
         raise ValueError("TG_MAX_TOTAL_RISK doit valoir au moins TG_RISK_PCT : sinon, aucun achat n'est possible.")
     run_mode = v29._env_s("RUN_MODE", "paper").lower()
+    real = _limit("TG_MAX_CAPITAL", 0.0)                  # lu dans les deux modes : illisible, rien ne démarre
     return GuardConfig(
         run_mode=run_mode,
         universe=uni, params=params,
@@ -300,7 +318,7 @@ def _read_config() -> GuardConfig:
         finance=v29._env_b("TG_FINANCE", True),
         libre=v29._env_b("TG_BOT_LIBRE", True),
         savoir_db=v29._env_s("TG_SAVOIR_DB", os.path.join(v29.FILES_DIR, "trendguard_savoir.db")),
-        max_capital=_limit("TG_MAX_CAPITAL", 0.0),
+        max_capital=real if run_mode == "live" else _limit("TG_PAPER_MAX_CAPITAL", 0.0), live_capital=real,
         live_stage=v29._env_s("TG_PALIER_REEL", "controle").lower(),
         keep_awake=v29._env_b("TG_KEEP_AWAKE", True),
         max_spread=v29._env_f("TG_MAX_SPREAD", 0.005),
@@ -424,7 +442,10 @@ def set_env_vars(path: str, values: Dict[str, str]) -> None:
     """Écrit chaque NOM=valeur dans le fichier .env (remplace la ligne active
     existante, sinon ajoute), toutes d'un coup : une coupure de courant laisse
     l'ancien fichier entier ou le nouveau, jamais une clé sans son secret ni
-    un .env vide. Fichier lisible par son seul propriétaire."""
+    un .env vide. Fichier lisible par son seul propriétaire. Les verrous de
+    l'argent réel (`BY_HAND`) sont refusés : vous seul les écrivez."""
+    if set(values) & set(BY_HAND):
+        raise PermissionError("Les verrous de l'argent réel s'écrivent à la main dans .env, jamais par un programme.")
     lines = []
     if os.path.exists(path):
         with open(path, encoding="utf-8") as fh:
@@ -438,6 +459,21 @@ def set_env_vars(path: str, values: Dict[str, str]) -> None:
             out.append(f"{name}={left.pop(name)}")
     out += [f"{name}={value}" for name, value in left.items()]
     autonomy.write_text(path, "\n".join(out) + "\n", private=True)
+
+
+def fixed_at_launch(name: str) -> bool:
+    """Ce réglage a-t-il été donné au lancement (Docker, terminal), et non par
+    `.env` ? L'écrire dans ce fichier ne changerait rien."""
+    return bool(os.environ.get(name)) and name not in v29.DOTENV_KEYS
+
+
+def change_settings(values: Dict[str, str], path: str = "") -> None:
+    """Écrit des réglages dans `.env` et les donne aussi à ce programme, comme
+    s'il venait de lire le fichier : ceux qu'il lance ensuite le relisent
+    (autonomy.child_env), et le rapport ne dit pas qu'il est en retard."""
+    set_env_vars(path or ENV_FILE, values)
+    os.environ.update(values)
+    v29.DOTENV_KEYS = v29.DOTENV_KEYS | frozenset(values)
 
 
 def enter_key(name: str, asked: str, site: str, check: Callable[[str], str], ask: Optional[Callable[[str], str]] = None,

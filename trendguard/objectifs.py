@@ -40,15 +40,15 @@ TRADES_PER_YEAR = 49.0           # backtest de la règle : environ 430 trades de
 # Chaque objectif de la porte du réel : libellé de chantiers.live_gate → (qui agit, priorité, dépend de).
 GATE_GOALS: Dict[str, Tuple[str, str, Tuple[str, ...]]] = {
     "Portes 1 à 7": ("le code (Pull Requests fusionnées par vous)", "P1", ()),
-    "Essai paper : durée": ("le temps", "P0", ()),
-    "Essai paper : trades clos": ("le marché", "P0", ()),
+    "Essai Démo : durée": ("le temps", "P0", ()),
+    "Essai Démo : trades clos": ("le marché", "P0", ()),
     "Stratégie validée": ("le bot (fin des essais de l'évolution)", "P1", ()),
     "Arrêt d'urgence et mode sûr": ("vous", "P0", ()),
     "Journal d'audit intact": ("le bot", "P0", ()),
     "Journal financier intact": ("le bot", "P0", ()),
     "Alertes configurées": ("vous", "P1", ()),
     "Sécurité du dernier rapport": ("vous", "P1", ()),
-    "Vérification sans ordre": ("vous", "P0", ("Essai paper : durée",)),
+    "Vérification sans ordre": ("vous", "P0", ("Essai Démo : durée",)),
 }
 CRITICAL_STEPS = (("armer le réel (deux réglages)", "ARM_LIVE"), ("changer les plafonds de risque", "CHANGE_RISK"),
                   ("lever le mode sûr", "SAFE_MODE_OFF"))
@@ -76,8 +76,8 @@ def goals(gate: Dict[str, Any], state: Dict[str, Any], now: datetime,
         who, prio, deps = GATE_GOALS.get(label, ("le bot", "P2", ()))
         status = "COMPLETED" if ok else "EXECUTING" if who in ("le temps", "le marché") or who.startswith("le bot") \
             else "BLOCKED"
-        progress = 1.0 if ok else (min(1.0, days / chantiers.PAPER_DAYS_MIN) if label == "Essai paper : durée" else
-                                   min(1.0, trades / chantiers.PAPER_TRADES_MIN) if label == "Essai paper : trades clos"
+        progress = 1.0 if ok else (min(1.0, days / chantiers.PAPER_DAYS_MIN) if label == "Essai Démo : durée" else
+                                   min(1.0, trades / chantiers.PAPER_TRADES_MIN) if label == "Essai Démo : trades clos"
                                    else 0.0)
         out.append({"id": label, "parent": "porte du réel", "criterion": detail, "status": status, "who": who,
                     "priority": prio, "depends_on": list(deps), "progress": round(progress, 3)})
@@ -85,7 +85,7 @@ def goals(gate: Dict[str, Any], state: Dict[str, Any], now: datetime,
         out.append({"id": "paper accepté (AC-001 à AC-044)", "parent": "mission", "criterion": "; ".join(
             acceptance.get("missing") or []) or "accepté", "status": "COMPLETED" if acceptance.get("status") == "ACCEPTED"
             else "EXECUTING", "who": "le temps et le bot", "priority": "P0",
-            "depends_on": ["Essai paper : durée", "Essai paper : trades clos"], "progress": 1.0 if acceptance.get(
+            "depends_on": ["Essai Démo : durée", "Essai Démo : trades clos"], "progress": 1.0 if acceptance.get(
                 "status") == "ACCEPTED" else 0.0})
     out.append({"id": "porte du réel", "parent": "mission", "criterion": "tous les points ci-dessus",
                 "status": "COMPLETED" if gate.get("open") else "PLANNING", "who": "le bot (mesure chaque jour)",
@@ -112,7 +112,7 @@ def eta(state: Dict[str, Any], now: datetime, per_year: float = TRADES_PER_YEAR)
     rate = per_year / 365.0
     fast, mid, slow = (left_trades / (rate * k) if left_trades else 0.0 for k in (1.5, 1.0, 0.5))
     lo, mid_d, hi = max(left_days, fast), max(left_days, mid), max(left_days, slow)
-    critical = "durée de l'essai paper" if left_days >= mid else "trades clos de l'essai paper"
+    critical = "durée de l'essai Démo" if left_days >= mid else "trades clos de l'essai Démo"
     return {"kind": "PREDICTION", "days_left": round(left_days, 1), "trades_left": left_trades,
             "range_days": (round(lo), round(mid_d), round(hi)),
             "dates": tuple((now + timedelta(days=d)).date().isoformat() for d in (lo, mid_d, hi)),

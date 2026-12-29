@@ -1,5 +1,5 @@
 // Panneau TrendGuard, page « Cryptos », vue « Celles du bot » : les cryptos de
-// l'essai principal (TG_UNIVERSE, 21 par défaut), leur courbe (24 h, 48 h,
+// son capital (TG_UNIVERSE, 21 par défaut), leur courbe (24 h, 48 h,
 // 7 jours ou un mois, au choix), pourquoi le bot les retient ou non, et le choix
 // de celles qu'il peut acheter. Toutes les autres : marches.js.
 

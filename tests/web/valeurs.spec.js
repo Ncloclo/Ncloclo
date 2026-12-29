@@ -40,7 +40,7 @@ test("tableau de bord : les six sections côte à côte, avec les mêmes lignes"
     await expect(card.locator(".six-pocket"), s.id).toContainText("Votre poche");
   }
   await expect(page.locator("#d-up")).toHaveText(String(total(o.sections, "rising")));
-  await expect(page.locator("#d-pos")).toHaveText(String(o.trial.positions.length + 6));                // vos sections, puis l'essai du bot
+  await expect(page.locator("#d-pos")).toHaveText(String(o.trial.positions.length + 6));                // vos sections, puis le capital du bot
   await expect(page.locator("#d-thoughts li")).toHaveCount(6);                                       // ce que le bot pense de chacune
   await expect(page.locator("#d-trial-facts")).toContainText("Somme minimale pour ces sections");
   for (const [id, tab] of Object.entries(TABS)) {                                                    // chaque carte mène à sa page
@@ -179,7 +179,7 @@ test("actualités : chaque article dit de quelles valeurs il parle", async ({ pa
   expect(errors).toEqual([]);
 });
 
-test("positions : celles de vos sections, puis celles de l'essai du bot", async ({ page }) => {
+test("positions : celles de vos sections, puis celles du capital du bot", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#positions");
   const { trial } = await read(page, "/api/overview");

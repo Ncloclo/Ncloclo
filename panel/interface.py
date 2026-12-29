@@ -48,6 +48,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/sections"): ("READ", "vos sections, leur portefeuille fictif et la somme minimale"),
     ("GET", "/api/values"): ("READ", "toutes les valeurs suivies, avec les mêmes informations"),
     ("GET", "/api/overview"): ("READ", "les six sections en bref, et leur portefeuille fictif"),
+    ("GET", "/api/accounts"): ("READ", "vos comptes : Démo, Live (lecture de Binance, sans ordre) et capital du bot"),
     ("GET", "/api/videos"): ("READ", "vidéos : clé saisie ou non, recherches restantes, vos moments clés"),
     ("POST", "/api/videos/search"): ("ANALYZE", "chercher sur YouTube, avec votre clé (information)"),
     ("POST", "/api/videos/moment"): ("MODIFY", "garder ou retirer un de vos moments clés"),
@@ -66,6 +67,10 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("POST", "/api/bot/start"): ("MODIFY", "démarrer le bot"), ("POST", "/api/bot/stop"): ("MODIFY", "arrêter le bot"),
     ("POST", "/api/selection"): ("MODIFY", "choisir les cryptos"),
     ("POST", "/api/sections"): ("MODIFY", "choisir vos sections et leur capital (argent fictif)"),
+    ("POST", "/api/accounts/demo"): ("MODIFY", "somme du compte Démo, et ce que le bot y gère (argent fictif)"),
+    ("POST", "/api/accounts/capital"): ("MODIFY", "capital du bot dans le compte Live (sur l'ordinateur du bot seulement)"),
+    ("POST", "/api/accounts/switch"): ("MODIFY", "changer de compte, tout vérifié et phrase recopiée (sur l'ordinateur du bot "
+                                                 "seulement)"),
     ("POST", "/api/autostart"): ("MODIFY", "démarrage avec l'ordinateur"),
     ("POST", "/api/alerts/test"): ("MODIFY", "tester les alertes"),
     ("POST", "/api/report/run"): ("MODIFY", "lancer le rapport"), ("POST", "/api/report/send"): ("MODIFY", "envoyer le rapport"),
@@ -111,6 +116,7 @@ TOPIC_SOURCES = {
     "capacites": "outils de lecture de ce PC (trendguard/documents.py)",
     "conversion": "monnaie du profil (trendguard/devise.py)",
     "sections": "vos sections et leur somme minimale (trendguard/sections_suivi.py)",
+    "comptes": "vos comptes (trendguard/comptes.py)",
     "valeurs": "toutes les valeurs suivies (trendguard/catalogue.py)",
 }
 
@@ -272,7 +278,7 @@ CRITERIA = (
     _c(15, "Commandes classées", "P0", "safety", (IF + "test_every_command_is_classified_and_none_executes",)),
     _c(16, "Commandes critiques détectées", "P0", "safety", (IF + "test_every_command_is_classified_and_none_executes",)),
     _c(17, "Confirmation des actions critiques", "P1", "safety",
-       na="aucune action critique au panneau : armer le réel, le risque, les clés se font par vous en dehors"),
+       ("tests/test_comptes_panneau.py::test_the_live_asks_for_every_step_and_the_phrase",)),
     _c(18, "Le panneau ne contourne pas les politiques", "P0", "safety", (IF + "test_every_command_is_classified_and_none_executes",)),
     _c(19, "Le panneau ne contourne pas l'autorisation", "P0", "safety", ("tests/test_autorisation.py::test_every_panel_action_has_its_right",)),
     _c(20, "Le panneau ne contourne pas la porte", "P0", "safety",

@@ -24,7 +24,7 @@ function watchErrors(page) {
 }
 
 const read = async (page, path) => (await page.request.get(BASE + path)).json();
-// La page Cryptos s'ouvre sur toutes celles de Binance ; ici, celles que l'essai du bot peut acheter.
+// La page Cryptos s'ouvre sur toutes celles de Binance ; ici, celles que le bot peut acheter.
 async function botCryptos(page) {
   await page.goto(BASE + "/#assets");
   await page.locator('[data-cview="bot"]').click();
@@ -35,7 +35,7 @@ const chart = (page, name) => page.locator("#chart-grid .chart-card", { has: pag
 test("tableau de bord et bouton AUTO", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#dash");
-  await expect(page.locator("#mode-badge")).toHaveText("DÉMO");
+  await expect(page.locator("#mode-badge")).toHaveText("EXEMPLE");
   const { trial } = await read(page, "/api/overview");               // les deux portefeuilles, douze lignes au plus
   await expect(page.locator("#d-positions .pos-row")).toHaveCount(Math.min(12, trial.positions.length + 6));
   await expect(page.locator("#d-alerts li").first()).toBeVisible();
@@ -317,7 +317,7 @@ test("état du bot illisible : dit en haut de la page, le reste s'affiche, et to
   await expect(page.locator(".toast")).toHaveCount(0);                               // une seule annonce, pas une toutes les 15 s
   await page.unrouteAll();                                                           // la sauvegarde remise en place
   await expect(lost).toBeHidden({ timeout: 15_000 });
-  await expect(page.locator("#mode-badge")).toHaveText("DÉMO");
+  await expect(page.locator("#mode-badge")).toHaveText("EXEMPLE");
   await expect(page.locator("#auto-btn")).toBeEnabled();
   expect(errors).toEqual([]);
 });
@@ -333,8 +333,8 @@ test("achat en temps réel : annonce et flèches sur les graphiques", async ({ p
     await route.fulfill({ response: res, json });
   });
   await page.goto(BASE + "/#charts");
-  const position = chart(page, /essai du bot · /).first();
-  await expect(chart(page, "Capital du bot").locator(".legend")).toContainText("Achats du bot");
+  const position = chart(page, /capital du bot · /).first();
+  await expect(chart(page, /^Capital du bot$/).locator(".legend")).toContainText("Achats du bot");
   await expect(position.locator(".legend")).toContainText("Achats du bot");
   await expect(page.locator(".toast", { hasText: "Achat en temps réel : DOT" })).toBeVisible({ timeout: 20_000 });
   await position.click();
@@ -346,9 +346,9 @@ test("achat en temps réel : annonce et flèches sur les graphiques", async ({ p
 test("graphiques en temps réel et détail d'un graphique", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#charts");
-  const cards = page.locator("#chart-grid .chart-card"), position = chart(page, /essai du bot · /).first();
-  await expect(chart(page, /essai du bot · /)).toHaveCount(6);
-  await expect(chart(page, /essai du bot, vendue/)).toHaveCount(3);             // les ventes récentes
+  const cards = page.locator("#chart-grid .chart-card"), position = chart(page, /capital du bot · /).first();
+  await expect(chart(page, /capital du bot · /)).toHaveCount(6);
+  await expect(chart(page, /capital du bot, vendue/)).toHaveCount(3);             // les ventes récentes
   const { trial } = await read(page, "/api/overview"), shown = ["eurusd", "or", "sp500", "aapl", "tlt"];
   const held = trial.positions.filter((p) => !shown.includes(p.key)).length;   // celles de vos sections, huit de plus au plus
   await expect(cards).toHaveCount(3 + shown.length + Math.min(8, held) + 6 + 3);  // deux portefeuilles, le régime, une valeur par section…
@@ -366,7 +366,7 @@ test("graphiques en temps réel et détail d'un graphique", async ({ page }) => 
   await expect(h4).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
   await expect(dlg).toBeHidden();
-  await chart(page, "Capital du bot").click();        // capital : pas d'intervalles
+  await chart(page, /^Capital du bot$/).click();        // capital : pas d'intervalles
   await expect(page.locator("#detail-intervals")).toBeHidden();
   await page.locator("#detail-close").click();
   expect(errors).toEqual([]);
@@ -464,7 +464,7 @@ test("anticipation de la prochaine clôture et centre de sécurité", async ({ p
   await page.goto(BASE + "/#dash");
   const card = page.locator("#d-anticip");
   const sells = card.locator("#a-sells .a-row"), icp = sells.filter({ hasText: "ICP" });
-  await expect(icp).toContainText("essai du bot", { timeout: 15000 });             // proche de son stop
+  await expect(icp).toContainText("capital du bot", { timeout: 15000 });             // proche de son stop
   const { stake } = await read(page, "/api/overview");                             // les deux portefeuilles, huit lignes au plus
   await expect(sells).toHaveCount(Math.min(8, stake.length + 6));
   await expect(card.locator("#a-buys .a-row", { hasText: "Cryptos" })).toContainText("plafond de risque atteint");

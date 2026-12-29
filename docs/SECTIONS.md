@@ -12,8 +12,9 @@ valeurs de chacune. Ce que le panneau dit de chaque valeur :
   « avec 50 000 FCFA, que puis-je acheter ? », « combien faut-il pour l'or ? ».
 - **Commande** : `python trendguard_bot.py sections` (voir plus bas).
 
-Tout est en argent fictif. L'essai principal du bot n'est pas touché : il reste
-sur ses cryptos, seul chemin vers l'argent réel (`docs/DEPLOIEMENT_REEL.md`).
+Tout est en argent fictif. Le capital du bot (`docs/COMPTES.md`) n'est pas
+touché : il reste sur ses cryptos, seul chemin vers l'argent réel
+(`docs/DEPLOIEMENT_REEL.md`).
 
 ## La somme minimale
 
@@ -133,7 +134,7 @@ flatté (choisies parmi les plus grandes d'aujourd'hui) :
 - **Avec moins de 200 USDT**, six poches achètent peu ou rien ; à partir de 500,
   elles font comme avec 10 000.
 - Rien de tout cela ne garantit un gain. C'est pourquoi les sections vivent dans
-  un portefeuille fictif, à côté de l'essai du bot.
+  un portefeuille fictif, à côté du capital du bot.
 
 ## Commandes
 
@@ -160,7 +161,8 @@ python trendguard_bot.py sections lire                         # tout relire mai
 
 Réduit aux cryptos, ce rejeu rend exactement le backtest du bot
 (`tests/test_sections.py`). Le choix est un droit du panneau
-(`SELECT_SECTIONS`), qui ne permet rien sur l'essai du bot ni sur l'argent réel.
+(`SELECT_SECTIONS`), qui ne permet rien sur le capital du bot ni sur l'argent
+réel.
 
 ## Sources
 

@@ -20,7 +20,7 @@ import sys
 import urllib.request
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
 from . import autonomy
 from .markdown import show_report
@@ -498,6 +498,22 @@ def read_state(db_file: str) -> Dict[str, Any]:
     if state and not isinstance(state, dict):
         raise UnreadableState(TypeError("état au mauvais format"))
     return state or {}
+
+
+def account_start(state: Mapping[str, Any]) -> float:
+    """La somme du compte Démo à l'ouverture de l'essai en cours (0 : aucun essai
+    encore). `start_equity`, lui, est le départ du bot : ce que vous lui confiez
+    de ce compte."""
+    basis = state.get("capital_basis")
+    kept = basis.get("paper_capital") if isinstance(basis, dict) else None
+    return float(kept or state.get("start_equity") or 0)
+
+
+def realized_since(state: Mapping[str, Any]) -> float:
+    """Les gains et pertes encaissés depuis que vous avez confié sa somme au bot.
+    En Live, une nouvelle somme repart d'elle-même : les gains d'avant
+    (`realized_before`) restent à vous, sur le compte."""
+    return float(state.get("realized_pnl_total") or 0) - float(state.get("realized_before") or 0)
 
 
 def known_state(read: Callable[[], Dict[str, Any]]) -> Tuple[Optional[Dict[str, Any]], Optional[UnreadableState]]:

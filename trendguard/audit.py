@@ -42,6 +42,7 @@ EVENT_TYPES = {
     "ordre.achat": "Order.Buy.Executed",
     "ordre.vente": "Order.Sell.Executed",
     "capital.nouvel_essai": "Portfolio.Capital.Reset",
+    "compte.change": "Portfolio.Account.Switched",
     "mode_sur.active": "Policy.SafeMode.Activated",
     "mode_sur.leve": "Policy.SafeMode.Lifted",
     "arret_urgence.declenche": "Risk.KillSwitch.Triggered",
@@ -75,7 +76,8 @@ def _last_line(path: str) -> Optional[Dict[str, Any]]:
 
 
 class AuditLog:
-    """Écrivain du journal (le bot seul) ; sans fichier, il ne fait rien."""
+    """Écrivain du journal ; sans fichier, il ne fait rien. Un seul à la fois :
+    le bot, ou le changement de compte une fois le bot arrêté (comptes.py)."""
 
     def __init__(self, path: str):
         self.path = path

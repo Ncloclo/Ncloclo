@@ -1,6 +1,7 @@
 """TrendGuard : stratégie (sans look-ahead, risque 1 %), parité exacte
 bot ↔ backtest, exécution live sur simulateur multi-paires."""
 
+import dataclasses
 import logging
 import sys
 import time
@@ -576,10 +577,40 @@ def test_a_new_paper_capital_starts_a_new_trial_instead_of_a_false_emergency_sto
     # Plus rien ne change au démarrage suivant.
     bot._capital_basis()
     assert len(bot.state["paper_archive"]) == 1
-    # Plafond seul changé (en réel, par exemple) : positions gardées, le plus haut repart du capital actuel.
-    bot.state.update(paper=old_book, peak_equity=10_074.83, capital_basis={"max_capital": 0.0, "paper_capital": 100.0})
+
+
+def test_the_bot_counts_its_gains_from_what_you_entrust(logger):
+    """Un compte Démo de 10 000 USDT, dont 2 500 confiés au bot : il part de
+    2 500, pas de 10 000 (il aurait affiché −75 % dès le premier jour). En Démo,
+    changer cette somme ouvre un nouvel essai ; en Live, les positions restent."""
+    close, _volume = synthetic_market()
+    bot, _fb = make_bot("paper", close, logger, max_capital=2_500.0)
+    assert bot.boot() and bot.state["start_equity"] == 2_500.0 and "paper_archive" not in bot.state
+    assert bot.state["paper"]["cash"] == 10_000.0 and bot._equity_and_cash({}) == (2_500.0, 2_500.0)
+    bot.g = dataclasses.replace(bot.g, max_capital=1_000.0)
     bot._capital_basis()
-    assert bot.state["paper"] is old_book and bot.state["peak_equity"] is None
+    assert bot.state["start_equity"] == 1_000.0 and bot.state["paper_archive"][-1]["entrusted"] == 2_500.0
+    bot.g = dataclasses.replace(bot.g, max_capital=0.0)
+    bot._capital_basis()
+    assert bot.state["start_equity"] == 10_000.0 and len(bot.state["paper_archive"]) == 2
+
+    live, _fb = make_bot("live", close, logger, max_capital=800.0)
+    kept = [{"asset": "ltc", "pnl": -10.0}]
+    live.state = {"trades": kept, "peak_equity": 510.0, "start_equity": 500.0, "started_at": "2026-12-01T00:00:00+00:00",
+                  "capital_basis": {"max_capital": 500.0, "paper_capital": None}}
+    live._capital_basis()
+    assert live.state["trades"] is kept and live.state["peak_equity"] is None and live.state["start_equity"] == 800.0
+    assert live.state["capital_since"] and live.state["started_at"].startswith("2026-12-01")
+    # La nouvelle somme est ce qu'il a : ni les 90 USDT gagnés avant elle, ni une perte passée ne s'y ajoutent.
+    for before, since in ((90.0, 12.0), (-60.0, -8.0)):
+        live.state.update(realized_pnl_total=before, capital_basis={"max_capital": 500.0, "paper_capital": None}, holdings={})
+        live._capital_basis()
+        assert live._apply_capital_cap(10_000.0, 10_000.0, {}) == (800.0, 800.0)
+        live.state["realized_pnl_total"] += since
+        assert live._apply_capital_cap(10_000.0, 10_000.0, {}) == (800.0 + since, 800.0 + since)
+    live.g = dataclasses.replace(live.g, max_capital=0.0)                 # tout le compte : son départ se lit à la décision
+    live._capital_basis()
+    assert "start_equity" not in live.state
 
 
 def _verify(bot, fb, close, volume, day_idx=SIM_FROM + 60, **kw):
@@ -903,7 +934,7 @@ def test_tools_share_the_single_entry_point(capsys, monkeypatch):
     out = capsys.readouterr().out
     assert "trendguard_bot.py watch" in out and "set-key" in out
     assert sys.argv[0] == "trendguard_bot.py"                 # rétabli après l'aide
-    assert set(tg.TOOLS) == {"alerts", "watch", "strategy", "lab", "animation", "evolution", "rapport", "savoir", "bibliotheque", "levier", "sections", "valeurs", "courtiers", "bourses", "paiements", "analyste", "cot", "enso", "atelier", "entrainement", "videos", "toile", "formateur", "audit", "donnees", "expert", "comite",
+    assert set(tg.TOOLS) == {"alerts", "watch", "strategy", "lab", "animation", "evolution", "rapport", "savoir", "bibliotheque", "levier", "sections", "valeurs", "courtiers", "bourses", "paiements", "analyste", "cot", "enso", "atelier", "comptes", "entrainement", "videos", "toile", "formateur", "audit", "donnees", "expert", "comite",
                              "registre", "modeles", "chantiers", "finance", "regle", "validation", "risque",
                              "quant", "portefeuille", "acceptation", "politique", "autorisation", "porte", "deploiement", "controle", "apprentissage", "cyber", "recherche", "memoire", "monde", "causal", "objectifs", "jumeau", "perception", "gouvernance", "ingenierie", "sre"}
 

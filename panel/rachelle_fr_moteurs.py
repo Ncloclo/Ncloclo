@@ -505,8 +505,8 @@ def a_chantiers(ctx: Dict[str, Any]) -> str:
         lines.append(f"- Porte {g['gate']} ({g['name']}) : {'franchie' if g['ok'] else 'fermée'}.")
     if cs.get("live"):
         lines.append(f"- Porte 8 (réel) : {chantiers.describe_live(cs['live'])}.")
-    lines.append("Tant que la porte du réel est fermée, aucun achat réel n'est possible, même si le bot passe en "
-                 "mode réel. Détail : python trendguard_bot.py chantiers portes.")
+    lines.append("Tant que la porte du réel est fermée, aucun achat réel n'est possible, même si le compte Live est en "
+                 "service. Détail : python trendguard_bot.py chantiers portes.")
     return "\n".join(lines)
 
 

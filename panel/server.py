@@ -69,11 +69,13 @@ from . import interface, presse
 from .assistant import Assistant
 from .atelier import AtelierRoutes, drop_received
 from .bureau import Desk
+from .comptes import Accounts
 from .conseiller import Advisor
 from .consultation import AIHelper
 from .control import BotControl
 from .data import BotData, _ts
 from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
+from .demo_comptes import DemoAccounts
 from .dialogue import Dialogue
 from .editeur import Editor
 from .market import INTERVALS, Market
@@ -157,6 +159,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         self.advisor = advisor                                # conseiller de l'Atelier
         self.studies = studies                                # agents d'étude de l'Atelier (trendguard/etude.py)
         self.videos = videos or (demo_desk() if demo else VideoDesk())      # page « Vidéos » (YouTube, avec votre clé)
+        self.accounts = DemoAccounts(self) if demo else Accounts(self)      # page « Comptes » : Démo, Live, capital du bot
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -387,7 +390,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "news": self.news_view, "bourses": self.data.exchanges,
             "assets": lambda: self.assets()["assets"], "trades": lambda: self.data.trades(st)[:200],
             "btc_since": lambda: self.btc_since(st), "analyste": self.data.analyste, "sections": self.data.sections,
-            "valeurs": self.data.values,
+            "valeurs": self.data.values, "comptes": self.accounts.told,
             "courtiers": lambda: {k: v for k, v in self.data.brokers().items() if k in ("accounts", "prices")},
             "reasoning": self.data.reasoning, "positions": self.data.positions,
             "anticipation": self.anticipation_view, "security": self.security_view, "report": self.report_view,
@@ -634,7 +637,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         plus tard : les premiers achats restent visibles."""
         pts = self.data.equity(days=days)
         st = self.data.state()
-        born, start = _ts(st.get("started_at")), st.get("start_equity")
+        born, start = None if st.get("capital_since") else _ts(st.get("started_at")), st.get("start_equity")
         if pts and born and start and time.time() - days * 86400 <= born < pts[0]["t"]:
             # Court palier avant le départ (le capital était intact, en USDT) :
             # le repère des premiers achats a la place de s'afficher.
@@ -688,12 +691,9 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         ok, err = self.hub.test(str(body.get("channel", "")))
         return {"ok": ok, "message": "Message de test envoyé." if ok else err}
 
-    def api(self, method: str, path: str, query: Dict[str, List[str]],
-            body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
-        """Routes de l'API : GET pour lire, POST pour agir (protégé par
-        l'en-tête du panneau). Chaque route renvoie (code HTTP, données)."""
+    def _readings(self, query: Dict[str, List[str]]) -> Dict[str, Callable[[], Any]]:
+        """Les adresses qui se lisent (GET), et ce que chacune renvoie."""
         q = lambda k, d="": (query.get(k) or [d])[0]          # noqa: E731
-        reply = lambda res: {"ok": res[0], "message": res[1]}  # noqa: E731
         get = {
             "/api/health": lambda: {"ok": True},
             "/api/status": self.status,
@@ -715,6 +715,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/sections": self.data.sections,
             "/api/values": lambda: self.data.values(q("section")),
             "/api/overview": self.data.overview,
+            "/api/accounts": lambda: self.accounts.view(q("real") == "1"),
             "/api/videos": self.videos.view,
             "/api/geo": self.data.geo,
             "/api/geo/locate": lambda: self.data.locate(q("lat"), q("lon")),
@@ -737,11 +738,19 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/atelier/file": lambda: self.atelier_file(q("path")),
             "/api/conseiller": self.conseiller_view,
         }
+        return get
+
+    def _acts(self, body: Dict[str, Any]) -> Dict[str, Callable[[], Any]]:
+        """Les adresses qui agissent (POST) ; leur droit est dans POST_ACTIONS."""
+        reply = lambda res: {"ok": res[0], "message": res[1]}  # noqa: E731
         post = {
             "/api/bot/start": lambda: reply(self.control.start()),
             "/api/bot/stop": lambda: reply(self.control.stop()),
             "/api/selection": lambda: self._save_selection(body),
             "/api/sections": lambda: self.data.save_sections(body.get("sections"), body.get("capital")),
+            "/api/accounts/demo": lambda: self.accounts.set_demo(body),
+            "/api/accounts/capital": lambda: self.accounts.set_live(body),
+            "/api/accounts/switch": lambda: self.accounts.switch(body),
             "/api/autostart": lambda: reply(self.control.set_autostart(body.get("enabled") is True)),
             "/api/alerts/test": lambda: self._test_alerts(body),
             "/api/assistant/talk": lambda: self.assistant.steer(body),
@@ -766,10 +775,17 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/conseiller/dismiss": lambda: self.conseiller_dismiss(body),
             "/api/conseiller/reply": lambda: self.conseiller_reply(body),
         }
+        return post
+
+    def api(self, method: str, path: str, query: Dict[str, List[str]],
+            body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
+        """Routes de l'API : GET pour lire, POST pour agir (protégé par
+        l'en-tête du panneau). Chaque route renvoie (code HTTP, données)."""
         try:
             if method == "POST" and path == "/api/assistant":
                 return self.chat(body)                   # (code, réponse) : limite de débit
-            route = (get if method == "GET" else post if method == "POST" else {}).get(path)
+            routes = self._readings(query) if method == "GET" else self._acts(body) if method == "POST" else {}
+            route = routes.get(path)
             if route is None:
                 return 404, {"error": "adresse inconnue"}
             if interface.command_class(method, path) == "EXECUTE":
@@ -793,6 +809,8 @@ class PanelApp(SecurityCenter, AtelierRoutes):
 POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP_BOT",
                 "/api/selection": "SELECT_CRYPTOS", "/api/sections": "SELECT_SECTIONS",
                 "/api/autostart": "START_STOP_BOT",
+                "/api/accounts/demo": "SET_DEMO", "/api/accounts/capital": "SET_LIVE_CAPITAL",
+                "/api/accounts/switch": "SWITCH_ACCOUNT",
                 "/api/alerts/test": "TEST_ALERTS", "/api/report/run": "RUN_REPORT", "/api/report/send": "RUN_REPORT",
                 "/api/assistant/talk": "ANALYZE",
                 "/api/videos/search": "ANALYZE", "/api/videos/moment": "TEACH_BOT",

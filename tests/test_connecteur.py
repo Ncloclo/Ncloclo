@@ -20,7 +20,7 @@ import requests
 import v29
 from conftest import build_env, make_cfg
 from fake_binance import FakeBinance
-from trendguard import cli
+from trendguard import compte_binance
 from v29.constants import CID_STOP
 from v29.utils import make_binance, make_public_binance
 
@@ -268,8 +268,36 @@ def test_a_refused_key_is_told_apart_from_a_network_failure(code, said):
     exchange = make_binance("cle-fictive", SECRET)
     wire = _wired(exchange)
     wire.answers["GET /api/v3/account"] = (401, {"code": code, "msg": "Refusé."})
-    ok, why, refused = cli.check_api_keys("cle-fictive", SECRET, False, factory=lambda *a: exchange)
+    ok, why, refused = compte_binance.check_api_keys("cle-fictive", SECRET, False, factory=lambda *a: exchange)
     assert (ok, refused) == (False, True) and said in why
+
+
+def test_the_account_is_read_with_the_smallest_request():
+    """La page « Comptes » : le compte et les droits de la clé, sans relire
+    toutes les paires ; aucune erreur ne montre l'adresse signée."""
+    exchange = make_binance("cle-fictive", SECRET)
+    wire = _wired(exchange)
+    wire.answers["GET /sapi/v1/account/apiRestrictions"] = {
+        "ipRestrict": True, "createTime": int(time.time() * 1000), "enableReading": True, "enableWithdrawals": False,
+        "enableSpotAndMarginTrading": True, "enableMargin": False, "enableFutures": False}
+
+    def look(factory=lambda *a: exchange):
+        return compte_binance.read("cle-fictive", SECRET, False, lambda: {"TRX": 0.1}, factory)
+    seen = look()
+    assert seen["ok"] and (seen["total"], seen["free"]) == (pytest.approx(99.99), 90.0) and seen["rights"]["withdraw"] is False
+    assert {route for route, _p in wire.sent} == {"GET /api/v3/time", "GET /api/v3/account", "GET /sapi/v1/account/apiRestrictions"}
+    assert ("GET /api/v3/account", {"omitZeroBalances": "true"}) in wire.sent
+    with pytest.raises(RuntimeError, match="interdit"):
+        exchange.create_order("TRX/USDT", "market", "sell", 1)
+    assert not any(route.startswith(("POST", "DELETE")) for route, _p in wire.sent)
+    for answer in ((401, {"code": -2015, "msg": "Invalid API-key, IP, or permissions."}), requests.ConnectionError("signature=x"),
+                   (500, "signature=x"), (200, "pas du JSON signature=x")):
+        wire.answers["GET /api/v3/account"] = answer
+        lost = look()
+        assert not lost["ok"] and lost["why"] and "signature" not in str(lost) and SECRET not in str(lost), answer
+    wire.answers["GET /api/v3/account"] = ACCOUNT
+    wire.answers["GET /sapi/v1/account/apiRestrictions"] = (500, "")
+    assert look()["rights"]["withdraw"] is None                      # pas lu : jamais « conforme »
 
 
 def test_testnet_and_public_data_never_reach_the_real_exchange(logger):
