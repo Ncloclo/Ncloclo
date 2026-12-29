@@ -2,6 +2,7 @@
 // démonstration (sans réseau) : comptes de démonstration, plan miroir à
 // blanc, cours comparés à Binance et annuaire filtrable.
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 
@@ -66,6 +67,6 @@ test("téléphone : la page Courtiers tient dans l'écran", async ({ page }) => 
   await page.goto(BASE + "/#brokers");
   await expect(page.locator("#br-prices tbody tr").first()).toBeVisible();
   await expect(page.locator("#br-directory tbody tr").first()).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflowing(page)).toEqual([]);
   expect(errors).toEqual([]);
 });

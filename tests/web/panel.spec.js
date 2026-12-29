@@ -1,6 +1,7 @@
 // Panneau de contrôle dans un vrai navigateur (Chromium), en mode
 // démonstration (serveur lancé par playwright.config.js, sans réseau).
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 
@@ -481,7 +482,6 @@ test("téléphone : barre d'onglets, aucun défilement horizontal", async ({ pag
     await page.goto(`${BASE}/#${tab}`);
     await expect(page.locator(".side")).toBeVisible();
     await page.waitForTimeout(300);
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    expect(overflow, tab).toBeLessThanOrEqual(0);
+    expect(await overflowing(page), tab).toEqual([]);
   }
 });

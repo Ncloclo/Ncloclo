@@ -3,6 +3,7 @@
 // fermé quand on quitte la page, lien collé, vos moments, téléphone, anglais.
 // Aucune requête ne part vers Google : elles sont interceptées et notées.
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799", SAMPLE = "M7lc1UVf-VE";
 const LOCAL = /^(?:http:\/\/127\.0\.0\.1:8799|data:|blob:)/;
@@ -82,8 +83,7 @@ test("Vidéos : téléphone et anglais", async ({ page }) => {
   await search(page, "stop");
   await expect(page.locator(".vid-card")).toHaveCount(3);
   await page.locator(".vid-thumb").first().click();
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-  expect(wide).toBeLessThanOrEqual(0);
+  expect(await overflowing(page)).toEqual([]);
   const size = await page.locator(".vid-frame").boundingBox();
   expect(size.height).toBeGreaterThanOrEqual(200);            // taille minimale demandée par YouTube
   await expect(page.locator(".vid-form button")).toHaveText("Search");

@@ -1,6 +1,7 @@
 // La page d'animation dans un vrai navigateur (Chromium) : aucune erreur de
 // script, lecture, sélection d'une crypto, lien direct, clavier, téléphone.
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const SAMPLE = new URL("./.out/sample.html", import.meta.url).href;
 
@@ -77,8 +78,7 @@ test("graphique lisible au clavier : mêmes infobulles qu'à la souris", async (
 test("téléphone : aucun défilement horizontal, lecteur compact", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(SAMPLE);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  expect(overflow).toBeLessThanOrEqual(0);
+  expect(await overflowing(page)).toEqual([]);
   await expect(page.locator(".hint")).toBeHidden();
   // Libellé masqué à l'écran mais gardé pour les lecteurs d'écran.
   await expect(page.getByRole("button", { name: /Rejouer|Lecture/ })).toBeVisible();

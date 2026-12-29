@@ -6,6 +6,7 @@
 // qu'ils peuvent écrire a son anglais.
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 const SAMPLE = JSON.parse(readFileSync(new URL("./.out/etude.json", import.meta.url), "utf8"));
@@ -150,7 +151,7 @@ test("atelier : un rapport de la première version, et un téléphone", async ({
   await expect(page.locator("#at-studies .vs-one").first().locator(".vs-verdict")).toHaveCount(1);
   await expect(page.locator("#at-studies .vs-overview")).toHaveText("Étude automatique arrêtée (TG_ATELIER_ETUDE=false dans .env).");
   await openAll(page);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);   // rien ne déborde
+  expect(await overflowing(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 

@@ -5,6 +5,7 @@
 // valeurs (étudiées, toutes, à la carte), leur portefeuille fictif, le téléphone
 // et l'anglais.
 import { test, expect } from "@playwright/test";
+import { overflowing } from "./debord.js";
 
 const BASE = "http://127.0.0.1:8799";
 const IDS = ["crypto", "forex", "commodities", "indices", "stocks", "bonds"];
@@ -207,7 +208,7 @@ test("téléphone : rien ne déborde, « Appliquer » reste à portée", async (
   const save = page.locator("#sx-bar").getByRole("button", { name: "Appliquer" });
   await expect(save).toBeInViewport({ ratio: 1 });
   await save.click({ trial: true });                                                         // ni la barre d'onglets ni Rachelle devant
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await overflowing(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
