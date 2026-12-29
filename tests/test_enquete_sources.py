@@ -82,7 +82,7 @@ def test_a_silent_source_is_said_never_taken_for_nothing():
     told = []
     found, _ = gather(Means(wiki, net), STOP, ("forums", "recherche", "web", "reseaux"), lambda *x: told.append(x))
     assert found["forums"].state == "echec" and "Stack Exchange ne répond pas" in found["forums"].detail[0]
-    assert found["recherche"].state == "echec" and "crossref" in found["recherche"].detail[0]
+    assert found["recherche"] == sources.Found([], "echec", ("Crossref : délai dépassé", "Crossref: no answer"))      # il remplace OpenAlex
     assert found["web"].state == "vide" and found["reseaux"].state == "vide"             # sans clé : la suivante l'a remplacée, et n'a rien
     assert ("forums", "en_cours", sources.STARTED) in told and [x for x in told if x[:2] == ("forums", "echec")]
     # La part du jour des études est faite : ce n'est pas une panne.
@@ -95,6 +95,12 @@ def test_a_silent_source_is_said_never_taken_for_nothing():
     assert found["encyclopedie"].state == "echec" and "Wikipédia (fr) sans réponse" in found["encyclopedie"].detail[0]
     found, _ = gather(Means(lambda url: wiki(url, {})), Theme("Mot inconnu", "Unknown word"), ("encyclopedie",))
     assert found["encyclopedie"].state == "vide"
+
+
+def test_a_silent_source_is_named_once_in_both_languages():
+    said = sources.silence("Mastodon", Unavailable("quota", "Mastodon : quota du jour atteint."))
+    assert said == ("Mastodon : quota du jour atteint", "Mastodon: the day's quota is used up")
+    assert sources.silence("Crossref", Unavailable("panne", "délai dépassé")) == ("Crossref : délai dépassé", "Crossref: no answer")
 
 
 def test_a_broken_or_late_agent_never_stops_the_others(monkeypatch):

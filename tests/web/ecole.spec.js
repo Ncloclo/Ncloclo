@@ -145,5 +145,6 @@ test("école : tout ce qu'elle écrit a son anglais", async ({ page }) => {
     return found.filter(Boolean);
   });
   expect(shown.length).toBeGreaterThan(400);
-  expect([...new Set(shown.filter((x) => FRENCH.test(outside(x))))]).toEqual([]);
+  const free = VIEW.studies.items.flatMap((s) => s.remarques || []);                      // mots libres du modèle local : l'appareil les traduit
+  expect([...new Set(shown.filter((x) => FRENCH.test(outside(x)) && !free.includes(x)))]).toEqual([]);
 });

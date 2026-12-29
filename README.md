@@ -266,7 +266,15 @@ panneau de contrôle ») :
   ([`docs/ANALYSTE.md`](docs/ANALYSTE.md)) ;
 - **Vidéos** (menu Veille et analyses) : chercher sur YouTube avec votre clé
   (`trendguard_bot.py videos cle`), lire une vidéo au bon moment, garder vos
-  moments clés ([`docs/VIDEOS.md`](docs/VIDEOS.md)).
+  moments clés ([`docs/VIDEOS.md`](docs/VIDEOS.md)) ;
+- **Atelier** (menu Réglages et outils) : donner au bot textes, documents,
+  images, vocaux et vidéos, lus sur ce PC
+  ([`docs/ATELIER.md`](docs/ATELIER.md)). L'École du bot étudie sans arrêt huit
+  matières au même titre (trading, finance et les six sections), passe un examen
+  chaque semaine, reconnaît ce qu'est chaque contenu, le contrôle et dit ce
+  qu'il en fait ([`docs/ECOLE.md`](docs/ECOLE.md)). Une technique de trading est
+  rejouée puis éprouvée ([`docs/ETUDE.md`](docs/ETUDE.md)). Le Conseiller
+  propose, vous validez ([`docs/CONSEILLER.md`](docs/CONSEILLER.md)) ;
 - **Paiement** (menu, sous Réglages) : les moyens de payer, d'être payé et
   d'envoyer de l'argent dans le pays de l'appareil et sa zone (paiement
   mobile, cartes de débit et prépayées, passerelles en ligne, banque, envoi
@@ -289,8 +297,8 @@ panneau de contrôle ») :
   ans et courbe 10 ans − 3 mois, lus chaque jour après la clôture de New York.
   Information seulement : aucun filtre tiré d'eux n'a passé l'étude
   ([`docs/MACRO.md`](docs/MACRO.md)) ;
-- **Menu** : cinq groupes titrés (Mon bot ; Veille et analyses ; Marchés
-  mondiaux ; Bourses et courtiers ; Réglages et outils, Paiement juste sous
+- **Menu** : cinq groupes titrés (Mon bot ; Les six sections ; Veille et
+  analyses ; Bourses et courtiers ; Réglages et outils, Paiement juste sous
   Réglages) ; sous le titre de chaque page, ce qu'elle contient ; Veille et
   Réglages rangés en parties titrées ; au téléphone, quatre raccourcis en bas et
   « Menu » pour toutes les pages ;
@@ -514,7 +522,7 @@ mots-clés. Chaque IA facture ses appels, à raison d'un rapport par jour.
 
 Toutes les 15 minutes, dans un processus à part, le bot lit la presse
 spécialisée, Investing.com (ses flux RSS publics seulement), Google et Bing
-Actualités, le forum Hacker News, le réseau social StockTwits, les tendances de
+Actualités, le forum Hacker News, le réseau social Mastodon, les tendances de
 CoinGecko, l'indice Fear & Greed (avec tout son historique depuis 2018) et, si
 des clés sont enregistrées, l'avis des IA. Chaque texte devient une
 connaissance datée ; le noyau grandit à chaque lecture.

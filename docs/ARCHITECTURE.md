@@ -115,8 +115,18 @@ Internet, échoue (`tests/conftest.py`).
 | `paiements.py` | moyens de payer de chaque pays et de sa zone (paiement mobile, cartes, passerelles, banque, envoi d'argent, USDT), en français et en anglais ; information seulement |
 | `analyste.py` | analyste des 17 matières premières (méthode du prompt v1.2, sans IA) : régime, conseil d'experts, probabilité, invalidation, audit, journal et post-mortem, prévisions d'entraînement notées, relations mesurées, lacunes (data_analyste/) |
 | `documents.py` | bibliothèque du propriétaire (Atelier) : fichiers, textes et leçons lus sur ce PC sans IA en ligne (Office, PDF, images par RapidOCR et vision locale, audio et vidéo par Whisper et FFmpeg), passages et recherche ; jamais la règle de trading ; commande `atelier` |
-| `assimilation.py` | apprentissage continu de l'Atelier : comprendre un document (modèle local seul), chercher des cas semblables (Wikipédia, arXiv, YouTube ; notions ou mots-clés seulement ; seules les trouvailles qui parlent du sujet sont gardées), interroger les IA en ligne sur les seuls sujets (1 $ par jour), s'exercer (boîtes de Leitner) ; un cycle toutes les 20 minutes, lancé par le panneau ; commandes `atelier apprendre/continu/progres` |
-| `cursus.py` | programme d'études du bot en finance et trading (71 sujets, 9 thèmes) : un cours par cycle (Wikipédia fr et en, arXiv q-fin), compris et exercé comme un document ; les notions découvertes élargissent le programme ; relu tous les 90 jours ; jamais la règle de trading |
+| `assimilation.py` | apprentissage continu (`docs/ECOLE.md`), un cycle après l'autre : identifier vos contenus, les comprendre (modèle local seul), chercher des cas semblables (sujets et mots-clés seulement), contrôler, s'exercer (boîtes de Leitner), aller à l'École, passer ses examens ; IA en ligne sur les seuls sujets, 1 $ par jour ; commandes `atelier apprendre/continu/progres` |
+| `cursus.py` | l'ordre des études : huit matières au même titre, la moins avancée d'abord, valeurs suivies et notions découvertes comprises ; un cours relu tous les 90 jours, un sujet sans source repris dès le lendemain |
+| `programme.py` | le programme d'études : 285 sujets, huit matières, trois niveaux, et où Wikipédia range chacun ; des données, et l'ajout d'un sujet que vous validez |
+| `cadence.py` | quand le bot apprend : sans arrêt si personne ne se sert du PC, au ralenti sinon, peu sur batterie ; un cycle ou une étude, chacun son tour |
+| `cours.py` | un cours : les phrases qui répondent à chaque question, avec leur source ; celles mises de côté pour l'examen ; exercices et corrections (data_atelier/cours/) |
+| `examens.py` | l'examen de chaque matière, chaque semaine : le bot, le modèle local seul, le modèle avec les notes du bot ; bulletin et niveaux validés |
+| `identification.py` | l'agent d'identification : ce qu'est un contenu (technique, cours, consignes, actualité, données, autre), par des signes que l'on peut relire ; votre mot l'emporte |
+| `recoupement.py` | l'agent de contrôle : ce qu'affirme un contenu, comparé aux cours et aux pages publiques ; le modèle local n'est cru qu'avec les mots exacts de la source |
+| `parcours.py` | le parcours d'un contenu : ce que les cinq agents en ont fait, et les étapes de vos consignes que le bot suit déjà ; relit, ne décide rien |
+| `enquete.py` | l'enquête (`docs/RECHERCHE_APPROFONDIE.md`) : les questions que le bot se pose sur un sujet, et les phrases qui y répondent, citées avec leur source ; sans IA ni réseau |
+| `enquete_sources.py` | les sept agents qui réunissent les sources d'une enquête, tous en même temps, puis la seconde recherche sur ce qui manque ; une source muette est dite |
+| `wikipedia.py` | lire Wikipédia, en français et en anglais : un seul endroit, une panne jamais prise pour « aucune page » |
 | `etude.py` | études de l'Atelier (`docs/ETUDE.md`), le bureau : lance les treize agents sur une vidéo, un audio, une image ou un document, garde leurs rapports (data_atelier/strategies/), étudie seul ce qui est ajouté (secteur et mémoire libre), envoie au Conseiller ce qui réussit tout ; jamais la règle de trading ; commandes `atelier etudier` et `atelier idees` |
 | `etude_agents.py` | les treize agents d'une étude, l'un après l'autre : chacun écrit ce qu'il a fait, un agent en panne n'arrête pas les autres |
 | `etude_aiguilleur.py` | l'aiguilleur : de quoi parle une source, et la file de l'étude automatique |
@@ -245,8 +255,8 @@ Internet, échoue (`tests/conftest.py`).
 | `dialogue.py` | conversation continue avec le modèle local : ce qu'il lit de chaque message, ses phrases vérifiées avant d'être montrées, l'arrêt, l'oubli |
 | `dialogue_calculs.py` | les calculs d'un message, faits par le code pour le modèle local |
 | `videos.py` | page Vidéos : recherche ou lien collé, moments, état ; la clé n'y est jamais envoyée ; la même page en démonstration |
-| `atelier.py`, `editeur.py` | page Atelier : apprendre au bot (bibliothèque, envoi par morceaux) ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
-| `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt) et propositions appliquées seulement sur validation, par l'éditeur protégé |
+| `atelier.py`, `editeur.py` | page Atelier : l'École, vos contenus et leur parcours, votre mot sur leur nature, l'envoi par morceaux ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
+| `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt), ce que propose l'École, et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |
 | `static/app.js` | point d'entrée : thème, achat en temps réel, clavier, démarrage |
 | `static/js/core.js` | outils communs : formats, DOM, tableaux, temps de chargement, API, notifications |
@@ -266,6 +276,9 @@ Internet, échoue (`tests/conftest.py`).
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, bouton « Approfondir », pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
+| `static/js/ecole.js` | l'École du bot : bulletin des huit matières, cadence, journal ; le parcours d'un contenu devant les cinq agents |
+| `static/js/contenus.js` | la bibliothèque de l'Atelier : vos contenus, triés par nature, et à part ce que le bot a appris seul |
+| `static/js/formes.js` | les formes communes de la page Atelier : bloc qui se déplie, étiquette, phrase, liste, petit tableau, lien |
 | `static/js/geo.js` | pays de l'appareil : fuseau horaire, langue ou position (« Me localiser ») |
 | `static/js/i18n.js`, `langue.js`, `i18n/*.js` | langues du panneau : traduction, choix de la langue, dictionnaires (`docs/LANGUES.md`) |
 | `static/js/rapport.js` | rapport quotidien et centre de sécurité (onglet Réglages) |

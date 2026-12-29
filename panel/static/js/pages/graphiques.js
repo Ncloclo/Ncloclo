@@ -7,7 +7,7 @@
 // carte (zoom.js). Un clic ouvre l'analyse complète (detail.js).
 
 import { $, $$, api, cssVar, el, fdate, flashValue, fpct, fpx, fR, fusd, icon, prefs, toast, withLoader } from "../core.js";
-import { addPositionLines, baseline, buyMarkersOn, candleData, COLORS, DASHED, dropChart, gridInterval, legend, LIVE, makeChart, tradeMarkers, uniq } from "../charts.js";
+import { addPositionLines, baseline, buyMarkersOn, candleData, charts, COLORS, DASHED, dropChart, gridInterval, legend, LIVE, makeChart, tradeMarkers, uniq } from "../charts.js";
 import { candleRows, quickReading } from "../analyse.js";
 import { sma } from "../indicateurs.js";
 import { refreshTab, register } from "../navigation.js";
@@ -153,12 +153,17 @@ function setLines(g, position) {
   g.lines = addPositionLines(g.main, position);
 }
 
+// Une carte refaite pendant une lecture (période changée, liste nouvelle) : son
+// ancien graphique n'existe plus, y dessiner serait une erreur.
+const gone = (g) => !charts.has(g.chart);
 // Bougies d'une crypto avec leurs moyennes 20 et 50, leur volume, les
-// achats et ventes du bot ; rend la réponse de l'API. Les bougies de calcul
-// des moyennes restent à gauche, hors de la période montrée.
+// achats et ventes du bot ; rend la réponse de l'API (null : carte refaite
+// entre-temps). Les bougies de calcul des moyennes restent à gauche, hors de
+// la période montrée.
 async function drawAsset(g, asset, entryDate) {
   const c = COLORS(), [iv, lim] = cardInterval(entryDate);
   const d = await api(`/api/candles?asset=${asset}&interval=${iv}&limit=${lim + WARMUP}`);
+  if (gone(g)) return null;
   const rows = candleRows(d.candles), closes = rows.map((r) => r.close);
   const line = (vals) => rows.map((r, i) => (vals[i] == null ? { time: r.time } : { time: r.time, value: vals[i] }));
   g.main.setData(candleData(d.candles));
@@ -175,7 +180,7 @@ async function drawAsset(g, asset, entryDate) {
 const MARKET_AGE = 300000;                       // un marché n'a qu'une clôture par jour
 async function drawMarket(g, s) {
   const m = await read(`/api/market?code=${encodeURIComponent(s.r.code)}&days=${PER_YEAR}`, MARKET_AGE), r = m.value;
-  if (g.read === m) return;                      // rien de neuf depuis le dernier tracé
+  if (gone(g) || g.read === m) return;           // carte refaite, ou rien de neuf depuis le dernier tracé
   g.read = m;
   const drawn = (key) => m.points.filter((p) => p[key] != null).map((p) => ({ time: p.t, value: p[key] }));
   g.main.setData(drawn("close"));
@@ -263,7 +268,9 @@ async function draw(s, { eq, reg, trial }) {
   } else if (s.kind === "regime") drawRegime(g, reg);
   else if (s.kind === "market") await drawMarket(g, s);
   else {
-    const p = s.bot || s.sold, d = await drawAsset(g, s.r.code, p ? p.entry_date : s.held && s.held.since), last = d.candles[d.candles.length - 1];
+    const p = s.bot || s.sold, d = await drawAsset(g, s.r.code, p ? p.entry_date : s.held && s.held.since);
+    if (!d) return;
+    const last = d.candles[d.candles.length - 1];
     if (s.sold) setVal(g, `${fR(p.r)} · ${fdate(p.date)}`, tone(p.r));
     else if (s.bot) { setLines(g, d.position); setVal(g, `${fpx(p.price)} · ${fpct(p.pnl_pct, 1)}`, (p.pnl_pct || 0) >= 0 ? "up" : "down", p.price); }
     else {
@@ -295,7 +302,10 @@ async function renderCharts() {
     }));
   }
   // Une carte qui ne se lit pas le dit, sans arrêter les autres.
-  await Promise.all(specs.map((s) => draw(s, { eq, reg, trial: o.trial }).catch((e) => setReading(gridCharts.get(s.id), [[e.message, "warn"]]))));
+  await Promise.all(specs.map((s) => draw(s, { eq, reg, trial: o.trial }).catch((e) => {
+    const g = gridCharts.get(s.id);
+    if (g) setReading(g, [[e.message, "warn"]]);
+  })));
 }
 
 register("charts", renderCharts, 15);
