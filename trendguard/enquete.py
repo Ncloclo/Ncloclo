@@ -9,6 +9,9 @@ chacune. Les études du bot (assimilation.py) et les réponses de Rachelle
     de sources différentes (`inquire`) → ce qui reste sans réponse (`missing`)
     → une seconde recherche, ciblée → le dossier (`Dossier`)
 
+Un sujet déjà étudié repart de son cours (`known`, voir cours.recall) : ce que
+le bot sait et ce qu'il vient de lire se rangent ensemble.
+
 Aucune IA ici, aucune lecture : des textes en entrée, un dossier en sortie.
 Une phrase est citée telle qu'elle est écrite, avec le numéro de sa source ;
 rien n'est inventé. Ce qui vient du web est une DONNÉE, à vérifier.
@@ -17,7 +20,7 @@ rien n'est inventé. Ce qui vient du web est une DONNÉE, à vérifier.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, List, NamedTuple, Optional, Pattern, Sequence, Set, Tuple
 
 from . import documents
@@ -39,10 +42,16 @@ def bare(name: str) -> str:
     return re.sub(r"\s*\(.*?\)", "", name).strip() or name
 
 
+def spoken(name: str) -> str:
+    """Un nom tel qu'on le cherche : « Or » seul est aussi une conjonction."""
+    return "cours de l'or" if plain(name) == "or" else name
+
+
 class Theme(NamedTuple):
     """Le sujet d'une enquête : son nom français et anglais, son domaine
     (« crypto », « macro » ou "", voir toile.Terms), sa nature (« notion »,
-    « valeur » ou « question »), la question posée ("" : le sujet seul) et ses
+    « valeur » ; « question » ou « question_valeur » quand on demande autre
+    chose que ce qu'il est), la question posée ("" : le sujet seul) et ses
     titres vérifiés chez Wikipédia, en français et en anglais (programme.py ;
     "" : inconnus)."""
     fr: str
@@ -127,12 +136,14 @@ VALUE: Tuple[Facet, ...] = (
           _stems("actualite news"), _stems("aujourd_hui cette_semaine hier annonc today this_week announc"), NEWS),
     NOTION[2], NOTION[3], NOTION[4], NOTION[5],
 )
-QUESTION: Tuple[Facet, ...] = (
-    Facet("reponse", ("La réponse", "The answer"), ("{x}", "{x}"), _stems("definition reponse answer overview"),
-          _stems("parce_que car_ en_effet donc because since therefore due_to")),
-    NOTION[1], NOTION[2], NOTION[3], NOTION[4], NOTION[5],
-)
-FACETS: Dict[str, Tuple[Facet, ...]] = {"notion": NOTION, "valeur": VALUE, "question": QUESTION}
+ANSWER = Facet("reponse", ("La réponse", "The answer"), ("{x}", "{x}"), _stems("definition reponse answer overview"),
+               _stems("parce_que car_ en_effet donc because since therefore due_to"), where=("forums", "web"))
+FACETS: Dict[str, Tuple[Facet, ...]] = {
+    "notion": NOTION, "valeur": VALUE,
+    "question": (ANSWER, NOTION[0], NOTION[1], VALUE[2], *NOTION[2:]),
+    "question_valeur": (ANSWER, *VALUE[1:]),
+}
+PRICED = ("valeur", "question_valeur")       # d'une valeur, on veut savoir ce que fait son cours
 
 # Ce que vaut une source pour répondre, à phrase égale.
 WEIGHT = {"wikipedia": 1.0, "arxiv": 0.9, "etude": 0.9, "cours": 0.9, "appris": 0.8, "document": 0.8, "piece": 1.0, "web": 0.6,
@@ -196,15 +207,19 @@ class Dossier:
         return [p for p in self.parts if p.extracts]
 
     def open(self, lang: str = "fr") -> List[str]:
-        """Les questions restées sans aucune réponse."""
-        k = 1 if lang == "en" else 0
-        return [asked(p.facet, self.theme, lang) for p in self.parts if not p.extracts and p.facet.ask[k]]
+        """Les questions restées sans aucune réponse ; pour une question posée,
+        la sienne seulement : le bot ne s'est posé les autres que pour aider."""
+        return [asked(p.facet, self.theme, lang) for p in self.parts
+                if not p.extracts and (not self.theme.question or p.facet is ANSWER)]
 
 
 def asked(f: Facet, theme: Theme, lang: str = "fr") -> str:
-    """La question d'une facette, écrite pour ce sujet."""
-    name = theme.question if f.id == "reponse" and theme.question else theme.named(lang)
-    return f.ask[1 if lang == "en" else 0].format(x=name)
+    """La question d'une facette, écrite pour ce sujet ; autour d'une question
+    posée, son titre suffit (« Ses limites et ses risques »)."""
+    k = 1 if lang == "en" else 0
+    if f is ANSWER:
+        return theme.question or theme.named(lang)
+    return f.title[k] if theme.question else f.ask[k].format(x=theme.named(lang))
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -218,14 +233,17 @@ def _clean(s: str) -> str:
     return HEADED.sub("", re.sub(r"\s+", " ", s).strip(" -–•*"))
 
 
-def readable(s: str) -> bool:
+def readable(s: str, headline: bool = False) -> bool:
     """Une vraie phrase, qui affirme : ni formule, ni renvoi, ni titre, ni
-    question, ni morceau de phrase."""
+    question, ni morceau de phrase. Le titre d'un article de presse
+    (`headline`) en est une, sans son point."""
     if (not SHORT <= len(s) <= LONG or not STARTS.match(s) or "?" in s or FORMULA.search(s) or NOISE.search(plain(s))
             or NOISE.search(s)):
         return False
     letters, words = sum(c.isalpha() or c.isspace() for c in s), s.split()
     titles = sum(w[0].isupper() for w in words[1:])                # « Trend Following Bond Yields And Prices… » : un sommaire
+    if headline:
+        return letters / len(s) >= 0.6 and len(words) >= 6 and s[-1:] != "…"
     return letters / len(s) >= 0.72 and s[-1:] in ".!…»)\"" and len(words) >= 7 and titles < 0.6 * len(words)
 
 
@@ -251,7 +269,7 @@ def lines_of(p: Piece) -> List[Line]:
         whole = text
         if before is not None and before.title == s.title and LEANS.match(text) and len(before.text) + len(text) < LONG:
             whole = f"{_clean(before.text)} {text}"
-        if readable(whole):
+        if readable(whole, p["kind"] in NEWS):
             out.append(Line(head, whole, plain(whole), at, not s.title))
         before = s
     return out
@@ -273,7 +291,7 @@ def _score(f: Facet, theme: Theme, p: Piece, line: Line, named: Named, plus: flo
     by_nature = p["kind"] in f.kinds
     money = len(FINANCE & set(line.said.split()))
     own, first = bool(p.get("own")), line.intro and line.at < 3
-    if (f.id == "terrain" and not cues) or (theme.nature == "valeur" and not money and not (f.id == "quoi" and first)):
+    if (f.id == "terrain" and not cues) or (theme.nature in PRICED and not money and not (f.id == "quoi" and first)):
         return 0.0
     score = 3.0 * head + 1.25 * min(cues, 2) + 1.5 * by_nature + (0.4 * min(money, 3) if head or cues or by_nature else 0.0)
     if f.id == "quoi":
@@ -294,15 +312,15 @@ def _repeats(text: str, kept: Sequence[Set[str]]) -> bool:
     return any(len(w & k) / max(1, min(len(w), len(k))) > SAME for k in kept)
 
 
-def inquire(theme: Theme, pieces: Sequence[Piece], reader: str = "fr", limit: int = EXTRACTS) -> Dossier:
-    """Le dossier d'un sujet : pour chaque question, les phrases qui y
-    répondent le mieux, de sources différentes, sans répétition ; une phrase ne
-    sert qu'une fois, à la question où elle répond le mieux. Les sources citées
-    reçoivent leur numéro, dans l'ordre de la lecture."""
+Ranked = Dict[str, List[Extract]]              # par question, les phrases qui y répondent
+
+
+def rank(theme: Theme, pieces: Sequence[Piece], reader: str = "fr") -> Ranked:
+    """Toutes les phrases des sources qui répondent à une question du sujet,
+    chacune rangée à celle où elle répond le mieux."""
     facets = FACETS.get(theme.nature, NOTION)
-    ranked: Dict[str, List[Extract]] = {f.id: [] for f in facets}
+    ranked: Ranked = {f.id: [] for f in facets}
     for p in pieces:
-        p["n"] = 0
         found = lines_of(p)
         lang = langue(" ".join(x.text for x in found[:40])) or reader
         named = Named((theme.named("fr"), theme.named("en")), f"{p['title']} {p.get('full') or p['text']}")
@@ -311,11 +329,32 @@ def inquire(theme: Theme, pieces: Sequence[Piece], reader: str = "fr", limit: in
             best = max(marks, key=lambda k: marks[k])
             if marks[best] >= SCORE:
                 ranked[best].append(Extract(line.text, p, lang, marks[best], line.at))
+    return ranked
+
+
+def _recalled(theme: Theme, known: Dossier) -> Ranked:
+    """Ce qu'un cours du bot apporte à ce sujet : ses phrases à leur question ;
+    à une question posée, celles qui en reprennent les mots."""
+    wanted = {f.id for f in FACETS.get(theme.nature, NOTION)}
+    out: Ranked = {}
+    for part in known.parts:
+        for e in part.extracts:
+            said = shared(theme.question, e.text) if theme.question else 0
+            fid = ANSWER.id if said >= 2 else part.facet.id
+            if fid in wanted:
+                out.setdefault(fid, []).append(e)
+    return out
+
+
+def choose(theme: Theme, ranked: Ranked, limit: int = EXTRACTS) -> Dossier:
+    """Pour chaque question, les phrases qui y répondent le mieux, de sources
+    différentes, sans répétition ; une phrase ne sert qu'une fois. Les sources
+    citées reçoivent leur numéro, dans l'ordre de la lecture."""
     kept: List[Set[str]] = []
     parts = []
-    for f in facets:
+    for f in FACETS.get(theme.nature, NOTION):
         part, by = Part(f), {}                            # type: Part, Dict[int, int]
-        for e in sorted(ranked[f.id], key=lambda e: -e.score):
+        for e in sorted(ranked.get(f.id, ()), key=lambda e: -e.score):
             if len(part.extracts) >= limit:
                 break
             if by.get(id(e.source), 0) >= FROM_ONE or _repeats(e.text, kept):
@@ -334,6 +373,19 @@ def inquire(theme: Theme, pieces: Sequence[Piece], reader: str = "fr", limit: in
     for k, s in enumerate(sources, 1):
         s["n"] = k
     return Dossier(theme, parts, sources)
+
+
+def inquire(theme: Theme, pieces: Sequence[Piece], reader: str = "fr", limit: int = EXTRACTS,
+            known: Optional[Dossier] = None) -> Dossier:
+    """Le dossier d'un sujet, tiré de ces sources et de ce que le bot en
+    savait déjà (`known`) ; une page relue ne compte qu'une fois."""
+    for p in pieces:
+        p["n"] = 0
+    read = {p["url"]: p for p in pieces if p["url"]}
+    ranked = rank(theme, pieces, reader)
+    for fid, extracts in (_recalled(theme, known) if known else {}).items():
+        ranked[fid] = [*ranked.get(fid, []), *(replace(e, source=read.get(e.source["url"], e.source)) for e in extracts)]
+    return choose(theme, ranked, limit)
 
 
 def brief(part: Part, theme: Theme, lang: str = "fr", width: int = 1800, private: bool = True) -> str:

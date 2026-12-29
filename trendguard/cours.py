@@ -5,6 +5,8 @@ un sujet, rangé question par question.
     record   l'enquête devient un cours : les phrases qui répondent à chaque
              question, leurs sources, les questions restées ouvertes, et
              quelques phrases mises de côté pour l'examen (examens.py)
+    recall   le cours redevient un dossier : une question sur son sujet a tout
+             de suite sa réponse, que de nouvelles lectures complètent
     text     le cours tel que la bibliothèque le garde
     lesson, gist, drills    ce que le modèle local lit, l'essentiel, les
              exercices
@@ -30,7 +32,7 @@ from urllib.parse import urlsplit
 from . import autonomy, documents
 from .cursus import VERSION, Topic
 from .cursus import key as key_of
-from .enquete import Dossier, Extract, Part, asked, bare
+from .enquete import FACETS, NOTION, Dossier, Extract, Part, Theme, asked, bare, piece
 from .pertinence import LINKS
 from .texte import a_plat
 
@@ -44,6 +46,7 @@ SPARE = 4                      # à partir de tant de phrases, une question en p
 HIDDEN = "____"                # le nom du sujet, caché dans une phrase d'examen
 SOLID, CROSSED = 4, 3          # questions répondues, et recoupées, pour proposer un sujet découvert au programme
 ENOUGH_WORDS = 8               # mots qu'une phrase d'examen garde, au moins
+KNOWN = 6.0                    # note d'une phrase apprise avant que les cours ne gardent les leurs (29/12/2026)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -132,13 +135,27 @@ def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] 
         kept = [e for e in p.extracts if e is not spare]
         parts.append({"id": p.facet.id, "title": p.facet.title[0], "ask": asked(p.facet, dossier.theme),
                       "voices": len({voice(e.source) for e in kept}),
-                      "extracts": [{"t": e.text, "s": e.source["n"], "lang": e.lang} for e in kept]})
+                      "extracts": [{"t": e.text, "s": e.source["n"], "lang": e.lang, "k": round(e.score, 2)} for e in kept]})
     waiting = {asked(p.facet, dossier.theme) for p in dossier.parts if p.facet.id in PASSING}
     return {"key": topic.key, "fr": topic.fr, "en": topic.en or dossier.theme.en, "matter": topic.matter, "level": topic.level,
             "nature": topic.nature, "at": now, "v": VERSION, "parts": parts, "exam": exam, "learnt": learnt,
             "open": [q for q in dossier.open() if q not in waiting],
             "sources": [{"n": s["n"], "kind": s["kind"], "title": s["title"], "url": s["url"], "at": s["at"],
                          "who": s.get("who", "")} for s in dossier.sources]}
+
+
+def recall(course: Record) -> Dossier:
+    """Le cours redevenu un dossier (enquete.py). Les phrases gardées pour son
+    examen n'y sont pas : elles ne se disent pas avant lui."""
+    theme = Theme(str(course["fr"]), str(course.get("en") or ""), nature=str(course.get("nature") or "notion"))
+    sources = {s["n"]: {**piece(s["kind"], "ecole", s["title"], "", s["url"], at=s["at"]), "who": s.get("who", ""), "n": s["n"]}
+               for s in course["sources"]}
+    facets = {f.id: f for f in FACETS.get(theme.nature, NOTION)}
+    parts = [Part(facets[p["id"]], [Extract(e["t"], sources[e["s"]], e["lang"], float(e.get("k") or KNOWN), at)
+                                    for at, e in enumerate(p["extracts"]) if e["s"] in sources])
+             for p in course["parts"] if p["id"] in facets]
+    cited = {e.source["n"] for p in parts for e in p.extracts}
+    return Dossier(theme, parts, [s for n, s in sources.items() if n in cited])
 
 
 def text(course: Record) -> str:

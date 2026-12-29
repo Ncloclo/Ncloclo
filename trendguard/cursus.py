@@ -30,8 +30,9 @@ from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Seq
 
 from . import valeurs_noms
 from .enquete import Theme
+from .pertinence import asks_what
 from .programme import LEVELS as PROGRAMME_LEVELS
-from .programme import MATTERS, NONE, SUBJECTS, WIDER
+from .programme import MATTERS, SUBJECTS, WIDER
 
 REFRESH_DAYS = 90            # un cours est relu (mis à jour) tous les 90 jours
 EXTRA_MAX = 1000             # sujets ajoutés par le bot lui-même, au plus
@@ -47,19 +48,6 @@ OLD_THEMES: Dict[str, str] = {"Marchés": "Trading", "Stratégies": "Trading", "
 OTHER = "Finance"            # la matière de tout le reste (théorie, risque, statistique, macroéconomie…)
 FIELDS: Dict[str, str] = {"Cryptos": "crypto", "Devises": "macro", "Matières premières": "macro",
                           "Obligations": "macro"}                  # où chercher sur la toile (toile.SITES)
-
-_ELSEWHERE = (NONE, WIDER)      # ni l'un ni l'autre n'est une page à soi
-
-# Mots de tous les jours que Wikipédia range sous un autre nom : ses titres
-# français et anglais (vérifiés le 23/12/2026).
-_TREND = ("Tendance (économie)", "Market trend")
-USUAL: Dict[str, Tuple[str, str]] = {
-    "staking": ("Preuve d'enjeu", "Proof of stake"), "take profit": ("Ordre de bourse", "Order (exchange)"),
-    "analyse fondamentale": ("Analyse financière", "Fundamental analysis"),
-    "brvm": ("Bourse régionale des valeurs mobilières", "BRVM"),
-    **dict.fromkeys(("bear market", "bull market", "bull run", "bearish", "bullish", "baissier", "haussier"), _TREND),
-}
-
 
 class Topic(NamedTuple):
     """Un sujet à étudier. `pages` : ses titres vérifiés chez Wikipédia
@@ -90,27 +78,6 @@ def _bare(text: str) -> str:
     return " ".join(w.rstrip("s") or w for w in key(re.sub(r"\(.*?\)|–", " ", text)).split())
 
 
-def named(question: str, pages: bool = True) -> Optional[Tuple[str, str]]:
-    """La notion que nomme une question (programme, ou mot courant de
-    `USUAL`), en français et en anglais : ses titres chez Wikipédia ou, sans
-    `pages`, son nom, à chercher partout ailleurs (Wikipédia range le
-    « teneur de marché » sous « Animateur de marché », qui est un autre métier
-    chez YouTube). Rien si elle n'a aucune page à elle : les mots de la
-    question la cherchent mieux que le titre d'une page plus large. La plus
-    précise l'emporte (« arbitrage statistique » avant « arbitrage »)."""
-    text = f" {_bare(question)} "
-    names = [(name, (name, titles[1]), titles) for name, titles in USUAL.items()]
-    for s in SUBJECTS:
-        if any(page[0] not in _ELSEWHERE for page in s.pages):
-            fr, en = (own if page[0] in _ELSEWHERE else page for own, page in zip((s.fr, s.en), s.pages))
-            names += [(name, (s.fr, s.en), (fr, en)) for name in {_bare(s.fr), _bare(s.en)}]
-    found = [(len(name), called, titles) for name, called, titles in names if f" {name} " in text]
-    if not found:
-        return None
-    _, called, titles = max(found)
-    return titles if pages else called
-
-
 def subjects_in(text: str) -> List[Tuple[str, str]]:
     """Les sujets du programme que nomme un texte : (matière, nom), du plus
     cité au moins cité. Un mot que le programme précise entre parenthèses
@@ -126,7 +93,129 @@ def subjects_in(text: str) -> List[Tuple[str, str]]:
 # ══════════════════════════════════════════════════════════════════════
 
 _BASE: Tuple[Topic, ...] = tuple(Topic(key(s.fr), s.matter, s.level, s.fr, s.en, s.pages) for s in SUBJECTS)
-_NAMED: Set[str] = {_bare(name) for s in SUBJECTS for name in (s.fr, s.en)}
+_NAMED: Dict[str, Topic] = {_bare(name): t for t in reversed(_BASE) for name in (t.en, t.fr)}
+
+# Les mots de tous les jours que le programme ne nomme pas : comment on les
+# dit, leur nom français et anglais, leur matière, puis leurs pages chez
+# Wikipédia comme dans programme.py (vérifiées le 29/12/2026).
+USUAL = """
+staking | Staking | Staking | Cryptos | ~Preuve d'enjeu | ~Proof of stake
+halving | Halving | Bitcoin halving | Cryptos | ~Protocole Bitcoin | ~Bitcoin protocol
+airdrop | Airdrop | Airdrop (cryptocurrency) | Cryptos | - | =
+dominance, dominance du bitcoin, bitcoin dominance | Dominance du bitcoin | Bitcoin dominance | Cryptos | - | -
+take profit | Take profit | Take-profit order | Trading | ~Ordre de bourse | ~Order (exchange)
+breakout, cassure | Cassure | Breakout (technical analysis) | Trading | - | =
+volume, volume des echanges, trading volume | Volume des échanges | Trading volume | Trading | - | Volume (finance)
+scalping | Scalping | Scalping (trading) | Trading | - | =
+swing trading | Swing trading | Swing trading | Trading | - | =
+paper trading, trading fictif | Paper trading | Paper trading | Trading | - | Stock market simulator
+ratio risque rendement, risk reward, risk reward ratio | Ratio risque/rendement | Risk–reward ratio | Trading | - | ~Risk–return spectrum
+frais de courtage, frais de trading, trading fee, brokerage fee | Frais de courtage | Trading fees | Trading | - | -
+fear and greed, peur et avidite, indice de peur | Indice de peur et d'avidité | Fear and greed index | Trading | - | -
+fomo, fear of missing out | FOMO | Fear of missing out | Trading | - | =
+dca, dollar cost averaging, investissement programme | Investissement programmé | Dollar cost averaging | Trading | Achats périodiques par sommes fixes | =
+cfd, contrat de difference, contract for difference | Contrat de différence | Contract for difference | Finance | = | =
+analyse fondamentale | Analyse fondamentale | Fundamental analysis | Actions | Analyse financière | =
+fed, reserve federale, federal reserve | Réserve fédérale des États-Unis | Federal Reserve | Finance | = | =
+bce, ecb | Banque centrale européenne | European Central Bank | Finance | = | =
+bceao | Banque centrale des États de l'Afrique de l'Ouest | Central Bank of West African States | Finance | = | =
+fmi, imf | Fonds monétaire international | International Monetary Fund | Finance | = | =
+otc, gre a gre, over the counter | Marché de gré à gré | Over-the-counter (finance) | Finance | De gré à gré | =
+recession | Récession (économie) | Recession | Finance | = | =
+plus value, capital gain | Plus-value | Capital gain | Finance | = | =
+appel de marge, margin call | Appel de marge | Margin call | Trading | = | Margin (finance)
+ico, initial coin offering | Initial coin offering | Initial coin offering | Cryptos | = | =
+"""
+# D'autres noms des sujets du programme.
+ALSO: Dict[str, str] = {
+    "brvm": "Bourse régionale des valeurs mobilières", "stablecoin": "Cryptomonnaie stable", "defi": "Finance décentralisée",
+    "backtest": "Test sur données historiques", "drawdown": "Perte maximale (finance)", "slippage": "Glissement (finance)",
+    "spread": "Fourchette de prix", "chandelier": "Chandeliers japonais", "trading de tendance": "Suivi de tendance",
+    "short": "Vente à découvert", "levier": "Effet de levier", "p e": "Price earning ratio",
+    "un support": "Support et résistance", "une resistance": "Support et résistance",
+    # au singulier et sans accents, comme `_bare` les écrit
+    **dict.fromkeys(("bear market", "bull market", "bull run", "bearish", "bullish", "baissier", "haussier"), "Tendance de marché"),
+}
+# Les sigles que l'on emploie vraiment (calculés sur les initiales, « CDO » donnait « Carnet d'ordres »).
+SHORT = {
+    "Fonds négocié en bourse": "ETF FNB", "Relative strength index": "RSI", "Average true range": "ATR", "Moyenne mobile": "SMA EMA MME",
+    "Produit intérieur brut": "PIB GDP", "Valeur à risque": "VAR", "Introduction en bourse": "IPO", "Price earning ratio": "PER PE",
+    "Rentabilité des capitaux propres": "ROE", "Bénéfice par action": "BPA EPS", "Coût moyen pondéré du capital": "CMPC WACC",
+    "Actualisation des flux de trésorerie": "DCF", "Valeur actuelle nette": "VAN NPV", "Assouplissement quantitatif": "QE",
+    "Modèle d'évaluation des actifs financiers": "MEDAF CAPM", "Couverture de défaillance": "CDS",
+    "Collateralized debt obligation": "CDO", "Titre adossé à des créances hypothécaires": "MBS", "Jeton non fongible": "NFT",
+    "Organisation autonome décentralisée": "DAO", "Monnaie numérique de banque centrale": "CBDC MNBC", "Preuve de travail": "POW",
+    "Valeur extractible maximale": "MEV", "Teneur de marché automatisé": "AMM", "Trading à haute fréquence": "HFT", "Preuve d'enjeu": "POS",
+    "Preuve à divulgation nulle de connaissance": "ZKP", "Parité de pouvoir d'achat": "PPA PPP", "London Metal Exchange": "LME",
+    "Organisation des pays exportateurs de pétrole": "OPEP OPEC", "Rapport Commitments of Traders": "COT",
+    "Chicago Mercantile Exchange": "CME", "New York Mercantile Exchange": "NYMEX", "Autorité des marchés financiers": "AMF SEC",
+}
+WORDS = frozenset("VAR PER PE VAN POS COT SEC MME DAO".split())       # des mots aussi : « à sec », « how much per day »
+
+
+def _usual() -> Dict[str, Topic]:
+    out: Dict[str, Topic] = {name: _NAMED[_bare(of)] for name, of in ALSO.items()}
+    for line in filter(None, USUAL.splitlines()):
+        said, fr, en, matter, *pages = (x.strip() for x in line.split("|"))
+        topic = Topic(key(fr), matter, DEEPER, fr, en, (fr if pages[0] == "=" else pages[0], en if pages[1] == "=" else pages[1]))
+        out.update({_bare(name): topic for name in (*said.split(","), fr, en)})
+    return out
+
+
+_SAID: Dict[str, Topic] = {**_usual(), **_NAMED}
+_SHORT: Dict[str, Topic] = {s: _NAMED[_bare(of)] for of, said in SHORT.items() for s in said.split()}
+_SHARED = {"Obligation (finance)", "Marché des changes"}       # l'article commun à bien des valeurs : pas le leur
+
+
+def called(name: str) -> Optional[Topic]:
+    """Le sujet qui porte ce nom ou ce sigle, ou None."""
+    return _SAID.get(_bare(name)) or _SHORT.get(name.strip().upper())
+
+
+def topics_named(question: str, values: Iterable[Mapping[str, Any]] = ()) -> List[Topic]:
+    """Les sujets que nomme une question (programme ou mots de tous les
+    jours), dans son ordre ; le plus précis l'emporte (« arbitrage
+    statistique », jamais « arbitrage » en plus). Un sigle compte aussi en
+    minuscules, sauf s'il est également un mot (`WORDS`) : il faut alors
+    demander ce qu'il est (« c'est quoi le per ? »). Une valeur suivie
+    (`values` : les lignes du catalogue) n'en est pas un : valeurs_noms la
+    reconnaît mieux, « or » et « argent » ont un autre sens tous les jours."""
+    text = f" {_bare(question)} "
+    apart = {_bare(n) for r in values if (names := valeurs_noms.article(r))[0] not in _SHARED for n in names}
+    found: List[Tuple[int, Topic]] = []
+    for name in sorted(_SAID, key=len, reverse=True):
+        at = text.find(f" {name} ") if name not in apart else -1
+        if at >= 0:
+            text = text.replace(f" {name} ", " " + "·" * len(name) + " ")
+            found.append((at, _SAID[name]))
+    what = not found and asks_what(question)
+    for w in re.findall(r"\w{2,}", question):
+        if (s := w.upper()) in _SHORT and (what or s not in WORDS or not w.islower()) and (at := text.find(f" {_bare(w)} ")) >= 0:
+            found.append((at, _SHORT[s]))
+    return list(dict.fromkeys(t for _at, t in sorted(found, key=lambda x: x[0])))
+
+
+def value_topic(row: Mapping[str, Any]) -> Topic:
+    """Le sujet d'une valeur suivie : celui du programme s'il l'étudie (l'or,
+    le bitcoin), sinon le sien ; une paire de monnaies ou un fonds obligataire
+    garde son nom, l'article commun n'est qu'une page plus large."""
+    fr, en = valeurs_noms.article(row)
+    if fr in _SHARED:
+        own, code = str(row.get("full") or row["name"]).partition(" (")[0], str(row["code"])
+        return Topic(key(own), SECTIONS[row["section"]], SPECIAL, own, valeurs_noms.ENGLISH.get(code, own).partition(" (")[0],
+                     (WIDER + fr, WIDER + en), "valeur")
+    known = _NAMED.get(_bare(fr)) or _NAMED.get(_bare(en))
+    return known._replace(nature="valeur") if known else Topic(key(fr), SECTIONS[row["section"]], SPECIAL, fr, en, nature="valeur")
+
+
+def related(topic: Optional[Topic], text: str, n: int = 4) -> List[Topic]:
+    """Les sujets à voir ensuite : ceux que nomme ce texte (une réponse),
+    puis les voisins du sujet dans le programme."""
+    place = {t.fr: k for k, t in enumerate(_BASE)}
+    near = [_BASE[place[fr]] for _matter, fr in subjects_in(text)]
+    if topic and topic.fr in place:
+        near += sorted((t for t in _BASE if t.matter == topic.matter), key=lambda t: abs(place[t.fr] - place[topic.fr]))
+    return list(dict.fromkeys(t for t in near if not topic or t.key != topic.key))[:n]
 
 
 def specialities(values: Sequence[Mapping[str, Any]]) -> List[Topic]:
@@ -135,7 +224,7 @@ def specialities(values: Sequence[Mapping[str, Any]]) -> List[Topic]:
     dont l'encyclopédie parle dans une page commune (les obligations, une
     paire de deux monnaies), n'en ajoute pas."""
     out: List[Topic] = []
-    seen = set(_NAMED)
+    seen: Set[str] = set(_NAMED)
     for r in values:
         fr, en = valeurs_noms.article(r)
         name = _bare(fr)

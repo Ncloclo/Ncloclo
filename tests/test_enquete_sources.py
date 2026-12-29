@@ -131,6 +131,62 @@ def test_a_question_left_open_is_searched_again_with_its_own_words():
     assert not any("sudden gap" in e.text for p in once.parts for e in p.extracts)
 
 
+def test_the_first_dossier_is_shown_without_waiting_for_the_second_search():
+    """`draft` reçoit ce que la première recherche a trouvé ; les questions
+    trop peu servies partent ensuite toutes ensemble."""
+    drafts, running, most, lock = [], [0], [0], threading.Lock()
+
+    class Slow(Net):
+        def search(self, sid, terms, who=""):
+            if len(terms.en.split()) > 2:                                           # la seconde recherche : « Trailing stop risk… »
+                with lock:
+                    running[0] += 1
+                    most[0] = max(most[0], running[0])
+                time.sleep(0.15)
+                with lock:
+                    running[0] -= 1
+            return super().search(sid, terms, who)
+    net = Slow()
+    d, _ = investigate(Means(wiki, net), STOP, ("encyclopedie",), draft=drafts.append, again=("forums", "recherche"))
+    assert len(drafts) == 1 and drafts[0].sources and {s["kind"] for s in drafts[0].sources} == {"wikipedia"}
+    assert {sid for sid, _t, _w in net.asked} >= {"stackexchange", "openalex"} and most[0] >= 2
+    assert [p.facet.id for p in d.parts] == [p.facet.id for p in drafts[0].parts]
+
+
+def test_what_the_bot_knows_is_there_even_when_the_web_is_not():
+    known, _ = investigate(Means(wiki), STOP, ("encyclopedie",), second=False)
+
+    def cut(url):
+        raise OSError("réseau coupé")
+    drafts = []
+    d, found = investigate(Means(cut), STOP, ("encyclopedie",), known=known, draft=drafts.append, second=False)
+    assert found["encyclopedie"].state == "echec" and drafts[0] is d
+    assert [e.text for p in d.parts for e in p.extracts] == [e.text for p in known.parts for e in p.extracts]
+
+
+def test_the_words_of_a_question_are_translated_only_when_no_page_gives_them():
+    asked = []
+
+    def translate(text):
+        asked.append(text)
+        return "central bank gold purchases reason"
+    net, question = Net(), "Pourquoi les banques centrales achètent-elles ?"
+    theme = Theme("Banques centrales", nature="question", question=question)
+    investigate(Means(lambda url: wiki(url, {}), net, translate=translate), theme, ("encyclopedie", "forums"))
+    assert asked == [question, question]                                           # pour le nom, puis pour les mots de la question
+    assert net.asked[0][1] == "central bank gold purchases reason"
+    asked.clear()
+    investigate(Means(wiki, Net(), translate=translate), STOP, ("encyclopedie", "forums"))
+    assert asked == []                                                             # son nom anglais est connu
+
+
+def test_headlines_of_a_value_talk_about_money():
+    net = Net(google=[find("L'or olympique échappe aux Bleus", "x", who="L'Équipe"),
+                      find("Le cours de l'or recule après la hausse du dollar", "x", "https://exemple.org/4", "Les Echos")])
+    found, _ = gather(Means(wiki, net), Theme("Or", "Gold", nature="valeur"), ("google",))
+    assert [p["title"] for p in found["google"].pieces] == ["Le cours de l'or recule après la hausse du dollar (Les Echos)"]
+
+
 def test_headlines_must_name_the_subject_and_its_field():
     net = Net(google=[find("Obligation de vigilance : la loi change", "x", who="Le Monde"),
                       find("Obligation : les marchés financiers inquiets", "x", "https://exemple.org/3", "Les Echos", "2026-12-20")])

@@ -28,6 +28,20 @@ def test_the_name_of_the_subject_is_hidden_in_an_exam_sentence():
     assert cours.askable(long.replace("la force", "la strength relative index force"), RSI[:1]) == ""      # la réponse y reste
 
 
+def test_a_course_becomes_a_dossier_again(tmp_path):
+    """Une question sur un sujet étudié a tout de suite sa réponse ; les
+    phrases gardées pour l'examen n'y sont pas."""
+    lr, _ = pupil(tmp_path)
+    lr.study(lr.state())
+    c = cours.load(lr.lib.root, cursus.key(FIRST))
+    d = cours.recall(c)
+    assert (d.theme.fr, d.theme.nature) == (FIRST, "notion") and d.sources and all(s["agent"] == "ecole" for s in d.sources)
+    said = [e.text for p in d.parts for e in p.extracts]
+    assert said == [e["t"] for p in c["parts"] for e in p["extracts"]] and all(e["k"] > 0 for p in c["parts"] for e in p["extracts"])
+    assert c["exam"] and not {x["t"] for x in c["exam"]} & set(said)
+    assert {e.score for p in cours.recall(course("Ordre stop", ["Un ordre stop vend au marché dès que le cours touche son seuil."])).parts for e in p.extracts} == {cours.KNOWN}      # un cours d'avant
+
+
 def test_with_no_document_the_bot_goes_to_school(tmp_path):
     web = Web()
     lr, _ = pupil(tmp_path, web)

@@ -109,7 +109,32 @@ def test_a_question_is_asked_as_it_was_written():
     d = inquire(t, [piece("web", "web", "Halving", "Le halving fait parfois monter le bitcoin parce que l'offre nouvelle diminue de "
                                                    "moitié alors que la demande reste la même.", "u")])
     assert d.parts[0].facet.id == "reponse" and "parce que l'offre" in told(d, "reponse")[0]
-    assert enquete.asked(d.parts[0].facet, t) == t.question and enquete.asked(d.parts[1].facet, t, "en") == "Bitcoin halving: how does it work?"
+    assert enquete.asked(d.parts[0].facet, t) == t.question and enquete.asked(d.parts[2].facet, t, "en") == "How it works"
+    assert d.open() == [] and inquire(t, []).open() == [t.question]        # ses autres questions ne sont là que pour aider
+
+
+def test_a_headline_answers_what_is_happening():
+    """Un titre de presse n'a pas de point final : aucun n'était cité (29/12/2026)."""
+    news = [piece("actualite", "google", f"{x} (Le Journal)", x, f"u{k}") for k, x in enumerate((
+        "Le cours de l'or recule après la hausse du dollar américain", "L'or, une valeur refuge…"))]
+    d = inquire(Theme("Or", "Gold", nature="valeur"), news)
+    assert told(d, "actualite") == ["Le cours de l'or recule après la hausse du dollar américain"]
+    assert not enquete.Named(("Or",), "x").within("Le blé monte ; or, le cours du maïs baisse.")    # la conjonction
+
+
+def test_what_the_bot_already_knows_joins_what_it_reads():
+    """Un cours redevient un dossier : ses phrases gardent leur question, une
+    page relue ne compte qu'une fois, et une question posée reprend celles qui
+    ont ses mots."""
+    known = inquire(RSI, [piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI", WIKI, "u1", full=WIKI, own=True)])
+    again = piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI", WIKI, "u1", full=WIKI, own=True)
+    new = piece("forum", "forums", "RSI", "En pratique, j'utilise le RSI avec la tendance du marché, jamais tout seul.", "u2")
+    d = inquire(RSI, [again, new], known=known)
+    assert [s["url"] for s in d.sources] == ["u1", "u2"] and [s["n"] for s in d.sources] == [1, 2]
+    said = [e.text for p in d.parts for e in p.extracts]
+    assert len(said) == len(set(said)) and told(d, "quoi") == told(known, "quoi")
+    alone = inquire(RSI._replace(nature="question", question="Sur combien de périodes le RSI se calcule-t-il ?"), [], known=known)
+    assert "quatorze dernières séances" in told(alone, "reponse")[0]
 
 
 def test_what_an_ai_reads_is_numbered_cut_and_without_your_documents():

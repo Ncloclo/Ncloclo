@@ -116,6 +116,8 @@ MARKETS = frozenset(documents.words(
     "marches prix obligation obligations actionnaire investisseur investisseurs investissement portefeuille financier financiers "
     "finance financial market markets stock stocks price prices investor investors investment portfolio currency currencies bond bonds "
     "broker hedge"))
+# « Or » : trop court pour compter comme un mot, et une conjonction (« or, le cours… », « stock or bond »).
+GOLD = re.compile(r"\b[ld]['’]\s?or\b|\ben or\b", re.I)
 SEARCH_WORDS = 5               # mots cherchés sur le web pour une question, au plus
 # Ce que dit une phrase qui définit : « est un… », « désigne », « is, in finance, a… » ; et ce qui peut précéder la chose
 # définie : ses autres noms entre parenthèses, « En bourse, … », « Le terme… » ; pas une date (« En 2016, les ETF
@@ -239,6 +241,8 @@ def _says(name: str, text: str) -> bool:
     """`speaks_of`, et un nom de deux mots s'y lit d'un seul tenant : « carry
     trade », jamais « carry-along trade »."""
     names = _roots(name)
+    if not names and plain(name) == "or":
+        return bool(GOLD.search(text))
     if len(names) != 2:
         return speaks_of(name, text)
     said = [SAME.get(r, r) for r in (w.rstrip("s") or w for w in documents.words(text))]
