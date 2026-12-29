@@ -20,8 +20,10 @@ from typing import Any, Callable, Dict, List, Optional
 import v29
 from trendguard import evolution, report, report_health, report_render, report_security, uptime
 from trendguard.config import any_exposed, exposed_fingerprints
-from trendguard.systeme import known_state
+from trendguard.systeme import known_state, on_server
 from trendguard.texte import fr, jour, jour_heure
+
+from .entrees import Door
 
 
 def _lower_first(label: str) -> str:
@@ -42,7 +44,7 @@ class SecurityCenter:
     control: Any
     hub: Any
     password: str
-    loopback: bool
+    doors: List[Door]
 
     @staticmethod
     def _check(label: str, ok: Optional[bool], detail: str) -> Dict[str, Any]:
@@ -50,22 +52,26 @@ class SecurityCenter:
         corriger) ou None (information)."""
         return {"label": label, "ok": ok, "detail": detail}
 
+    def _who_enters(self) -> str:
+        """Par où le panneau s'ouvre, en clair."""
+        alone = len(self.doors) == 1
+        machine = "ce serveur, par votre tunnel SSH" if on_server() else "ce PC uniquement" if alone else "ce PC"
+        return " ; ".join(f"{d.origin}, chiffrée, avec votre mot de passe" if d.origin else machine if d.here else
+                          "Wi-Fi, protégé par mot de passe" if self.password else "Wi-Fi SANS mot de passe"
+                          for d in self.doors)
+
     def _access_checks(self) -> List[Dict[str, Any]]:
         """Accès au panneau et essais de mot de passe ratés."""
         now = time.time()
         with self._lock:
             fails = len([t for t in self._login_failed_total if now - t < 86400])
         blocked = sum(1 for ip in list(self._login_fails) if self.login_blocked(ip))
-        if self.loopback:
-            access = self._check("Accès au panneau", True, "ce PC uniquement")
-        else:
-            access = self._check("Accès au panneau", bool(self.password),
-                                 "Wi-Fi, protégé par mot de passe" if self.password
-                                 else "Wi-Fi SANS mot de passe")
-        return [access, self._check(
-            "Essais de mot de passe ratés (24 h)", fails == 0,
-            f"{fails} essai(s) raté(s)" + (f", {blocked} adresse(s) bloquée(s) 5 min" if blocked else "")
-            + " ; blocage automatique après 5 échecs")]
+        shut = any(d.origin for d in self.doors) and self.crowd_wait()
+        return [self._check("Accès au panneau", bool(self.password) or all(d.here for d in self.doors), self._who_enters()),
+                self._check("Essais de mot de passe ratés (24 h)", fails == 0,
+                            f"{fails} essai(s) raté(s)" + (f", {blocked} adresse(s) bloquée(s) 5 min" if blocked else "")
+                            + " ; blocage automatique après 5 échecs"
+                            + (" ; adresse publique fermée un moment aux nouvelles connexions" if shut else ""))]
 
     def _key_checks(self) -> List[Dict[str, Any]]:
         """Mode, clés Binance (présence seulement) et fichier des secrets."""

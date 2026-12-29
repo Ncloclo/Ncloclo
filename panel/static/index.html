@@ -122,6 +122,7 @@
             <button type="button" data-account="live" title="Compte Live : votre argent, chez Binance">Live</button>
           </div>
           <span class="badge" id="mode-badge" hidden></span>
+          <span class="badge" id="where-badge" title="Le bot tourne sur votre serveur : dans ces pages, « ce PC » désigne ce serveur" hidden>SERVEUR</span>
           <span class="updated" id="updated" aria-live="polite"></span>
         </div>
       </div>
@@ -487,7 +488,7 @@
                 <label class="switch">
                   <input type="checkbox" id="s-autostart" role="switch">
                   <span class="track" aria-hidden="true"><i></i></span>
-                  <span><strong>Démarrer avec l'ordinateur</strong><span class="sub"> le bot et ce panneau s'ouvrent seuls à chaque session</span></span>
+                  <span><strong id="s-autostart-name">Démarrer avec l'ordinateur</strong><span class="sub" id="s-autostart-what"> le bot et ce panneau s'ouvrent seuls à chaque session</span></span>
                 </label>
                 <dl id="s-auto" class="dl"></dl>
               </div>

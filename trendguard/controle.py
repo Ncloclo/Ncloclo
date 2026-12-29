@@ -234,7 +234,7 @@ def recovery(gcfg: Any, now: float,
 # ---------- Santé de chaque service (§7) ----------
 
 def _health_pc(deps: systeme.Deps) -> Dict[str, Any]:
-    res = deps.extra.get("resources") if "resources" in deps.extra else systeme.pc_resources(None, str(ROOT))
+    res = deps.extra.get("resources") if "resources" in deps.extra else systeme.pc_resources()
     if not res:
         return _h("UNKNOWN", "ressources non mesurées")
     free = float(res.get("disk_free") or 0.0)

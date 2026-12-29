@@ -52,7 +52,7 @@ STRONG = ("approfondi", "approfondie", "approfondis", "approfondir", "en detail"
 # Sujets dont la réponse intégrée est déjà exacte (données du bot, mode
 # d'emploi du panneau) : approfondis seulement sur demande.
 FACT_TOPICS = frozenset({"status", "positions", "trades", "performance", "universe", "anticipation", "conversion",
-                         "meteo", "capacites", "rachelle", "account", "keys", "phone", "phone_setup", "interface",
+                         "meteo", "capacites", "rachelle", "account", "keys", "serveur", "phone", "phone_setup", "interface",
                          "alerts", "autonomy", "selection", "sections", "comptes", "paiements", "sante",
                          "sauvegardes"}) | frozenset(SOCIAL)
 

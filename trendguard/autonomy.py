@@ -46,7 +46,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import v29
 
-from . import environnement, suivi
+from . import environnement, service, suivi
 
 ROOT = v29.APP_DIR
 BOT_SCRIPT = os.path.join(ROOT, "trendguard_bot.py")
@@ -288,12 +288,19 @@ def powershell_env(environ: Optional[Dict[str, str]] = None) -> Dict[str, str]:
 
 def restart_panel(run: Callable[..., Any] = subprocess.run,
                   popen: Callable[..., Any] = subprocess.Popen,
-                  platform: str = sys.platform) -> bool:
-    """Relance le panneau (nouvelle version) comme au démarrage de la session.
-    Windows seulement ; ailleurs, il reprend la nouvelle version à son
-    prochain démarrage."""
+                  platform: str = sys.platform, renew: Callable[[str], bool] = service.renew) -> bool:
+    """Relance le panneau (nouvelle version, autre compte) comme au démarrage de
+    la session. Sur un serveur, le programme qui le tient en marche le relance
+    aussitôt fermé ; sous Linux, son service systemd. Faux si personne ne le
+    peut : il reprendra à son prochain démarrage."""
     if not platform.startswith("win"):
-        return False
+        if service.held():
+            return renew("panel")
+        try:
+            return run(["systemctl", "--user", "restart", f"{AUTOSTART[1][0].lower()}.service"], capture_output=True,
+                       timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
     ps = ("Get-CimInstance Win32_Process -Filter \"Name like 'python%'\" | Where-Object { "
           "$_.CommandLine -like '*trendguard_bot.py*panel*' -and $_.CommandLine -notlike '*--demo*' "
           "} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
@@ -786,6 +793,8 @@ class Autostart:
                          f"[Service]\nType=simple\nWorkingDirectory={root}\n"
                          f"ExecStart={' '.join(shlex.quote(c) for c in cmd)}\n"
                          f"Environment=PYTHONIOENCODING=utf-8\n"
+                         # Le panneau lance le superviseur (AUTO) et les outils : le relancer ne les arrête pas.
+                         f"KillMode=process\n"
                          f"Restart=on-failure\nRestartSec=30\n\n"
                          f"[Install]\nWantedBy=default.target\n")
             written.append(path)

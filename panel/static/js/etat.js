@@ -57,6 +57,10 @@ function renderStatus() {
   badge.hidden = !S.demo && !S.testnet;
   badge.textContent = S.demo ? "EXEMPLE" : "TESTNET";
   $("#brand-mode").textContent = S.demo ? "Démonstration" : S.mode === "live" ? "Compte Live : argent réel" : "Compte Démo : argent fictif";
+  if (S.server && $("#where-badge").hidden) {                      // dit une fois : le bot ne change pas de machine en route
+    $("#where-badge").hidden = false;
+    $("#side-note").firstChild.nodeValue = "Données du bot sur votre serveur · cours Binance publics · graphiques ";
+  }
   const running = S.state === "running" || S.state === "restarting", busy = S.state === "starting" || S.state === "stopping";
   btn.disabled = busy;
   btn.classList.toggle("is-running", running);

@@ -12,9 +12,14 @@ VERSION_MODULE = "V29.6"
 APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Le dossier des fichiers du bot (bases, états, journaux, .env, data_*) : placés
 # à côté du programme, et non dans le dossier courant, un lancement depuis un
-# autre dossier retrouve la même base et le même verrou. Un nom à part : les
-# essais ont le leur, posé avant d'importer le bot (tests/conftest.py).
-FILES_DIR = APP_DIR
+# autre dossier retrouve la même base et le même verrou. Sur un serveur, ils
+# vivent à part (TG_DOSSIER, posé au lancement) : une nouvelle version remplace
+# le programme sans toucher à vos données. Un nom à part : les essais ont le
+# leur, posé avant d'importer le bot (tests/conftest.py).
+FILES_DIR = os.path.abspath(os.environ.get("TG_DOSSIER", "").strip() or APP_DIR)
+if not os.path.isdir(FILES_DIR):
+    raise SystemExit("TG_DOSSIER : le dossier des fichiers du bot n'existe pas. Créez-le ou corrigez ce réglage ; rien "
+                     "ne démarre d'ici là, car un bot neuf et vide prendrait la place du vôtre.")
 SCHEMA_VERSION = 11
 
 # Fichier .env (python-dotenv), à côté du programme.
@@ -51,6 +56,7 @@ PROTECTION_CID_PREFIXES = (CID_OCO_LIST, CID_OCO_TP, CID_OCO_SL, CID_STOP)
 
 
 ENV_DOC: Dict[str, str] = {
+    "TG_DOSSIER": "dossier des fichiers (bases, journaux, .env) ; vide = à côté du programme",
     "SYMBOL": "Paire CEX (ex: TRX/USDT)",
     "BTC_SYMBOL": "Paire de référence BTC (biais et volatilité)",
     "TIMEFRAME": "Timeframe principal (15m, 1h, 4h)",

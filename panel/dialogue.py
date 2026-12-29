@@ -51,7 +51,7 @@ WAITING = 3                          # messages en cours ou en attente, au plus
 SHOWN = 30                           # échanges gardés pour l'affichage
 FINAL = ("fini", "arrete", "echec")
 # Réponses écrites pour le panneau, complètes et exactes : le modèle n'y ajouterait que des erreurs.
-WRITTEN = frozenset(SOCIAL) | {"meteo", "conversion", "capacites", "account", "keys", "phone", "phone_setup", "interface",
+WRITTEN = frozenset(SOCIAL) | {"meteo", "conversion", "capacites", "account", "keys", "serveur", "phone", "phone_setup", "interface",
                                "alerts", "autonomy", "selection", "paiements", "sauvegardes", "rachelle", "sante"}
 
 # Invite enregistrée (trendguard/modeles.py, PROMPTS) : la changer demande une nouvelle version.

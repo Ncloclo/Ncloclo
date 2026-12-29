@@ -59,6 +59,10 @@ from trendguard.environnement import limit_math_threads, relaunch
 limit_math_threads()
 if __name__ == "__main__":
     _code = relaunch(os.path.dirname(os.path.abspath(__file__)), sys.orig_argv[1:])
+    if _code is None:
+        # Sur un serveur, le programme qui tient le bot et le panneau en marche ne lit rien de plus.
+        from trendguard import service
+        _code = service.main(sys.argv[1:])
     if _code is not None:
         sys.exit(_code)
 
@@ -75,7 +79,6 @@ from trendguard.cli import (
     cmd_verify_public,
     health_check,
     main,
-    panel_password_problem,
 )
 from trendguard.compte_binance import (
     MIN_LIVE_CAPITAL,

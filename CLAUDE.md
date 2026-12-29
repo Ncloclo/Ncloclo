@@ -678,6 +678,38 @@ Binance et un compte pour bot mentionné bot capital » (`docs/COMPTES.md`).
   remplacée par une erreur. Rachelle n'en connaît jamais le contenu
   (`Accounts.told`) : sa réponse peut passer par une IA en ligne.
 
+### Sur un serveur distant (29/12/2026)
+
+Demande de l'utilisateur : « prepare tous le projet pour un environment
+d'hebergement cloud à distance » (`docs/SERVEUR.md`).
+
+- **Un VPS Linux**, avec Docker (`serveur/installer.sh`) ou sans
+  (`serveur/trendguard.service`) ; la même commande `serveur/trendguard` dans
+  les deux cas (`serveur/sans-docker.sh` : ce qui change sans Docker). Essayé le
+  29/12/2026 sur un serveur reproduit dans le PC (mesures dans
+  `docs/SERVEUR.md`), jamais chez un hébergeur : rien n'est déployé ni loué à la
+  place de l'utilisateur.
+- **Programme et fichiers séparés** : l'image est en lecture seule et contient
+  tout le dépôt (le centre de sécurité et les examens le lisent) ; les fichiers
+  vont dans `TG_DOSSIER`. Ne jamais écrire à côté du code : `v29.FILES_DIR`.
+- **Entrées du panneau** (`panel/entrees.py`) : la machine (tunnel SSH), le
+  réseau local, l'adresse publique. L'argent réel et le code ne se règlent que
+  par la machine (`loopback`) ; une demande transmise par Caddy n'est jamais
+  « la machine ». Ne pas assouplir.
+- **Déménagement** (`trendguard/demenagement.py`) : jamais une clé, un mot de
+  passe, un verrou du réel ni un compte Live en service ; tout s'échange, rien
+  ne s'efface.
+- **Mises à jour** : le bot les annonce, `trendguard maj` les installe
+  (contrôles GitHub au vert, retour automatique). Le bot d'un serveur ne se met
+  jamais à jour seul.
+- **Mots** : une commande montrée passe par `systeme.typed`, qui écrit
+  « trendguard » sur un serveur ; « ce PC » n'est pas réécrit partout, le badge
+  « SERVEUR » et une phrase disent qu'il s'agit du serveur.
+- **Fins de ligne et droits** : `serveur/*` en LF, les deux programmes en mode
+  exécutable dans Git (`tests/test_installation.py`).
+- **Lieux** : Binance ne sert ni les États-Unis, ni le Canada, ni les Pays-Bas ;
+  l'installateur le demande en premier.
+
 ### Profil prudent (20/12/2026)
 
 `python -m research.profil_prudent --cache data_binance --univers

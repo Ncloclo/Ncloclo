@@ -53,7 +53,7 @@ def _read_only(path: str) -> sqlite3.Connection:
     return sqlite3.connect(pathlib.Path(os.path.abspath(path)).as_uri() + "?mode=ro", uri=True, timeout=10)
 
 
-def _copy(source: str, target: str) -> str:
+def copy_base(source: str, target: str) -> str:
     """Copie une base par SQLite, ses dernières écritures comprises, en un seul
     fichier ; ce que dit son contrôle d'intégrité (« ok » si elle est saine)."""
     _remove(target)
@@ -81,7 +81,7 @@ def backup_database(db_file: str, dest: str, day: str, keep: int = KEEP) -> Chec
     target = os.path.join(dest, f"{stem}-{day}.db")
     draft = target + ".tmp"
     try:
-        found = _copy(db_file, draft)
+        found = copy_base(db_file, draft)
         restored = restore_test(draft) if found == "ok" else FAILED + found[:120]
         if restored.startswith(FAILED):
             return chk(label, False, f"copie abîmée, la précédente est gardée ({restored})",
@@ -178,7 +178,7 @@ def _restore(gcfg: Any, now: datetime) -> Tuple[bool, str]:
     draft, aside = db + ".tmp", f"{os.path.splitext(db)[0]}.abime-{now:%Y-%m-%d-%H%M%S}.db"
     moved: List[str] = []
     try:
-        found = _copy(source, draft)
+        found = copy_base(source, draft)
         if found != "ok":
             raise sqlite3.DatabaseError(found[:120])
         for ext in ("", *WORKING):

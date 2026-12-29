@@ -1,0 +1,358 @@
+#!/usr/bin/env bash
+# La commande « trendguard » d'un serveur (docs/SERVEUR.md), posée par
+# installer.sh dans /usr/local/bin. Elle s'occupe de Docker ; tout ce qu'elle ne
+# connaît pas est une commande du bot, lancée dans son conteneur :
+#
+#   trendguard status      =      python trendguard_bot.py status
+#
+# Sans Docker, les mêmes commandes passent par systemd (sans-docker.sh).
+set -euo pipefail
+
+ICI="$(readlink -f "${BASH_SOURCE[0]}")"
+DOSSIER="$(dirname "$(dirname "$ICI")")"
+DEPART="$PWD"
+IMAGE=trendguard                     # le service, son conteneur et son image (docker-compose.yml)
+COMPTE=10001                         # le compte du bot dans son conteneur (Dockerfile)
+ATTENTE=480                          # secondes laissées au bot pour donner signe de vie
+
+dire() { printf '%s\n' "$*"; }
+arret() { printf '❌ %s\n' "$*" >&2; exit 1; }
+
+aide() {
+  cat <<'FIN'
+Le bot sur ce serveur (docs/SERVEUR.md)
+
+  trendguard serveur                 ce que le serveur permet, et ce qu'il reste à faire
+  trendguard status                  l'essai en cours
+  trendguard journal                 le journal du bot et du panneau, en direct (Ctrl+C pour le quitter)
+
+  trendguard internet https://…      ouvre le panneau à Internet, avec un mot de passe ; « non » le ferme
+  trendguard ia gemma4:e4b-it-qat    un modèle d'IA local sur ce serveur ; « non » l'enlève
+  trendguard set-keys                votre clé Binance (rien ne s'affiche pendant la saisie)
+  trendguard reglages                ouvre le fichier .env du bot
+
+  trendguard maj                     la dernière version, si ses contrôles GitHub sont au vert
+  trendguard arreter | demarrer | redemarrer
+  trendguard demenager importer <fichier>    met en place une archive venue de votre PC
+
+Toute autre commande du bot s'écrit de même : trendguard rapport, trendguard comptes…
+FIN
+}
+
+# ══════════════════════════════════════════════════════════════════════
+# Docker
+# ══════════════════════════════════════════════════════════════════════
+
+dc() { docker compose "$@"; }
+
+# Un conteneur qui part ou s'arrête : Docker n'en dit rien, sauf une erreur.
+doux() { COMPOSE_PROGRESS=quiet docker compose "$@"; }
+
+en_marche() { [ -n "$(dc ps --status running --quiet "$IMAGE" 2>/dev/null)" ]; }
+
+# Une commande du bot : dans son conteneur s'il tourne, sinon dans un conteneur
+# d'un instant, avec les mêmes fichiers.
+bot() {
+  local terminal=(-T)
+  if [ -t 0 ] && [ -t 1 ]; then terminal=(); fi
+  if en_marche; then
+    dc exec "${terminal[@]}" "$IMAGE" python trendguard_bot.py "$@"
+  else
+    doux run --rm --no-deps "${terminal[@]}" "$IMAGE" "$@"
+  fi
+}
+
+# Une commande du bot pendant qu'il est arrêté.
+seul() { doux run --rm --no-deps -T "$IMAGE" "$@"; }
+
+journal() { dc logs --follow --tail "${1:-200}" "$IMAGE"; }
+
+# Le dossier des fichiers du bot, vu du serveur.
+fichiers() { docker volume inspect --format '{{.Mountpoint}}' trendguard-donnees; }
+
+partir() { doux up --detach --wait --wait-timeout "$ATTENTE"; }
+
+demarrer() {
+  dire "Le bot démarre (quelques secondes ; quelques minutes la première fois)…"
+  if ! partir; then
+    printf '%s\n' "❌ Il ne donne pas signe de vie. Ce qui lui manque est écrit dans : trendguard journal" >&2
+    return 1
+  fi
+  dire "✅ Le bot et son panneau sont en marche."
+}
+
+arreter() {
+  dire "Le bot finit son cycle et s'arrête (une minute et demie au plus)…"
+  doux stop "$@"
+}
+
+# Une commande qui demande le bot et son panneau fermés ; ils repartent ensuite,
+# qu'elle ait réussi ou non.
+a_froid() {
+  local tournait=non code=0
+  if en_marche; then
+    tournait=oui
+    arreter "$IMAGE"
+  fi
+  seul "$@" || code=$?
+  if [ "$tournait" = oui ]; then demarrer || code=1; fi
+  return "$code"
+}
+
+# Les choix de ce serveur pour Docker Compose (.env de ce dossier).
+lire() { sed -n "s/^$1=//p" .env 2>/dev/null | tail -n 1; }
+
+ecrire() {
+  local neuf
+  neuf="$(mktemp .env.XXXXXX)"
+  { grep -v "^$1=" .env 2>/dev/null || true; printf '%s=%s\n' "$1" "$2"; } > "$neuf"
+  chmod 600 "$neuf"
+  mv "$neuf" .env
+}
+
+# « profil + web » ajoute Caddy à ce qui tourne ici, « profil - web » l'enlève.
+profil() {
+  local liste
+  liste="$(lire COMPOSE_PROFILES | tr ',' '\n' | grep -vx -e "$2" -e '' || true)"
+  if [ "$1" = + ]; then liste="$(printf '%s\n%s' "$liste" "$2")"; fi
+  ecrire COMPOSE_PROFILES "$(printf '%s\n' "$liste" | grep . | sort -u | paste -sd, - || true)"
+}
+
+# ══════════════════════════════════════════════════════════════════════
+# La version suivante
+# ══════════════════════════════════════════════════════════════════════
+
+construire() { dc build --pull "$IMAGE"; }
+garder() { docker tag "$IMAGE:latest" "$IMAGE:avant"; }
+remettre() { docker tag "$IMAGE:avant" "$IMAGE:latest"; }
+menage() { docker image prune --force --filter label=trendguard=oui > /dev/null; }
+relancer() { partir; }               # Docker remplace lui-même le conteneur dont l'image a changé
+
+revenir() {
+  dire "La nouvelle version ne démarre pas : retour à la précédente…"
+  git reset --hard --quiet "$1"
+  remettre
+  relancer || true
+  arret "La version ${1:0:7} est de retour. Ce qui a manqué est écrit ci-dessus, et dans : trendguard journal"
+}
+
+maj() {
+  local branche avant apres code=0
+  branche="$(git rev-parse --abbrev-ref HEAD)"
+  [ "$branche" != HEAD ] || arret "Le dossier $DOSSIER ne suit aucune branche de GitHub : réinstallez-le (docs/SERVEUR.md)."
+  [ -z "$(git status --porcelain --untracked-files=no)" ] ||
+    arret "Des fichiers du bot ont été modifiés dans $DOSSIER. Rien n'est installé par-dessus : git status dit lesquels."
+  avant="$(git rev-parse HEAD)"
+  git fetch --quiet origin "$branche" || arret "GitHub ne répond pas. Votre version (${avant:0:7}) continue."
+  apres="$(git rev-parse FETCH_HEAD)"
+  if [ "$avant" = "$apres" ] && [ "${1:-}" != refaire ]; then
+    dire "Vous avez déjà la dernière version (${avant:0:7}). Pour refaire l'image avec un système à jour : trendguard maj refaire"
+    return 0
+  fi
+  git merge-base --is-ancestor "$avant" "$apres" ||
+    arret "La version publiée (${apres:0:7}) ne prolonge pas la vôtre (${avant:0:7}) : rien n'est installé."
+  bot serveur controles "$apres" || code=$?
+  case "$code" in
+    0) ;;
+    1) arret "La version ${apres:0:7} a échoué à ses contrôles : elle n'est pas installée." ;;
+    3) arret "La version ${apres:0:7} est encore contrôlée par GitHub : réessayez dans une demi-heure." ;;
+    *) arret "Impossible de savoir si la version ${apres:0:7} a réussi ses contrôles : rien n'est installé." ;;
+  esac
+  dire "Installation de la version ${apres:0:7} (vous avez la ${avant:0:7}). Le bot continue pendant ce temps…"
+  git merge --ff-only --quiet "$apres"
+  garder
+  ecrire TG_VERSION "$apres"
+  if ! construire; then
+    git reset --hard --quiet "$avant"
+    ecrire TG_VERSION "$avant"
+    arret "La version ${apres:0:7} ne se construit pas ici ; ce qui a manqué est écrit ci-dessus. La vôtre (${avant:0:7}) continue."
+  fi
+  if relancer; then
+    menage
+    dire "✅ Version ${apres:0:7} en service."
+  else
+    ecrire TG_VERSION "$avant"
+    revenir "$avant"
+  fi
+}
+
+# ══════════════════════════════════════════════════════════════════════
+# L'adresse publique
+# ══════════════════════════════════════════════════════════════════════
+
+# Laisse entrer le web dans le pare-feu du serveur. Celui de votre hébergeur, s'il
+# en a un, se règle chez lui (docs/SERVEUR.md).
+ouvrir_les_ports() {
+  # Lu en entier avant d'être cherché : un « grep -q » qui coupe la lecture ferait
+  # croire à une panne de la commande qui écrit.
+  if command -v ufw > /dev/null && grep -q '^Status: active' <<< "$(LC_ALL=C ufw status)"; then
+    ufw allow 80/tcp > /dev/null
+    ufw allow 443/tcp > /dev/null
+  fi
+  # Les serveurs d'Oracle refusent tout, sauf SSH, par leurs propres règles.
+  if command -v iptables > /dev/null && grep -q -- '-j REJECT' <<< "$(iptables -S INPUT 2>/dev/null)" &&
+     ! iptables -C INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT 2>/dev/null; then
+    iptables -I INPUT -p tcp -m multiport --dports 80,443 -j ACCEPT
+    if command -v netfilter-persistent > /dev/null; then netfilter-persistent save > /dev/null 2>&1 || true; fi
+  fi
+}
+
+# L'adresse répond-elle, avec un certificat reconnu ? Demandé d'ici même : un
+# serveur ne joint pas toujours sa propre adresse publique. Le code de curl : 0
+# oui ; 22 le certificat est bon, mais le panneau ne répond pas derrière.
+repond() {
+  curl --silent --fail --max-time 5 --output /dev/null --connect-to "$2:443:127.0.0.1:443" "$1/api/health"
+}
+
+# Le dernier refus du certificat, tel que Caddy le reçoit.
+refus() {
+  dc logs --no-log-prefix --tail 80 caddy 2>/dev/null | grep '"logger":"tls' | grep -oE '"error":"[^"]*"' | cut -d'"' -f4 | tail -n 1 || true
+}
+
+internet() {
+  local adresse hote essai code raison
+  if [ -z "${1:-}" ]; then
+    adresse="$(bot serveur adresse | tr -d '\r')"
+    if [ -z "$adresse" ]; then adresse="Le panneau est fermé à Internet. Pour l'ouvrir : trendguard internet https://votre-adresse"; fi
+    dire "$adresse"
+    return 0
+  fi
+  bot serveur adresse "$1" || exit $?
+  adresse="$(bot serveur adresse < /dev/null | tr -d '\r')"
+  if [ -z "$adresse" ]; then
+    profil - web
+    doux --profile web rm --stop --force caddy > /dev/null
+    return 0
+  fi
+  hote="${adresse#https://}"
+  if [[ "$hote" == *:* && "$hote" != \[* ]]; then
+    arret "Ici, l'adresse publique s'ouvre sur le port habituel (443) : écrivez-la sans numéro de port."
+  fi
+  ouvrir_les_ports
+  ecrire TG_ADRESSE "$adresse"
+  if [[ "$hote" =~ ^[0-9.]+$ || "$hote" == \[* ]]; then
+    ecrire TG_CERTIFICAT ip
+    ecrire TG_SNI "$(tr -d '[]' <<< "$hote")"
+  else
+    ecrire TG_CERTIFICAT domaine
+    ecrire TG_SNI aucun
+  fi
+  profil + web
+  doux pull --policy missing caddy
+  doux up --detach --force-recreate --no-deps caddy
+  dire "Demande du certificat (une minute, le plus souvent)…"
+  for essai in $(seq 1 24); do
+    code=0
+    repond "$adresse" "$hote" || code=$?
+    if [ "$code" -eq 0 ]; then
+      dire "✅ $adresse est ouverte. Installez-la sur votre téléphone : menu du navigateur ▸ Ajouter à l'écran d'accueil."
+      return 0
+    fi
+    sleep 5
+  done
+  if [ "$code" -eq 22 ]; then
+    arret "Le certificat est bon, mais le panneau ne répond pas derrière. Ce qui lui manque est écrit dans : trendguard journal"
+  fi
+  raison="$(refus)"
+  arret "Pas encore de certificat pour $hote après $((essai * 5)) secondes ; Caddy continue d'essayer. Le plus souvent :
+   - les ports 80 et 443 sont fermés chez votre hébergeur (pare-feu, « Security List » d'Oracle) ;
+   - le nom de domaine ne mène pas encore à ce serveur ($(curl --silent --max-time 5 https://api.ipify.org || echo 'adresse inconnue')).
+   Sa réponse exacte : ${raison:-aucune encore}"
+}
+
+# ══════════════════════════════════════════════════════════════════════
+# Le modèle local, les réglages
+# ══════════════════════════════════════════════════════════════════════
+
+ia() {
+  local modele="${1:-}" go essai
+  [ -n "$modele" ] || arret "Écrivez le nom d'un modèle d'Ollama (trendguard ia gemma4:e4b-it-qat), ou « non »."
+  if [ "$modele" = non ]; then
+    bot serveur modele non
+    profil - ia
+    doux --profile ia rm --stop --force ollama > /dev/null
+    dire "Le modèle reste sur le disque. Pour rendre la place : docker volume rm trendguard-modeles"
+    return 0
+  fi
+  go="$(awk '/^MemTotal/ {printf "%d", $2 / 1048576}' /proc/meminfo)"
+  [ "$go" -ge 7 ] || arret "Ce serveur a $go Go de mémoire ; un modèle utile en demande 8 au moins. Une IA en ligne n'en demande pas : trendguard watch set-key gemini"
+  profil + ia
+  dc pull --policy missing ollama
+  doux up --detach --no-deps ollama
+  for essai in $(seq 1 30); do
+    if dc exec -T ollama ollama list > /dev/null 2>&1; then break; fi
+    [ "$essai" -lt 30 ] || arret "Ollama ne démarre pas : docker logs trendguard-ollama"
+    sleep 2
+  done
+  dc exec -T ollama ollama pull "$modele" || arret "Ollama n'a pas pu télécharger $modele : vérifiez son nom sur ollama.com/library"
+  bot serveur modele "$modele"
+}
+
+reglages() {
+  local fichier editeur
+  fichier="$(fichiers)/.env"
+  editeur="${EDITOR:-$(command -v nano || command -v vi || true)}"
+  [ -n "$editeur" ] || arret "Aucun éditeur de texte ici : apt-get install nano"
+  [ -e "$fichier" ] || touch "$fichier"
+  "$editeur" "$fichier"
+  chown "$COMPTE:$COMPTE" "$fichier"
+  chmod 600 "$fichier"
+  dire "Le bot en tiendra compte à son prochain démarrage : trendguard redemarrer"
+}
+
+# « demenager importer <fichier> » : le fichier est sur ce serveur, pas dans le
+# conteneur ; il y entre par la porte.
+importer() {
+  local fichier="" options=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --*) options+=("$1") ;;
+      *) fichier="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$fichier" ] || arret "Dites quel fichier : trendguard demenager importer demenagement_2026-12-29.zip"
+  if [ "$fichier" != - ]; then
+    case "$fichier" in /*) ;; *) fichier="$DEPART/$fichier" ;; esac
+    [ -f "$fichier" ] || arret "Fichier introuvable : $fichier"
+    exec < "$fichier"
+  fi
+  a_froid demenager importer - "${options[@]}"
+}
+
+principal() {
+  # Docker se commande avec les droits d'administration.
+  if [ "$(id -u)" -ne 0 ]; then exec sudo -- "$ICI" "$@"; fi
+  cd "$DOSSIER"
+  case "${1:-aide}" in
+    aide|-h|--help|help) aide ;;
+    maj) maj "${2:-}" ;;
+    internet) internet "${2:-}" ;;
+    ia) ia "${2:-}" ;;
+    reglages) reglages ;;
+    journal) journal "${2:-200}" ;;
+    arreter)
+      arreter
+      dire "Le bot et son panneau sont arrêtés ; rien n'est perdu. Pour les relancer : trendguard demarrer" ;;
+    demarrer) demarrer ;;
+    redemarrer) arreter "$IMAGE" && demarrer ;;
+    restaurer-base) a_froid "$@" ;;
+    demenager)
+      case "${2:-}" in
+        importer) shift 2; importer "$@" ;;
+        annuler) a_froid "$@" ;;
+        *) bot "$@" ;;
+      esac ;;
+    serveur)
+      bot "$@"
+      if [ -e /var/run/reboot-required ]; then
+        dire "· Le serveur attend un redémarrage (mises à jour de sécurité) : sudo reboot. Le bot repart tout seul."
+      fi ;;
+    *) bot "$@" ;;
+  esac
+}
+
+# shellcheck source=serveur/sans-docker.sh
+if [ -e "${TG_SERVICE:-/etc/systemd/system/trendguard.service}" ]; then . "$DOSSIER/serveur/sans-docker.sh"; fi
+principal "$@"
+exit

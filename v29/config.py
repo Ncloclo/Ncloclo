@@ -8,7 +8,7 @@ import os
 from dataclasses import dataclass
 from typing import Dict, Tuple
 
-from .constants import APP_DIR, VERSION_MODULE
+from .constants import FILES_DIR, VERSION_MODULE
 from .utils import (
     _env_b,
     _env_f,
@@ -328,19 +328,19 @@ class Config:
                 "BLOCKCHAIN_SWEEP_TARGET absent de BLOCKCHAIN_WHITELIST.")
 
     def _default_paths(self) -> None:
-        """Base, journal et verrou à côté du programme si non précisés."""
+        """Base, journal et verrou avec les fichiers du bot si non précisés."""
         if not self.db_file:
             object.__setattr__(self, "db_file",
-                               os.path.join(APP_DIR, f"v29_{self.base}_{self.quote}_{self.run_mode}.db"))
+                               os.path.join(FILES_DIR, f"v29_{self.base}_{self.quote}_{self.run_mode}.db"))
         if not self.log_file:
             object.__setattr__(self, "log_file",
-                               os.path.join(APP_DIR, f"v29_{self.base}_{self.quote}_{self.run_mode}.log"))
+                               os.path.join(FILES_DIR, f"v29_{self.base}_{self.quote}_{self.run_mode}.log"))
         if not self.lock_file:
             object.__setattr__(self, "lock_file",
-                               os.path.join(APP_DIR, f"v29_{self.base}_{self.quote}_{self.run_mode}.lock"))
+                               os.path.join(FILES_DIR, f"v29_{self.base}_{self.quote}_{self.run_mode}.lock"))
         if not self.heartbeat_log_file:
             object.__setattr__(self, "heartbeat_log_file",
-                               os.path.join(APP_DIR, f"v29_{self.base}_{self.quote}_heartbeat.log"))
+                               os.path.join(FILES_DIR, f"v29_{self.base}_{self.quote}_heartbeat.log"))
 
     @property
     def tier_mult_map(self) -> Dict[str, float]:

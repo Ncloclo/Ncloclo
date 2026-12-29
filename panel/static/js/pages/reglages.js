@@ -56,6 +56,14 @@ async function renderLanguage() {
   $("#s-lang").replaceChildren(languageControl(g.official[detect(g).country] || []));
 }
 
+// Le téléphone : l'adresse publique d'un serveur, ou le Wi-Fi d'un PC.
+function phoneAccess() {
+  if (S.public_url) return [el("p", "", "Sur votre téléphone, où que vous soyez, ouvrez :"), el("p", "", S.public_url)];
+  if (S.server) return [el("p", "sub", "Votre serveur n'est ouvert à personne : on y entre par votre tunnel SSH. Pour l'ouvrir à votre téléphone, avec un mot de passe, lancez sur le serveur « trendguard internet https://votre-adresse ».")];
+  if (S.lan_urls.length) return [el("p", "", "Sur votre téléphone connecté au même Wi-Fi, ouvrez :"), ...S.lan_urls.map((u) => el("p", "", u))];
+  return [el("p", "sub", "Accès depuis un téléphone (même Wi-Fi) : ajoutez PANEL_PASSWORD=… dans .env, puis lancez « python trendguard_bot.py panel --host 0.0.0.0 ». L'adresse à ouvrir s'affichera ici.")];
+}
+
 async function renderSettings() {
   if (!S) await refreshStatus();
   renderLanguage().catch(() => { /* réessai au prochain rafraîchissement */ });
@@ -67,9 +75,14 @@ async function renderSettings() {
   const pct = (v) => (v == null ? "–" : nf(0).format(v) + " %");
   const sw = $("#s-autostart");
   sw.checked = !!au.autostart;
-  sw.disabled = au.autostart == null;
+  sw.disabled = au.autostart == null || S.server;
   $("#s-auto-os").textContent = { windows: "Windows", macos: "macOS", linux: "Linux" }[au.os] || "";
+  if (S.server) {
+    $("#s-autostart-name").textContent = "Démarrer avec le serveur";
+    $("#s-autostart-what").textContent = " le bot et ce panneau repartent seuls avec lui";
+  }
   const autoRows = [
+    ...(S.server ? [["Où est le bot", "sur votre serveur : dans ces pages, « ce PC » désigne ce serveur"]] : []),
     ["Relance après une erreur", sup.running ? "active" : "inactive : cliquez sur AUTO"],
     ["Relances automatiques", sup.running ? String(sup.restarts || 0) : "–"],
     ["Dernier arrêt imprévu", le && le.code !== 0 ? `${fdate(le.at)} · ${le.stalled ? "bot bloqué" : "code " + le.code}` : "aucun"],
@@ -77,8 +90,8 @@ async function renderSettings() {
     ["Dernier arrêt non demandé (> 1 h)", gap ? `${ftime(gap.start)} → ${gap.ongoing ? "en cours" : ftime(gap.end)} (${fdur(gap.end - gap.start)}) · ${gap.text}` : "aucun"],
     ["Apprentissage libre", (S.learning && S.learning.text) || "premiers relevés dans l'heure"],
     ["Évolution encadrée", evolutionText(S.evolution || {}), (S.evolution || {}).last_text || null],
-    ["Mise en veille du PC", au.keep_awake ? "bloquée tant que le bot tourne" : "autorisée"],
-    ["Bouton ARRÊTER", "aucune relance, même au démarrage du PC"],
+    ...(S.server ? [] : [["Mise en veille du PC", au.keep_awake ? "bloquée tant que le bot tourne" : "autorisée"]]),
+    ["Bouton ARRÊTER", S.server ? "aucune relance, même au redémarrage du serveur" : "aucune relance, même au démarrage du PC"],
   ];
   $("#s-auto").replaceChildren(...dlRows(autoRows));
   const dl = $("#s-bot");
@@ -119,13 +132,7 @@ async function renderSettings() {
     return li;
   }));
   const phone = $("#s-phone");
-  const parts = [];
-  if (S.lan_urls.length) {
-    parts.push(el("p", "", "Sur votre téléphone connecté au même Wi-Fi, ouvrez :"));
-    S.lan_urls.forEach((u) => parts.push(el("p", "", u)));
-  } else {
-    parts.push(el("p", "sub", "Accès depuis un téléphone (même Wi-Fi) : ajoutez PANEL_PASSWORD=… dans .env, puis lancez « python trendguard_bot.py panel --host 0.0.0.0 ». L'adresse à ouvrir s'affichera ici."));
-  }
+  const parts = phoneAccess();
   parts.push(el("p", "sub", "Android : menu ⋮ puis « Ajouter à l'écran d'accueil ». iPhone : Partager puis « Sur l'écran d'accueil ». Le panneau s'ouvre alors comme une application."));
   phone.replaceChildren(...parts);
 }

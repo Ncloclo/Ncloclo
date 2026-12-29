@@ -46,6 +46,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import v29
 
 from . import autonomy
+from .systeme import typed
 
 WHATSAPP_MAX = 1500          # caractères par message WhatsApp
 ERROR_MAX = 300              # caractères gardés d'une cause d'échec
@@ -299,6 +300,7 @@ class AlertHub:
 
     def __call__(self, msg: str, dedup_key: Optional[str] = None,
                  critical: bool = False, sync: bool = False) -> bool:
+        msg = typed(msg)
         ok = self.telegram(msg, dedup_key=dedup_key, critical=critical, sync=sync) \
             if self.telegram is not None else True
         if self.channels and (critical or self.level == "all"):
@@ -412,6 +414,7 @@ class AlertHub:
         e-mail (mis en forme si `html`), résumé par WhatsApp et Telegram.
         Résultat par canal (None = envoyé)."""
         results: Dict[str, Optional[str]] = {}
+        full, short, html = typed(full), typed(short), html and typed(html)
         if getattr(self.telegram, "enabled", False):
             ok = bool(self.telegram(f"{subject}\n{short}", dedup_key=f"rapport-{subject}", sync=True))
             results["telegram"] = None if ok else "envoi Telegram refusé"

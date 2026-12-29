@@ -35,6 +35,7 @@ from .rachelle_commun import (
 )
 from .rachelle_comptes import accounts_text, mode_said
 from .rachelle_presse import headlines, news_text, values_text
+from .rachelle_serveur import machine, on_server, phone_text, said, server_text
 
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
 REFUSED = "🔒 I'm sorry, I can't answer this request: it concerns your security."
@@ -65,6 +66,7 @@ SUGGESTIONS = ["What is the bot's goal?", "What will the bot do tonight?", "How 
                "Am I safe?", "What are the buy signals of the day?", "Price of gold and Toyota",
                "What is the minimum amount for 5 cryptos and 2 currencies?",
                "How do I pay in my country?", "What about the stock market?", "Connect my phone",
+               "Host the bot on a server",
                "How do I use the panel?", "Create my access (password)", "What is a stop?"]
 
 
@@ -345,7 +347,13 @@ def a_news(ctx: Dict[str, Any]) -> str:
     return news_text(ctx, "en")
 
 
+def a_serveur(ctx: Dict[str, Any]) -> str:
+    return server_text(ctx, "en")
+
+
 def a_phone(ctx: Dict[str, Any]) -> str:
+    if on_server(ctx):
+        return phone_text(ctx, "en")
     urls = (ctx.get("status") or {}).get("lan_urls") or []
     now = (f"Wi-Fi access already active: open {urls[0]} on the phone." if urls else
            "Wi-Fi access is not active on this panel yet.")
@@ -360,7 +368,7 @@ def a_phone(ctx: Dict[str, Any]) -> str:
         "the password.\n"
         f"{now}\n"
         "Away from home (4G): never open a port on your router; install a free VPN such as Tailscale on the PC "
-        "and the phone. Avoid public Wi-Fi.")
+        "and the phone, or put the bot on a server (ask me “host the bot”). Avoid public Wi-Fi.")
 
 
 def a_phone_setup(ctx: Dict[str, Any]) -> str:
@@ -369,10 +377,9 @@ def a_phone_setup(ctx: Dict[str, Any]) -> str:
         "- Android (Chrome): open the panel, menu ⋮ then « Add to home screen » or « Install app ».\n"
         "- iPhone (Safari): Share button then « Add to Home Screen ».\n"
         "- The TrendGuard icon then opens full screen, with the tab bar at the bottom.\n"
-        "- Alerts on the phone: WhatsApp or e-mail with python trendguard_bot.py alerts configurer (on the PC), "
+        f"- Alerts on the phone: WhatsApp or e-mail with python trendguard_bot.py alerts configurer (on {machine(ctx, 'en')}), "
         "then python trendguard_bot.py alerts tester.\n"
-        "There is no APK file: the panel would have to be published on the Internet, which would put the bot "
-        "at risk.")
+        "There is no APK file to download, and none is needed: the app installs from the panel itself.")
 
 
 def a_interface(ctx: Dict[str, Any]) -> str:
@@ -399,9 +406,11 @@ def a_account(ctx: Dict[str, Any]) -> str:
     st = ctx.get("status") or {}
     active = ("A password is already set for this panel." if st.get("password") else
               "No password is set: the panel is only open on this PC.")
-    return (
-        "**Your access to the panel**: there is no public sign-up, because the panel controls a bot that "
-        "manages money. Access is reserved for the owner:\n"
+    head = ("**Your access to the panel**: there is no public sign-up, because the panel controls a bot that "
+            "manages money. Access is reserved for the owner:\n")
+    if on_server(ctx):
+        return head + said("access", "en") + "Never type this password in this window."
+    return head + (
         "- On the PC itself, no password: only this PC can access it.\n"
         "- For a phone, create or change the password on the PC: python trendguard_bot.py set-panel-password "
         "(10 characters minimum, masked input).\n"
@@ -412,11 +421,12 @@ def a_account(ctx: Dict[str, Any]) -> str:
 
 
 def a_keys(ctx: Dict[str, Any]) -> str:
+    ip = said("ip", "en") if on_server(ctx) else "the IP address of your connection if possible"
     return (
         "**Binance keys, safely**:\n"
         "- Create the key on Binance with reading and Spot trading, NEVER the withdrawal permission, and limit it "
-        "to your connection's IP address if possible.\n"
-        "- Save it on the PC with python trendguard_bot.py set-keys: masked input, checked with Binance, stored in "
+        f"to {ip}.\n"
+        f"- Save it on {machine(ctx, 'en')} with python trendguard_bot.py set-keys: masked input, checked with Binance, stored in "
         "the private .env file.\n"
         "- Never paste it in a conversation, an e-mail or this panel. If it happened: delete it on Binance and "
         "create a new one.\n"
@@ -436,6 +446,7 @@ def a_security(ctx: Dict[str, Any]) -> str:
               "- Never type a key, a password or a code in a message, even here.",
               "- Binance key without the withdrawal permission, limited to your IP address; two-factor "
               "authentication (2FA) on the account.",
+              said("ports", "en") if on_server(ctx) else
               "- Away from home, use a VPN (Tailscale), never an open port on the router.",
               "- Beware of messages promising gains or asking for your codes: Binance will never ask for them.",
               "- The details of each check are in Settings ▸ Security report."]
@@ -443,12 +454,14 @@ def a_security(ctx: Dict[str, Any]) -> str:
 
 
 def a_alerts(ctx: Dict[str, Any]) -> str:
-    return ("**Alerts**: Telegram, e-mail and WhatsApp. On the PC: python trendguard_bot.py alerts configurer "
+    return (f"**Alerts**: Telegram, e-mail and WhatsApp. On {machine(ctx, 'en')}: python trendguard_bot.py alerts configurer "
             "(masked input), then python trendguard_bot.py alerts tester, or the « Test » button in Settings. By "
             "default, only critical alerts go by e-mail and WhatsApp (ALERT_LEVEL=all to receive everything).")
 
 
 def a_autonomy(ctx: Dict[str, Any]) -> str:
+    if on_server(ctx):
+        return said("autonomy", "en")
     au = (ctx.get("status") or {}).get("autonomy") or {}
     auto = (f"Starting with the computer is {'on' if au['autostart'] else 'off'} (Settings ▸ Autonomy). "
             if "autostart" in au else "")
@@ -968,7 +981,7 @@ def a_comptes(ctx: Dict[str, Any]) -> str:
 EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "hello": a_hello, "who": a_who, "thanks": a_thanks, "bye": a_bye, "objectives": a_objectives,
     "anticipation": a_anticipation, "status": a_status, "crypto_market": a_crypto_market, "finance": a_finance,
-    "news": a_news, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
+    "news": a_news, "serveur": a_serveur, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
     "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection,
     "sections": a_sections, "comptes": a_comptes, "valeurs": a_valeurs, "watch": a_watch,
@@ -1031,6 +1044,9 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "courtiers": ("broker", "brokers", "~demo account", "metatrader", "mt5", "alpaca", "paper account", "testnet",
                   "testnets"),
     "news": ("news", "headlines", "latest news"),
+    "serveur": ("server", "servers", "cloud", "cloud server", "remote server", "on a server", "vps", "host", "hosting", "hosted",
+                "host the bot", "docker", "container", "ssh tunnel", "ssh", "move the bot", "run day and night",
+                "without my pc", "pc off", "domain name", "public address"),
     "phone": ("phone", "smartphone", "mobile phone", "remote", "remotely", "wifi", "wi fi", "connect", "vpn",
               "android", "iphone", "4g"),
     "phone_setup": ("set up my phone", "set up the phone", "install", "home screen", "app", "apk", "pwa"),

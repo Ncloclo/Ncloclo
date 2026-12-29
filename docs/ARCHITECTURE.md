@@ -62,15 +62,17 @@ jour des uns ne casse plus les autres.
 | `research/` | études reproductibles, lecture seule : une idée, un protocole fixé avant la mesure, un rapport dans `docs/` |
 | `tests/` | tests Python (`pytest`) et navigateur (`tests/web/`, Playwright) |
 | `templates/` | gabarit de la page d'animation du rejeu |
+| `serveur/` | hébergement sur un serveur distant (`docs/SERVEUR.md`) : installation, commande `trendguard`, adresse chiffrée (Caddy), service systemd ; avec `Dockerfile` et `docker-compose.yml` à la racine |
 | `docs/` | rapports de recherche, audit, revues hebdomadaires ; sommaire dans `docs/README.md` |
 
 Les fichiers de fonctionnement (base `*.db`, journaux `*.log`, verrous,
 choix du panneau) restent à la racine, à côté de `trendguard_bot.py`, et ne
 sont jamais envoyés sur GitHub. VS Code les masque dans l'explorateur
 (`.vscode/settings.json`). Dans le code, ce dossier s'appelle `v29.FILES_DIR` ;
-`v29.APP_DIR` est celui du programme. C'est le même en service, pas pendant les
-tests, qui ont le leur : un test qui ouvre un fichier du bot, ou va sur
-Internet, échoue (`tests/conftest.py`).
+`v29.APP_DIR` est celui du programme. C'est le même sur un PC. Sur un serveur,
+le programme est en lecture seule, et `TG_DOSSIER` range les fichiers à part :
+la version suivante les retrouve. Les tests ont aussi leur dossier : un test qui
+ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 
 ## Le paquet `trendguard/`
 
@@ -90,6 +92,10 @@ Internet, échoue (`tests/conftest.py`).
 | `anticipation.py` | ventes, achats et risques probables à la prochaine clôture |
 | `autonomy.py` | superviseur, démarrage avec l'ordinateur, anti-veille, arrêt demandé |
 | `suivi.py` | journal du bot en direct dans un terminal (`journal`, `supervise` et `run` quand le bot tourne déjà) |
+| `service.py` | le bot et son panneau tenus en marche ensemble sur un serveur, relancés s'ils tombent, arrêtés proprement, et leur santé ; bibliothèque standard seulement (`serveur lancer`, `serveur sante`) |
+| `serveur.py` | le serveur distant (`docs/SERVEUR.md`) : ce qu'il permet (Binance, horloge, mémoire, accès), l'adresse publique et son mot de passe, le modèle local, le verdict de GitHub sur une version ; commande `serveur` |
+| `distant.py` | de votre PC au serveur, par SSH : ouvrir son panneau, lui envoyer votre essai, en garder une copie |
+| `demenagement.py` | l'essai et ce que le bot a appris dans une archive, relue entière avant de compter, mise en place par échange et annulable ; jamais une clé, jamais un compte Live en service ; commande `demenager` |
 | `bibliotheque.py` | bibliothèque de recherche : travaux d'arXiv reliés aux règles du bot, des pistes jamais appliquées seules |
 | `pistes.py` | le bot teste les pistes : variantes déclarées par thème, rejouées sur ses données, verdict par thème |
 | `flux.py` | offre de stablecoins (DefiLlama), pour l'agent flux du comité (information seulement) |
@@ -250,6 +256,7 @@ Internet, échoue (`tests/conftest.py`).
 | --- | --- |
 | `__main__.py` | `python -m panel [--demo] [--host H] [--port P]` : lance le panneau |
 | `server.py` | serveur local : pages, API (une table de routes), sécurité des accès, anticipation |
+| `entrees.py` | les entrées du panneau : cette machine (ou un tunnel SSH), le réseau local, l'adresse publique d'un serveur ; ce que chacune exige et permet |
 | `security.py` | centre de sécurité : état des protections en direct ; alimentation, disque et mémoire repris du rapport quotidien |
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
@@ -265,6 +272,7 @@ Internet, échoue (`tests/conftest.py`).
 | `presse.py` | de quelles valeurs parle chaque article, et lesquels sont « à vous » |
 | `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
 | `rachelle_comptes.py` | vos comptes dits par Rachelle, en français et en anglais ; jamais un montant de votre compte Binance |
+| `rachelle_serveur.py` | le bot sur un serveur, dit par Rachelle en français et en anglais : l'héberger, ouvrir son panneau, ce qui change quand il y est |
 | `bureau.py` | le bureau du bot : la seule porte par laquelle Rachelle lui parle (question à approfondir, conversation, leçons, passages) ; ce qui manque ou tombe en panne laisse sa réponse intégrée |
 | `orchestre.py` | l'orchestre du bot (`docs/RACHELLE.md`) : qui travaille, dans quel ordre, et la réponse qui s'écrit pendant ce temps |
 | `repartiteur.py` | une question mérite-t-elle une enquête, et sur quoi : un sujet, une valeur, une question qui met deux sujets en rapport, des mots libres |

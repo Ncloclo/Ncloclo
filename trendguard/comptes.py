@@ -46,7 +46,7 @@ from .config import (
 )
 from .journal import silent_logger
 from .market_watch import http_json
-from .systeme import account_start, read_state, realized_since
+from .systeme import account_start, on_server, read_state, realized_since
 from .texte import fr, jour
 
 DEMO_LEAST, DEMO_MOST = 100.0, 1_000_000.0      # sous 100 USDT, des achats sont refusés (docs/PETIT_CAPITAL.md)
@@ -160,18 +160,17 @@ def _step(key: str, label: str, ok: Optional[bool], detail: str, todo: str = "",
 def _key_step(now: Now) -> Dict[str, Any]:
     """Une clé est enregistrée, et personne d'autre que vous ne l'a vue."""
     label = "Votre compte Binance est relié"
+    where = "dans un terminal du serveur (SSH)" if on_server() else "dans un terminal ouvert dans le dossier du bot"
     if not (now.key and now.secret):
         return _step("cle", label, False, "aucune clé",
                      "Sur Binance, créez une clé API avec la lecture et le trading Spot, sans droit de retrait. Puis "
-                     "saisissez-la vous-même dans un terminal ouvert dans le dossier du bot : rien ne s'affiche pendant la "
-                     "saisie.", SET_KEYS)
+                     f"saisissez-la vous-même {where} : rien ne s'affiche pendant la saisie.", SET_KEYS)
     if now.shown is None:
         return _step("cle", label, False, "la liste des clés exposées ne se lit pas",
                      "Tant qu'elle ne se lit pas, rien ne dit que votre clé est restée secrète.")
     if now.shown:
         return _step("cle", label, False, "cette clé a déjà été montrée",
-                     "Supprimez-la chez Binance, créez-en une autre, puis saisissez-la vous-même dans un terminal ouvert dans "
-                     "le dossier du bot.", SET_KEYS)
+                     f"Supprimez-la chez Binance, créez-en une autre, puis saisissez-la vous-même {where}.", SET_KEYS)
     return _step("cle", label, True, "clé enregistrée sur l'ordinateur du bot")
 
 
@@ -232,7 +231,8 @@ def steps(now: Now, real: Optional[Mapping[str, Any]], gate: Mapping[str, Any]) 
         _key_step(now), _rights_step(bool(now.key and now.secret), real), _capital_step(now.cap, real), proved,
         _step("verrous", "Vos deux verrous sont écrits, de votre main", now.armed,
               "le réel est armé par vous" if now.armed else "le réel n'est pas armé",
-              "Ouvrez le fichier .env du dossier du bot et ajoutez ces deux lignes vous-même. Ce panneau ne les écrira "
+              ("Sur le serveur, ouvrez le fichier .env (commande « trendguard reglages »)" if on_server() else
+               "Ouvrez le fichier .env du dossier du bot") + " et ajoutez ces deux lignes vous-même. Ce panneau ne les écrira "
               "jamais : elles sont votre signature.", LOCKS)]
 
 

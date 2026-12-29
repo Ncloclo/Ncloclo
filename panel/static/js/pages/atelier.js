@@ -281,8 +281,9 @@ function renderAdvisor() {
 // ---------- Code ----------
 function renderEditor() {
   const E = V.editor, box = $("#at-code-card");
-  $(".at-ed-state").textContent = E.enabled
-    ? "Ouvert sur ce PC. Les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est contrôlée (syntaxe, Ruff, tests du module), gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage."
+  $(".at-ed-state").textContent = E.frozen
+    ? "Sur un serveur, le code se lit mais ne se modifie pas ici : il vient de GitHub, déjà contrôlé. Modifiez-le depuis votre PC, puis lancez « trendguard maj » sur le serveur."
+    : E.enabled ? "Ouvert sur ce PC. Les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est contrôlée (syntaxe, Ruff, tests du module), gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage."
     : "Fermé : " + E.reason + ".";
   box.querySelectorAll("input, textarea, button").forEach((x) => { x.disabled = !E.enabled; });
   if (E.enabled && open) $("#at-code").readOnly = open.protected;

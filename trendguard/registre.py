@@ -52,9 +52,10 @@ def registry_path(gcfg: Any) -> str:
 
 def git_version(root: str = v29.APP_DIR) -> str:
     """Version du code (empreinte git courte, suivie de « -dirty » si des
-    fichiers suivis ont été modifiés depuis), « inconnue » hors d'un dépôt."""
+    fichiers suivis ont été modifiés depuis) ; sans dépôt, celle que l'image du
+    serveur porte écrite (TG_VERSION) ; sinon « inconnue »."""
     out = systeme.git(systeme.Deps(), root, "describe", "--always", "--dirty", "--abbrev=7")
-    return (out or "").strip() or "inconnue"
+    return (out or "").strip() or os.environ.get("TG_VERSION", "").strip()[:7] or "inconnue"
 
 
 def fingerprint(close: pd.DataFrame, volume: Optional[pd.DataFrame], end: str) -> Dict[str, Any]:

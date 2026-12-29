@@ -1,0 +1,30 @@
+# Le bot sur un serveur Linux sans Docker (docs/SERVEUR.md) : un service systemd.
+#
+#   sudo cp serveur/trendguard.service /etc/systemd/system/
+#   sudo systemctl enable --now trendguard
+[Unit]
+Description=TrendGuard : le bot et son panneau
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=trendguard
+WorkingDirectory=/opt/trendguard
+Environment=TG_DOSSIER=/var/lib/trendguard TG_SERVEUR=true TMPDIR=/var/lib/trendguard/.temporaire
+Environment=XDG_CACHE_HOME=/var/lib/trendguard/.cache HF_HOME=/var/lib/trendguard/.cache/huggingface
+ExecStart=/opt/trendguard/.venv/bin/python trendguard_bot.py serveur lancer
+Restart=always
+RestartSec=30
+# Le lanceur reçoit seul la demande d'arrêt : il laisse le bot finir son cycle.
+KillMode=mixed
+TimeoutStopSec=90
+# Le programme n'écrit que dans son dossier de données.
+StateDirectory=trendguard
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

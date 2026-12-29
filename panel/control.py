@@ -31,7 +31,7 @@ import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import v29
-from trendguard import autonomy
+from trendguard import autonomy, service
 from trendguard.config import ACCOUNT_NAMES
 from trendguard.systeme import power_source, quiet
 
@@ -47,7 +47,7 @@ WMI_CREATE = (
     "$si = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly "
     "-Property @{ShowWindow=[uint16]0; EnvironmentVariables=$vars}; "
     "$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments "
-    "@{CommandLine=$env:TG_LIGNE; CurrentDirectory=$env:TG_DOSSIER; ProcessStartupInformation=$si}; "
+    "@{CommandLine=$env:TG_LIGNE; CurrentDirectory=$env:TG_ENDROIT; ProcessStartupInformation=$si}; "
     "if ($r.ReturnValue -ne 0) { exit [int]$r.ReturnValue }; $r.ProcessId")
 
 
@@ -58,7 +58,7 @@ def start_outside_job(cmd: List[str], cwd: str, env: Dict[str, str]) -> int:
     process ; OSError si Windows refuse."""
     variables = [f"{k}={v}" for k, v in autonomy.child_env(**env).items() if k and "=" not in k]
     out = quiet(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WMI_CREATE],
-                env=dict(os.environ, TG_LIGNE=subprocess.list2cmdline(cmd), TG_DOSSIER=cwd,
+                env=dict(os.environ, TG_LIGNE=subprocess.list2cmdline(cmd), TG_ENDROIT=cwd,
                          TG_VARIABLES=json.dumps(variables)),
                 capture_output=True, text=True, timeout=60)
     if out.returncode != 0 or not out.stdout.strip():
@@ -169,7 +169,7 @@ class BotControl:
     def autonomy(self) -> Dict[str, Any]:
         sup = autonomy.supervisor_status(self.g)
         try:
-            auto: Optional[bool] = self._auto().enabled()
+            auto: Optional[bool] = service.held() or self._auto().enabled()
         except Exception:                           # registre ou dossier illisible
             auto = None
         return {"supervisor": {k: sup.get(k) for k in ("running", "state", "restarts",
@@ -180,6 +180,8 @@ class BotControl:
                 "power": self.power()}
 
     def set_autostart(self, enabled: bool) -> Tuple[bool, str]:
+        if service.held():
+            return False, "Rien à régler ici : le bot et ce panneau démarrent avec le serveur."
         try:
             return self._auto().enable() if enabled else self._auto().disable()
         except Exception as e:
