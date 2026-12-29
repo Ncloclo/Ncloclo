@@ -99,11 +99,16 @@ def named(question: str, pages: bool = True) -> Optional[Tuple[str, str]]:
     question la cherchent mieux que le titre d'une page plus large. La plus
     précise l'emporte (« arbitrage statistique » avant « arbitrage »)."""
     text = f" {_bare(question)} "
-    names = [(name, (s.fr, s.en), tuple(own if page[0] in _ELSEWHERE else page for own, page in zip((s.fr, s.en), s.pages)))
-             for s in SUBJECTS if any(page[0] not in _ELSEWHERE for page in s.pages) for name in {_bare(s.fr), _bare(s.en)}]
-    names += [(name, (name, titles[1]), titles) for name, titles in USUAL.items()]
+    names = [(name, (name, titles[1]), titles) for name, titles in USUAL.items()]
+    for s in SUBJECTS:
+        if any(page[0] not in _ELSEWHERE for page in s.pages):
+            fr, en = (own if page[0] in _ELSEWHERE else page for own, page in zip((s.fr, s.en), s.pages))
+            names += [(name, (s.fr, s.en), (fr, en)) for name in {_bare(s.fr), _bare(s.en)}]
     found = [(len(name), called, titles) for name, called, titles in names if f" {name} " in text]
-    return max(found)[2 if pages else 1] if found else None
+    if not found:
+        return None
+    _, called, titles = max(found)
+    return titles if pages else called
 
 
 def subjects_in(text: str) -> List[Tuple[str, str]]:
