@@ -63,6 +63,7 @@ d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat, 24/11/2026).
 | Document | Ce qu'on y trouve |
 | --- | --- |
 | [`ECOLE.md`](ECOLE.md) | l'École du bot : huit matières au même titre, cours, examens et corrections, cadence, le parcours de chacun de vos contenus, ce qui attend votre accord |
+| [`ENTRAINEMENT.md`](ENTRAINEMENT.md) | l'entraînement du bot sur ce PC : le réseau de Google DeepMind, la couche de neurones qui apprend des cours, ce qu'elle a le droit d'apprendre, ses notes, ce qu'un PC sans carte graphique ne permet pas |
 | [`RECHERCHE_APPROFONDIE.md`](RECHERCHE_APPROFONDIE.md) | l'enquête : les questions du bot, ses sept agents (encyclopédies, articles, forums, réseaux, web, Google, YouTube), le tri, les sources qu'il ne lit pas et pourquoi |
 | [`ATELIER.md`](ATELIER.md) | Atelier : charger fichiers, vidéos, images et textes, apprentissage continu, modifier le code (protégé) ; ce qui change et ce qui ne change pas |
 | [`ETUDE.md`](ETUDE.md) | études : treize agents lisent vos vidéos, audios, images et documents de trading, vérifient chaque règle, rejouent la stratégie et greffent chaque idée sur la règle du bot ; ce que le bot en apprend, ce qu'il n'en fait jamais seul |

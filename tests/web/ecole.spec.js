@@ -23,7 +23,7 @@ async function open(page, { lang = "fr", view = VIEW } = {}) {
     await route.fulfill({ response: res, json: { ...json, ...state.view, editor: json.editor } });
   });
   await page.route("**/api/atelier/text?*", (route) => route.fulfill({ json: { text: "Le texte retenu.", chars: 16, truncated: false } }));
-  for (const path of ["nature", "cycle"]) {
+  for (const path of ["nature", "cycle", "entrainement"]) {
     await page.route(`**/api/atelier/${path}`, async (route) => {
       state.posted.push([path, route.request().postDataJSON()]);
       await route.fulfill({ json: { ok: true, message: "C'est noté : le bot en tient compte dès son prochain cycle." } });
@@ -121,10 +121,57 @@ test("école : les conseils des autres natures, et ce que le bot a appris seul",
   await expect(lib.locator(".at-learnt pre")).toHaveText("Le texte retenu.");
 });
 
+test("entraînement : ce que le bot apprend, ses notes avec et sans la couche, et l'origine à portée de clic", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const state = await open(page), card = page.locator("#at-train"), T = VIEW.learning.training, run = T.runs.at(-1);
+  await expect(card.locator("h2")).toHaveText("L'entraînement du bot");
+  await expect(card.locator(".en-net")).toContainText(`encore ${T.library.left} à lire`);
+  await expect(card.locator(".en-net")).toContainText(`${T.exercises} question(s)`);
+  await expect(card.locator(".en-layer")).toContainText("en service : elle fait mieux que le réseau seul");
+  const rows = card.locator("tbody tr");
+  await expect(rows.locator("td:first-child")).toHaveText(["Questions de débutant", "Questions des cours", "Phrases d'examen"]);
+  await expect(rows.nth(1).locator("td").nth(1)).toHaveText(`${run.before.course[0]} / ${run.before.course[1]}`);
+  await expect(rows.nth(1).locator("td").nth(2)).toHaveText(`${run.after.course[0]} / ${run.after.course[1]}`);
+  await card.getByText("Les entraînements précédents").click();
+  await expect(card.locator("li")).toHaveCount(T.runs.length);
+  await expect(card.getByRole("button")).toHaveText(["Revenir à l'origine"]);
+  await card.getByRole("button", { name: "Revenir à l'origine" }).click();
+  await expect(page.locator(".toast", { hasText: "C'est noté" })).toBeVisible();
+  expect(state.posted).toEqual([["entrainement", { action: "origine" }]]);
+  // Mise de côté ; puis, sans le réseau : l'installer, le voir arriver, ou lire pourquoi il n'est pas venu.
+  const show = async (changed) => {
+    state.view = { ...VIEW, learning: { ...VIEW.learning, training: { ...T, ...changed } } };
+    await page.reload();
+    await expect(card.locator(".en-layer")).toContainText("Couche entraînée");
+  };
+  await show({ off: true, in_use: false });
+  await expect(card.locator(".en-layer")).toContainText("mise de côté");
+  await expect(card.getByRole("button")).toHaveText(["Reprendre la couche entraînée"]);
+  const absent = { missing: "réseau à installer", in_use: false, runs: [], library: { read: 0, left: 0 } };
+  await show({ ...absent, failed: "réseau injoignable" });
+  await expect(card.locator(".en-net")).toContainText("le bot cherche par les mots seulement");
+  await expect(card.locator(".en-net")).toContainText("Le téléchargement a échoué (réseau injoignable)");
+  await expect(card.locator("table")).toHaveCount(0);
+  await card.getByRole("button", { name: "Installer (346 Mo)" }).click();
+  await expect.poll(() => state.posted.at(-1)).toEqual(["entrainement", { action: "installer" }]);
+  await show({ ...absent, installing: "43 %" });
+  await expect(card.locator(".en-net")).toHaveText("Téléchargement du réseau : 43 %");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  await show({ ...absent, tools: "onnxruntime" });
+  await expect(card.locator(".en-net")).toContainText("Outils à installer d'abord sur ce PC : onnxruntime");
+  await expect(card.getByRole("button")).toHaveCount(0);
+  state.view = { ...VIEW, learning: { ...VIEW.learning, training: null } };                  // arrêté dans .env : pas de carte vide
+  await page.reload();
+  await expect(page.locator("#at-learn .ec-bulletin tbody tr").first()).toBeVisible();
+  await expect(card).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test("école : sur un téléphone, rien ne déborde", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await open(page);
-  await page.evaluate(() => document.querySelectorAll("#at-learn details, #at-lib details").forEach((d) => { d.open = true; }));
+  await page.evaluate(() => document.querySelectorAll("#at-learn details, #at-train details, #at-lib details").forEach((d) => { d.open = true; }));
   await expect(page.locator("#at-lib .at-learnt .at-item").first()).toBeVisible();
   expect(await overflowing(page)).toEqual([]);
 });
@@ -138,7 +185,7 @@ test("école : tout ce qu'elle écrit a son anglais", async ({ page }) => {
   }, SAMPLE.textes);
   expect(said.length).toBeGreaterThan(90);
   expect(said.filter(([, en]) => FRENCH.test(outside(en)))).toEqual([]);
-  await page.evaluate(() => document.querySelectorAll("#at-learn details, #at-lib details").forEach((d) => { d.open = true; }));
+  await page.evaluate(() => document.querySelectorAll("#at-learn details, #at-train details, #at-lib details").forEach((d) => { d.open = true; }));
   await expect(page.locator("#at-lib pre").first()).toBeVisible();
   const shown = await page.evaluate(() => {                                               // la page entière, sauf vos mots et le code
     const it = document.createTreeWalker(document.querySelector("#page-atelier"), NodeFilter.SHOW_TEXT), found = [];

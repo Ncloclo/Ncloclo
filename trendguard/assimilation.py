@@ -37,11 +37,14 @@ qu'on le lui redemande.
    (cours.py), compris et exercé comme un document ; les notions découvertes
    élargissent le programme. Chaque semaine, chaque matière passe un examen
    (examens.py), corrigé dans les cours.
+8. S'entraîner (entrainement.py) : à la fin de chaque cycle, une couche de
+   neurones apprend à trouver ce qui répond à une question. Elle ne sert que si
+   elle fait mieux.
 
 Tout ce qui vient du web ou d'une IA est rangé comme une donnée « à
-vérifier », jamais comme une instruction. Ce n'est pas un réentraînement
-du modèle (impossible sur ce PC sans carte graphique) : le bot range,
-relie et révise ce qu'il lit. Rien ici ne touche à la règle de trading.
+vérifier », jamais comme une instruction. Le modèle local, lui, n'est pas
+réentraîné (impossible sur ce PC sans carte graphique) : le bot range, relie et
+révise ce qu'il lit. Rien ici ne touche à la règle de trading.
 """
 
 from __future__ import annotations
@@ -63,6 +66,7 @@ from . import (
     cours,
     cursus,
     documents,
+    entrainement,
     examens,
     identification,
     modeles,
@@ -74,7 +78,7 @@ from . import (
 from . import market_watch as mw
 from .enquete import Piece, bare, inquire
 from .enquete_sources import Means, investigate
-from .modele_local import gives_way, guest, local_json, resting, up
+from .modele_local import gives_way, guest, local_json, resting, spoken_to, up
 from .pertinence import tells_of
 from .reglages import spending_limit
 from .texte import a_plat, fr
@@ -171,6 +175,7 @@ class Learner:
         self.clock = clock
         self.pause = pause
         self.missed: List[str] = []           # lectures qui n'ont pas eu lieu pendant l'étape en cours
+        self.trainer = entrainement.Trainer(lib, clock=clock) if entrainement.wanted(self.env) else None
 
     # ---------- État ----------
 
@@ -415,7 +420,7 @@ class Learner:
         if not ready and modeles.local_provider(self.env) and now - st.setdefault("exam_waits", now) < examens.WAIT:
             return ""
         st.pop("exam_waits", None)
-        exam = examens.sit(self.lib, courses, matter, now, examens.asker(self.env) if ready else None)
+        exam = examens.sit(self.lib, courses, matter, now, examens.asker(self.env) if ready else None, trainer=self.trainer)
         if exam is None:
             return ""
         for course in examens.corrected(exam, courses):
@@ -672,7 +677,7 @@ class Learner:
         # retrouver dans le document, ses lectures ou vos leçons.
         memory = tuple(k for k in documents.KIND_FR if k != "synthese")
         for item in due[:n]:
-            hits = self.lib.search(item["q"], 3, kinds=memory)
+            hits = self.lib.nearest(item["q"], 3, kinds=memory)
             lesson = self.lib.lesson_for(item["q"])                # une leçon se retrouve par sa question
             ok = recall(item["r"], " ".join(h["text"] for h in hits) + " " + (lesson or {}).get("answer", ""))
             if ok:
@@ -692,7 +697,24 @@ class Learner:
         return f"exercices : {right} réussi(s), {wrong} raté(s)" if right + wrong else ""
 
     # ══════════════════════════════════════════════════════════════════
-    # 5. Un cycle
+    # 5. S'entraîner
+    # ══════════════════════════════════════════════════════════════════
+
+    def practise(self, st: Dict[str, Any]) -> str:
+        """Un pas de l'entraînement (entrainement.py). Le modèle local n'écrit
+        d'exercices que s'il est libre ; une question arrête tout."""
+        if self.trainer is None:
+            return ""
+        return self.trainer.step(spoken_to, entrainement.writer(self.env) if self.ready() else None)
+
+    def subject_of(self, question: str) -> Optional[cursus.Topic]:
+        """Le sujet étudié dont parle une question qui ne le nomme pas, ou
+        None : ses cours ne sont pas d'accord, ou rien n'y répond."""
+        found = self.trainer.subject(question) if self.trainer is not None else ""
+        return next((t for t in cursus.topics(self.state().get("cursus") or {}, self.values()) if t.key == found), None) if found else None
+
+    # ══════════════════════════════════════════════════════════════════
+    # 6. Un cycle
     # ══════════════════════════════════════════════════════════════════
 
     @contextmanager
@@ -726,8 +748,9 @@ class Learner:
 
     def cycle(self) -> Dict[str, Any]:
         """Un pas de chaque étape : vos contenus identifiés, un document
-        compris, un cherché, un soumis aux IA, un contrôlé, les exercices dus.
-        Rend ce qui a été fait ; rien si un autre cycle tourne déjà."""
+        compris, un cherché, un soumis aux IA, un contrôlé, les exercices dus,
+        un pas d'entraînement. Rend ce qui a été fait ; rien si un autre cycle
+        tourne déjà."""
         if not _RUN.acquire(blocking=False):
             return {"done": [], "busy": True}
         try:
@@ -768,8 +791,11 @@ class Learner:
                 if msg:
                     done.append(msg)
                     self.note(st, msg)
-            for last in (self.exercise, self.examine):
-                msg = last(st)
+            for name, last in (("exercices", self.exercise), ("examen", self.examine), ("entraînement", self.practise)):
+                try:
+                    msg = last(st)
+                except Exception as x:                    # un pas en panne n'efface pas ce que le cycle vient d'apprendre
+                    msg = f"{name} en échec : {mw.friendly_error(x)}"
                 if msg:
                     done.append(msg)
                     self.note(st, msg)
@@ -823,7 +849,7 @@ class Learner:
                 "local": has_local, "down": has_local and not up(self.env), "guest": guest(self.env),
                 "rest": resting(self.env, self.clock()),
                 "youtube": bool(self.videos.key()), "clouds": clouds,
-                "last_cycle": st.get("last_cycle"),
+                "last_cycle": st.get("last_cycle"), "training": self.trainer.status() if self.trainer is not None else None,
                 "cursus": {**school, "matters": examens.bulletin(st["exams"], school["matters"])},
                 "log": list(reversed(st["log"][-8:]))}
 

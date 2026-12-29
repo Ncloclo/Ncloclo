@@ -15,7 +15,19 @@ documents répondent. Seuls partent des noms de sujets et quelques mots.
 from __future__ import annotations
 
 import re
-from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    NamedTuple,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+)
 
 from trendguard import acces, anglais, cursus, documents, valeurs, valeurs_noms
 from trendguard.enquete import Theme, bare
@@ -116,9 +128,11 @@ def _says(text: str, words: Sequence[str]) -> bool:
 class Plan(NamedTuple):
     """L'enquête d'une question : ses thèmes, le principal d'abord, et les
     sujets du programme ou les valeurs dont il parle ([] : des mots libres),
-    pour repartir de leurs cours et les enrichir."""
+    pour repartir de leurs cours et les enrichir. `guessed` : la question ne
+    nomme pas son sujet, ses cours l'ont fait reconnaître."""
     themes: List[Theme]
     topics: List[cursus.Topic]
+    guessed: bool = False
 
     def poses(self) -> bool:
         """Demande-t-elle autre chose que ce qu'est son sujet ?"""
@@ -274,11 +288,16 @@ def _words(left: Sequence[str], english: bool = False) -> Tuple[str, str]:
     return ("", " ".join(kept[:4])) if english else (" ".join(kept[:3]), " ".join(anglais.english(" ".join(kept))))
 
 
-def plan(question: str, ctx: Mapping[str, Any], local: Mapping[str, Any], hint: str = "") -> Plan:
+def plan(question: str, ctx: Mapping[str, Any], local: Mapping[str, Any], hint: str = "",
+         guess: Optional[Callable[[str], Optional[cursus.Topic]]] = None) -> Plan:
     """Ce que le bot va chercher pour cette question. Rien pour « Pourquoi le
     bot attend ? » ; un sujet entier pour « C'est quoi le RSI ? » ; sinon la
     question elle-même, puis l'essentiel de chaque sujet qu'elle met en
-    rapport. `hint` : la question en anglais, quand l'appareil la donne."""
+    rapport. `hint` : la question en anglais, quand l'appareil la donne.
+    `guess` : le sujet d'une question qui ne le nomme pas (« Comment limiter
+    ma perte si le cours chute pendant que je dors ? »), d'après les cours du
+    bot, ou None. Ce que vous dites de vous reste alors sur ce PC : seul le nom
+    du sujet est cherché."""
     text = plain(question)
     ours = bool(BOT.search(text) or YOURS.search(text))
     rows = [] if ours else _rows(question, ctx)
@@ -290,7 +309,15 @@ def plan(question: str, ctx: Mapping[str, Any], local: Mapping[str, Any], hint: 
     if not rows and STATE.search(text):
         return NOTHING
     if not topics:
-        return Plan([] if ours else _free(question, hint), [])
+        best = (list(local.get("topics") or []) or [""])[0]
+        told = bool(BOT.search(text)) or asks_what(question) or (best in FACT_TOPICS and (ours or best not in OF_TRADING))
+        meant = guess(question) if guess is not None and not told else None
+        if meant is None:
+            return Plan([] if ours else _free(question, hint), [])
+        if ours:
+            return Plan([meant.theme()], [meant], guessed=True)
+        words = _words(_left(question, [meant], []), bool(hint))
+        return Plan([meant.theme()._replace(nature="question", question=question, words=words)], [meant], guessed=True)
     left = [] if ours else _left(question, topics, rows)
     main = topics[0].theme()
     if len(topics) == 1 and not [w for w in left if not _first(w)]:        # « Le RSI est-il fiable ? » : ses limites d'abord
@@ -327,5 +354,5 @@ def _english(words: str) -> str:
 
 def taught(planned: Plan) -> Optional[cursus.Topic]:
     """Le sujet que cette enquête peut enseigner au bot : le sien, quand elle
-    porte sur lui seul ; None sinon."""
-    return planned.topics[0] if len(planned.topics) == 1 else None
+    porte sur lui seul et le nomme ; None sinon."""
+    return planned.topics[0] if len(planned.topics) == 1 and not planned.guessed else None

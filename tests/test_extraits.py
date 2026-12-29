@@ -96,6 +96,10 @@ def test_the_library_quotes_the_passage_that_defines_first():
              {"id": "c", "name": "Cuisine", "kind": "texte", "score": 0.9, "text": "L'omelette se cuit à la poêle."}]
     assert [p["id"] for p in passages.best_passages(ASK, found)] == ["b", "a"]
     assert [p["id"] for p in passages.best_passages("Comment acheter un ETF en bourse ?", found)] == ["a", "b"]
+    # Rapproché par le sens (vecteurs.py) : gardé, même sans un mot en commun.
+    other = {"id": "c", "text": "Emprunter pour investir multiplie les pertes.", "score": 0.74}
+    assert passages.best_passages("Comment tout perdre avec un crédit ?", [other]) == []
+    assert passages.best_passages("Comment tout perdre avec un crédit ?", [dict(other, sense=True)]) == [dict(other, sense=True)]
     r = passages.from_documents({"answer": "?", "topics": []}, found, "fr", ASK)
     first = r["answer"].split("\n")[1]
     assert r["answer"].startswith("D'après votre bibliothèque :") and FNB in first and first.endswith("(Cours, à vérifier)")

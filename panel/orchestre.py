@@ -109,7 +109,7 @@ class Orchestra:
         ou None. `done(réponse)` : appelé quand elle est trouvée ; le modèle
         local suit alors la conversation."""
         message = str(message or "").strip()
-        planned = plan(hint or message, ctx, local, hint)
+        planned = plan(hint or message, ctx, local, hint, self.learner.subject_of if self.learner is not None else None)
         ok, why = wanted(hint or message, local, deep, files, planned)
         if not ok or not message:
             return None

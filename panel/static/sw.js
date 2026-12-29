@@ -21,6 +21,7 @@ const SHELL = [
   "/js/formes.js",
   "/js/etudes.js",
   "/js/ecole.js",
+  "/js/entrainement.js",
   "/js/contenus.js",
   "/js/somme.js",
   "/js/valeurs.js",

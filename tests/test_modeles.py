@@ -29,6 +29,7 @@ from trendguard import (
     etude_contradicteur,
     etude_regles,
     examens,
+    exercices,
     modeles,
     recoupement,
     verificateur,
@@ -340,10 +341,11 @@ def test_prompt_registry_refuses_silent_changes():
     assert modeles.prompt_label("atelier.interroger", assimilation.ASK_PROMPT) == "1.0.0#2d072f7f9cdd"
     assert modeles.prompt_label("examen", examens.EXAM_PROMPT) == "1.0.0#7bebd59c00f3"
     assert modeles.prompt_label("controle", recoupement.CHECK_PROMPT) == "1.0.0#d00c813d11a4"
+    assert modeles.prompt_label("exercices", exercices.PROMPT) == "1.0.0#86c0b7c2c469"
     assert {p.prompt_id for p in modeles.PROMPTS} == {"veille", "rachelle", "rachelle_partie", "rachelle_dialogue",
                                                      "rachelle_fusion", "rachelle_mots", "banc", "analyste", "video_strategie",
                                                      "contradicteur", "atelier.comprendre", "atelier.interroger",
-                                                     "conseiller.question", "conseiller.synthese", "examen", "controle"}
+                                                     "conseiller.question", "conseiller.synthese", "examen", "controle", "exercices"}
     named = {name for folder in ("trendguard", "panel") for path in (ROOT / folder).rglob("*.py")
              for name in re.findall(r'"([a-z_.]+)", [\w.]*(?:PROMPT|SYSTEM)\b|PROMPT_ID = "([a-z_]+)"', path.read_text(encoding="utf-8"))}
     assert {a or b for a, b in named} == {p.prompt_id for p in modeles.PROMPTS}      # aucune n'est libre

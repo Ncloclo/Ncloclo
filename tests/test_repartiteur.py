@@ -7,6 +7,7 @@ from commun_rachelle import ctx
 
 from panel import rachelle_sujets
 from panel.repartiteur import in_talk, plan, taught, touches, wanted
+from trendguard import cursus
 
 
 def answered(question, lang="fr"):
@@ -134,6 +135,28 @@ def test_the_words_of_a_question_are_searched_in_both_languages():
 ])
 def test_in_a_conversation_only_a_real_question_is_looked_up(question, looks):
     assert in_talk(question, answered(question), planned(question)) is looks
+
+
+def test_a_question_that_does_not_name_its_subject_is_recognised_by_the_courses():
+    asked = []
+
+    def guess(question):
+        asked.append(question)
+        return cursus.called("Ordre stop")
+    lost = "Comment limiter une perte si le cours chute pendant la nuit ?"
+    got = plan(lost, ctx(), answered(lost), guess=guess)
+    assert got.guessed and [t.fr for t in got.topics] == ["Ordre stop"]
+    assert got.themes[0].fr == "Ordre stop" and got.themes[0].question == lost and got.themes[0].words[0]
+    assert taught(got) is None                                       # une supposition ne s'enseigne pas
+    mine = "Comment limiter ma perte si le cours chute pendant que je dors ?"
+    [theme] = plan(mine, ctx(), answered(mine), guess=guess).themes
+    assert theme.fr == "Ordre stop" and not theme.question and not any(theme.words)      # ce que vous dites de vous reste ici
+    # Rien à deviner : le sujet est nommé, défini, ou c'est le bot ou votre compte.
+    for clear in ("Le RSI est-il fiable ?", "C'est quoi un livret A ?", "Pourquoi le bot attend ?", "Quelles sont mes positions ?"):
+        plan(clear, ctx(), answered(clear), guess=guess)
+    assert asked == [lost, mine]
+    free = plan(lost, ctx(), answered(lost), guess=lambda question: None)          # les cours ne s'accordent pas : ses propres mots
+    assert free == plan(lost, ctx(), answered(lost)) and not free.topics and not free.guessed
 
 
 def test_only_a_question_about_one_subject_teaches_it():

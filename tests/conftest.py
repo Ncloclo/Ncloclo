@@ -22,6 +22,9 @@ for path in (ROOT, HERE):
 # de ses bases. Posé avant d'importer le bot, dont les emplacements par défaut
 # se calculent à l'import.
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"              # le .env du bot n'est pas chargé
+from trendguard.environnement import limit_math_threads  # noqa: E402
+
+limit_math_threads()                                    # comme le bot : un seul fil de calcul, posé avant numpy
 import v29  # noqa: E402
 
 v29.FILES_DIR = tempfile.mkdtemp(prefix="trendguard_essais_")

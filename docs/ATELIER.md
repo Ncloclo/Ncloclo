@@ -32,7 +32,9 @@ Aussi :
 ## Ce que le bot en fait, et ce qu'il n'en fait pas
 
 - Il extrait le texte, le découpe en passages courts (ils tiennent dans le
-  contexte du modèle local) et les retrouve par mots-clés, sans réseau.
+  contexte du modèle local) et les retrouve par le sens, grâce à un réseau de
+  Google DeepMind lu sur ce PC, puis par les mots
+  ([ENTRAINEMENT.md](ENTRAINEMENT.md)). Rien ne part sur Internet.
 - Rachelle cite les passages utiles dans ses réponses (« Dans votre
   bibliothèque »), et répond seule à partir d'eux quand elle ne connaît pas le
   sujet. Quand la réponse s'appuie sur vos documents, elle reste sur ce PC :
@@ -196,7 +198,8 @@ Le panneau et le terminal partagent la même bibliothèque.
 - PDF : pypdf, déjà dans `just install`.
 - Images et audio/vidéo :
   `.venv\Scripts\python -m pip install -r requirements-atelier.txt`
-  (faster-whisper et RapidOCR, gratuits et libres ; environ 300 Mo). Le modèle
+  (faster-whisper, RapidOCR et ce qui fait tourner le réseau de DeepMind,
+  gratuits et libres ; environ 300 Mo). Le modèle
   Whisper (`small`, ~460 Mo) se télécharge une fois depuis `huggingface.co`
   au premier fichier audio ; `TG_WHISPER_MODEL=medium` pour plus de justesse
   (plus lent).

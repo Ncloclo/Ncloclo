@@ -6,7 +6,8 @@ Une question est une phrase que ni l'un ni l'autre n'a lue : l'enquête l'a mise
 de côté (cours.py). Le nom de son sujet est caché ; il faut le retrouver parmi
 quatre sujets de la même matière. Trois candidats y répondent :
 
-    le bot                 il cherche dans sa bibliothèque, sans aucune IA
+    le bot                 il cherche dans ses cours, par le sens s'il s'y est
+                           entraîné (entrainement.py), sinon par les mots
     le modèle local seul   sans aucune note : ce qu'il sait déjà
     le modèle avec notes   il lit d'abord ce que le bot retrouve
 
@@ -113,9 +114,17 @@ def by_memory(lib: Any, q: Question) -> str:
     return ""
 
 
+def by_meaning(trainer: Any, q: Question) -> str:
+    """La réponse du bot qui s'est entraîné : celui des quatre sujets dont un
+    cours répond le mieux à la phrase. "" : le réseau n'est pas prêt, ou aucun
+    des quatre n'est étudié."""
+    best = trainer.subjects(q.text.replace(HIDDEN, "…"), 1, [k for k, _name in q.choices])
+    return str(best[0][0]) if best else ""
+
+
 def notes_for(lib: Any, q: Question) -> str:
     """Ce que le bot prête au modèle : ses passages les plus proches de la phrase."""
-    hits = lib.search(q.text.replace(HIDDEN, " "), NOTES, kinds=("cours",))
+    hits = lib.nearest(q.text.replace(HIDDEN, " "), NOTES, kinds=("cours",))
     return "\n".join(f"- ({h['name'].removeprefix('Cours : ')}) {h['text'][:NOTE_CHARS]}" for h in hits)
 
 
@@ -154,17 +163,18 @@ def able(courses: Sequence[Record], matters: Sequence[str]) -> str:
 
 
 def sit(lib: Any, courses: Sequence[Record], matter: str, now: float, ask: Optional[Ask] = None,
-        n: int = QUESTIONS) -> Optional[Dict[str, Any]]:
-    """Fait passer l'examen d'une matière au bot, et au modèle local s'il est
-    là (`ask`). None : pas assez de questions. Le modèle qui ne répond plus en
-    route n'est pas noté sur la suite."""
+        n: int = QUESTIONS, trainer: Any = None) -> Optional[Dict[str, Any]]:
+    """Fait passer l'examen d'une matière au bot (`trainer` : ce qu'il a appris
+    en s'entraînant), et au modèle local s'il est là (`ask`). None : pas assez de
+    questions. Le modèle qui ne répond plus en route n'est pas noté sur la
+    suite."""
     questions = paper(courses, matter, time.strftime("%Y-%m-%d", time.gmtime(now)), n)
     if len(questions) < FEWEST:
         return None
     rows = []
     for q in questions:
-        row: Dict[str, Any] = {"key": q.answer, "level": q.level, "q": q.text, "bot": by_memory(lib, q) == q.answer,
-                               "model": None, "notes": None}
+        mine = (by_meaning(trainer, q) if trainer is not None else "") or by_memory(lib, q)
+        row: Dict[str, Any] = {"key": q.answer, "level": q.level, "q": q.text, "bot": mine == q.answer, "model": None, "notes": None}
         if ask is not None:
             alone = by_model(ask, q)
             helped = by_model(ask, q, notes_for(lib, q)) if alone is not None else None

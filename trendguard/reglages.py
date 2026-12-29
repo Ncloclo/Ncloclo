@@ -148,6 +148,8 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
         "TG_MARGINALIA_KEY": Setting("", "Clé du moteur Marginalia ; vide = sa clé commune, souvent occupée"),
         "TG_ATELIER_ETUDE": Setting(True, "Atelier : true = un fichier ajouté qui parle de trading est étudié tout seul, "
                                     "sur secteur"),
+        "TG_ATELIER_ENTRAINEMENT": Setting(True, "Atelier : true = le bot s'entraîne sur ce PC à retrouver ce qui répond à une "
+                                           "question, avec un réseau de Google DeepMind (docs/ENTRAINEMENT.md)"),
         "TG_ATELIER_PARTAGE": Setting("sujets", "Atelier : ce qui part vers les IA en ligne, sujets (mots-clés seulement) "
                                       "ou rien", ("sujets", "rien")),
         "TG_ATELIER_BUDGET_USD_JOUR": Setting(1.0, "Atelier : dépense permise par jour pour les IA en ligne, en USD"),

@@ -196,7 +196,7 @@ class Advisor:
         steps: List[str] = []
         # 1. Mémoire (sur ce PC)
         lesson = self.lib.lesson_for(question)
-        found = best_passages(question, self.lib.search(question, 6), 4)
+        found = best_passages(question, self.lib.nearest(question, 6), 4)
         builtin = local_answer(question, ctx or {})
         steps.append(f"mémoire : {len(found)} passage(s)" + (", une leçon" if lesson else ""))
         # 2 et 3. Web (les mots du sujet ; seulement les pages qui en parlent) et autres IA (la question seule)

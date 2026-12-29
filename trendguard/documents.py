@@ -9,7 +9,8 @@ Ce que le bot en fait :
   modèle de vision local d'Ollama ; audio et vidéo par Whisper installé sur
   ce PC, FFmpeg pour la piste son) ;
 - il le découpe en passages courts (ils tiennent dans le contexte du modèle
-  local) et les retrouve par mots-clés, sans réseau ;
+  local) et les retrouve par les mots (`search`), ou d'abord par le sens
+  (`nearest`, vecteurs.py) ;
 - Rachelle cite ces passages dans ses réponses, et une leçon que vous lui
   apprenez (une question, votre réponse) passe avant sa réponse intégrée.
 
@@ -59,6 +60,7 @@ MAX_UPLOAD = 2 * 1024 ** 3          # 2 Go par fichier (une vidéo longue)
 MAX_TEXT = 1_000_000                # caractères d'une note tapée dans le panneau
 MAX_XML = 50 * 1024 ** 2            # partie d'un document Office lue au plus
 PASSAGE = 1200                      # caractères d'un passage : tient dans 4 096 jetons
+SENSE = "sens"                      # dossier des passages lus par leur sens (vecteurs.py)
 Passage = Tuple[str, Dict[str, int]]     # un passage, et le compte de ses mots
 MEDIA_TIMEOUT = 6 * 3600            # transcription d'une vidéo très longue, au plus
 SCAN_PAGES = 150                    # pages scannées lues d'un PDF, au plus (environ 20 s chacune sur ce PC)
@@ -681,6 +683,7 @@ class Library:
         self._cache: Optional[Tuple[List[Tuple[Dict[str, Any], str, Dict[str, int]]], Dict[str, int]]] = None
         self._cut: Dict[str, Tuple[Any, List[Passage]]] = {}     # par élément : sa marque, ses passages
         self._worker: Optional[threading.Thread] = None
+        self.sense: Any = None                         # sa recherche par le sens (vecteurs.Vectors), si l'entraîneur l'a ouverte
 
     # ---------- Rangement ----------
 
@@ -856,7 +859,7 @@ class Library:
                 if x["id"] not in gone:
                     continue
                 for p in (os.path.join(self.root, "fichiers", x.get("file") or ""),
-                          os.path.join(self.root, "textes", f"{x['id']}.txt")):
+                          os.path.join(self.root, "textes", f"{x['id']}.txt"), os.path.join(self.root, SENSE, f"{x['id']}.npz")):
                     if os.path.isfile(p):
                         os.remove(p)
             self._save([x for x in items if x["id"] not in gone])
@@ -980,6 +983,15 @@ class Library:
             if len(out) >= k:
                 break
         return out
+
+    def nearest(self, query: str, k: int = 4, kinds: Optional[Tuple[str, ...]] = None, also: str = "") -> List[Dict[str, Any]]:
+        """Les passages qui répondent à `query` : ceux que le réseau de
+        DeepMind rapproche d'elle (`sense`), même sans un mot en commun, puis
+        ceux qui en reprennent les mots (`search`), ou ceux de `also` (la même
+        question dans une autre langue). Sans ce réseau, les mots seuls."""
+        found: List[Dict[str, Any]] = self.sense.near(query, k, kinds) if self.sense is not None else []
+        known = {(p["id"], p["text"][:80]) for p in found}
+        return (found + [p for p in self.search(f"{query} {also}".strip(), k, kinds) if (p["id"], p["text"][:80]) not in known])[:k]
 
     def rarity(self) -> Tuple[Dict[str, int], int]:
         """Pour chaque mot, le nombre de passages qui le contiennent, et le

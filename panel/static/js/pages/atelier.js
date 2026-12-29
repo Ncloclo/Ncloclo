@@ -4,12 +4,14 @@
 // et modifier son code dans un éditeur protégé (panel/editeur.py : ouvert sur
 // ce PC seulement, fichiers du réel en lecture seule, contrôles, commit
 // annulable). La règle de trading ne change jamais à cause d'un document.
-// Trois cartes ont leur module : « L'École du bot » (ecole.js), « Ce que le bot
-// étudie » (etudes.js) et « Vos contenus » (contenus.js).
+// Quatre cartes ont leur module : « L'École du bot » (ecole.js), « L'entraînement
+// du bot » (entrainement.js), « Ce que le bot étudie » (etudes.js) et « Vos
+// contenus » (contenus.js).
 
 import { contentsCard, renderContents, size } from "../contenus.js";
 import { $, api, button, card, el, ftime, nf, toast, verbatim } from "../core.js";
 import { renderSchool, schoolCard } from "../ecole.js";
+import { renderTraining, trainingCard } from "../entrainement.js";
 import { ICON, renderStudies, studiesCard } from "../etudes.js";
 import { tagged } from "../formes.js";
 import { register } from "../navigation.js";
@@ -106,7 +108,7 @@ sec.dataset.title = "Atelier";
   left.append(upload, search);
   right.append(note, lesson);
   grid.append(left, right);
-  sec.append(intro, schoolCard(post), studiesCard(post), advisor, grid, contentsCard(), code);
+  sec.append(intro, schoolCard(post), trainingCard(post), studiesCard(post), advisor, grid, contentsCard(), code);
   $("#pages").append(sec);
 })();
 
@@ -185,7 +187,7 @@ async function runSearch() {
     if (r.lesson) parts.push(el("p", "at-lesson", `🎓 Leçon : ${r.lesson.answer}`));
     r.passages.forEach((p) => {
       const d = el("div", "at-passage");
-      d.append(verbatim("strong", "", `${ICON[p.kind] || "📄"} ${p.name}`), el("span", "sub", ` · ${nf(0).format(p.score * 100)} %`), verbatim("p", "", p.text));
+      d.append(verbatim("strong", "", `${ICON[p.kind] || "📄"} ${p.name}`), el("span", "sub", p.sense ? ` · par le sens, ${nf(0).format(p.score * 100)} %` : ` · par les mots, ${nf(0).format(p.score * 100)} %`), verbatim("p", "", p.text));
       parts.push(d);
     });
     if (!parts.length) parts.push(el("p", "sub", "Rien trouvé dans vos documents pour cette question."));
@@ -335,6 +337,7 @@ async function render() {
   [V, C] = await Promise.all([api("/api/atelier"), api("/api/conseiller")]);
   renderIntro();
   renderSchool(V.learning);
+  renderTraining(V.learning && V.learning.training);
   renderStudies(V.studies);
   renderContents(V, post);
   renderAdvisor();
