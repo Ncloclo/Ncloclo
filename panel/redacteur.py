@@ -3,8 +3,9 @@ dossier. Chaque texte est relu phrase par phrase (relecture.py) avant d'être
 montré.
 
     parts       le modèle local, une partie à la fois : un dossier court, à sa
-                taille, et une réponse qu'il finit en une à deux minutes sur ce
-                PC ; la page montre chaque partie dès qu'elle est relue
+                taille (REACH), et une réponse qu'il finit en une à deux
+                minutes sur ce PC, en une demi-minute pour le plus rapide ; la
+                page montre chaque partie dès qu'elle est relue
     answers     les IA en ligne dont la clé est dans .env, toutes en même
                 temps : une réponse longue et détaillée chacune, questions
                 restées ouvertes comprises
@@ -20,7 +21,7 @@ from __future__ import annotations
 
 import re
 from concurrent.futures import ThreadPoolExecutor, wait
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 import v29
 from trendguard import documents, modele_local, modeles
@@ -31,12 +32,10 @@ from trendguard.verificateur import CONSULTED, MIN_ANSWER, SENTENCE
 
 from .consultation import system_for, why_not
 from .demande import Job
-from .dossier import Block, Gathered, cloud_brief, part_brief
+from .dossier import PART_BRIEF, Block, Gathered, cloud_brief, part_brief
 from .orchestre_textes import name_of
 from .relecture import Author, Reviewed, review
 
-PARTS = 4                      # parties rédigées par le modèle local, au plus (une à deux minutes chacune sur ce PC)
-PART_TOKENS = 320              # longueur d'une partie : 80 à 150 mots
 CLOUD_OUT_TOKENS = 3000        # longueur d'une réponse d'une IA en ligne : 900 à 1 400 mots
 WORDS_TOKENS = 40              # longueur d'une traduction de mots-clés
 WORDS_WAIT = 20.0              # secondes d'attente du modèle local pour elle
@@ -44,6 +43,18 @@ MARGIN = 30.0                  # secondes gardées pour assembler la réponse
 WHOLE = 1500                   # caractères à partir desquels la réponse d'une IA se suffit ; plus courte, les parties la complètent
 WORTH = 3                      # phrases à partir desquelles une partie gagne à être rédigée
 FIRST = ("pieces", "reponse", "sujet", "quoi", "comment", "moteurs", "limites", "preuves", "usage", "terrain")
+
+
+class Reach(NamedTuple):
+    """Ce qu'un modèle de ce PC fait d'une réponse, selon sa vitesse : les
+    parties qu'il rédige, au plus, les caractères de sources qu'il lit pour
+    chacune, et les jetons qu'il écrit (80 à 150 mots)."""
+    parts: int
+    brief: int
+    tokens: int
+
+
+REACH = {modeles.LOCAL: Reach(4, PART_BRIEF, 320), modeles.QUICK: Reach(6, 2_400, 320)}
 
 # Invites enregistrées (trendguard/modeles.py, PROMPTS) : les changer demande une nouvelle version. La langue de la
 # réponse s'y ajoute (consultation.system_for).
@@ -100,10 +111,11 @@ def authors(ai: Any, speak: str = "fr") -> List[Author]:
     if ai is None or not getattr(ai, "enabled", False):
         return []
     routes = ai.routes()
-    out = [Author(f"ia:{n}", n, p.label, "CLOUD") for n, (p, _k, _m) in routes.items() if n != "local"]
+    out = [Author(f"ia:{n}", n, p.label, "CLOUD") for n, (p, _k, _m) in routes.items() if n not in modeles.LOCALS]
     out.sort(key=lambda a: a.provider != "claude")
-    if "local" in routes:
-        out.append(Author("ia_locale", "local", f"{name_of(speak, 'ia_locale')} ({routes['local'][2]})", "LOCAL"))
+    voice = ai.voice()
+    if voice:
+        out.append(Author("ia_locale", voice, f"{name_of(speak, 'ia_locale')} ({routes[voice][2]})", "LOCAL"))
     return out
 
 
@@ -111,14 +123,14 @@ def authors(ai: Any, speak: str = "fr") -> List[Author]:
 # Le modèle local, une partie à la fois
 # ══════════════════════════════════════════════════════════════════════
 
-def to_write(shown: Sequence[Block], reader: str) -> List[Block]:
-    """Les parties à rédiger, la plus importante d'abord : la réponse, puis
-    celles qui ont assez à dire, ou qui ne se lisent qu'en anglais. Les titres
-    de la presse se citent tels quels."""
+def to_write(shown: Sequence[Block], reader: str, most: int) -> List[Block]:
+    """Les parties à rédiger (`most` au plus), la plus importante d'abord : la
+    réponse, puis celles qui ont assez à dire, ou qui ne se lisent qu'en
+    anglais. Les titres de la presse se citent tels quels."""
     def rank(b: Block) -> int:
         return FIRST.index(b.id.partition(":")[0])
     known = sorted((b for b in shown if b.id.partition(":")[0] in FIRST), key=rank)
-    return [b for k, b in enumerate(known) if not k or len(b.extracts) >= WORTH or any(e.lang != reader for e in b.extracts)][:PARTS]
+    return [b for k, b in enumerate(known) if not k or len(b.extracts) >= WORTH or any(e.lang != reader for e in b.extracts)][:most]
 
 
 def parts(job: Job, ai: Any, by: Author, g: Gathered, shown: Sequence[Block], sources: Sequence[Dict[str, Any]], t_end: float,
@@ -127,7 +139,8 @@ def parts(job: Job, ai: Any, by: Author, g: Gathered, shown: Sequence[Block], so
     `refresh()` montre chacune dès qu'elle est relue. `enough()` : une IA en
     ligne a répondu entre-temps, il s'arrête après la partie en cours. Une
     partie écartée garde les phrases de ses sources."""
-    todo = to_write(shown, job.speak)
+    reach = REACH[by.provider]
+    todo = to_write(shown, job.speak, reach.parts)
     if not todo:
         job.step(by.sid, "saute", job.say("local_none"))
         return []
@@ -139,11 +152,11 @@ def parts(job: Job, ai: Any, by: Author, g: Gathered, shown: Sequence[Block], so
         if left <= 0 or (out and enough()):
             break
         job.step(by.sid, "en_cours", job.say("local_turn"))
-        brief = part_brief(block, job.message, g.exact() if k == 1 else "")
+        brief = part_brief(block, job.message, g.exact() if k == 1 else "", reach.brief)
         writing = job.say("local_part", k=k, n=len(todo), title=block.title)
         try:
-            ex = ai.consult(["local"], ("rachelle_partie", PART_SYSTEM), system, [{"role": "user", "content": brief}],
-                            privacy="LOCAL_ONLY", out_tokens=PART_TOKENS,
+            ex = ai.consult([by.provider], ("rachelle_partie", PART_SYSTEM), system, [{"role": "user", "content": brief}],
+                            privacy="LOCAL_ONLY", out_tokens=reach.tokens,
                             # son tour, tant qu'une partie entière tient encore dans le temps qui reste
                             patience=max(left - modeles.LOCAL_TIMEOUT, left / 2), ready=lambda w=writing: job.step(by.sid, "en_cours", w))
         except Exception as e:                         # adaptateur en panne : les parties déjà écrites restent
@@ -278,10 +291,10 @@ def translator(ai: Any, private: bool = False) -> Optional[Callable[[str], str]]
     """De quoi traduire les mots d'une question (Means.translate) : une IA en
     ligne si vous en avez une (elle reçoit déjà vos questions), sinon le modèle
     local ; None sans IA. Une panne rend "" : la recherche se fait en français."""
-    names = [a.provider for a in authors(ai) if not (private and a.kind == "CLOUD")][:1]
-    if not names:
+    chosen = [a for a in authors(ai) if not (private and a.kind == "CLOUD")][:1]
+    if not chosen:
         return None
-    privacy = "INTERNAL" if names != ["local"] else "LOCAL_ONLY"
+    names, privacy = [chosen[0].provider], "INTERNAL" if chosen[0].kind == "CLOUD" else "LOCAL_ONLY"
 
     def translate(text: str) -> str:
         try:

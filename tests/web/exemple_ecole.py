@@ -82,7 +82,8 @@ class Pupil(assimilation.Learner):
 
 def _simulate():
     """Le modèle local, là et libre ; le reste du web, muet."""
-    here = {"up": lambda env: True, "resting": lambda env, now: None, "gives_way": lambda: False, "local_json": _model}
+    here = {"up": lambda env: True, "resting": lambda env, now: None, "guest": lambda env: False,
+            "gives_way": lambda env: False, "local_json": _model}
     for name, value in here.items():
         setattr(assimilation, name, value)
     recoupement.local_json = examens.local_json = _model

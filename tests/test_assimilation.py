@@ -409,8 +409,16 @@ def test_what_the_local_model_could_not_read_is_given_to_it_again(tmp_path, monk
     assert [d["reads"] for d in lr.state()["docs"].values()] == [1, 1] and lr.status()["down"]
     cadence.show(lr.status(), lines.append)
     assert any("Modèle local : arrêté : ouvrez Ollama" in x for x in lines)
-    open_[0], answers[0] = True, {"resume": "Un stop à trois fois la volatilité.", "notions": ["Stop suiveur"],
-                                "questions": [{"q": "Où placer le stop ?", "r": "À trois fois la volatilité"}]}
+    open_[0] = True
+    with monkeypatch.context() as other_program:                               # quelqu'un d'autre se sert d'Ollama : de même
+        other_program.setattr(modele_local, "guest", lambda env=None: True)
+        other_program.setattr(asm, "guest", lambda env: True)
+        with modele_local.unasked():
+            assert not lr.ready() and not any("modèle local" in d for d in lr.cycle()["done"]) and lr.status()["guest"]
+        cadence.show(lr.status(), lines.append)
+    assert any("Modèle local : laissé à un autre programme" in x for x in lines) and not lr.status()["guest"]
+    answers[0] = {"resume": "Un stop à trois fois la volatilité.", "notions": ["Stop suiveur"],
+                  "questions": [{"q": "Où placer le stop ?", "r": "À trois fois la volatilité"}]}
     modele_local.engage()                                                      # vous lui parlez : le fil de fond attend,
     with modele_local.unasked():
         assert not lr.ready() and not any("modèle local" in d for d in lr.cycle()["done"])

@@ -208,6 +208,17 @@ survivant).
   de son contexte (`modeles.fits`). La veille et le prompt complet de
   l'analyste passent par les IA en ligne ; Rachelle lui confie une partie de
   la réponse à la fois (voir « Rachelle ne parle qu'au bot »).
+- Deux modèles sur ce PC (29/12/2026, demande de l'utilisateur : « ajoute
+  également le deep mind au model local ») : Gemma 4, de Google DeepMind
+  (`TG_LLM_LOCAL_RAPIDE=gemma4:e4b-it-qat`), écrit les réponses de Rachelle et
+  parle ; le modèle choisi par l'utilisateur garde la lecture et l'étude, ne pas
+  le remplacer sans sa demande. Un seul en mémoire à la fois
+  (`modele_local.alone`) : ensemble, il restait 150 Mo et chacun tombait sous 3
+  jetons par seconde. Le second ne parle qu'une fois son banc réussi
+  (`modeles.voice`). La petite Gemma (E2B) est trois fois plus rapide, mais
+  répondait à l'envers (« quand le dollar monte » pour « quand il baisse »). Si
+  quelqu'un d'autre se sert d'Ollama (`modele_local.guest`), l'École lui laisse
+  la mémoire du PC. Mesures : `docs/MODELES.md`.
 - Claude : `claude-opus-5-5` (veille, analyse) et `claude-sonnet-5-5`
   (Rachelle) ; recherche web par Claude pour l'analyste. Aucune clé d'IA en
   ligne saisie à cette date.
@@ -322,11 +333,12 @@ local apprennent (`docs/RACHELLE.md`).
   « Approfondir » ; jamais l'état du bot sans demande, ni la météo), ce que le
   bot a déjà (faits, analyses, cours, documents) et la même enquête que l'École
   (`panel/enqueteur.py`), en même temps ; un dossier par question
-  (`dossier.py`) ; les IA écrivent (`redacteur.py`) : le modèle local quatre
-  parties au plus (1 800 caractères lus, 320 jetons écrits chacune), les IA en
-  ligne une réponse entière (24 000 caractères lus) ; relecture phrase par
-  phrase et solidité (`relecture.py`) ; réponse assemblée (`composition.py`).
-  La réponse se lit pendant qu'elle s'écrit (`/api/assistant/job`).
+  (`dossier.py`) ; les IA écrivent (`redacteur.py`) : le modèle local partie par
+  partie, selon sa vitesse (`REACH` : quatre parties et 1 800 caractères lus
+  chacune ; six et 2 400 pour Gemma ; 320 jetons écrits), les IA en ligne une
+  réponse entière (24 000 caractères lus) ; relecture phrase par phrase et
+  solidité (`relecture.py`) ; réponse assemblée (`composition.py`). La réponse
+  se lit pendant qu'elle s'écrit (`/api/assistant/job`).
 - **Invites** : `rachelle` 3.0.0, `rachelle_partie` 1.0.0, `rachelle_fusion`
   2.0.0, `rachelle_mots` 1.0.0.
 - **Sans IA, la réponse cite** : elle s'ouvre sur la fiche de la valeur ou sur
@@ -561,6 +573,11 @@ exception » (`docs/VALEURS.md`).
   précision (`PRECISE`) : `tests/test_catalogue.py`.
 - Une séance encore ouverte n'est pas une clôture : elle ne compte ni dans le
   catalogue ni dans la fiche.
+- « Acheter », « vendre », « que me conseilles-tu ? » (29/12/2026,
+  `rachelle_sujets.advised`) : les faits de ce que la question nomme, ou des six
+  sections ; « où acheter » : l'endroit et la somme en tête. Ce que le bot
+  prévoit pour ses cryptos ne se dit que si l'on parle d'elles, ou de rien de
+  précis : « Où acheter de l'or ? » s'ouvrait sur la moyenne du bitcoin.
 - Acheter toutes les cryptos perd : `python -m research.toutes_valeurs`
   (`docs/TOUTES_LES_VALEURS.md`), 388 cryptos : +372 % en 2018-2022, puis −9 %
   depuis 2023 (baisse max −48 %) ; les 30 plus échangées : +496 % puis +110 % ;

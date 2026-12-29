@@ -35,12 +35,14 @@ FRENCH = {
     "Comment investir depuis la Côte d'Ivoire ?": "bourses", "Je veux payer avec Orange Money": "paiements",
     "Comment payer avec Visa ?": "paiements", "Et la bourse ?": "finance", "Comment va le marché crypto ?": "crypto_market",
     "Comment va le bot ?": "status", "Le rapport de cette nuit": "report", "Quels sont mes objectifs ?": "objectives",
-    "Quel est le total de mes positions ?": "positions", "Et le CAC 40 ?": "valeurs", "le pétrole": "valeurs"}
+    "Quel est le total de mes positions ?": "positions", "Et le CAC 40 ?": "valeurs", "le pétrole": "valeurs",
+    "Où est-ce qu'on achète de l'or ?": "advice", "Que me conseilles-tu ?": "advice", "Quel est le meilleur investissement ?": "advice",
+    "Où acheter des actions ?": "bourses", "Dois-je vendre mon or ?": "advice"}
 ENGLISH = {
     "Toyota price": "valeurs", "price of the Swedish krona": "valeurs", "What about gold?": "valeurs", "buy signals of the day": "valeurs",
     "How are currencies doing?": "valeurs", "Why doesn't the bot buy Toyota?": "valeurs", "top gainers today": "valeurs",
     "Should I buy Nvidia?": "advice", "Convert 100 dollars to euros": "conversion", "bitcoin price": "asset",
-    "How do I pay in my country?": "paiements", "How is the crypto market doing?": "crypto_market", "Is the bot running?": "status"}
+    "How do I buy bitcoin?": "advice", "Where can I buy gold?": "advice", "How do I pay in my country?": "paiements", "How is the crypto market doing?": "crypto_market", "Is the bot running?": "status"}
 
 
 @pytest.mark.parametrize("question, topic, lang", [*((q, t, "fr") for q, t in FRENCH.items()), *((q, t, "en") for q, t in ENGLISH.items())])
@@ -78,6 +80,57 @@ def test_a_crypto_the_bot_does_not_buy_has_its_card_too(ctx):
 def test_an_advice_is_never_given_but_the_facts_follow(ctx):
     r = answer(ctx, "Dois-je acheter Nvidia ?")
     assert r["shown"] == ["advice", "valeurs"] and "NVIDIA" in r["answer"].upper()
+
+
+BEAR = {"anticipation": {"ready": True, "advice": ["Marché baissier : aucun achat tant que BTC reste sous 69 977 $."]}}
+
+
+@pytest.mark.parametrize("question, first, where", (
+    ("Où acheter de l'or ?", "**Or** (matière première)", "Binance (PAXG)"),
+    ("Comment acheter de l'argent métal ?", "**Argent** (matière première)", "SLV"),
+    ("Où acheter Toyota ?", "**Toyota** (action)", "action TM, cotée à New York"),
+    ("Où acheter des obligations ?", "**Obligations** :", "fonds cotés à New York, chez un courtier (TLT"),
+    ("Comment investir dans les indices ?", "**Indices** :", "SPY"),
+    ("Où acheter des devises ?", "**Devises** :", "marché des changes, par lots de 0,01"),
+    ("Comment acheter du bitcoin ?", "**Bitcoin (BTC)** (crypto)", "Binance (BTC)")))
+def test_where_to_buy_comes_first_for_every_section(ctx, question, first, where):
+    """29/12/2026 : « Où acheter de l'or ? » s'ouvrait sur les cryptos et la moyenne du bitcoin."""
+    lines = answer({**ctx, **BEAR}, question)["answer"].split("\n")
+    assert lines[1].startswith(first) and lines[2].startswith("- Où l") and where in lines[2]
+    assert ("BTC" in "\n".join(lines)) == ("bitcoin" in question)
+
+
+def test_the_bot_s_cryptos_are_told_only_to_who_asks_about_them(ctx):
+    seen = {**ctx, **BEAR}
+    for question in ("Dois-je acheter de l'or ?", "Dois-je acheter Nvidia ?", "Dois-je vendre mes obligations ?", "Faut-il acheter des devises ?"):
+        text = answer(seen, question)["answer"]
+        assert "69 977" not in text and "crypto" not in text.lower(), question
+    for question in ("Dois-je acheter du bitcoin ?", "Que dois-je acheter ?", "Quelle crypto acheter ?", "Dois-je vendre ?"):
+        assert "69 977" in answer(seen, question)["answer"], question
+
+
+@pytest.mark.parametrize("question", ("Que dois-je acheter ?", "Que me conseilles-tu ?", "Quel est le meilleur investissement ?",
+                                      "Dans quoi investir ?", "Est-ce le moment d'acheter ?"))
+def test_an_open_advice_shows_the_six_sections(ctx, question):
+    r = answer(ctx, question)
+    assert "Je ne peux pas décider à votre place" in r["answer"] and r["shown"] == ["advice", "valeurs"]
+    for section in ("Cryptos", "Devises", "Matières premières", "Indices", "Actions", "Obligations"):
+        assert f"- {section} : " in r["answer"], section
+    assert "- Actions : Toyota" in r["answer"] and r["actions"] == [{"label": "Toutes les valeurs", "href": "#values"}]
+
+
+def test_selling_what_one_owns(ctx):
+    """29/12/2026 : « mon or » répondait sur la crypto Monad (MON)."""
+    text = answer(ctx, "Dois-je vendre mon or ?")["answer"]
+    assert "**Or** (matière première)" in text and "Monad" not in text and "elle vend quand la clôture passe sous son stop" in text
+    assert "Pour vendre, cette règle" not in answer(ctx, "Dois-je acheter de l'or ?")["answer"]
+
+
+def test_the_same_in_english(ctx):
+    r = answer(ctx, "Should I buy bonds?", "en")["answer"]
+    assert "I can't decide for you" in r and "**Bonds**" in r and "funds listed in New York, through a broker (TLT" in r
+    assert answer(ctx, "Where can I buy gold?", "en")["answer"].split("\n")[2].startswith("- Where to buy it: Binance (PAXG)")
+    assert "- Stocks: Toyota" in answer(ctx, "What should I buy?", "en")["answer"]
 
 
 def test_gold_shows_its_card_then_the_analyst(ctx):

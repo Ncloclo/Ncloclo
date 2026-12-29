@@ -84,6 +84,42 @@ def test_the_registry_invents_nothing_and_never_holds_a_key():
         assert modeles.local_provider({"TG_LLM_LOCAL_URL": url}) is None, url    # « local » vers Internet : refusé
 
 
+def test_a_second_model_of_this_pc_speaks_once_approved(monkeypatch):
+    """Le second, plus rapide, écrit les réponses dès que le banc l'approuve ;
+    jamais évalué, ou en panne, il laisse parler le principal. Seul, ou nommé
+    deux fois, un modèle reste un seul modèle."""
+    env = {"TG_LLM_LOCAL_URL": LOCAL, "TG_LLM_LOCAL_MODEL": "posé", "TG_LLM_LOCAL_RAPIDE": "vif"}
+    here = [(m.provider, m.model, m.kind, m.max_privacy) for m in modeles.registry(env) if m.kind == "LOCAL"]
+    assert here == [("local", "posé", "LOCAL", "LOCAL_ONLY"), ("local_rapide", "vif", "LOCAL", "LOCAL_ONLY")]
+    led = modeles.Ledger("")
+    assert modeles.voice({}, led) == "" and modeles.voice(env, led) == modeles.LOCAL
+    quick = next(m for m in modeles.registry(env) if m.provider == modeles.QUICK)
+    assert modeles.benchmark(_good, [quick], led)[0]["passed"] and modeles.voice(env, led) == modeles.QUICK
+    for _ in range(modeles.BREAKER_FAILS):
+        led.record("rachelle", modeles.QUICK, "vif", ("p", "1"), "LOCAL_ONLY", False, 10, "délai dépassé")
+    assert modeles.voice(env, led) == modeles.LOCAL
+    later = time.time() + modeles.BREAKER_COOLDOWN + 1
+    monkeypatch.setattr(modeles.time, "time", lambda: later)
+    assert modeles.voice(env, led) == modeles.QUICK                      # un quart d'heure plus tard : un essai
+    for alone in (dict(env, TG_LLM_LOCAL_RAPIDE=""), dict(env, TG_LLM_LOCAL_RAPIDE="posé")):
+        assert [p.name for p in modeles.local_providers(alone)] == ["local"] and modeles.voice(alone, led) == "local"
+    assert modeles.local_providers(dict(env, TG_LLM_LOCAL_URL="https://api.example.com/v1")) == []
+
+
+def test_both_models_of_this_pc_are_asked_the_same_way():
+    asked = []
+
+    def post(url, body, headers, timeout=0):
+        asked.append((url, body, headers, timeout))
+        return {"choices": [{"message": {"content": "oui"}}]}
+    env = {"TG_LLM_LOCAL_URL": LOCAL, "TG_LLM_LOCAL_MODEL": "posé", "TG_LLM_LOCAL_RAPIDE": "vif"}
+    for p in modeles.local_providers(env):
+        modeles.chat_call(p, "", p.model, "système", [], post=post)
+    (url, first, headers, timeout), second = asked[0], asked[1]
+    assert (url, headers, timeout) == (LOCAL, {}, modeles.LOCAL_TIMEOUT) and first["reasoning_effort"] == "none"
+    assert second == (url, dict(first, model="vif"), headers, timeout)
+
+
 def test_no_model_serves_before_passing_its_benchmark():
     led = modeles.Ledger("")
     env = {"OPENAI_API_KEY": KEY}

@@ -409,7 +409,13 @@ def test_rachelle_says_what_the_bot_can_consult(tmp_path):
     d = orc.Orchestra(AIHelper(env), env=env).describe([{"provider": "mistral", "p50_ms": 1200}, {"provider": "local", "down": True}])
     assert d["local"]["model"] == "qwen-essai" and d["cloud"][0]["label"] == "Mistral"
     assert "1,2 s" in d["cloud"][0]["state"] and d["web"] and d["youtube"] and not d["attach"]
-    assert modeles.DOWN_LAST in d["local"]["state"]
+    assert modeles.DOWN_LAST in d["local"]["state"] and d["quick"] is None
+    two = dict(env, TG_LLM_LOCAL_RAPIDE="vif")
+    d = orc.Orchestra(AIHelper(two), env=two).describe([{"provider": "local_rapide", "p50_ms": 9000}])
+    assert d["quick"]["model"] == "vif" and "9,0 s" in d["quick"]["state"] and [c["label"] for c in d["cloud"]] == ["Mistral"]
+    for speak, words in (("fr", "deux IA de ce PC"), ("en", "two AIs of this PC")):
+        text = rachelle_sujets.topic_text("rachelle", {"rachelle": d}, speak)
+        assert words in text and "vif, " in text and "qwen-essai, " in text
     off = dict(env, PANEL_ASSISTANT_IA="false", TG_RACHELLE_WEB="false")
     d = orc.Orchestra(AIHelper(off), env=off).describe([])
     assert not d["ai_enabled"] and not d["web"] and d["local"] is None and d["cloud"] == []

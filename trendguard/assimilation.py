@@ -74,7 +74,7 @@ from . import (
 from . import market_watch as mw
 from .enquete import Piece, bare, inquire
 from .enquete_sources import Means, investigate
-from .modele_local import gives_way, local_json, resting, up
+from .modele_local import gives_way, guest, local_json, resting, up
 from .pertinence import tells_of
 from .reglages import spending_limit
 from .texte import a_plat, fr
@@ -248,8 +248,8 @@ class Learner:
 
     def ready(self) -> bool:
         """Le modèle local peut-il lire maintenant (configuré, ouvert, ni au
-        repos, ni en conversation) ?"""
-        return not gives_way() and not resting(self.env, self.clock()) and up(self.env)
+        repos, ni en conversation, ni laissé à un autre programme) ?"""
+        return not gives_way(self.env) and not resting(self.env, self.clock()) and up(self.env)
 
     def to_read(self, st: Dict[str, Any], docs: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
         """Le prochain document à comprendre, les vôtres avant les cours du
@@ -820,7 +820,8 @@ class Learner:
                 "accuracy": round(100 * right / (right + wrong)) if right + wrong else None,
                 "web_today": int(d.get("web", 0)), "usd_today": str(d.get("usd", "0")),
                 "budget": str(budget(self.env)), "share": share_mode(self.env),
-                "local": has_local, "down": has_local and not up(self.env), "rest": resting(self.env, self.clock()),
+                "local": has_local, "down": has_local and not up(self.env), "guest": guest(self.env),
+                "rest": resting(self.env, self.clock()),
                 "youtube": bool(self.videos.key()), "clouds": clouds,
                 "last_cycle": st.get("last_cycle"),
                 "cursus": {**school, "matters": examens.bulletin(st["exams"], school["matters"])},

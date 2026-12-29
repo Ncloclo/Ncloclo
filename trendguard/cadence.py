@@ -10,7 +10,8 @@ Un pas : une étude de vos fichiers (etude.py) ou un cycle d'apprentissage
 demande à la fois. Une question à Rachelle passe toujours d'abord
 (modele_local.py), et le modèle local dont les lectures n'aboutissent plus se
 repose : la mémoire du PC est pleine, insister le ralentirait pour rien. Ce
-modèle garde aussi ses demandes passées : `lighten` les vide.
+modèle garde aussi ses demandes passées : `lighten` les vide. Si vous vous
+servez d'Ollama vous-même, le bot vous laisse la mémoire du PC.
 
 Le fil tourne avec le panneau ; `atelier continu` fait de même dans un
 terminal.
@@ -26,7 +27,7 @@ from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 from . import documents, ollama, systeme
 from . import market_watch as mw
 from .assimilation import Learner, running
-from .modele_local import engaged, reads, unasked
+from .modele_local import engaged, guest, reads, unasked
 
 FIRST_DELAY = 120.0            # secondes après l'ouverture du panneau
 AWAY = 300.0                   # sans un geste au clavier ou à la souris, personne ne se sert du PC
@@ -61,10 +62,11 @@ def lighten(since: int) -> int:
     modèle tenait ainsi 15 Go sur un PC qui en a 13,7 (docs/MODELES.md). Toutes
     les READS lectures, il est retiré de la mémoire, et se recharge à la
     suivante (13 à 21 secondes) ; jamais pendant une conversation, dont il garde
-    le fil. `since` : le compte des lectures au dernier vidage ; rend le
-    nouveau."""
+    le fil. Dès la première, si quelqu'un d'autre se sert d'Ollama. `since` : le
+    compte des lectures au dernier vidage ; rend le nouveau."""
     count = reads()
-    return count if count - since >= READS and not engaged() and ollama.unload() else since
+    due = count - since >= READS or (count > since and guest())
+    return count if due and not engaged() and ollama.unload() else since
 
 
 class Runner:
@@ -163,7 +165,8 @@ def show(status: Mapping[str, Any], say: Callable[[str], None] = print) -> None:
     say(f"Exercices : {s['questions']} question(s), {s['due']} à revoir ; réussite sur 7 jours : {acc}")
     say(f"Aujourd'hui : {s['web_today']} lecture(s) du web, {s['usd_today']} $ dépensé(s) sur {s['budget']} $ "
         f"(partage : {s['share']})")
-    local = ("non" if not s["local"] else "arrêté : ouvrez Ollama" if s["down"] else "oui" if not s["rest"] else
+    local = ("non" if not s["local"] else "arrêté : ouvrez Ollama" if s["down"] else
+             "laissé à un autre programme, qui se sert d'Ollama" if s["guest"] else "oui" if not s["rest"] else
              f"au repos jusqu'à {datetime.fromtimestamp(s['rest']).strftime('%H:%M')} (lectures trop lentes)")
     say(f"Modèle local : {local} ; YouTube : {'oui' if s['youtube'] else 'clé absente'} ; "
         f"IA en ligne avec prix déclaré : {', '.join(s['clouds']) or 'aucune'}")

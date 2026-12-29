@@ -102,6 +102,6 @@ def test_each_kind_of_error_has_its_sentence(error, told):
 def test_brokers_and_the_local_model_use_the_same_words():
     assert courtiers._short(ccxt.NetworkError("kraken GET https://x")) == "plateforme injoignable"
     assert "accès refusé" in courtiers._short(ccxt.PermissionDenied("kraken"))
-    assert modeles.local_error(mw.HttpError(404, "model not found")) == "modèle local absent d'Ollama (TG_LLM_LOCAL_MODEL)"
+    assert modeles.local_error(mw.HttpError(404, "model not found")) == "modèle local absent d'Ollama (son nom est à vérifier dans .env)"
     assert modeles.local_error(ConnectionRefusedError()) == modeles.LOCAL_DOWN
     assert modeles.local_error(TimeoutError()) == "délai dépassé"

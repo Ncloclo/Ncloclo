@@ -44,7 +44,7 @@ réglage « Context length » d'Ollama). Conséquences :
 
 | Usage | Taille de la demande | Modèle local |
 | --- | --- | --- |
-| Rachelle (depuis le 29/12/2026) | une partie de la réponse à la fois, quatre au plus : 1 800 caractères de sources, 320 jetons écrits | oui : 1 min à 1 min 35 s par partie, PC occupé (29/12/2026) |
+| Rachelle (depuis le 29/12/2026) | une partie de la réponse à la fois, quatre au plus : 1 800 caractères de sources, 320 jetons écrits | oui : 1 min à 1 min 35 s par partie, PC occupé ; trois fois moins pour le second modèle (plus bas) |
 | Veille quotidienne | environ 3 500 jetons, plus les rapports passés | non (clés seulement) |
 | Analyste, prompt complet | environ 15 000 jetons | non (IA en ligne seulement) |
 | Analyste, question à une autre IA | courte | oui |
@@ -91,6 +91,56 @@ avaient échoué, presque toutes au bout du délai, et ce que le modèle avait d
 - Chaque appel passe par le socle : trace, disjoncteur, confidentialité
   LOCAL_ONLY (aucune IA en ligne ne peut recevoir ce texte).
 
+## Deux modèles sur ce PC (29/12/2026)
+
+Demande du propriétaire : ajouter DeepMind au modèle local. DeepMind est le
+laboratoire d'IA de Google ; ses modèles que l'on peut faire tourner chez soi,
+sans Internet, s'appellent Gemma (licence Apache 2.0). Gemma 4 travaille donc à
+côté du modèle choisi par le propriétaire, sans le remplacer.
+
+| Rôle | Réglage | Modèle |
+| --- | --- | --- |
+| Lire et étudier vos contenus, comprendre les cours, passer les examens | `TG_LLM_LOCAL_MODEL` | `abliterant/qwen3.5-rana` |
+| Écrire les réponses de Rachelle, parler avec vous, traduire des mots de recherche | `TG_LLM_LOCAL_RAPIDE` | `gemma4:e4b-it-qat` |
+
+Mesuré ce jour-là sur ce PC (sans carte graphique), chaque modèle seul en
+mémoire :
+
+| | `qwen3.5-rana` (9B) | `gemma4:e4b-it-qat` | `gemma4:e2b-it-qat` |
+| --- | --- | --- | --- |
+| Lecture, jetons par seconde | 26 | 80 | 290 |
+| Écriture, jetons par seconde | 3 à 5 | 9 à 10 | 20 |
+| Mémoire | 6,2 Go | 5,5 Go | 3,6 Go |
+| Banc du bot (8 questions) | 75 % | 88 % | 88 % |
+| Examen de l'École, avec les cours du bot | 73 % (51 sur 70) | non mesuré | 78 % (62 sur 79) |
+
+- **Pourquoi la version moyenne (E4B)** : lue sur les mêmes sources, elle répond
+  dans le sens de la question. À « Pourquoi l'or monte quand le dollar
+  baisse ? », la petite (E2B) expliquait ce qui se passe quand le dollar monte ;
+  elle écrivait aussi qu'une obligation est « une dette envers l'émetteur ».
+  Plus rapide, mais moins juste : la justesse passe d'abord.
+- **Un seul en mémoire à la fois** (`modele_local.alone`). Les deux ensemble
+  prennent 11,7 Go sur 13,7 : il restait 150 Mo, et chacun tombait sous 3 jetons
+  par seconde. Celui qui sert fait donc sortir l'autre, qui se recharge en dix à
+  vingt secondes quand vient son tour.
+- **Le second ne parle qu'une fois son banc réussi** (`modeles.voice`) ; en
+  panne ou au disjoncteur, le modèle principal reprend la parole. Sans
+  `TG_LLM_LOCAL_RAPIDE`, le modèle principal fait tout, comme avant.
+- **Il lit et écrit davantage** (`redacteur.REACH`) : six parties au plus par
+  réponse au lieu de quatre, 2 400 caractères de sources pour chacune au lieu de
+  1 800.
+- **Si vous vous servez d'Ollama vous-même** (`ollama run …` dans un terminal,
+  ou un autre programme), ce que personne n'a demandé au bot vous laisse la
+  place : l'École s'arrête dans les vingt secondes, rend la mémoire de son
+  modèle et attend que vous ayez fini (`modele_local.guest`). Un modèle resté là
+  sans servir depuis une demi-heure ne compte plus.
+- Les deux sont « locaux » pour le socle : ils sont les seuls à lire vos
+  documents, et rien de ce qu'ils lisent ne quitte ce PC.
+
+Pour essayer un autre modèle : `ollama pull <nom>`, `TG_LLM_LOCAL_RAPIDE=<nom>`
+dans `.env`, `python trendguard_bot.py modeles banc local_rapide`, puis rouvrir
+le panneau.
+
 ## Ce qui passe par le socle
 
 | Usage | Comment |
@@ -129,14 +179,16 @@ bien, à 25 points près, que le précédent.
   mesures des 24 dernières heures, derniers appels (quel modèle, pourquoi,
   quel repli).
 - `python trendguard_bot.py modeles banc` : banc d'évaluation de tous les
-  modèles configurés (celui de Rachelle compris).
+  modèles configurés (celui de Rachelle compris) ; `modeles banc local_rapide` :
+  de celui-là seul.
 - `python trendguard_bot.py watch set-key claude` : ajouter une IA (clé
   saisie masquée, jamais affichée ni notée), puis son banc aussitôt.
 - Modèle local (Ollama, vLLM, llama.cpp) : `TG_LLM_LOCAL_URL` dans `.env`,
   par exemple `http://127.0.0.1:11434/v1/chat/completions`, et
   `TG_LLM_LOCAL_MODEL` (défaut `llama3.1`), puis `modeles banc`. L'adresse
   doit être celle de ce PC ou du réseau privé : sinon le modèle « local » est
-  refusé.
+  refusé. `TG_LLM_LOCAL_RAPIDE` : un second modèle, à la même adresse, pour
+  écrire et parler.
 - `TG_LLM_JETONS_JOUR` : jetons permis par jour aux IA extérieures (défaut
   300 000).
 - `TG_LLM_PRIX_CLAUDE=3/15` (un par fournisseur) : le prix que vous lisez

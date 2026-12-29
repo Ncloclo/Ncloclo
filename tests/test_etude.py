@@ -366,6 +366,9 @@ def test_no_study_starts_alone_while_the_local_model_rests(lib, desk, monkeypatc
     assert an.auto() is None and an.view()["auto"]["why"] == modeles.LOCAL_DOWN      # Ollama fermé : elle attend
     modele_local.engage()
     assert an._tired() == "vous parlez avec le modèle local : l'étude attend la fin de la conversation"
+    modele_local.disengage()
+    monkeypatch.setattr(etude, "guest", lambda env: True)
+    assert an._tired() == "un autre programme se sert d'Ollama : l'étude attend qu'il ait fini"
     an._env = {}                                                               # sans modèle local, rien à attendre
     assert an._tired() == ""
 

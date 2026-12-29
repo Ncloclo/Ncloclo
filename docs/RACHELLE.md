@@ -25,7 +25,7 @@ vous → Rachelle → le bureau du bot → le répartiteur
    le dossier                  question par question, des phrases citées avec
                                leur source ; la réponse s'affiche déjà
                                         ↓ en même temps
-   le modèle local             rédige partie par partie
+   le modèle local             rédige partie par partie (le plus rapide des deux)
    les IA en ligne             répondent en entier
                                         ↓
    vérificateur, correcteur, harmonisation, auditeur
@@ -108,7 +108,7 @@ Le **répartiteur** décide s'il faut approfondir :
 | Pièces jointes | vos fichiers (📎), lus sur ce PC : texte, PDF, OCR, vision locale, Whisper pour l'audio et la vidéo |
 | Encyclopédie, recherche, forums, réseaux sociaux, web, Google Actualités, vidéos | les sept agents de l'enquête ([RECHERCHE_APPROFONDIE.md](RECHERCHE_APPROFONDIE.md)). Un site qui ne répond pas est nommé, jamais présenté comme « rien trouvé » |
 | Questions du bot | celles qu'il se pose sur le sujet ; il renvoie chercher celles restées sans réponse |
-| IA locale | écrit jusqu'à quatre parties de la réponse, l'une après l'autre |
+| IA locale | écrit jusqu'à six parties de la réponse, l'une après l'autre |
 | IA en ligne | chacune reçoit le dossier entier et répond en entier |
 | Vérificateur | relit chaque phrase de chaque IA |
 | Correcteur | retire les phrases fautives et ajoute la comparaison au bitcoin conservé quand un résultat passé est cité |
@@ -142,6 +142,21 @@ même titre ([VALEURS.md](VALEURS.md)). La réponse vient du catalogue du bot
 (`trendguard/valeurs.py`) et des articles reliés aux valeurs qu'ils nomment
 (`panel/rachelle_presse.py`), en français et en anglais. Elle dit l'avis de la
 règle, jamais un conseil, et rappelle que le bot n'agit pas sur une actualité.
+
+**Acheter, vendre, conseiller** (29/12/2026). « Où acheter de l'or ? » s'ouvrait
+sur les cryptos du bot et la moyenne du bitcoin, et « Dois-je vendre mon or ? »
+répondait sur la crypto Monad (MON). Désormais :
+
+- **Où, comment acheter** une valeur : sa fiche, l'endroit et la somme minimale
+  en tête. Une section entière : où s'achètent ses valeurs (Binance, fonds et
+  actions de New York, marché des changes, BRVM par une SGI) ;
+- **Dois-je acheter, vendre** : personne ne peut décider à votre place, c'est
+  dit d'abord ; puis les faits du jour, et ce que dit la règle du bot ;
+- **« Que me conseilles-tu ? »**, « Que dois-je acheter ? » : les signaux du
+  jour
+  des six sections, au même titre ;
+- ce que le bot prévoit pour ses propres cryptos ne se dit que si l'on parle
+  d'elles, ou de rien de précis.
 
 ### Le sujet d'une question, et ce qui en parle
 
@@ -232,14 +247,17 @@ pas ces extraits, ces mots sont donc retirés, sans compter comme une faute :
 ### Les IA
 
 - **Modèle local** (Ollama, sur ce PC) : trop petit pour lire tout le dossier,
-  il écrit la réponse partie par partie, quatre au plus. Pour chacune, il lit
-  1 800 caractères de sources et écrit 80 à 150 mots (320 jetons), sans
-  réflexion préalable : trois à six minutes par réponse, mesurées le 29/12/2026
-  sur trois vraies questions, le PC occupé. La réponse affichée se complète à
-  chaque partie. Il sert une question à la fois : la suivante attend son tour,
-  l'itinéraire le dit, et elle reçoit bien sa réponse. Ollama fermé,
-  l'itinéraire dit de l'ouvrir, et la réponse cite ses sources mot pour mot ;
-  rouvert, il sert dès la question suivante.
+  il écrit la réponse partie par partie, sans réflexion préalable, 80 à 150 mots
+  chacune (320 jetons). Depuis le 29/12/2026, c'est Gemma 4, de Google DeepMind,
+  qui écrit : six parties au plus, 2 400 caractères de sources lus pour chacune,
+  une demi-minute environ par partie. Le modèle principal, qui étudie vos
+  contenus, le remplace s'il est en panne : quatre parties au plus, 1 800
+  caractères, trois à six minutes par réponse (`docs/MODELES.md`, « Deux modèles
+  sur ce PC »). La réponse affichée se complète à chaque partie. Il sert une
+  question à la fois : la suivante attend son tour, l'itinéraire le dit, et elle
+  reçoit bien sa réponse. Ollama fermé, l'itinéraire dit de l'ouvrir, et la
+  réponse cite ses sources mot pour mot ; rouvert, il sert dès la question
+  suivante.
 - **IA en ligne** : seulement celles dont la clé est dans `.env` et qui ont
   réussi leur banc d'essai (`docs/MODELES.md`). Elles reçoivent un dossier de
   24 000 caractères au plus et répondent en 900 à 1 400 mots (3 000 jetons).
@@ -310,10 +328,12 @@ en marche ; il l'est d'office quand un modèle est réglé dans `.env`.
   en passant restent au modèle local. « 🔎 Approfondir » appelle les agents dans
   tous les cas.
 
-Mesuré sur ce PC : 13 à 30 secondes par réponse une fois le modèle chargé, plus
-d'une minute quand la mémoire est pleine. Il peut se tromper : la réponse
-écrite, dépliable sous chaque message, fait foi. Il ne passe aucun ordre et ne
-change aucun réglage.
+Le plus rapide des deux modèles de ce PC parle, dès que son banc est réussi. Le
+modèle principal mettait 13 à 30 secondes par réponse une fois chargé, plus
+d'une
+minute quand la mémoire est pleine. Il peut se tromper : la réponse écrite,
+dépliable sous chaque message, fait foi. Il ne passe aucun ordre et ne change
+aucun réglage.
 
 Routes : `GET` et `POST /api/assistant/talk` (où il en est ; arrêter, effacer,
 préparer). Invite enregistrée : `rachelle_dialogue` 1.0.0.
@@ -351,6 +371,7 @@ préparer). Invite enregistrée : `rachelle_dialogue` 1.0.0.
 | `TG_RACHELLE_WEB` | `true` | `false` : aucune recherche sur le web |
 | `TG_RACHELLE_IA_WEB` | `true` | `false` : Claude ne cherche pas sur le web pour Rachelle |
 | `TG_LLM_LOCAL_URL`, `TG_LLM_LOCAL_MODEL`, `TG_LLM_LOCAL_CONTEXT` | — | le modèle local et le nombre de jetons qu'il lit (réglage « Context length » d'Ollama) |
+| `TG_LLM_LOCAL_RAPIDE` | — | un second modèle local, plus rapide, qui écrit les réponses et parle avec vous ; vide : le premier fait tout |
 | `YOUTUBE_API_KEY` | — | recherche de vidéos (API YouTube Data v3, gratuite) |
 
 ## Dans le panneau

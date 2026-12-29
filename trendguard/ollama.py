@@ -17,7 +17,7 @@ from typing import Callable, Dict, Optional
 
 from . import market_watch as mw
 from . import modeles, systeme
-from .modele_local import up
+from .modele_local import alone, dismiss, kept, plain, up
 
 PORT = 11434
 KEEP = "15m"                         # le modèle reste en mémoire après son dernier mot, comme dure une conversation
@@ -63,26 +63,28 @@ def open_app(env: Optional[Dict[str, str]] = None, sleep: Callable[[float], None
     return False
 
 
-def loaded(env: Optional[Dict[str, str]] = None) -> Optional[bool]:
+def loaded(env: Optional[Dict[str, str]] = None, name: str = modeles.LOCAL) -> Optional[bool]:
     """Le modèle local est-il dans la mémoire du PC ? None : on ne le sait
-    pas (Ollama fermé, ou un autre serveur)."""
-    at, provider = base(env), modeles.local_provider(os.environ if env is None else env)
+    pas (Ollama fermé, ou un autre serveur). `name` : lequel, s'il y en a deux
+    (modeles.LOCALS)."""
+    at, provider = base(env), modeles.local_provider(os.environ if env is None else env, name)
     if not at or provider is None:
         return None
     try:
-        there = [str(m.get("name") or "") for m in mw.http_json(at + "/api/ps", 2.0).get("models") or []]
+        return plain(provider.model) in kept(provider.url)
     except Exception:                    # fermé à l'instant, ou réponse d'un autre programme : inconnu
         return None
-    return provider.model in there or f"{provider.model}:latest" in there
 
 
-def load(env: Optional[Dict[str, str]] = None) -> str:
-    """Charge le modèle dans la mémoire du PC et l'y garde KEEP après son
-    dernier mot. "" : il est prêt (un autre serveur que l'Ollama de ce PC s'en
-    occupe seul) ; sinon, ce qui l'en empêche."""
-    at, provider = base(env), modeles.local_provider(os.environ if env is None else env)
+def load(env: Optional[Dict[str, str]] = None, name: str = modeles.LOCAL) -> str:
+    """Charge le modèle dans la mémoire du PC, à la place de l'autre s'il y en
+    a deux, et l'y garde KEEP après son dernier mot. "" : il est prêt (un autre
+    serveur que l'Ollama de ce PC s'en occupe seul) ; sinon, ce qui l'en
+    empêche."""
+    at, provider = base(env), modeles.local_provider(os.environ if env is None else env, name)
     if not at or provider is None:
         return ""
+    alone(provider.url, provider.model)
     try:
         mw.http_post_json(at + "/api/generate", {"model": provider.model, "keep_alive": KEEP}, {}, timeout=LOADS)
     except Exception as e:
@@ -91,14 +93,7 @@ def load(env: Optional[Dict[str, str]] = None) -> str:
 
 
 def unload(env: Optional[Dict[str, str]] = None) -> bool:
-    """Retire le modèle de la mémoire du PC, avec les demandes passées qu'il y
-    gardait ; une réponse en cours se termine d'abord, et la prochaine demande
-    le rechargera. Faux : ce n'est pas fait (Ollama fermé, autre serveur)."""
-    at, provider = base(env), modeles.local_provider(os.environ if env is None else env)
-    if not at or provider is None:
-        return False
-    try:
-        mw.http_post_json(at + "/api/generate", {"model": provider.model, "keep_alive": 0}, {}, timeout=OPENS)
-    except Exception:                    # fermé à l'instant : sa mémoire est déjà rendue ; sinon, ce sera pour la suite
-        return False
-    return True
+    """Retire le modèle principal de la mémoire du PC (modele_local.dismiss).
+    Faux : ce n'est pas fait (Ollama fermé, autre serveur)."""
+    provider = modeles.local_provider(os.environ if env is None else env)
+    return bool(base(env)) and provider is not None and dismiss(provider.url, provider.model)

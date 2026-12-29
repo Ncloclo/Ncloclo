@@ -192,6 +192,30 @@ def every_value(ctx: Dict[str, Any]) -> int:
     return len((ctx.get("valeurs") or {}).get("rows") or ())
 
 
+class Advice(NamedTuple):
+    """Ce qu'attend une question sur un achat ou une vente (`advice_asked`)."""
+    place: bool                               # « où », « comment » : l'endroit d'abord
+    selling: bool
+    card: str                                 # le sujet qui donne les faits : « asset », « valeurs » ou « sell »
+    tips: bool                                # avec ce que le bot prévoit pour ses cryptos
+
+
+SELLING = re.compile(r"\b(?:vendre|revendre|vends|sell|selling)\b")
+
+
+def advice_asked(ctx: Dict[str, Any]) -> Advice:
+    """« Dois-je acheter de l'or ? », « Où acheter des obligations ? », « Que me
+    conseilles-tu ? » : les faits à montrer. Ceux de la valeur ou de la section
+    nommée ; ceux des six sections, au même titre, si rien n'est nommé. Ce que
+    le bot prévoit pour ses cryptos ne se dit que si l'on parle d'elles, ou de
+    rien de précis : jamais du bitcoin à qui demande de l'or."""
+    message = str(ctx.get("message") or "")
+    own, others, chosen = assets_named(message, ctx), values_named(message, ctx), sections_texte.sections_in(message)
+    place, selling, nothing = valeurs.asks_place(message), bool(SELLING.search(plain(message))), not (own or others or chosen)
+    card = "sell" if selling and nothing else "asset" if own and not others and not (place and every_value(ctx)) else "valeurs"
+    return Advice(place, selling, card, bool(own) or nothing or acces.CRYPTO in chosen)
+
+
 def wallet_line(ctx: Dict[str, Any], lang: str) -> str:
     """Le portefeuille fictif de vos sections, en une phrase ("" si aucune n'est ouverte)."""
     trial = (ctx.get("sections") or {}).get("trial")

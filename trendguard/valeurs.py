@@ -39,6 +39,16 @@ SIGNALS = re.compile(r"\b(?:signal|signaux|signals|opportunites?|opportunities|o
                      r"|(?:acheter|achat|achats|buy) (?:aujourd hui|maintenant|du jour|today|now))\b")
 MOVERS = re.compile(r"\b(?:mont(?:e|ent)|hausses?|baisses?|baissent|chut(?:e|es|ent)|gagnants?|perdants?|performances?"
                     r"|ris(?:e|es|ing|ers?)|fall(?:s|ing|ers?)?|gain(?:s|ers?)|losers?|top)\b")
+# « Où acheter de l'or ? », « Comment investir en obligations ? » : l'endroit et la somme d'abord.
+PLACE = re.compile(r"\b(?:ou|comment|where|how)\b(?: \w+){0,5}? (?:acheter|achete|achetes|achetez|investir|investit|procurer"
+                   r"|placer (?:\w+ ){0,2}?(?:argent|economies|epargne|capital)|buy|purchase|invest)\b")
+# « Dois-je acheter de l'or ? » : une décision, que personne ne prend à votre place.
+DECIDE = re.compile(r"\b(?:dois je|devrais je|doit on|faut il|vaut il mieux|est ce (?:que c est )?(?:le|un) (?:bon )?moment"
+                    r"|should (?:i|we)|is it (?:a good |the right )?time)\b")
+# « Que dois-je acheter ? », « Quelles actions choisir ? », « Que me conseilles-tu ? » : ce que la règle achèterait aujourd'hui.
+CHOICE = re.compile(r"\b(?:que|qu|quoi|quel\w*|lequel|laquelle|lesquel\w*|what|which)\b.*\b(?:acheter|choisir|investir|investissements?"
+                    r"|placements?|conseill\w*|recommand\w*|buy|invest|investments?|recommend\w*|pick)\b")
+BUYING = re.compile(r"\b(?:acheter|achats?|investir|investissements?|placer|conseils?|buy|buying|invest|investing|advice)\b")
 
 SAID: Dict[str, Dict[str, Any]] = {
     "fr": {
@@ -64,6 +74,11 @@ SAID: Dict[str, Dict[str, Any]] = {
         "regime": "- La règle du bot : aucun achat de crypto tant que le bitcoin reste sous sa moyenne de {n} jours.",
         "buy": "- Où l'acheter : {where}. Stop {stop} sous le prix, somme minimale {need}.",
         "none": "- Pas d'achat possible : {why}.", "local": "- Où l'acheter : {why}.",
+        "places": "- Où les acheter : {what}.",
+        "sold": {"binance": "Binance ({names})", "fonds": "fonds cotés à New York, chez un courtier ({names})",
+                 "action": "actions cotées à New York, chez un courtier ({names})",
+                 "lot": "marché des changes, par lots de 0,01, chez un courtier ({names})",
+                 "unité": "titres entiers, chez un courtier ({names})", cm.LOCAL: "BRVM, par une SGI ({names})"},
         "note": "Information seulement, aux clôtures du {day} : aucun ordre réel, ni conseil, ni prévision.",
         "more": "Je n'ai détaillé que les {n} premières ; toutes sont dans la page « Toutes les valeurs ».",
         "unread": "**Toutes les valeurs** (cryptos, devises, matières premières, indices, actions, obligations) : leurs "
@@ -107,6 +122,11 @@ SAID: Dict[str, Dict[str, Any]] = {
         "regime": "- The bot's rule: no crypto purchase while bitcoin stays below its {n}-day average.",
         "buy": "- Where to buy it: {where}. Stop {stop} below the price, minimum amount {need}.",
         "none": "- No purchase possible: {why}.", "local": "- Where to buy it: {why}.",
+        "places": "- Where to buy them: {what}.",
+        "sold": {"binance": "Binance ({names})", "fonds": "funds listed in New York, through a broker ({names})",
+                 "action": "shares listed in New York, through a broker ({names})",
+                 "lot": "foreign exchange, in 0.01 lots, through a broker ({names})",
+                 "unité": "whole shares, through a broker ({names})", cm.LOCAL: "BRVM, through an SGI ({names})"},
         "note": "Information only, at the closes of {day}: no real order, no advice, no forecast.",
         "more": "I only detailed the first {n}; all of them are on the “All assets” page.",
         "unread": "**All assets** (cryptos, currencies, commodities, indices, stocks, bonds): their prices are not read "
@@ -199,9 +219,16 @@ def _rule(r: Mapping[str, Any], v: tx.Voice) -> str:
     return _say(v, "near" if told == "proche" else "wait", n=P.breakout_n, high=_pct(v, -r["high"], ".1f"))
 
 
-def card(r: Mapping[str, Any], v: tx.Voice = tx.FRENCH) -> str:
+def asks_place(question: str) -> bool:
+    """La question demande-t-elle où, ou comment, acheter (et non s'il le faut) ?"""
+    flat = a_plat(question)
+    return bool(PLACE.search(flat)) and not DECIDE.search(flat)
+
+
+def card(r: Mapping[str, Any], v: tx.Voice = tx.FRENCH, place: bool = False) -> str:
     """La fiche d'une valeur, la même pour toutes : cours, évolution, tendance,
-    ce que dit la règle, où elle s'achète et à partir de quelle somme."""
+    ce que dit la règle, où elle s'achète et à partir de quelle somme ; `place` :
+    la question demande où l'acheter, cette ligne passe devant."""
     kind = SAID[v.lang]["kind"][r["section"]]
     if r["close"] is None:
         return _say(v, "absent", name=name_of(r, v), kind=kind)
@@ -223,16 +250,17 @@ def card(r: Mapping[str, Any], v: tx.Voice = tx.FRENCH) -> str:
         return "\n".join(lines)
     if r["need"] is not None:
         where = str(tx.SAID[v.lang]["where"][r["kind"]]).format(s=r["symbol"])
-        lines.append(_say(v, "buy", where=where, stop=_pct(v, r["stop_pct"], ".1f"), need=v.both(r["need"])))
+        lines.insert(1 if place else len(lines), _say(v, "buy", where=where, stop=_pct(v, r["stop_pct"], ".1f"), need=v.both(r["need"])))
     else:
         why = (cm.WHY if v.lang == "fr" else tx.SAID["en"]["why"]).get(r["state"], "")
-        lines += [_say(v, "local" if r["state"] == cm.LOCAL else "none", why=why)] if why else []
+        if why:
+            lines.insert(1 if place else len(lines), _say(v, "local" if r["state"] == cm.LOCAL else "none", why=why))
     return "\n".join(lines)
 
 
-def cards(picked: Sequence[Mapping[str, Any]], v: tx.Voice = tx.FRENCH, day: str = "") -> str:
+def cards(picked: Sequence[Mapping[str, Any]], v: tx.Voice = tx.FRENCH, day: str = "", place: bool = False) -> str:
     """Les fiches des valeurs nommées, trois au plus."""
-    out = [card(r, v) for r in picked[:MOST_CARDS]]
+    out = [card(r, v, place) for r in picked[:MOST_CARDS]]
     out += [_say(v, "more", n=MOST_CARDS)] if len(picked) > MOST_CARDS else []
     return "\n\n".join(out + [_say(v, "note", day=jour(day))])
 
@@ -265,8 +293,20 @@ def _in(rows: Sequence[Mapping[str, Any]], section: str) -> List[Mapping[str, An
     return [r for r in rows if r["section"] == section]
 
 
-def section_text(seen: Mapping[str, Any], section: str, v: tx.Voice = tx.FRENCH) -> str:
-    """Une section : combien de valeurs, ses signaux, ses plus fortes variations."""
+def _places(mine: Sequence[Mapping[str, Any]], v: tx.Voice) -> str:
+    """Où s'achètent les valeurs d'une section, les plus connues citées ; "" si aucune ne s'achète."""
+    sold: Dict[str, List[str]] = {}
+    for r in mine:
+        kind = cm.LOCAL if r["state"] == cm.LOCAL else str(r["kind"]) if r["need"] is not None else ""
+        if kind in SAID[v.lang]["sold"]:
+            sold.setdefault(kind, []).append(str(r["symbol"]))
+    ranked = sorted(sold.items(), key=lambda x: -len(x[1]))
+    return str(tx.SAID[v.lang]["semi"]).join(SAID[v.lang]["sold"][k].format(names=_names(s, v, 4)) for k, s in ranked)
+
+
+def section_text(seen: Mapping[str, Any], section: str, v: tx.Voice = tx.FRENCH, place: bool = False) -> str:
+    """Une section : combien de valeurs, ses signaux, ses plus fortes variations, où
+    elles s'achètent (en tête si la question le demande : `place`)."""
     mine, s = _in(seen["rows"], section), next(x for x in seen["sections"] if x["id"] == section)
     signals, near = _signals(mine, v), _near(mine, v, 5)
     lines = [_say(v, "one", name=v.section(section), followed=s["followed"], usable=s["usable"], rising=s["rising"],
@@ -278,6 +318,9 @@ def section_text(seen: Mapping[str, Any], section: str, v: tx.Voice = tx.FRENCH)
     for key, up in (("best", True), ("worst", False)):
         moved = _moved(mine, v, up, 5)
         lines += [_say(v, key, names=", ".join(moved))] if moved else []
+    where = _places(mine, v)
+    if where:
+        lines.insert(1 if place else len(lines), _say(v, "places", what=where))
     return "\n".join(lines)
 
 
@@ -317,16 +360,16 @@ def answer(seen: Mapping[str, Any], question: str, v: tx.Voice = tx.FRENCH) -> s
     rows, flat = seen.get("rows") or [], a_plat(question)
     if not rows:
         return _say(v, "unread")
-    picked = valeurs_noms.find(question, rows)
+    picked, place = valeurs_noms.find(question, rows), asks_place(question)
     if picked:
-        return cards(picked, v, seen["day"])
+        return cards(picked, v, seen["day"], place)
     named = tx.sections_in(question)
-    if SIGNALS.search(flat):
+    if SIGNALS.search(flat) or CHOICE.search(flat) or (BUYING.search(flat) and not named):
         text = signals_text(seen, named or list(acces.SECTION_NAME), v)
     elif MOVERS.search(flat) and len(named) != 1:
         text = movers_text(seen, named or list(acces.SECTION_NAME), v)
     elif named:
-        text = "\n\n".join(section_text(seen, k, v) for k in named)
+        text = "\n\n".join(section_text(seen, k, v, place) for k in named)
     else:
         return summary_text(seen, v)
     return text + "\n" + _say(v, "note", day=jour(seen["day"]))

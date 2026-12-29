@@ -130,6 +130,8 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
     ("IA de ce PC (gratuite, rien ne sort)", {
         "TG_LLM_LOCAL_URL": Setting("", "Adresse du modèle local (Ollama : http://127.0.0.1:11434/v1/chat/completions)"),
         "TG_LLM_LOCAL_MODEL": Setting("llama3.1", "Nom du modèle local"),
+        "TG_LLM_LOCAL_RAPIDE": Setting("", "Second modèle local, plus rapide : il écrit les réponses de Rachelle et parle "
+                                       "avec vous ; vide = le premier fait tout"),
         "TG_LLM_LOCAL_CONTEXT": Setting(4096, "Jetons qu'il lit (réglage « Context length » d'Ollama)"),
         "TG_VISION_MODEL": Setting("", "Modèle d'Ollama qui décrit les images de l'Atelier ; vide = leur texte seulement"),
         "TG_WHISPER_MODEL": Setting("small", "Modèle Whisper qui transcrit les audios et les vidéos"),

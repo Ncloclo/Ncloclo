@@ -22,6 +22,9 @@ avait déjà écrit était perdu. Ici :
   arrive), même pendant que le modèle lit et n'écrit encore rien ;
 - quand ses lectures de fond n'aboutissent plus, il se repose (`resting`) :
   insister ralentirait le PC pour rien ;
+- de deux modèles locaux, un seul occupe la mémoire du PC à la fois (`alone`) ;
+- si quelqu'un d'autre se sert d'Ollama (`guest`), les lectures que personne
+  n'a demandées lui laissent la mémoire, et attendent ;
 - Ollama fermé (`up`), les lectures de fond attendent qu'il rouvre.
 
 Confidentialité LOCAL_ONLY : aucune IA en ligne ne reçoit jamais ces textes.
@@ -53,6 +56,9 @@ REST_MAX = 6 * 3600.0
 LOST = modeles.LOCAL_TIMEOUT / 2     # un échec plus bref ne coûte rien au PC : pas de repos
 TALK_LASTS = 15 * 60.0               # une conversation est tenue pour finie 15 minutes après son dernier message
 GLANCE = 0.2                         # secondes entre deux « faut-il encore attendre ? »
+LEAVES = 20.0                        # secondes laissées à un modèle pour rendre sa mémoire (sa réponse finie, un instant)
+LOOK = 20.0                          # secondes entre deux coups d'œil aux modèles qu'Ollama garde en mémoire (`guest`)
+GUEST = 30 * 60.0                    # le modèle d'un autre, sans demande depuis si longtemps, ne compte plus
 Tokens = Tuple[Optional[int], Optional[int]]
 _TURN = threading.Condition()
 _TALKS = [0]                         # conversations qui attendent le modèle local, ou qui l'occupent
@@ -60,6 +66,10 @@ _SPOKE = [0.0]                       # dernier signe de vie d'une conversation c
 _MODEL = threading.Lock()            # une demande à la fois : attendre n'use pas son délai
 _READS = [0]                         # demandes faites au modèle depuis que ce programme tourne
 _MINE = threading.local()            # lectures que personne n'a demandées, dans ce fil (`unasked`)
+_LAST: Dict[str, str] = {}           # le dernier modèle demandé à chaque serveur, par ce programme (`alone`)
+_LOOKING = threading.Lock()
+_LOOKED = [float("-inf")]            # l'heure du dernier coup d'œil (`guest`)
+_OTHERS: Dict[str, Tuple[str, float]] = {}     # les modèles d'un autre : quand ils partiront, et depuis quand c'est dit
 
 
 class Interrupted(modeles.Stopped):
@@ -130,10 +140,52 @@ def reads() -> int:
     return _READS[0]
 
 
-def gives_way() -> bool:
+def plain(model: str) -> str:
+    """Le nom d'un modèle, tel qu'il se compare : Ollama y ajoute « :latest »."""
+    return model.strip().lower().removesuffix(":latest")
+
+
+def kept(url: str) -> Dict[str, str]:
+    """Les modèles qu'Ollama garde dans la mémoire du PC, et l'heure à laquelle
+    chacun la rendra (elle recule à chaque demande). Une erreur : Ollama vient
+    de se fermer, ou c'est un autre serveur."""
+    there = mw.http_json(urllib.parse.urljoin(url, "/api/ps"), 2.0).get("models") or []
+    return {plain(str(m.get("name") or "")): str(m.get("expires_at") or "") for m in there}
+
+
+def guest(env: Optional[Dict[str, str]] = None, clock: Callable[[], float] = time.monotonic) -> bool:
+    """Quelqu'un d'autre se sert-il d'Ollama : vous, dans un terminal
+    (`ollama run …`), ou un autre programme ? Son modèle et celui du bot
+    rempliraient la mémoire du PC (le 29/12/2026 : 150 Mo libres, et chacun
+    trois fois plus lent) : ce que personne n'a demandé au bot attend. Un modèle
+    laissé là sans servir ne compte plus au bout de GUEST secondes."""
+    env = os.environ if env is None else env
+    provider = modeles.local_provider(env)
+    if provider is None:
+        return False
+    with _LOOKING:
+        now = clock()
+        if now - _LOOKED[0] >= LOOK:
+            _LOOKED[0] = now
+            ours = {plain(m) for m in (env.get("TG_VISION_MODEL") or "", *(p.model for p in modeles.local_providers(env)))}
+            before = dict(_OTHERS)
+            _OTHERS.clear()
+            try:
+                there = kept(provider.url) if _listens(provider.url) else {}
+            except Exception:            # fermé à l'instant, ou un autre serveur : personne à ménager
+                there = {}
+            for model, leaves in there.items():
+                if model not in ours:
+                    known = before.get(model)
+                    _OTHERS[model] = known if known is not None and known[0] == leaves else (leaves, now)
+        return any(now - since < GUEST for _leaves, since in _OTHERS.values())
+
+
+def gives_way(env: Optional[Dict[str, str]] = None) -> bool:
     """Ce fil lit-il sans qu'on le lui ait demandé, pendant une conversation
-    continue ? Il fait alors autre chose, ou attend."""
-    return getattr(_MINE, "unasked", False) and engaged() > 0
+    continue, ou pendant que quelqu'un d'autre se sert d'Ollama ? Il fait alors
+    autre chose, ou attend."""
+    return getattr(_MINE, "unasked", False) and (engaged() > 0 or guest(env))
 
 
 @contextlib.contextmanager
@@ -170,6 +222,27 @@ def conversation(patience: float = modeles.LOCAL_TIMEOUT) -> Iterator[None]:
         with _TURN:
             _TALKS[0] -= 1
             _TURN.notify_all()
+
+
+def dismiss(url: str, model: str) -> bool:
+    """Demande à Ollama de retirer un modèle de la mémoire du PC, avec les
+    demandes passées qu'il y gardait ; une réponse en cours se termine d'abord,
+    et la prochaine demande le rechargera. Faux : ce n'est pas fait (Ollama
+    fermé, ou un autre serveur, qui s'en occupe seul)."""
+    try:
+        mw.http_post_json(urllib.parse.urljoin(url, "/api/generate"), {"model": model, "keep_alive": 0}, {}, timeout=LEAVES)
+    except Exception:                    # fermé à l'instant : sa mémoire est déjà rendue ; sinon, ce sera pour la suite
+        return False
+    return True
+
+
+def alone(url: str, model: str) -> None:
+    """Avant une demande à `model` : l'autre modèle local du bot rend la
+    mémoire du PC. Chargés ensemble, ils la remplissent (9,8 Go sur 13,7), et
+    Windows met le premier sur le disque (mesuré le 29/12/2026)."""
+    before, _LAST[url] = _LAST.get(url), model
+    if before is not None and before != model:
+        dismiss(url, before)
 
 
 def _never() -> bool:
@@ -217,6 +290,8 @@ def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOU
     rendu ; rien d'arrivé : TimeoutError, ou ConnectionError s'il s'est
     arrêté. `leave()` vrai : Interrupted, même avant le premier mot. `opener`
     remplace la ligne (essais)."""
+    if opener is None:
+        alone(url, str(body.get("model") or ""))
     data = json.dumps(dict(body, stream=True, stream_options={"include_usage": True})).encode("utf-8")
     req = urllib.request.Request(url, data=data, method="POST",
                                  headers={"User-Agent": mw.UA, "Content-Type": "application/json"})
@@ -263,26 +338,38 @@ def listen(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOU
 
 def _my_turn(timeout: float = modeles.LOCAL_TIMEOUT) -> None:
     """Une lecture de fond attend que Rachelle n'ait plus besoin du modèle ;
-    si personne ne l'a demandée, que la conversation continue soit finie."""
-    with _TURN:
-        _TURN.wait_for(lambda: _TALKS[0] == 0, timeout=timeout)
-        while gives_way():
-            _TURN.wait(max(GLANCE, engaged()))
+    si personne ne l'a demandée, que la conversation continue soit finie, et que
+    personne d'autre ne se serve d'Ollama."""
+    while True:
+        with _TURN:
+            _TURN.wait_for(lambda: _TALKS[0] == 0, timeout=timeout)
+            while getattr(_MINE, "unasked", False) and engaged() > 0:
+                _TURN.wait(max(GLANCE, engaged()))
+        if not gives_way():                            # hors du verrou : une question n'attend pas qu'Ollama réponde
+            return
+        time.sleep(LOOK)
 
 
 def background(url: str, body: Dict[str, Any], timeout: float = modeles.LOCAL_TIMEOUT,
                opener: Optional[Callable[..., Any]] = None,
                clock: Callable[[], float] = time.monotonic) -> Tuple[str, Tokens, bool]:
     """`listen` pour une lecture de fond : elle attend son tour, et recommence
-    quand une conversation l'a interrompue."""
+    quand une conversation l'a interrompue. Personne ne l'a demandée, et
+    quelqu'un d'autre se sert d'Ollama : elle s'arrête et rend la mémoire."""
+    unasked_here = getattr(_MINE, "unasked", False)    # lu dans ce fil : un autre surveille la ligne
+
+    def leave() -> bool:
+        return _TALKS[0] > 0 or (unasked_here and guest())
     while True:
         _my_turn(timeout)
         with _MODEL:
             if _TALKS[0]:                              # une question vient d'arriver : à elle d'abord
                 continue
             try:
-                return listen(url, body, timeout, opener, clock, leave=lambda: _TALKS[0] > 0)
+                return listen(url, body, timeout, opener, clock, leave=leave)
             except Interrupted:
+                if unasked_here and guest():
+                    dismiss(url, str(body.get("model") or ""))
                 continue
 
 
@@ -386,10 +473,10 @@ def _problem(text: str) -> str:
 
 def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str,
                limit: int = ANSWER) -> Optional[Dict[str, Any]]:
-    """Une réponse JSON du modèle local (`limit` jetons au plus), sur le début
-    de `text` qui tient dans son contexte ; None s'il n'est pas là ou répond
-    mal. Une réponse coupée garde ses éléments entiers et porte la marque
-    CUT. Aucune IA en ligne ne peut recevoir ce texte (LOCAL_ONLY)."""
+    """Une réponse JSON du modèle local principal (`limit` jetons au plus),
+    sur le début de `text` qui tient dans son contexte ; None s'il n'est pas là
+    ou répond mal. Une réponse coupée garde ses éléments entiers et porte la
+    marque CUT. Aucune IA en ligne ne peut recevoir ce texte (LOCAL_ONLY)."""
     provider = modeles.local_provider(env)
     if provider is None:
         return None
@@ -404,7 +491,7 @@ def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str,
         return answer, tokens
     try:
         done = modeles.execute("atelier", (prompt_id, system), part, call, env=env, base_privacy="LOCAL_ONLY",
-                               models=[m for m in modeles.registry(env) if m.kind == "LOCAL"], verify=_problem)
+                               models=[m for m in modeles.registry(env) if m.provider == provider.name], verify=_problem)
     except Exception:                                  # trace illisible, invite modifiée : réponse sans lui
         return None
     got, whole = mended(done.text) if done.ok else (None, False)
