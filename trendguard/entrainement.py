@@ -8,9 +8,11 @@ l'École :
                  des nombres (vecteurs.py)
     produire     le modèle local écrit des questions de débutant (exercices.py)
     contrôler    une question n'est gardée que si elle ramène bien à son sujet
-    s'entraîner  quelques secondes de calcul (couche.fit)
+    s'entraîner  quelques secondes de calcul (couche.fit), de deux façons :
+                 avec les questions des cours seules, puis avec celles du modèle
+                 local en plus
     juger        sur des sujets que la couche n'a jamais vus (epreuve.judge)
-    garder       la couche ne sert que si elle fait mieux que le réseau de
+    garder       la meilleure des deux, si elle fait mieux que le réseau de
                  DeepMind seul ; sinon le bot s'en passe, et le dit
 
 Ce que cela change : la bibliothèque se retrouve par le sens (`Library.nearest`),
@@ -39,7 +41,7 @@ import v29
 
 from . import autonomy, banc_sens, couche, cours, documents, modeles, sens
 from . import exercices as ex
-from .epreuve import Asked, Marks, Material, Trial, better, judge, lesson, questions
+from .epreuve import Asked, Marks, Material, Trial, better, courses_only, judge, lesson, questions
 from .modele_local import local_json, up
 from .texte import fr, jour_heure
 from .vecteurs import NEAR, Shelf, Vectors, mark
@@ -54,6 +56,7 @@ ENOUGH, SUBJECTS = 100, 12     # questions et sujets en dessous desquels un entr
 MORE, EVERY = 1.1, 86400.0     # un nouvel entraînement : un dixième de questions en plus, et un jour après le dernier
 AGAIN = 7 * 86400.0            # ou une semaine après, si les cours ont changé
 KEPT = 60                      # entraînements gardés dans le journal
+EXERCISES = {True: "exercices du modèle local : utiles, gardés", False: "exercices du modèle local : essayés, ils n'aidaient pas"}
 
 
 class Known(NamedTuple):
@@ -253,20 +256,27 @@ class Trainer:
         return int((np.array([rows[mark("?", q)] for q in banc_sens.ELSEWHERE]) @ m.points.T >= NEAR).any(axis=1).sum())
 
     def train(self, m: Material) -> str:
-        """Entraîne une couche, la juge sur des sujets qu'elle n'a jamais vus,
-        et ne la met en service que si elle fait mieux que le réseau seul."""
-        before, after = judge(m)
+        """Entraîne une couche de deux façons (les cours seuls, puis avec les
+        exercices du modèle local), les juge sur des sujets qu'elles n'ont
+        jamais vus, et met la meilleure en service si elle fait mieux que le
+        réseau seul."""
+        alone = courses_only(m)
+        ways = [alone, m] if 0 < len(alone.asked) < len(m.asked) else [m]
+        tried = [(way, *judge(way)) for way in ways]
+        used, before, after = max(tried, key=lambda t: (better(t[1], t[2]), t[2].right))    # à égalité, la première : les cours seuls
+        helped = used is m if len(ways) > 1 else None                                       # None : aucun exercice à essayer
         kept = better(before, after)
         if kept:
-            couche.save(couche.fit(lesson(m, set(m.keys))), self.path("couche.npz"))
+            couche.save(couche.fit(lesson(used, set(used.keys))), self.path("couche.npz"))
         elif os.path.exists(self.path("couche.npz")):
             os.remove(self.path("couche.npz"))
-        run = {"at": self.clock(), "asked": len(m.asked), "phrases": len(m.phrases), "subjects": len(set(m.keys)),
-               "before": before._asdict(), "after": after._asdict(), "elsewhere": [self._answered(m), len(banc_sens.ELSEWHERE)], "kept": kept}
+        run = {"at": self.clock(), "asked": len(m.asked), "used": len(used.asked), "exercises": helped, "phrases": len(m.phrases),
+               "subjects": len(set(m.keys)), "before": before._asdict(), "after": after._asdict(),
+               "elsewhere": [self._answered(m), len(banc_sens.ELSEWHERE)], "kept": kept}
         self._save(runs=[*(self.state().get("runs") or []), run][-KEPT:])
-        right, alone, asked = (sum(m[k] for m in marks) for marks, k in ((after, 0), (before, 0), (after, 1)))
-        return (f"entraîné sur {len(m.asked)} questions : {right} bonnes réponses sur {asked}, contre {alone} avant ; "
-                + ("couche gardée" if kept else "pas mieux, couche écartée"))
+        right, was, asked = (sum(mark[k] for mark in marks) for marks, k in ((after, 0), (before, 0), (after, 1)))
+        return (f"entraîné sur {len(used.asked)} questions : {right} bonnes réponses sur {asked}, contre {was} avant ; "
+                + ("" if helped is None else EXERCISES[helped] + " ; ") + ("couche gardée" if kept else "pas mieux, couche écartée"))
 
     # ---------- Où il en est ----------
 
@@ -328,8 +338,9 @@ def show(status: Dict[str, Any], say: Callable[[str], None] = print) -> None:
         say(f"Bibliothèque : {lib['read']} passage(s) lu(s) par le sens, {lib['left']} à lire")
     say(f"Exercices écrits par le modèle local : {s['exercises']} question(s) ; {s['waiting']} phrase(s) en attendent")
     for r in reversed(s["runs"][-3:]):
-        say(f"  · {jour_heure(r['at'])} : {r['asked']} questions, {told(Marks(**r['before']), Marks(**r['after']))} ; "
-            + ("couche gardée" if r["kept"] else "couche écartée"))
+        way = EXERCISES.get(r.get("exercises"))
+        say(f"  · {jour_heure(r['at'])} : {r.get('used', r['asked'])} questions, {told(Marks(**r['before']), Marks(**r['after']))} ; "
+            + (f"{way} ; " if way else "") + ("couche gardée" if r["kept"] else "couche écartée"))
     say("Couche entraînée : " + ("mise de côté (revenu à l'origine)" if s["off"] else f"en service, {s['size']} nombres appris"
                                  if s["in_use"] else "aucune en service"))
 

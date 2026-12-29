@@ -31,16 +31,23 @@ function layer(T) {                                      // la couche entraîné
   return p;
 }
 const share = ([right, asked]) => (asked ? `${right} / ${asked}` : "—");
+const used = (r) => r.used ?? r.asked;                   // les questions qui ont servi ; les premiers entraînements n'en tenaient qu'un compte
+function exercises(r) {                                  // les questions du modèle local ont-elles aidé ?
+  if (typeof r.exercises !== "boolean") return [];
+  return [el("p", "sub", r.exercises ? "Les exercices du modèle local l'améliorent : ils ont servi."
+    : "Les exercices du modèle local, essayés aussi, ne l'amélioraient pas : cette couche s'en passe.")];
+}
 function last(T) {                                       // le dernier entraînement : avec et sans la couche
   const r = T.runs[T.runs.length - 1];
   if (!r) return [];
   return [
-    el("p", "sub", `Dernier entraînement : ${ftime(r.at)}, sur ${r.asked} questions et ${r.subjects} sujets. Les notes portent sur des sujets que la couche n'avait jamais vus.`),
+    el("p", "sub", `Dernier entraînement : ${ftime(r.at)}, sur ${used(r)} questions et ${r.subjects} sujets. Les notes portent sur des sujets que la couche n'avait jamais vus.`),
     grid(["Bonnes réponses", "Réseau seul", "Avec la couche"], MARKS.map(([k, name]) => [
       el("strong", "", name), el("span", "", share(r.before[k])), el("span", "", share(r.after[k]))])),
+    ...exercises(r),
     el("p", "sub", `Questions sans rapport avec la finance qui trouvent à tort une réponse : ${r.elsewhere[0]} sur ${r.elsewhere[1]}.`),
     fold("en:runs", "Les entraînements précédents", list([...T.runs].reverse(), (x) => [el("span", "sub", ftime(x.at)), " ",
-      el("span", "", x.kept ? `${x.asked} questions : couche gardée` : `${x.asked} questions : couche écartée`)]))];
+      el("span", "", x.kept ? `${used(x)} questions : couche gardée` : `${used(x)} questions : couche écartée`)]))];
 }
 function acts(T) {
   const out = [], ask = (action) => () => send("/api/atelier/entrainement", { action });

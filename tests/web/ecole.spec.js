@@ -133,6 +133,8 @@ test("entraînement : ce que le bot apprend, ses notes avec et sans la couche, e
   await expect(rows.locator("td:first-child")).toHaveText(["Questions de débutant", "Questions des cours", "Phrases d'examen"]);
   await expect(rows.nth(1).locator("td").nth(1)).toHaveText(`${run.before.course[0]} / ${run.before.course[1]}`);
   await expect(rows.nth(1).locator("td").nth(2)).toHaveText(`${run.after.course[0]} / ${run.after.course[1]}`);
+  await expect(card.locator(".en-last")).toContainText(run.exercises ? "ils ont servi" : "cette couche s'en passe");
+  await expect(card.locator(".en-last")).toContainText(`sur ${run.used} questions`);
   await card.getByText("Les entraînements précédents").click();
   await expect(card.locator("li")).toHaveCount(T.runs.length);
   await expect(card.getByRole("button")).toHaveText(["Revenir à l'origine"]);

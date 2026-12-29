@@ -313,6 +313,33 @@ modifié « après ma validation » (`docs/ECOLE.md`,
 - **Code** : le Conseiller n'applique qu'une ligne de `programme.py`, sur le
   clic de l'utilisateur ; consignes et techniques restent des propositions.
 
+### L'entraînement du bot (29/12/2026)
+
+Demandes de l'utilisateur : que le bot soit « un modèle à entraîner », et que
+l'on ajoute « le deep mind au model local » (`docs/ENTRAINEMENT.md`).
+
+- **Ce qui s'entraîne vraiment** : une couche de 300 000 nombres
+  (`trendguard/couche.py`), posée sur EmbeddingGemma 2, un réseau ouvert de
+  DeepMind (`sens.py`, 346 Mo dans `data_sens/`, jamais dans Git). Les nombres
+  du modèle de l'utilisateur et de Gemma 4 ne s'ajustent pas sur ce PC : le
+  dire, ne jamais laisser croire le contraire.
+- **À quoi elle sert** : retrouver par le sens, dans la bibliothèque et les
+  cours, ce qui répond à une question (`vecteurs.py`, `Library.nearest`) ;
+  reconnaître le sujet d'une question qui ne le nomme pas ; passer les examens.
+  Jamais la règle de trading.
+- **Gardée seulement si elle fait mieux** que le réseau seul, sur des sujets
+  jamais vus (`epreuve.py`, règle écrite avant la mesure) : 222 bonnes réponses
+  sur 395, contre 192. Les questions qu'écrit Gemma (`exercices.py`) ne servent
+  que si elles aident ; au premier essai, non (217 à 221).
+- **Seuil de 0,70** (`vecteurs.NEAR`) : en dessous, rien n'est cité. Aucune
+  réponse à tort sur 15 questions hors sujet ; ne pas le baisser pour citer
+  davantage.
+- **Permis pour s'entraîner** (`exercices.ALLOWED`) : Wikipédia, arXiv, les
+  questions d'un modèle de ce PC. Jamais vos documents, les forums, YouTube, une
+  IA en ligne, ni une phrase d'examen.
+- Essayé et refusé : apprendre d'une phrase dont le nom du sujet est caché (3 à
+  8 questions de débutant perdues, six tirages sur six).
+
 ### Rachelle ne parle qu'au bot (22 et 29/12/2026)
 
 Demandes de l'utilisateur : Rachelle donnait des réponses erronées et ne

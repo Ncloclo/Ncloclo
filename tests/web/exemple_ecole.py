@@ -180,6 +180,9 @@ def _troubles(folder, lr, st):
             "12 trouvaille(s) du web hors sujet retirée(s)", "exercices : 12 réussi(s), 3 raté(s)"}
     out |= {"12 texte(s) lu(s) par le sens ; 30 question(s) d'exercice écrite(s) sur 11 phrase(s)",
             "entraîné sur 299 questions : 222 bonnes réponses sur 395, contre 192 avant ; couche gardée",
+            *(f"entraîné sur 299 questions : 222 bonnes réponses sur 395, contre 192 avant ; {way} ; couche gardée" for way in entrainement.EXERCISES.values()),
+            "Les exercices du modèle local l'améliorent : ils ont servi.",
+            "Les exercices du modèle local, essayés aussi, ne l'amélioraient pas : cette couche s'en passe.",
             "entraîné sur 299 questions : 190 bonnes réponses sur 395, contre 192 avant ; pas mieux, couche écartée"}
     out |= {f"Le téléchargement a échoué ({why}). Rien d'incomplet n'est gardé : vous pouvez recommencer." for why in (
         "délai dépassé", "réseau injoignable", "écriture impossible", "reçu incomplet ou différent de celui qui a été essayé ; rien n'est gardé")}

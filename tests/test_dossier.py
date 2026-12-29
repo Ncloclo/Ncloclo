@@ -166,7 +166,7 @@ def test_facts_that_only_share_a_word_are_left_out(question, unwanted):
 
 def test_your_documents_are_marked_as_yours(tmp_path):
     class Shelf:
-        def search(self, query, k):
+        def nearest(self, query, k, also=""):
             return [{"id": "1", "kind": "document", "name": "mes-notes.txt", "text": MINE["text"], "score": 0.9},
                     {"id": "2", "kind": "web", "name": "Page lue", "text": WIKI["text"], "score": 0.8},
                     {"id": "3", "kind": "cours", "name": "Cours : Relative strength index", "text": WIKI["text"], "score": 1.0}]

@@ -53,7 +53,35 @@ def test_a_step_reads_writes_and_trains(root, monkeypatch):
     st = t.status()
     assert st["in_use"] and st["size"] == 2 * 768 * couche.RANK * couche.DRAWS and st["exercises"] == 18 and st["waiting"] == 0
     assert st["runs"][-1]["kept"] and st["runs"][-1]["before"]["beginner"] == [3, 6] and st["runs"][-1]["elsewhere"] == [0, 15]
+    assert st["runs"][-1]["exercises"] is False and (st["runs"][-1]["used"], st["runs"][-1]["asked"]) == (12, 30)   # à égalité, les cours seuls
     assert t.step(writer=GEMMA) == ""                                  # plus rien à lire, à écrire, ni à apprendre aujourd'hui
+
+
+def test_the_exercises_are_used_only_when_they_help(root, monkeypatch):
+    """Deux leçons jugées, celle des cours seuls et celle qui y ajoute les
+    exercices du modèle local : la meilleure sert, et on dit laquelle."""
+    with_them, lessons = [BETTER], []
+    monkeypatch.setattr(entrainement, "judge", lambda m: (BEFORE, with_them[0] if any(a.source == "exercice" for a in m.asked) else BETTER))
+    monkeypatch.setattr(couche, "fit", lambda lesson, fit=couche.fit: lessons.append(len(lesson.questions)) or fit(lesson))
+    t, clock = trainer(root)
+    first = t.train(ready(t))                                         # rien d'écrit encore : une seule leçon
+    assert "exercices" not in first and t.status()["runs"][-1]["exercises"] is None
+    t.book.write(GEMMA, t.known().phrases, 90.0, lambda: False, t.tick)
+    with_them[0] = Marks((5, 6), (9, 12), (6, 6))
+    said = t.train(ready(t))
+    assert "entraîné sur 30 questions" in said and "exercices du modèle local : utiles, gardés ; couche gardée" in said
+    with_them[0] = Marks((2, 6), (12, 12), (6, 6))                    # mieux au total, moins bien pour un débutant : la règle l'écarte
+    said = t.train(ready(t))
+    assert "entraîné sur 12 questions" in said and "essayés, ils n'aidaient pas ; couche gardée" in said
+    assert [r["exercises"] for r in t.status()["runs"]] == [None, True, False] and lessons == [12, 30, 12]
+
+
+def ready(t):
+    """De quoi s'entraîner, une fois tout lu."""
+    t.shelf.read(t._wanted(t.known(), t._asked(t.known())), t.read, lambda: True)
+    m = t.material()
+    assert m is not None
+    return m
 
 
 def test_the_network_is_fetched_once_and_a_failure_is_said(root, monkeypatch):

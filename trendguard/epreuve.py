@@ -2,6 +2,7 @@
 
     questions   les questions d'entraînement que permettent ses cours : les
                 siennes, et celles du modèle local
+    courses_only la même matière, sans les questions du modèle local
     lesson      la leçon tirée de certains sujets (couche.fit)
     judge       les notes du réseau de DeepMind seul, puis avec une couche
                 entraînée, en cinq parts, sujet par sujet : chaque question est
@@ -99,6 +100,12 @@ def questions(phrases: Sequence[Phrase], pages: Mapping[str, Mapping[str, Any]])
             page = pages.get(str(phrases[i].mark)) or {}
             out += [Asked(q, key, (i,), others, "exercice") for q in page.get("q") or []]
     return out
+
+
+def courses_only(m: Material) -> Material:
+    """La même matière, sans les questions du modèle local."""
+    kept = [k for k, a in enumerate(m.asked) if a.source == "cours"]
+    return m._replace(asked=[m.asked[k] for k in kept], questions=m.questions[kept])
 
 
 def lesson(m: Material, seen: Set[str]) -> Lesson:

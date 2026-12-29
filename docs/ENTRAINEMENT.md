@@ -11,9 +11,10 @@ propres productions. Page Atelier du panneau, carte « L'entraînement du bot »
 - **Un réseau de DeepMind lit toute la bibliothèque sur ce PC** et la retrouve
   par le sens : une question écrite avec d'autres mots, ou dans une autre
   langue, tombe quand même sur le bon passage.
-- **Une couche de neurones s'entraîne par-dessus**, avec les cours de l'École et
-  des questions que le modèle local écrit. C'est un vrai entraînement : trois
-  cent mille nombres ajustés par descente de gradient.
+- **Une couche de neurones s'entraîne par-dessus**, avec les cours de l'École,
+  et avec les questions que le modèle local écrit quand elles l'améliorent.
+  C'est un vrai entraînement : trois cent mille nombres ajustés par descente de
+  gradient.
 - **Elle n'est gardée que si elle fait mieux** que le réseau seul, sur des
   sujets qu'elle n'a jamais vus. Un clic ramène à l'origine.
 - **La règle de trading n'est pas concernée** : ce que le bot apprend ici
@@ -26,7 +27,7 @@ propres productions. Page Atelier du panneau, carte « L'entraînement du bot »
 | Modèle choisi par le propriétaire (`qwen3.5-rana`) | 9 milliards de nombres | lit et écrit ; ses nombres ne s'ajustent pas ici |
 | Gemma 4, de DeepMind | 7,5 milliards | lit et écrit ; ses nombres ne s'ajustent pas ici |
 | EmbeddingGemma 2, de DeepMind | 270 millions | lit ; ses nombres ne s'ajustent pas ici |
-| La couche du bot (`trendguard/couche.py`) | 300 000 | **s'entraîne**, en moins d'une minute |
+| La couche du bot (`trendguard/couche.py`) | 300 000 | **s'entraîne**, en une minute environ |
 
 Ajuster les nombres d'un modèle de plusieurs milliards demande une carte
 graphique et beaucoup plus de mémoire que ce PC. Les deux grands modèles
@@ -46,11 +47,14 @@ s'arrête dès qu'une question arrive.
    ramène pas à son sujet aussi.
 4. **S'entraîner** : la couche rapproche chaque question des phrases qui y
    répondent, et l'éloigne des autres. Trois couches parties de tirages
-   différents, dont on garde la moyenne : le résultat ne doit rien à la chance.
+   différents, dont on garde la moyenne : le résultat doit moins à la chance.
+   Le bot essaie deux leçons : les questions des cours seules, puis celles du
+   modèle local en plus.
 5. **Juger** : en cinq parts, sujet par sujet, chaque question est posée à une
    couche qui n'a jamais vu son sujet.
-6. **Garder ou écarter**, et recommencer : un jour plus tard avec un dixième de
-   questions en plus, ou une semaine plus tard si les cours ont changé.
+6. **Garder la meilleure des deux, ou aucune**, et recommencer : un jour plus
+   tard avec un dixième de questions en plus, ou une semaine plus tard si les
+   cours ont changé. À égalité, les cours seuls.
 
 Produire, contrôler, ne garder que le juste, s'entraîner dessus, recommencer :
 c'est la méthode publiée par DeepMind sous le nom de
@@ -99,6 +103,20 @@ Sur 1 911 vrais passages de la bibliothèque et 45 questions de débutant :
 | Par les mots, comme avant | 10 | 21 |
 | Par le sens | 22 | 26 |
 | Par le sens, puis par les mots (retenu) | 24 | 29 |
+
+Les questions écrites par Gemma ont été essayées sur les mêmes cours : 443
+questions sur 154 phrases, un quart des phrases qui en attendent. Trois séries
+de tirages ; le nombre de questions de l'épreuve est entre parenthèses.
+
+| Leçon | Débutant (50) | Cours (249) | Examen (96) | Ensemble (395) |
+| --- | --- | --- | --- | --- |
+| Aucune : le réseau seul | 30 | 83 | 79 | 192 |
+| Les cours seuls | 32 | 108 | 82 à 83 | 222 à 223 |
+| Les cours et les questions de Gemma | 33 à 34 | 103 à 106 | 81 | 217 à 221 |
+
+Elles aident un peu les questions de débutant et coûtent davantage ailleurs. Le
+bot n'en fait donc pas une règle : il essaie les deux leçons à chaque
+entraînement, garde la meilleure, et la carte de l'Atelier dit laquelle.
 
 - **Hors sujet** : sur quinze questions sans rapport avec la finance (« Qui est
   le président de la France ? »), aucune ne reçoit de passage.

@@ -101,7 +101,7 @@ côté du modèle choisi par le propriétaire, sans le remplacer.
 | Rôle | Réglage | Modèle |
 | --- | --- | --- |
 | Lire et étudier vos contenus, comprendre les cours, passer les examens | `TG_LLM_LOCAL_MODEL` | `abliterant/qwen3.5-rana` |
-| Écrire les réponses de Rachelle, parler avec vous, traduire des mots de recherche | `TG_LLM_LOCAL_RAPIDE` | `gemma4:e4b-it-qat` |
+| Écrire les réponses de Rachelle, parler avec vous, traduire des mots de recherche, écrire les questions d'entraînement du bot | `TG_LLM_LOCAL_RAPIDE` | `gemma4:e4b-it-qat` |
 
 Mesuré ce jour-là sur ce PC (sans carte graphique), chaque modèle seul en
 mémoire :
@@ -136,6 +136,10 @@ mémoire :
   sans servir depuis une demi-heure ne compte plus.
 - Les deux sont « locaux » pour le socle : ils sont les seuls à lire vos
   documents, et rien de ce qu'ils lisent ne quitte ce PC.
+- **Un troisième modèle de DeepMind ne parle pas** : EmbeddingGemma 2 lit la
+  bibliothèque pour la retrouver par le sens, et porte la couche de neurones que
+  le bot entraîne ([ENTRAINEMENT.md](ENTRAINEMENT.md)). Il tient en 450 Mo et
+  peut servir à côté de l'un des deux autres.
 
 Pour essayer un autre modèle : `ollama pull <nom>`, `TG_LLM_LOCAL_RAPIDE=<nom>`
 dans `.env`, `python trendguard_bot.py modeles banc local_rapide`, puis rouvrir
