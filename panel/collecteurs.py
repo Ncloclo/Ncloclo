@@ -101,7 +101,7 @@ def passages(job: Job, g: Gathered, library: Any) -> Got:
     if library is None:
         return Got([], "saute", job.say("no_library"))
     courses = {f"Cours : {t.fr}"[:160] for t in job.plan.topics}
-    found = [p for p in library.search(f"{job.message} {job.hint}".strip(), 8)
+    found = [p for p in library.nearest(job.message, 8, also=job.hint)
              if p.get("id") not in job.files and str(p.get("name") or "").removeprefix("Synthèse : ") not in courses]
     good = best_passages(job.question, found, 4)
     if not good:

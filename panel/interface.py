@@ -82,6 +82,8 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("POST", "/api/atelier/retry"): ("MODIFY", "relire un fichier"),
     ("POST", "/api/atelier/nature"): ("MODIFY", "dire ce qu'est un contenu"),
     ("POST", "/api/atelier/cycle"): ("MODIFY", "apprendre maintenant (résumer, chercher, s'exercer)"),
+    ("POST", "/api/atelier/entrainement"): ("MODIFY", "installer le réseau qui lit par le sens, mettre de côté ou reprendre "
+                                                      "la couche entraînée (sur ce PC)"),
     ("POST", "/api/atelier/etudier"): ("MODIFY", "agents d'étude : comprendre une source, la vérifier, rejouer ses "
                                                  "idées sur les données du bot et les juger (sur ce PC)"),
     ("GET", "/api/conseiller"): ("READ", "conseiller : réponses approfondies, propositions, questions du bot"),

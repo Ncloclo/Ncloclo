@@ -30,6 +30,8 @@ NOTES = [
     "École : huit matières au même titre, de la licence au doctorat, puis chaque valeur suivie. Un cours naît d'une "
     "enquête : le bot se pose ses questions et cite la phrase qui répond à chacune. Chaque semaine, un examen fait de "
     "phrases qu'il n'a jamais lues mesure ce que le bot et le modèle local savent.",
+    "Entraînement : le bot apprend de ses cours à retrouver un passage par ce qu'il veut dire, même écrit avec d'autres "
+    "mots. Vos documents se cherchent ainsi, sur ce PC ; ils ne servent jamais à l'entraîner.",
     "Code : les fichiers qui gardent l'argent réel sont en lecture seule ; chaque modification est "
     "contrôlée, gardée par un commit et annulable. Le bot la prend en compte à son prochain démarrage.",
     "Études : treize agents lisent, écoutent et regardent sur ce PC les vidéos, audios, images et documents que vous "
@@ -164,6 +166,25 @@ class AtelierRoutes:
         return {"ok": started, "message": "Cycle d'apprentissage lancé : le résultat s'affiche dans un moment."
                 if started else "Un cycle d'apprentissage est déjà en cours."}
 
+    def atelier_training(self, body: Dict[str, Any]) -> Dict[str, Any]:
+        """L'entraînement du bot : installer le réseau qui lit par le sens,
+        revenir à l'origine (ce réseau seul) ou reprendre la couche entraînée."""
+        runner = getattr(self, "runner", None)
+        if self.demo or runner is None:
+            raise ValueError(DEMO)
+        trainer, action = runner.learner.trainer, str(body.get("action") or "")
+        if trainer is None:
+            raise ValueError("entraînement arrêté (TG_ATELIER_ENTRAINEMENT=false dans .env)")
+        if action == "installer":
+            started = trainer.install()
+            return {"ok": started, "message": "Téléchargement lancé : le bot lira par le sens dès qu'il sera complet." if started
+                    else "Ce réseau est déjà installé, ou il arrive."}
+        if action not in ("origine", "reprendre"):
+            raise ValueError("action inconnue")
+        trainer.origin(action == "origine")
+        return {"ok": True, "message": "Revenu à l'origine : le bot se sert du réseau de DeepMind seul. La couche entraînée est gardée."
+                if action == "origine" else "La couche entraînée est de nouveau en service."}
+
     def atelier_study(self, body: Dict[str, Any]) -> Dict[str, Any]:
         """Les agents d'étude sur un élément lu de la bibliothèque (dans un
         fil), ou, avec `tout`, sur tout ce qui y parle de trading, un fichier à
@@ -220,7 +241,7 @@ class AtelierRoutes:
         """Ce que le bot retrouve dans la bibliothèque pour une question."""
         lib = self._lib()
         lesson = lib.lesson_for(query)
-        return {"query": query, "lesson": lesson, "passages": lib.search(query, 6)}
+        return {"query": query, "lesson": lesson, "passages": lib.nearest(query, 6)}
 
     # ---------- Code ----------
 

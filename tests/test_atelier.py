@@ -22,8 +22,8 @@ from panel import server as ps
 from panel.bureau import Desk
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
+from trendguard import cadence, systeme
 from trendguard import documents as doc
-from trendguard import systeme
 
 # ---------- Lecture des fichiers ----------
 
@@ -466,6 +466,24 @@ def test_rachelle_answers_with_lessons_and_documents(tmp_path):
 
 
 # ---------- Terminal ----------
+
+
+def test_the_training_is_steered_from_the_page(tmp_path, monkeypatch):
+    app, path = _app(tmp_path), "/api/atelier/entrainement"
+    app.runner = cadence.Runner(asm.Learner(app.library, {}))
+    trainer = app.runner.learner.trainer
+    assert ps.POST_ACTIONS[path] == "TEACH_BOT" and app.api("GET", "/api/atelier", {}, {})[1]["learning"]["training"]["off"] is False
+    monkeypatch.setattr(trainer, "install", lambda: True)
+    assert app.api("POST", path, {}, {"action": "installer"})[1] == {
+        "ok": True, "message": "Téléchargement lancé : le bot lira par le sens dès qu'il sera complet."}
+    monkeypatch.setattr(trainer, "install", lambda: False)
+    assert app.api("POST", path, {}, {"action": "installer"})[1]["ok"] is False
+    assert app.api("POST", path, {}, {"action": "origine"})[1]["ok"] and trainer.status()["off"]
+    assert app.api("POST", path, {}, {"action": "reprendre"})[1]["ok"] and not trainer.status()["off"]
+    assert app.api("POST", path, {}, {"action": "effacer"})[0] == 400
+    app.runner.learner.trainer = None                                  # arrêté dans .env : dit, jamais une panne
+    code, said = app.api("POST", path, {}, {"action": "origine"})
+    assert code == 400 and "TG_ATELIER_ENTRAINEMENT" in said["error"]
 
 
 def test_the_terminal_copies_a_whole_folder_and_keeps_the_originals(tmp_path, monkeypatch, capsys):

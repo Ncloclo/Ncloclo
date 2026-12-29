@@ -703,6 +703,8 @@ TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
          "atelier": ("documents", "atelier, votre bibliothèque lue sur ce PC sans IA en ligne : [etat] | ajouter "
                                   "<fichiers ou dossiers> [--note] | lecon <q> <r> | texte <titre> <texte> | "
                                   "chercher <mots> | relire | etudier <élément> (treize agents) | idees"),
+         "entrainement": ("entrainement", "entraînement du bot sur ce PC, avec un réseau de Google DeepMind : [etat] | installer "
+                                          "(346 Mo, une fois) | apprendre | chercher <question> | origine | reprendre"),
          "videos": ("videos", "vidéos YouTube, avec votre clé (information) : cle (saisie masquée) | chercher <mots> | "
                               "moments [mots]"),
          "toile": ("toile", "sources publiques interrogées par le bot (web, forums, réseau social, articles) : [etat] | "

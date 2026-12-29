@@ -188,6 +188,13 @@ def gives_way(env: Optional[Dict[str, str]] = None) -> bool:
     return getattr(_MINE, "unasked", False) and (engaged() > 0 or guest(env))
 
 
+def spoken_to() -> bool:
+    """Une question attend-elle le modèle local, ou l'occupe-t-elle ? Un travail
+    de fond qui ne se sert pas de lui (entrainement.py) s'arrête aussi : le
+    processeur du PC est à elle."""
+    return _TALKS[0] > 0 or gives_way()
+
+
 @contextlib.contextmanager
 def unasked() -> Iterator[None]:
     """Les lectures faites ici, dans ce fil, personne ne les a demandées
@@ -472,12 +479,13 @@ def _problem(text: str) -> str:
 
 
 def local_json(env: Dict[str, str], prompt_id: str, system: str, text: str,
-               limit: int = ANSWER) -> Optional[Dict[str, Any]]:
-    """Une réponse JSON du modèle local principal (`limit` jetons au plus),
-    sur le début de `text` qui tient dans son contexte ; None s'il n'est pas là
-    ou répond mal. Une réponse coupée garde ses éléments entiers et porte la
-    marque CUT. Aucune IA en ligne ne peut recevoir ce texte (LOCAL_ONLY)."""
-    provider = modeles.local_provider(env)
+               limit: int = ANSWER, name: str = modeles.LOCAL) -> Optional[Dict[str, Any]]:
+    """Une réponse JSON d'un modèle local (`name` : le principal, sauf
+    demande ; `limit` jetons au plus), sur le début de `text` qui tient dans son
+    contexte ; None s'il n'est pas là ou répond mal. Une réponse coupée garde ses
+    éléments entiers et porte la marque CUT. Aucune IA en ligne ne peut recevoir
+    ce texte (LOCAL_ONLY)."""
+    provider = modeles.local_provider(env, name)
     if provider is None:
         return None
     part = text[:int(modeles.local_context(env) * modeles.CHARS_PER_TOKEN * SHARE)]

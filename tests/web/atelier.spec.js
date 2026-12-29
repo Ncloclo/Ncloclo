@@ -53,8 +53,9 @@ test("atelier : ouvert depuis Réglages, fermé en démonstration", async ({ pag
   await expect(page.locator("#page-atelier .at-ed-state")).toContainText("Fermé : éditeur fermé en démonstration");
   await expect(page.locator("#at-code")).toBeDisabled();
   const notes = page.locator("#page-atelier .at-notes li");
-  await expect(notes).toHaveCount(8);
-  await expect(notes.nth(6)).toContainText("aucune vidéo n'est téléchargée");
+  await expect(notes).toHaveCount(9);
+  await expect(notes.nth(5)).toContainText("Entraînement");
+  await expect(notes.nth(7)).toContainText("aucune vidéo n'est téléchargée");
   await expect(notes.last()).toContainText("TG_ATELIER_ETUDE=false");
   await expect(page.locator("#at-learn")).toBeHidden();                    // l'École (ecole.spec.js) : pas en démonstration
   await expect(page.locator("#at-lib")).toBeHidden();                      // vos contenus : pas en démonstration

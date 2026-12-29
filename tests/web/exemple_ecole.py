@@ -11,6 +11,7 @@ import re
 from types import SimpleNamespace
 
 from commun_ecole import NOW, Web, course
+from commun_sens import Net
 
 from panel import atelier, conseiller
 from trendguard import (
@@ -19,7 +20,9 @@ from trendguard import (
     cours,
     cursus,
     documents,
+    entrainement,
     examens,
+    exercices,
     identification,
     modeles,
     programme,
@@ -83,7 +86,7 @@ class Pupil(assimilation.Learner):
 def _simulate():
     """Le modèle local, là et libre ; le reste du web, muet."""
     here = {"up": lambda env: True, "resting": lambda env, now: None, "guest": lambda env: False,
-            "gives_way": lambda env: False, "local_json": _model}
+            "gives_way": lambda env: False, "spoken_to": lambda: False, "local_json": _model}
     for name, value in here.items():
         setattr(assimilation, name, value)
     recoupement.local_json = examens.local_json = _model
@@ -134,6 +137,17 @@ def _exam_season(lr, st):
     lr.clock = clock
 
 
+def _trained(lr, st):
+    """Le bot s'entraîne sur ces cours : un réseau simulé, les questions d'un
+    modèle local simulé, et des seuils à la taille de l'exemple."""
+    entrainement.ENOUGH, entrainement.SUBJECTS = 40, 10
+    entrainement.writer = lambda env: exercices.Writer("essai", lambda text: {
+        "fr": [f"Que faut-il savoir de {' '.join(text.split('PHRASE : ')[1].split()[4:9])} au juste ?"]})
+    lr.trainer = entrainement.Trainer(lr.lib, Net(), lr.clock, lambda: 0.0)
+    for _ in range(3):
+        lr.note(st, lr.practise(st))
+
+
 # ══════════════════════════════════════════════════════════════════════
 # Ce qui peut s'écrire
 # ══════════════════════════════════════════════════════════════════════
@@ -157,13 +171,21 @@ def _troubles(folder, lr, st):
     out.add(lr.understand(st, fresh))
     lr.lib.remove(fresh["id"])
     assimilation.local_json = model
-    for step in ("programme", "lecture", "recherche", "questions aux IA", "contrôle"):
+    for step in ("programme", "lecture", "recherche", "questions aux IA", "contrôle", "exercices", "examen", "entraînement"):
         out |= {f"{step} en échec : {why}" for why in ("délai dépassé", "réseau injoignable", "données illisibles (format inattendu)")}
     out |= {f"apprentissage en panne : {why}" for why in ("OSError : disque plein", "réseau injoignable")}
     out |= {f"recherche de « RSI » reportée à demain ({why})" for why in (assimilation.DAY_IS_FULL, "YouTube sans réponse")}
     out |= {"cherché « RSI / Relative strength index » : 4 trouvaille(s)", "interrogé 2 IA sur « rsi, tendance »",
             "Claude injoignable : clé API refusée", "budget du jour atteint (1,00 $) : Claude, GPT en pause jusqu'à demain",
             "12 trouvaille(s) du web hors sujet retirée(s)", "exercices : 12 réussi(s), 3 raté(s)"}
+    out |= {"12 texte(s) lu(s) par le sens ; 30 question(s) d'exercice écrite(s) sur 11 phrase(s)",
+            "entraîné sur 299 questions : 222 bonnes réponses sur 395, contre 192 avant ; couche gardée",
+            *(f"entraîné sur 299 questions : 222 bonnes réponses sur 395, contre 192 avant ; {way} ; couche gardée" for way in entrainement.EXERCISES.values()),
+            "Les exercices du modèle local l'améliorent : ils ont servi.",
+            "Les exercices du modèle local, essayés aussi, ne l'amélioraient pas : cette couche s'en passe.",
+            "entraîné sur 299 questions : 190 bonnes réponses sur 395, contre 192 avant ; pas mieux, couche écartée"}
+    out |= {f"Le téléchargement a échoué ({why}). Rien d'incomplet n'est gardé : vous pouvez recommencer." for why in (
+        "délai dépassé", "réseau injoignable", "écriture impossible", "reçu incomplet ou différent de celui qui a été essayé ; rien n'est gardé")}
     out |= {f"programme : « RSI » sera repris ({why})" for why in (
         "pas de réponse à temps", "en panne (OSError)",
         silence("YouTube", youtube.Unavailable("panne", "YouTube ne répond pas (réseau injoignable)."))[0])}
@@ -229,7 +251,9 @@ def _replies(page, lr):
     son éditeur est fermé."""
     first = lr.own()[0]
     out = {page.atelier_nature({"id": first["id"], "nature": "cours"})["message"],
-           page.atelier_nature({"id": first["id"], "nature": ""})["message"], page.atelier_nature({"id": "zz"})["message"]}
+           page.atelier_nature({"id": first["id"], "nature": ""})["message"], page.atelier_nature({"id": "zz"})["message"],
+           *(page.atelier_training({"action": a})["message"] for a in ("installer", "origine", "reprendre")),
+           "Téléchargement lancé : le bot lira par le sens dès qu'il sera complet."}
     page.editor, page.loopback = object(), False
     return out | {"C'est noté : son étude par les treize agents commence.", page.editor_state()[1]}
 
@@ -263,6 +287,7 @@ def build(folder, desk):
             if (lib.get(q["source"]) or {}).get("name") == "Le krach de 1929":
                 q.update(right=1, wrong=4)
         lr.exercise(st)
+        _trained(lr, st)
     lib.add_text("Une note toute neuve", "Un texte que le bot n'a pas encore regardé.")
     page = atelier.AtelierRoutes()
     page.library, page.runner, page.studies, page.advisor = lib, cadence.Runner(lr, studies=desk), desk, None

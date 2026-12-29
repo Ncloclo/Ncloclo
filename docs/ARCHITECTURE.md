@@ -121,6 +121,13 @@ Internet, échoue (`tests/conftest.py`).
 | `cadence.py` | quand le bot apprend : sans arrêt si personne ne se sert du PC, au ralenti sinon, peu sur batterie ; un cycle ou une étude, chacun son tour |
 | `cours.py` | un cours : les phrases qui répondent à chaque question, avec leur source ; celles mises de côté pour l'examen ; exercices et corrections (data_atelier/cours/) |
 | `examens.py` | l'examen de chaque matière, chaque semaine : le bot, le modèle local seul, le modèle avec les notes du bot ; bulletin et niveaux validés |
+| `entrainement.py` | l'entraînement du bot sur ce PC (`docs/ENTRAINEMENT.md`) : lire les cours et la bibliothèque, faire écrire des questions, entraîner une couche de neurones, la juger sur des sujets jamais vus, ne la garder que si elle fait mieux ; commande `entrainement` ; jamais la règle de trading |
+| `sens.py` | le sens d'un texte en 768 nombres, par un réseau ouvert de Google DeepMind (EmbeddingGemma 2) lu sur ce PC : téléchargement vérifié, mémoire rendue quand il ne sert plus |
+| `vecteurs.py` | la bibliothèque retrouvée par le sens : chaque passage lu une fois, ses nombres gardés à côté de lui et effacés avec lui ; sous le seuil, aucun passage |
+| `couche.py` | la couche de neurones que le bot entraîne (descente de gradient, moyenne de trois tirages), et ce qui range les textes devant une question |
+| `exercices.py` | les questions d'entraînement écrites par le modèle local, à partir des phrases dont la licence le permet ; le cahier |
+| `epreuve.py` | le jugement d'une couche : cinq parts, sujet par sujet, face au réseau seul ; la règle qui la garde ou l'écarte |
+| `banc_sens.py` | cinquante questions de débutant et quinze hors sujet, écrites à la main, jamais apprises ; des données |
 | `identification.py` | l'agent d'identification : ce qu'est un contenu (technique, cours, consignes, actualité, données, autre), par des signes que l'on peut relire ; votre mot l'emporte |
 | `recoupement.py` | l'agent de contrôle : ce qu'affirme un contenu, comparé aux cours et aux pages publiques ; le modèle local n'est cru qu'avec les mots exacts de la source |
 | `parcours.py` | le parcours d'un contenu : ce que les cinq agents en ont fait, et les étapes de vos consignes que le bot suit déjà ; relit, ne décide rien |
@@ -293,6 +300,7 @@ Internet, échoue (`tests/conftest.py`).
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, réponse qui s'écrit, bouton « Approfondir », questions à poser ensuite, pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
 | `static/js/ecole.js` | l'École du bot : bulletin des huit matières, cadence, journal ; le parcours d'un contenu devant les cinq agents |
+| `static/js/entrainement.js` | l'entraînement du bot : le réseau et son téléchargement, les notes avec et sans la couche, le retour à l'origine |
 | `static/js/contenus.js` | la bibliothèque de l'Atelier : vos contenus, triés par nature, et à part ce que le bot a appris seul |
 | `static/js/formes.js` | les formes communes de la page Atelier : bloc qui se déplie, étiquette, phrase, liste, petit tableau, lien |
 | `static/js/geo.js` | pays de l'appareil : fuseau horaire, langue ou position (« Me localiser ») |

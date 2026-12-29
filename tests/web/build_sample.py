@@ -15,6 +15,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path[:0] = [ROOT, os.path.dirname(HERE), HERE]
 
+from trendguard.environnement import limit_math_threads  # noqa: E402
+
+limit_math_threads()                                    # comme le bot : un seul fil de calcul, posé avant numpy
+
 import exemple_ecole  # noqa: E402
 import exemple_etude  # noqa: E402
 

@@ -24,17 +24,18 @@ cartes « L'École du bot » et « Vos contenus ».
 
 ## Ce que veut dire « apprendre » ici
 
-Deux choses différentes, à ne pas confondre :
+Trois choses différentes, à ne pas confondre :
 
-| | L'École (ici) | Un entraînement de modèle |
-| --- | --- | --- |
-| Ce qui grandit | la bibliothèque, les cours, les exercices | les poids d'un réseau de neurones |
-| Quand | sans arrêt, tant que le panneau est ouvert | des heures de calcul, à la demande |
-| Le modèle local de 9 milliards de paramètres | lit mieux, parce que le bot lui prête de meilleures notes | impossible sur ce PC, sans carte graphique |
+| | L'École (ici) | L'entraînement ([ENTRAINEMENT.md](ENTRAINEMENT.md)) | Un grand modèle |
+| --- | --- | --- | --- |
+| Ce qui grandit | la bibliothèque, les cours, les exercices | une couche de neurones, 300 000 nombres | des milliards de nombres |
+| Ce que ça donne | le bot sait plus de choses | le bot retrouve mieux ce qu'il sait | — |
+| Quand | sans arrêt, tant que le panneau est ouvert | à chaque pas de l'École | impossible sur ce PC, sans carte graphique |
 
-Le bot range, relie, révise et se fait contrôler. Il ne réécrit pas ce qu'il
-lit : chaque phrase d'un cours est citée telle quelle, avec son numéro de
-source.
+À l'École, le bot range, relie, révise et se fait contrôler. Il ne réécrit pas
+ce qu'il lit : chaque phrase d'un cours est citée telle quelle, avec son
+numéro de source. Le modèle local lit mieux parce que le bot lui prête de
+meilleures notes.
 
 ## Le programme
 
@@ -84,7 +85,7 @@ retrouver parmi quatre sujets de la même matière. Trois candidats :
 
 | Candidat | Ce qu'il a |
 | --- | --- |
-| Le bot | sa bibliothèque, sans aucune IA |
+| Le bot | ses cours, qu'il retrouve par le sens (par les mots si le réseau n'est pas installé), sans IA qui écrit |
 | Le modèle local seul | ce qu'il sait déjà |
 | Le modèle local avec les notes du bot | les passages que le bot retrouve |
 

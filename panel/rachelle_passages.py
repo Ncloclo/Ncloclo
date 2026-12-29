@@ -16,8 +16,9 @@ DOC_ALONE = 0.34        # part (pondérée) des mots de la question qu'un passag
 def relevant_passage(question: str, passage: Dict[str, Any]) -> bool:
     """Un passage de la bibliothèque répond-il vraiment à la question ? Il
     reprend assez de ses mots (`score` de la recherche) et parle de son sujet
-    (`closeness`)."""
-    return float(passage.get("score") or 0) >= DOC_ALONE and closeness(question, str(passage.get("text") or "")) > 0
+    (`closeness`) ; ou bien le réseau du bot l'en a rapproché par le sens
+    (`sense`, vecteurs.py), même sans un mot en commun."""
+    return bool(passage.get("sense")) or float(passage.get("score") or 0) >= DOC_ALONE and closeness(question, str(passage.get("text") or "")) > 0
 
 
 def best_passages(question: str, found: List[Dict[str, Any]], n: int = 3) -> List[Dict[str, Any]]:

@@ -103,7 +103,7 @@ Le **répartiteur** décide s'il faut approfondir :
 | Faits du bot | la réponse immédiate et la fiche des valeurs citées, quand elles touchent à la question ; l'état du bot, pour les IA |
 | Cerveau du bot | les autres analyses du bot qui touchent la question (comité, règle, risque, veille…), transmises aux IA |
 | L'École du bot | le cours qu'il a déjà fait sur le sujet ([ECOLE.md](ECOLE.md)) : il répond tout de suite, et la recherche le complète |
-| Votre bibliothèque | les passages de l'Atelier (vos documents, et ce que le bot a appris) qui parlent du sujet de la question |
+| Votre bibliothèque | les passages de l'Atelier (vos documents, et ce que le bot a appris) qui répondent à la question, retrouvés par le sens puis par les mots ([ENTRAINEMENT.md](ENTRAINEMENT.md)) |
 | Actualités du panneau | les articles chargés par le panneau qui parlent du sujet |
 | Pièces jointes | vos fichiers (📎), lus sur ce PC : texte, PDF, OCR, vision locale, Whisper pour l'audio et la vidéo |
 | Encyclopédie, recherche, forums, réseaux sociaux, web, Google Actualités, vidéos | les sept agents de l'enquête ([RECHERCHE_APPROFONDIE.md](RECHERCHE_APPROFONDIE.md)). Un site qui ne répond pas est nommé, jamais présenté comme « rien trouvé » |
@@ -176,6 +176,11 @@ compagnie aérienne ETF Airways.
   reconnu dans le nom complet (« Fear of missing out » pour FOMO). Le nom seul
   ne suffit pas : pour « CFD », Wikipédia propose aussi un chemin de fer.
 - **Listes et pages d'homonymie** : écartées.
+- **Un sujet qui n'est pas nommé** (« Comment limiter ma perte si le cours
+  chute pendant que je dors ? ») est reconnu par les cours du bot, quand les
+  trois phrases les plus proches viennent du même
+  ([ENTRAINEMENT.md](ENTRAINEMENT.md)). Si vous parlez de ce qui est à vous,
+  seul le nom de ce sujet part sur le web, aucun de vos mots.
 
 Mesuré sur la vraie Wikipédia, avec 134 questions naturelles relues à la
 main :
