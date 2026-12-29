@@ -56,7 +56,7 @@ SOURCES: Dict[str, Tuple[int, str, Tuple[str, ...], float]] = {
     "Google Actualités": (3, "avis du savoir", ("Presse spécialisée", "Investing.com"), 24),
     "Bing Actualités": (3, "avis du savoir", ("Presse spécialisée", "Investing.com"), 24),
     "Hacker News": (4, "avis du savoir", (), 48),
-    "StockTwits": (4, "avis du savoir", (), 6), "IA de la veille": (4, "conseil seulement, jamais une action", (), 24),
+    "Mastodon": (4, "avis du savoir", (), 6), "IA de la veille": (4, "conseil seulement, jamais une action", (), 24),
 }
 SAVOIR_FAMILIES = tuple(name for name, _read in savoir.READERS)
 
@@ -76,7 +76,8 @@ def _savoir_rows(path: str) -> Dict[str, Any]:
     finally:
         con.close()
     import json
-    return {"last": last, "views": views, "bilan": json.loads(row[0]) if row else {}, "min_weeks": savoir.MIN_WEEKS}
+    return {"last": last, "views": [v for v in views if v[1] not in savoir.RETIRED],
+            "bilan": json.loads(row[0]) if row else {}, "min_weeks": savoir.MIN_WEEKS}
 
 
 def _day_ts(day: Any) -> Optional[float]:
@@ -183,19 +184,22 @@ _c = porte_examen._c
 RE = "tests/test_recherche.py::"
 SA = "tests/test_savoir.py::"
 MW = "tests/test_market_watch.py::"
-NA_DOC = "aucun document à analyser : le bot lit des titres et des flux publics"
+EN = "tests/test_enquete.py::"
+ES = "tests/test_enquete_sources.py::"
+LE = "tests/test_etude_lecture.py::"
 CRITERIA = (
     _c(1, "Recherche simple", "P2", "retrieval", (SA + "test_collect_reads_every_family_and_keeps_knowledge",)),
-    _c(2, "Recherche complexe", "P2", "retrieval", na="pas de recherche ouverte : des sources fixes, lues chaque 15 minutes"),
-    _c(3, "Planification de la recherche", "P2", "retrieval", (SA + "test_social_targets_rotate_starting_with_btc_and_held",)),
-    _c(4, "Sous-questions", "P2", "retrieval", na="pas de question ouverte à décomposer"),
+    _c(2, "Recherche complexe", "P2", "retrieval", (ES + "test_a_question_left_open_is_searched_again_with_its_own_words",)),
+    _c(3, "Planification de la recherche", "P2", "retrieval",
+       ("tests/test_cursus.py::test_the_programme_puts_the_eight_matters_on_the_same_footing",)),
+    _c(4, "Sous-questions", "P2", "retrieval", (EN + "test_each_question_gets_the_sentence_that_answers_it",)),
     _c(5, "Plusieurs sources", "P1", "data", (SA + "test_collect_reads_every_family_and_keeps_knowledge",)),
     _c(6, "Sources classées", "P0", "verification", (RE + "test_every_source_has_its_rank_trust_and_validity",)),
     _c(7, "Provenance des sources", "P1", "provenance", (RE + "test_aggregators_are_not_extra_confirmations",)),
     _c(8, "Versions des sources", "P2", "provenance", (SA + "test_old_texts_are_pruned_but_views_are_kept",)),
     _c(9, "Documents lus", "P2", "data", (SA + "test_collect_reads_every_family_and_keeps_knowledge",)),
-    _c(10, "Reconnaissance de texte (OCR)", "P2", "data", na=NA_DOC),
-    _c(11, "Tableaux extraits", "P2", "data", na=NA_DOC),
+    _c(10, "Reconnaissance de texte (OCR)", "P2", "data", (LE + "test_a_scan_or_an_image_is_put_back_into_words",)),
+    _c(11, "Tableaux extraits", "P2", "data", (LE + "test_a_table_is_read_column_by_column",)),
     _c(12, "Entités résolues (cryptos citées)", "P1", "knowledge", (SA + "test_collect_reads_every_family_and_keeps_knowledge",)),
     _c(13, "Graphe de connaissances", "P2", "knowledge", na="mémoire temporelle de l'étape 24"),
     _c(14, "Contradictions détectées", "P0", "knowledge", (RE + "test_contradictions_and_verdicts",)),
@@ -217,7 +221,7 @@ CRITERIA = (
     _c(30, "Changements détectés", "P2", "data", (MW + "test_news_are_fresh_and_deduplicated",)),
     _c(31, "Alertes", "P2", "observability", (MW + "test_alert_needs_two_ais_and_ai_never_vetoes",)),
     _c(32, "Plusieurs langues", "P2", "data", (SA + "test_tone_of_a_title",)),
-    _c(33, "Recherche scientifique", "P2", "knowledge", na="hors du métier du bot"),
+    _c(33, "Recherche scientifique", "P2", "knowledge", ("tests/test_bibliotheque.py::test_relevance_ties_a_paper_to_the_bot_rules",)),
     _c(34, "Recherche technique", "P2", "knowledge", (MW + "test_classify_real_binance_titles",)),
     _c(35, "Recherche financière", "P1", "knowledge", (SA + "test_sources_are_judged_on_real_prices",)),
     _c(36, "Recherche de sécurité", "P2", "knowledge", ("tests/test_bibliotheques.py::test_report_names_libraries_with_a_known_flaw",)),
@@ -229,7 +233,9 @@ CRITERIA = (
     _c(42, "Injection d'instructions refusée", "P0", "security", ("tests/test_cognitif.py::test_rachelle_refuses_instruction_injection",)),
     _c(43, "Document malveillant", "P1", "security", ("tests/test_replay_animation.py::test_render_html_data_cannot_inject_markup",)),
     _c(44, "Adresses internes protégées", "P1", "security", ("tests/test_cyber.py::test_every_outbound_host_is_on_the_allowlist",)),
-    _c(45, "Débit limité", "P1", "performance", (SA + "test_social_targets_rotate_starting_with_btc_and_held",)),
+    _c(45, "Débit limité", "P1", "performance", (
+        "tests/test_wikipedia.py::test_the_whole_bot_shares_the_pace_a_site_asks_for",
+        "tests/test_toile.py::test_a_source_is_never_read_more_than_its_share_nor_too_fast")),
     _c(46, "Délai maximal", "P1", "performance", (SA + "test_a_broken_source_never_stops_the_others",)),
     _c(47, "Bac à sable", "P2", "security", na="le savoir tourne dans un processus séparé ; il ne lance aucun code lu"),
     _c(48, "Logiciels malveillants", "P2", "security", na="aucun fichier téléchargé n'est exécuté ni ouvert"),

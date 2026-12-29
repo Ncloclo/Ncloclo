@@ -17,8 +17,8 @@ def quiet_texts(monkeypatch):
     """Les textes (presse, forums) ne sont pas lus : seuls les carnets comptent ici."""
     seen = {}
 
-    def texts(memory, universe, held, now, watch_db=""):
-        seen.update(universe=universe, held=held)
+    def texts(memory, universe, now, watch_db=""):
+        seen.update(universe=universe)
         return {"read": {"presse": 4, "forum": 1}, "errors": seen.get("errors", []), "partial": seen.get("partial", [])}
     monkeypatch.setattr(savoir, "collect", texts)
     return seen
@@ -31,15 +31,14 @@ def test_a_broken_source_is_said_and_never_stops_the_next_ones(quiet_texts):
     def breaks(memory, now, gcfg):
         yield "source B : début"
         raise OSError("page introuvable")
-    quiet_texts.update(errors=["Hacker News"], partial=["StockTwits"])
+    quiet_texts.update(errors=["Hacker News"], partial=["Mastodon"])
     said = []
-    collecte.collect(None, GCFG, ["btc"], NOW, said.append,
-                     ((breaks, "source B illisible"), (works, "source A illisible")))
+    collecte.collect(None, GCFG, NOW, said.append, ((breaks, "source B illisible"), (works, "source A illisible")))
     assert said == ["2026-12-23 15:00:00 UTC source B : début",
                     "2026-12-23 15:00:00 UTC source B illisible : page introuvable",
                     "2026-12-23 15:00:00 UTC source A : 3 lignes",
-                    "2026-12-23 15:00:00 UTC lecture : 5 texte(s) ; en panne : Hacker News ; en partie : StockTwits"]
-    assert quiet_texts["universe"] == ["btc", "eth"] and quiet_texts["held"] == ["btc"]
+                    "2026-12-23 15:00:00 UTC lecture : 5 texte(s) ; en panne : Hacker News ; en partie : Mastodon"]
+    assert quiet_texts["universe"] == ["btc", "eth"]
 
 
 def test_only_a_book_read_just_now_is_written_in_the_log():
@@ -59,7 +58,7 @@ def test_every_source_is_read_once_and_its_failure_has_its_own_words(quiet_texts
     for name in names:
         monkeypatch.setattr(getattr(collecte, name), "refresh", down)
     said = []
-    collecte.collect(None, GCFG, [], NOW, said.append)
+    collecte.collect(None, GCFG, NOW, said.append)
     assert len(collecte.READINGS) == len(names) == len({text for _read, text in collecte.READINGS})
     assert [s for s in said if s.endswith(" : hors ligne")] == said[:-1] and len(said) == len(names) + 1
 
@@ -72,6 +71,5 @@ def test_the_command_shows_the_assessment_or_reads(quiet_texts, monkeypatch, tmp
     assert collecte.main([]) == 0 and capsys.readouterr().out.strip() == savoir.render(
         savoir.summary(savoir.Memory(":memory:"), "2026-12-23")).strip()
     monkeypatch.setattr(collecte.collect, "__defaults__", (print, ()))
-    assert collecte.main(["collecter", "--detenues", "btc,"]) == 0
+    assert collecte.main(["collecter"]) == 0
     assert "lecture : 5 texte(s) ; toutes les sources lues" in capsys.readouterr().out
-    assert quiet_texts["held"] == ["btc"]

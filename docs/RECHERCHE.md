@@ -2,7 +2,7 @@
 
 Ce que le bot lit sur Internet et ce qu'il en croit. Le noyau de savoir
 (`savoir.py`, [`SAVOIR.md`](SAVOIR.md)) lit déjà la presse, les moteurs
-d'actualités, les forums, StockTwits, les tendances et l'indice Fear & Greed
+d'actualités, un forum, Mastodon, les tendances et l'indice Fear & Greed
 toutes les 15 minutes, et juge chaque source sur les vrais cours ; la veille
 (`market_watch.py`) lit les annonces officielles de Binance. L'étape 22 ajoute
 le jugement de ce savoir : rang, confiance et validité de chaque source,
@@ -27,12 +27,12 @@ Dernier état : [`CONNAISSANCES.md`](CONNAISSANCES.md).
 | 1 — officielle | annonces de Binance, bougies de Binance | empêcher un achat (retrait de la cote) ; décider (la règle) |
 | 2 — professionnelle | calendrier économique, Fear & Greed, tendances CoinGecko | informer ; avis du savoir |
 | 3 — presse | presse spécialisée, Investing.com, Google Actualités, Bing Actualités | avis du savoir |
-| 4 — communauté | Hacker News, StockTwits, IA de la veille | avis du savoir ; les IA conseillent seulement |
+| 4 — communauté | Hacker News, Mastodon, IA de la veille | avis du savoir ; les IA conseillent seulement |
 
 - **Confiance**, de 0 à 100 : 40 % le rang, 40 % la fiabilité mesurée sur les
   vrais cours (fiable 100, en observation 50, hasard 30, trompeuse 10), 20 % la
   fraîcheur.
-- **Validité** : de 6 heures (tendances, StockTwits) à 30 jours (annonce de
+- **Validité** : de 6 heures (tendances, Mastodon) à 30 jours (annonce de
   retrait) ; une source au-delà de sa validité est signalée.
 - **Dépendances** : Google et Bing Actualités reprennent la presse et
   Investing.com ; dire la même chose que l'un d'eux n'est pas une confirmation

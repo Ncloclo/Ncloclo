@@ -341,7 +341,7 @@ def a_recherche(ctx: Dict[str, Any]) -> str:
     return "\n".join([
         "**Recherche et connaissances** : une information lue sur Internet n'est jamais tenue pour vraie d'office. "
         "Chaque source a son rang (officielle : Binance ; professionnelle : calendrier, Fear & Greed, CoinGecko ; "
-        "presse ; communauté : Hacker News, StockTwits, les IA), sa confiance (rang, fiabilité mesurée "
+        "presse ; communauté : Hacker News, Mastodon, les IA), sa confiance (rang, fiabilité mesurée "
         "sur les vrais cours, fraîcheur) et sa durée de validité. Un agrégateur qui reprend la presse n'est pas une "
         "confirmation de plus.",
         "Seule une annonce officielle de Binance peut empêcher un achat ; le savoir ne peut que reporter un achat, "

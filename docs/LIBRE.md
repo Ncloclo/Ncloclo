@@ -11,7 +11,7 @@ avec le même capital que le paper. Code : `trendguard/libre.py`.
 ## Ce qu'il fait, chaque jour à la décision de 00:02
 
 1. **Il apprend, vite.** Chaque source du noyau de savoir (presse,
-   Investing.com, Google et Bing Actualités, Hacker News, StockTwits, tendances
+   Investing.com, Google et Bing Actualités, Hacker News, Mastodon, tendances
    CoinGecko, Fear & Greed, IA quand des clés sont enregistrées) gagne du poids
    quand son avis de la veille a vu juste sur le cours du jour, en perd sinon.
    Aucune période de preuve : il apprend dès le premier jour.

@@ -235,9 +235,7 @@ class RoutinesMixin:
         if time.time() - last < self.g.savoir_minutes * 60:
             return
         self.state["savoir_launched_at"] = time.time()
-        held = ",".join(sorted(self._holdings()))
-        if not autonomy.launch_tool(self.g, ["savoir", "collecter"] + (["--detenues", held] if held else []),
-                                    ".savoir.log"):
+        if not autonomy.launch_tool(self.g, ["savoir", "collecter"], ".savoir.log"):
             self.logger.warning("[SAVOIR] lecture d'Internet impossible à lancer")
 
     def _savoir_holds(self, day: str, close: Any) -> Dict[str, Dict[str, Any]]:

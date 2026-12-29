@@ -9,8 +9,9 @@ Toutes les 15 minutes (TG_SAVOIR_MINUTES), dans un processus séparé :
   - moteurs de recherche : Google Actualités, Bing Actualités ;
   - forum : Hacker News (Reddit interdit toute lecture automatique et n'a
     jamais répondu en un mois : retiré le 24/12/2026) ;
-  - réseau social : StockTwits (messages marqués « haussier » ou « baissier »
-    par leurs auteurs) ;
+  - réseau social : Mastodon (l'humeur de ses messages publics ; StockTwits,
+    dont les conditions interdisent la lecture automatique, a été retiré le
+    29/12/2026) ;
   - tendances : recherches les plus fréquentes sur CoinGecko, indice Fear &
     Greed (et tout son historique depuis 2018, appris dès le premier jour) ;
   - IA : les avis du conseil des IA de la veille quotidienne
@@ -64,6 +65,7 @@ import v29
 
 from . import market_watch as mw
 from .config import load_guard_config_from_env
+from .documents import html_text
 from .market_watch import http_get
 from .texte import fr, jour_heure
 
@@ -76,13 +78,16 @@ MARGIN = 0.02             # avance minimale sur le hasard (2 points)
 HOLD_VIEW = -0.5          # avis du bot sous lequel un achat est reporté
 HOLD_MIN = 10             # reports vérifiés avant de juger leur utilité
 KEEP_DAYS = 180           # textes gardés ; avis et bilans gardés toujours
-MAX_SOCIAL = 6            # cryptos lues sur StockTwits à chaque lecture (à tour de rôle)
+VOICES = 3                # personnes d'un avis net, au moins, pour un relevé du réseau social
+RETIRED = ("StockTwits",)   # sources qui ne sont plus lues : leurs avis passés restent, sans être jugés ni montrés
+_READ = f"source NOT IN ({', '.join('?' * len(RETIRED))})"
 
 GOOGLE_QUERY = "crypto OR bitcoin OR ethereum"
 BING_URL = "https://www.bing.com/news/search?q={q}&format=rss"
 HN_URL = ("https://hn.algolia.com/api/v1/search_by_date?query={q}&tags=story&hitsPerPage=30"
           "&attributesToRetrieve=title,created_at_i&attributesToHighlight=")
-STOCKTWITS_URL = "https://api.stocktwits.com/api/2/streams/symbol/{sym}.X.json"
+MASTODON_URL = "https://mastodon.social/api/v1/timelines/tag/{tag}?limit=40"
+MASTODON_TAGS = ("bitcoin", "ethereum", "crypto")
 TRENDING_URL = "https://api.coingecko.com/api/v3/search/trending"
 FNG_URL = "https://api.alternative.me/fng/?limit={n}&format=json"
 
@@ -120,7 +125,7 @@ def _read_only(path: str) -> sqlite3.Connection:
 class Doc:
     """Une connaissance : un texte lu (ou un relevé), sa famille de sources,
     les cryptos qu'il cite et son ton."""
-    family: str                 # source jugée (« Hacker News », « StockTwits »…)
+    family: str                 # source jugée (« Hacker News », « Mastodon »…)
     kind: str                   # presse | recherche | forum | social | tendance
     source: str                 # origine précise (« CoinDesk »)
     title: str
@@ -212,13 +217,13 @@ class Memory:
         return len(rows)
 
     def views(self, since: str = "") -> List[Tuple[str, str, str, float]]:
-        return self.conn.execute("SELECT day, source, asset, value FROM views WHERE day >= ? "
-                                 "ORDER BY day", (since,)).fetchall()
+        return self.conn.execute(f"SELECT day, source, asset, value FROM views WHERE day >= ? AND {_READ} "
+                                 "ORDER BY day", (since, *RETIRED)).fetchall()
 
     def views_of(self, day: str) -> Dict[str, Dict[str, float]]:
         out: Dict[str, Dict[str, float]] = {}
         for source, asset, value in self.conn.execute(
-                "SELECT source, asset, value FROM views WHERE day=?", (day,)):
+                f"SELECT source, asset, value FROM views WHERE day=? AND {_READ}", (day, *RETIRED)):
             out.setdefault(source, {})[asset] = float(value)
         return out
 
@@ -228,7 +233,7 @@ class Memory:
         total = self.conn.execute("SELECT COUNT(*) FROM docs").fetchone()[0]
         kinds = dict(self.conn.execute("SELECT kind, COUNT(*) FROM docs WHERE day=? GROUP BY kind", (day,)))
         views = self.conn.execute("SELECT COUNT(*) FROM views").fetchone()[0]
-        sources = self.conn.execute("SELECT COUNT(DISTINCT source) FROM views").fetchone()[0]
+        sources = self.conn.execute(f"SELECT COUNT(DISTINCT source) FROM views WHERE {_READ}", RETIRED).fetchone()[0]
         try:
             size = os.path.getsize(self.path)
         except OSError:
@@ -273,9 +278,7 @@ Fetch = Callable[[str], bytes]
 class Context:
     fetch: Fetch
     universe: List[str]
-    held: List[str]
     now: datetime
-    rotation: int = 0
     missed: List[Exception] = field(default_factory=list)     # refus de la source en cours, qui a répondu pour le reste
 
 
@@ -303,23 +306,23 @@ def _cited(text: str, universe: Iterable[str]) -> Tuple[str, ...]:
     return tuple(a for a in universe if mw.mentions(text, a))
 
 
+def _moment(iso: str, now: datetime) -> float:
+    """L'instant d'un texte ; maintenant, s'il n'est pas dit ou à venir."""
+    try:
+        return min(datetime.fromisoformat(iso).timestamp(), now.timestamp())
+    except ValueError:
+        return now.timestamp()
+
+
 def _from_items(items: Sequence[mw.Item], ctx: Context, family: str, kind: str) -> List[Doc]:
-    out = []
-    for it in items:
-        try:
-            ts = datetime.fromisoformat(it.published).timestamp() if it.published else ctx.now.timestamp()
-        except ValueError:
-            ts = ctx.now.timestamp()
-        out.append(Doc(family, kind, it.source, it.title, it.url, min(ts, ctx.now.timestamp()),
-                       _cited(it.title, ctx.universe), tone(it.title)))
-    return out
+    return [Doc(family, kind, it.source, it.title, it.url, _moment(it.published, ctx.now), _cited(it.title, ctx.universe),
+                tone(it.title)) for it in items]
 
 
 def _each(ctx: Context, parts: Iterable[Any], read: Callable[[Any], List[Any]]) -> List[Any]:
-    """Une source lue en plusieurs fois (un flux, une crypto à la fois) : un
-    refus ne coûte que sa part (CoinDesk répond parfois 429, StockTwits refuse
-    une requête de temps en temps), et la source n'est en panne que si rien n'a
-    répondu."""
+    """Une source lue en plusieurs fois (un flux, un mot-dièse à la fois) : un
+    refus ne coûte que sa part (CoinDesk répond parfois 429), et la source
+    n'est en panne que si rien n'a répondu."""
     out: List[Any] = []
     answered = False
     for part in parts:
@@ -383,34 +386,32 @@ def read_hacker_news(ctx: Context) -> List[Doc]:
     return _from_items(_each(ctx, ("crypto", "bitcoin"), found), ctx, "Hacker News", "forum")
 
 
-def social_targets(universe: Sequence[str], held: Iterable[str], rotation: int,
-                   limit: int = MAX_SOCIAL) -> List[str]:
-    """Cryptos lues sur StockTwits à cette lecture : toutes à tour de rôle,
-    BTC et les détenues en tête de liste (chaque crypto lue plusieurs fois
-    par jour, sans trop de données)."""
-    order = list(dict.fromkeys([a for a in ["btc", *held] if a in universe] + list(universe)))
-    if len(order) <= limit:
-        return order
-    start = (rotation * limit) % len(order)
-    return [order[(start + k) % len(order)] for k in range(limit)]
+def read_mastodon(ctx: Context) -> List[Doc]:
+    """Mastodon : l'humeur des messages publics des dernières 24 heures, un
+    relevé par crypto et par heure, ton = (auteurs haussiers − baissiers) /
+    auteurs d'un avis net. Chacun compte une fois, quel que soit le nombre de
+    ses messages ; un robot, jamais. Ni les textes ni les noms ne sont gardés,
+    et rien de tout cela n'entraîne un modèle (Mastodon l'interdit)."""
+    since, hour = ctx.now.timestamp() - 86_400, ctx.now.strftime("%Y-%m-%dT%H")
 
-
-def read_stocktwits(ctx: Context) -> List[Doc]:
-    """Messages marqués haussier/baissier par leurs auteurs : un relevé par
-    crypto et par heure, ton = (haussiers − baissiers) / marqués."""
-    hour = ctx.now.strftime("%Y-%m-%dT%H")
-
-    def survey(a: str) -> List[Doc]:
-        msgs = json.loads(ctx.fetch(STOCKTWITS_URL.format(sym=a.upper()))).get("messages") or []
-        tags = [((m.get("entities") or {}).get("sentiment") or {}).get("basic") for m in msgs]
-        bull, bear = tags.count("Bullish"), tags.count("Bearish")
-        if bull + bear < 5:
-            return []
-        return [Doc("StockTwits", "social", "StockTwits",
-                    f"StockTwits {a.upper()} : {bull} message(s) haussier(s), {bear} baissier(s) sur {len(msgs)}",
-                    f"https://stocktwits.com/symbol/{a.upper()}.X", ctx.now.timestamp(), (a,),
-                    (bull - bear) / (bull + bear), key=f"{a}-{hour}")]
-    return _each(ctx, social_targets(ctx.universe, ctx.held, ctx.rotation), survey)
+    def latest(tag: str) -> List[Dict[str, Any]]:
+        return [m for m in json.loads(ctx.fetch(MASTODON_URL.format(tag=tag)))
+                if not m["account"].get("bot") and _moment(str(m.get("created_at") or ""), ctx.now) >= since]
+    said = {str(m["id"]): (str(m["account"].get("acct")), html_text(str(m.get("content") or "")))
+            for m in _each(ctx, MASTODON_TAGS, latest)}
+    out = []
+    for a in ctx.universe:
+        moods: Dict[str, float] = {}
+        for who, text in said.values():
+            if mw.mentions(text, a):
+                moods[who] = moods.get(who, 0.0) + tone(text)
+        up, down = sum(x > 0 for x in moods.values()), sum(x < 0 for x in moods.values())
+        if up + down >= VOICES:
+            out.append(Doc("Mastodon", "social", "Mastodon",
+                           f"Mastodon, {a.upper()} : {up} auteur(s) haussier(s), {down} baissier(s) sur {len(moods)}",
+                           "https://mastodon.social/tags/crypto", ctx.now.timestamp(), (a,), (up - down) / (up + down),
+                           key=f"{a}-{hour}"))
+    return out
 
 
 def read_trending(ctx: Context) -> List[Doc]:
@@ -451,7 +452,7 @@ def fear_greed_history(fetch: Fetch) -> List[Tuple[str, str, str, float]]:
 
 READERS: Tuple[Tuple[str, Callable[[Context], List[Doc]]], ...] = (
     ("Presse spécialisée", read_press), ("Investing.com", read_investing), ("Google Actualités", read_google),
-    ("Bing Actualités", read_bing), ("Hacker News", read_hacker_news), ("StockTwits", read_stocktwits),
+    ("Bing Actualités", read_bing), ("Hacker News", read_hacker_news), ("Mastodon", read_mastodon),
     ("Tendances CoinGecko", read_trending), ("Fear & Greed", read_fear_greed))
 
 
@@ -469,14 +470,13 @@ def ai_views(watch_db: str) -> List[Tuple[str, str, str, float]]:
     return [(d, f"IA {p}", a, float(s)) for d, p, a, s in rows]
 
 
-def collect(memory: Memory, universe: Sequence[str], held: Iterable[str], now: datetime,
-            fetch: Fetch = http_get, watch_db: str = "") -> Dict[str, Any]:
+def collect(memory: Memory, universe: Sequence[str], now: datetime, fetch: Fetch = http_get,
+            watch_db: str = "") -> Dict[str, Any]:
     """Une lecture d'Internet : chaque famille de sources, les avis des IA,
     l'historique de Fear & Greed la première fois ; avis du jour recalculés,
     vieux textes effacés. Une source en panne (`errors`) ou lue en partie
     seulement (`partial`) n'arrête pas les autres."""
-    rotation = int(memory.get("rotation", 0))
-    ctx = Context(fetch, [a.lower() for a in universe], [a.lower() for a in held], now, rotation)
+    ctx = Context(fetch, [a.lower() for a in universe], now)
     docs: List[Doc] = []
     errors: Dict[str, str] = {}
     partial: Dict[str, str] = {}
@@ -505,7 +505,6 @@ def collect(memory: Memory, universe: Sequence[str], held: Iterable[str], now: d
     pruned = memory.prune(now)
     run = {"at": now.isoformat(timespec="seconds"), "read": read, "errors": errors, "partial": partial,
            "new_days": sorted(days), "pruned": pruned}
-    memory.put("rotation", rotation + 1)
     memory.put("last_run", run)
     return run
 
