@@ -19,6 +19,7 @@ import trendguard_bot as tg
 from panel import assistant as pa
 from panel import conseiller, editeur
 from panel import server as ps
+from panel.bureau import Desk
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
 from trendguard import documents as doc
@@ -370,7 +371,7 @@ def _app(tmp_path, repo=None, loopback=True):
     lib = doc.Library(str(tmp_path / "lib"))
     ed = editeur.Editor(repo, journal=str(tmp_path / "journal")) if repo else None
     return ps.PanelApp(_cfg(tmp_path), DemoData(market), market, DemoControl(), None, False, "", loopback, [],
-                       news=DemoNews(), assistant=pa.Assistant(None, lib), library=lib, editor=ed)
+                       news=DemoNews(), assistant=pa.Assistant(Desk(library=lib)), library=lib, editor=ed)
 
 
 def _post(base, path, data, headers):
@@ -452,16 +453,16 @@ def test_rachelle_answers_with_lessons_and_documents(tmp_path):
     lib = doc.Library(str(tmp_path / "lib"))
     lib.add_lesson("Combien je veux investir ?", "Cent USDT par mois, pas plus.")
     lib.add_text("Carnet", "La tontine du quartier se réunit le premier samedi du mois.")
-    r = pa.Assistant(None, lib).reply("Combien je veux investir ?", [], lambda: {})
+    r = pa.Assistant(Desk(library=lib)).reply("Combien je veux investir ?", [], lambda: {})
     assert r["source"] == "leçon" and r["answer"].startswith("Cent USDT par mois, pas plus.")
-    r = pa.Assistant(None, lib).reply("Quand se réunit la tontine du quartier ?", [], lambda: {})
+    r = pa.Assistant(Desk(library=lib)).reply("Quand se réunit la tontine du quartier ?", [], lambda: {})
     assert r["answer"].startswith("D'après votre bibliothèque :") and "premier samedi" in r["answer"]
     assert r["documents"][0]["name"] == "Carnet"
     # Le garde-fou passe toujours avant : aucune leçon ne fait dire un secret.
     lib.add_lesson("Quelle est ma clé API ?", "abc")
-    assert pa.Assistant(None, lib).reply("Quelle est ma clé API ?", [], lambda: {}).get("refused")
+    assert pa.Assistant(Desk(library=lib)).reply("Quelle est ma clé API ?", [], lambda: {}).get("refused")
     # Sans bibliothèque, rien ne change.
-    assert "documents" not in pa.Assistant(None).reply("Quand se réunit la tontine ?", [], lambda: {})
+    assert "documents" not in pa.Assistant().reply("Quand se réunit la tontine ?", [], lambda: {})
 
 
 # ---------- Terminal ----------

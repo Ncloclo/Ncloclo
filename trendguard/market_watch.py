@@ -32,6 +32,7 @@ message manipulateur publié sur un forum n'a aucun effet sur le trading.
 from __future__ import annotations
 
 import argparse
+import bisect
 import collections
 import concurrent.futures as cf
 import gzip
@@ -104,21 +105,23 @@ _TURNS: Dict[str, Deque[float]] = collections.defaultdict(collections.deque)    
 _PACING = threading.Lock()
 
 
-def wait_turn(url: str) -> float:
+def wait_turn(url: str, spare: int = 0) -> float:
     """Attend, si le site demande une allure (PACES), le tour de cette
     lecture : tout le bot partage le même compte, dans l'ordre des demandes.
-    Rend les secondes attendues."""
+    `spare` : les lectures qu'une étude de fond laisse libres, pour qu'une
+    question n'attende pas derrière elle. Rend les secondes attendues."""
     host = urllib.parse.urlsplit(url).hostname or ""
     pace = next((p for p in PACES if host == p[0] or host.endswith("." + p[0])), None)
     if pace is None:
         return 0.0
     site, most, window = pace
+    most = max(1, most - spare)
     with _PACING:
         turns, now = _TURNS[site], time.monotonic()
         while turns and now - turns[0] >= window:
             turns.popleft()
         turn = now if len(turns) < most else max(now, turns[-most] + window)
-        turns.append(turn)
+        bisect.insort(turns, turn)
     if turn > now:
         time.sleep(turn - now)
     return turn - now
@@ -141,12 +144,13 @@ def _refusal(e: urllib.error.HTTPError) -> str:
         return str(e.reason)
 
 
-def http_get(url: str, timeout: float = 30.0, headers: Optional[Dict[str, str]] = None) -> bytes:
+def http_get(url: str, timeout: float = 30.0, headers: Optional[Dict[str, str]] = None, spare: int = 0) -> bytes:
     """Une page publique. Compressée quand le site le permet : plusieurs fois
     moins de données, utile sur le partage de connexion d'un téléphone. Bornée
     (MAX_BYTES) : une réponse sans fin est refusée au lieu de remplir la
-    mémoire du PC. Un site qui demande une allure l'obtient (`wait_turn`)."""
-    wait_turn(url)
+    mémoire du PC. Un site qui demande une allure l'obtient (`wait_turn` ;
+    `spare` : ce qu'une étude de fond laisse aux questions)."""
+    wait_turn(url, spare)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Encoding": "gzip", **(headers or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:

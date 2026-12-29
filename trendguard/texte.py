@@ -10,8 +10,11 @@ import re
 import unicodedata
 from typing import Tuple
 
-FR_WORDS = frozenset("le la les des est et une pour que qui dans sur pas vous du au avec ce cette sont".split())
-EN_WORDS = frozenset("the and is are of to for that with this you not it on be".split())
+# Des petits mots propres à chaque langue : ni « on », ni « a », ni « or », ni « an », qui sont des deux.
+FR_WORDS = frozenset("le la les des est et une pour que qui dans sur pas vous du au avec ce cette sont en par il elle ils son sa ses aux ou "
+                     "ces leur je nous mais où donc été être sans entre comme quand".split())
+EN_WORDS = frozenset("the and is are of to for that with this you not it be in by from as was were has have their they which when but can "
+                     "at we my before after how would should will than then its into".split())
 
 
 def en(x: float, spec: str = ".2f") -> str:

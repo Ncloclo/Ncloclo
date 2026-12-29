@@ -51,19 +51,36 @@ class Theme(NamedTuple):
     """Le sujet d'une enquête : son nom français et anglais, son domaine
     (« crypto », « macro » ou "", voir toile.Terms), sa nature (« notion »,
     « valeur » ; « question » ou « question_valeur » quand on demande autre
-    chose que ce qu'il est), la question posée ("" : le sujet seul) et ses
-    titres vérifiés chez Wikipédia, en français et en anglais (programme.py ;
-    "" : inconnus)."""
+    chose que ce qu'il est ; « apercu », « apercu_valeur » : l'essentiel
+    seulement), la question posée ("" : le sujet seul) et ses titres vérifiés
+    chez Wikipédia, en français et en anglais (programme.py ; "" : inconnus).
+    D'une question posée : les autres sujets qu'elle nomme (`others` : leurs
+    noms français et anglais) et ses mots à elle (`words` : en français, en
+    anglais). `loose` : des mots libres, pas un nom ; ils comptent même loin
+    l'un de l'autre."""
     fr: str
     en: str = ""
     field: str = ""
     nature: str = "notion"
     question: str = ""
     pages: Tuple[str, str] = ("", "")
+    others: Tuple[Tuple[str, str], ...] = ()
+    words: Tuple[str, str] = ("", "")
+    loose: bool = False
 
     def named(self, lang: str) -> str:
         """Le sujet tel qu'un texte de cette langue l'écrit."""
         return bare((self.en or self.fr) if lang == "en" else self.fr)
+
+    def names(self) -> Tuple[str, ...]:
+        """Tous les noms de ses sujets, dans les deux langues."""
+        return tuple(dict.fromkeys(bare(n) for pair in ((self.fr, self.en), *self.others) for n in pair if n))
+
+    def asking(self) -> str:
+        """La question posée, ses mots et ses autres sujets dans les deux
+        langues : ce qu'une phrase, française ou anglaise, en reprend. Le nom
+        entier de son sujet n'en est pas : le redire n'est pas y répondre."""
+        return " ".join((self.question, *(n for pair in self.others for n in pair), *self.words)) if self.question else self.fr
 
 
 class Facet(NamedTuple):
@@ -140,10 +157,11 @@ ANSWER = Facet("reponse", ("La réponse", "The answer"), ("{x}", "{x}"), _stems(
                _stems("parce_que car_ en_effet donc because since therefore due_to"), where=("forums", "web"))
 FACETS: Dict[str, Tuple[Facet, ...]] = {
     "notion": NOTION, "valeur": VALUE,
+    "apercu": (NOTION[0], NOTION[1], NOTION[3]), "apercu_valeur": (NOTION[0], VALUE[1], VALUE[2], NOTION[3]),
     "question": (ANSWER, NOTION[0], NOTION[1], VALUE[2], *NOTION[2:]),
     "question_valeur": (ANSWER, *VALUE[1:]),
 }
-PRICED = ("valeur", "question_valeur")       # d'une valeur, on veut savoir ce que fait son cours
+PRICED = ("valeur", "question_valeur", "apercu_valeur")       # d'une valeur, on veut savoir ce que fait son cours
 
 # Ce que vaut une source pour répondre, à phrase égale.
 WEIGHT = {"wikipedia": 1.0, "arxiv": 0.9, "etude": 0.9, "cours": 0.9, "appris": 0.8, "document": 0.8, "piece": 1.0, "web": 0.6,
@@ -208,7 +226,10 @@ class Dossier:
 
     def open(self, lang: str = "fr") -> List[str]:
         """Les questions restées sans aucune réponse ; pour une question posée,
-        la sienne seulement : le bot ne s'est posé les autres que pour aider."""
+        la sienne seulement, pour un aperçu aucune : le bot ne s'est posé les
+        autres que pour aider."""
+        if self.theme.nature.startswith("apercu"):
+            return []
         return [asked(p.facet, self.theme, lang) for p in self.parts
                 if not p.extracts and (not self.theme.question or p.facet is ANSWER)]
 
@@ -298,7 +319,7 @@ def _score(f: Facet, theme: Theme, p: Piece, line: Line, named: Named, plus: flo
         score += 4.0 * (named.defined_by(line.text) or (own and not line.at))
         score += 1.5 if first else 0.5 if line.intro and line.at < 7 else 0.0
     elif f.id == "reponse":
-        score += 1.25 * min(shared(theme.question or theme.fr, line.text), 4) + 0.5 * first
+        score += 1.25 * min(shared(theme.asking(), line.text), 4) + 0.5 * first
     if score <= 0 or (f.kinds and not by_nature and not (head and cues)):
         return 0.0                                       # un avis se lit chez ceux qui en donnent, une étude chez ses auteurs
     said = named.within(line.text)
@@ -323,7 +344,7 @@ def rank(theme: Theme, pieces: Sequence[Piece], reader: str = "fr") -> Ranked:
     for p in pieces:
         found = lines_of(p)
         lang = langue(" ".join(x.text for x in found[:40])) or reader
-        named = Named((theme.named("fr"), theme.named("en")), f"{p['title']} {p.get('full') or p['text']}")
+        named = Named(theme.names(), f"{p['title']} {p.get('full') or p['text']}", theme.loose)
         for line in found:
             marks = {f.id: _score(f, theme, p, line, named, 0.75 if lang == reader else 0.0) for f in facets}
             best = max(marks, key=lambda k: marks[k])
@@ -339,7 +360,7 @@ def _recalled(theme: Theme, known: Dossier) -> Ranked:
     out: Ranked = {}
     for part in known.parts:
         for e in part.extracts:
-            said = shared(theme.question, e.text) if theme.question else 0
+            said = shared(theme.asking(), e.text) if theme.question else 0
             fid = ANSWER.id if said >= 2 else part.facet.id
             if fid in wanted:
                 out.setdefault(fid, []).append(e)

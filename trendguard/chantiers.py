@@ -295,7 +295,7 @@ COMPONENTS: Tuple[Component, ...] = (
               observability="registre des expériences", acceptance="proposer, éprouver, essayer, puis adopter"),
     Component(_c(22), "Panneau de contrôle et Rachelle", "P2", "MONITORED", "TRANSVERSE",
               deps=((_c(3), "SECURITY"), (_c(4), "DATA"), (_c(8), "SOFT")),
-              files=("panel/server.py", "panel/assistant.py", "panel/orchestre.py", "panel/static/app.js",
+              files=("panel/server.py", "panel/assistant.py", "panel/bureau.py", "panel/orchestre.py", "panel/static/app.js",
                      "panel/interface.py"),
               tests=("tests/test_panel.py", "tests/test_assistant.py", "tests/test_orchestre.py",
                      "tests/test_interface.py"),

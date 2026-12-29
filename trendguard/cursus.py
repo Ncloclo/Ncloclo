@@ -30,12 +30,13 @@ from typing import Any, Dict, Iterable, List, Mapping, NamedTuple, Optional, Seq
 
 from . import valeurs_noms
 from .enquete import Theme
-from .pertinence import asks_what
+from .pertinence import GOLD, asks_what
 from .programme import LEVELS as PROGRAMME_LEVELS
 from .programme import MATTERS, SUBJECTS, WIDER
 
 REFRESH_DAYS = 90            # un cours est relu (mis à jour) tous les 90 jours
 EXTRA_MAX = 1000             # sujets ajoutés par le bot lui-même, au plus
+ASKED_MAX = 20               # sujets demandés à Rachelle qui attendent leur cours, au plus
 VERSION = 2                  # façon d'écrire un cours : une enquête (cours.py)
 SPECIAL, DEEPER = "Spécialités", "Approfondissements"
 DEFAULT_LEVEL = "Master"        # niveau proposé pour un sujet découvert, quand celui de son cours est inconnu
@@ -81,10 +82,16 @@ def _bare(text: str) -> str:
 def subjects_in(text: str) -> List[Tuple[str, str]]:
     """Les sujets du programme que nomme un texte : (matière, nom), du plus
     cité au moins cité. Un mot que le programme précise entre parenthèses
-    (« Or (métal) ») a un autre sens tous les jours : il ne compte pas."""
+    (« Action (finance) ») a un autre sens tous les jours : il ne compte pas ;
+    « or » non plus, conjonction dans les deux langues, sauf dans « l'or »."""
     said = f" {_bare(text)} "
-    times = [(max(said.count(f" {_bare(name)} ") if " " in _bare(name) or "(" not in name else 0 for name in (s.fr, s.en)), s)
-             for s in SUBJECTS]
+
+    def count(name: str) -> int:
+        bare = _bare(name)
+        if bare == "or":
+            return len(GOLD.findall(text))
+        return said.count(f" {bare} ") if " " in bare or "(" not in name else 0
+    times = [(max(count(name) for name in (s.fr, s.en)), s) for s in SUBJECTS]
     return [(s.matter, s.fr) for n, s in sorted(times, key=lambda x: -x[0]) if n]
 
 
@@ -123,6 +130,7 @@ fmi, imf | Fonds monétaire international | International Monetary Fund | Financ
 otc, gre a gre, over the counter | Marché de gré à gré | Over-the-counter (finance) | Finance | De gré à gré | =
 recession | Récession (économie) | Recession | Finance | = | =
 plus value, capital gain | Plus-value | Capital gain | Finance | = | =
+offre et demande, loi de l offre et de la demande, l offre et la demande | Offre et demande | Supply and demand | Finance | = | =
 appel de marge, margin call | Appel de marge | Margin call | Trading | = | Margin (finance)
 ico, initial coin offering | Initial coin offering | Initial coin offering | Cryptos | = | =
 """
@@ -170,6 +178,13 @@ _SHARED = {"Obligation (finance)", "Marché des changes"}       # l'article comm
 def called(name: str) -> Optional[Topic]:
     """Le sujet qui porte ce nom ou ce sigle, ou None."""
     return _SAID.get(_bare(name)) or _SHORT.get(name.strip().upper())
+
+
+def names(topic: Topic) -> Set[str]:
+    """Tout ce qui nomme ce sujet dans une question, à plat : ses noms, ceux
+    de tous les jours et ses sigles."""
+    return ({_bare(n) for n in (topic.fr, topic.en) if n} | {n for n, t in _SAID.items() if t.key == topic.key}
+            | {s.lower() for s, t in _SHORT.items() if t.key == topic.key})
 
 
 def topics_named(question: str, values: Iterable[Mapping[str, Any]] = ()) -> List[Topic]:
@@ -245,9 +260,26 @@ def topics(state: Mapping[str, Any], values: Sequence[Mapping[str, Any]] = ()) -
     lui-même."""
     base = [*_BASE, *specialities(values)]
     known = {t.key for t in base}
-    extra = [Topic(str(t["key"]), matter_of(str(t.get("theme") or "")), DEEPER, str(t["fr"]), str(t.get("en") or ""))
+    extra = [Topic(str(t["key"]), matter_of(str(t.get("theme") or "")), DEEPER, str(t["fr"]), str(t.get("en") or ""),
+                   (str(p[0]), str(p[1])) if len(p := t.get("pages") or ()) == 2 else ("", ""))
              for t in state.get("extra") or [] if isinstance(t, dict) and t.get("key") and t["key"] not in known]
     return base + extra
+
+
+def adopt(state: Dict[str, Any], topic: Topic, values: Sequence[Mapping[str, Any]] = ()) -> bool:
+    """Un sujet qu'une question a fait découvrir entre au programme, avec ses
+    noms et ses pages ; False s'il y est déjà, ou s'il n'y a plus de place."""
+    extra, known = state.setdefault("extra", []), {_bare(n) for t in topics(state, values) for n in (t.fr, t.en) if n}
+    if len(extra) >= EXTRA_MAX or not topic.key or known & {_bare(n) for n in (topic.fr, topic.en) if n}:
+        return False
+    extra.append({"key": topic.key, "theme": topic.matter, "fr": topic.fr, "en": topic.en, "level": "", "pages": list(topic.pages)})
+    return True
+
+
+def ask(state: Dict[str, Any], topic: Topic) -> None:
+    """Un sujet dont on a parlé à Rachelle et que le bot n'a pas encore
+    étudié : son cours passe avant les autres."""
+    state["asked"] = [*(k for k in state.get("asked") or [] if k != topic.key), topic.key][-ASKED_MAX:]
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -287,10 +319,10 @@ def want(state: Dict[str, Any], names: Iterable[str]) -> None:
 
 def next_topic(state: Mapping[str, Any], now: float, values: Sequence[Mapping[str, Any]] = ()) -> Optional[Topic]:
     """Le prochain sujet : d'abord ceux restés sans source dont l'attente est
-    finie ; puis un sujet jamais étudié (ou à l'ancienne façon) de la matière
-    la moins avancée, à son niveau le plus bas (un tour sur deux, un sujet que
-    nomment vos contenus passe devant) ; enfin le cours à relire depuis le
-    plus longtemps."""
+    finie ; puis un sujet jamais étudié (ou à l'ancienne façon) : celui qu'on
+    a demandé à Rachelle, sinon celui de la matière la moins avancée, à son
+    niveau le plus bas (un tour sur deux, un sujet que nomment vos contenus
+    passe devant) ; enfin le cours à relire depuis le plus longtemps."""
     done = state.get("done") or {}
     every = topics(state, values)
     seen = [(t, done[t.key]) for t in every if done.get(t.key)]
@@ -299,10 +331,11 @@ def next_topic(state: Mapping[str, Any], now: float, values: Sequence[Mapping[st
         return seen[min(late)[1]][0]
     learnt = Counter(t.matter for t, c in seen if c.get("v") == VERSION)
     yours = set(state.get("wanted") or ()) if sum(learnt.values()) % 2 == 0 else set()
-    fresh = [(t.key not in yours, learnt[t.matter], MATTERS.index(t.matter), LEVELS.index(t.level), k)
+    asked = set(state.get("asked") or ())
+    fresh = [(t.key not in asked, t.key not in yours, learnt[t.matter], MATTERS.index(t.matter), LEVELS.index(t.level), k)
              for k, t in enumerate(every) if not (c := done.get(t.key) or {}) or (c.get("v") != VERSION and not _vain(c))]
     if fresh:
-        return every[min(fresh)[4]]
+        return every[min(fresh)[5]]
     due = [(_back(c), k) for k, (_t, c) in enumerate(seen) if _back(c) <= now]
     return seen[min(due)[1]][0] if due else None
 

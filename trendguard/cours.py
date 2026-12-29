@@ -119,16 +119,24 @@ def voice(source: Dict[str, Any]) -> str:
         urlsplit(str(source.get("url") or "")).hostname or str(source.get("title")))
 
 
-def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] = None) -> Record:
+def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] = None, completes: bool = False) -> Record:
     """Le cours d'un sujet : ses questions répondues, celles restées ouvertes,
     ses sources, et ce qui est gardé pour l'examen. `before` : le cours qu'il
-    remplace."""
-    names, learnt = names_of(topic), list((before or {}).get("learnt") or [])
-    parts, exam = [], []
-    for p in dossier.parts:
+    remplace ; `completes` : il ne fait que le compléter (une question de
+    Rachelle l'a fait relire). Son examen reste alors le même, ses phrases
+    n'entrent pas dans le cours, et aucune phrase déjà sue n'en devient une."""
+    old: Record = before or {}
+    names, learnt = names_of(topic), list(old.get("learnt") or [])
+    held = list(old.get("exam") or []) if completes else []
+    known = {*learnt, *(sentences(old) if completes else ())}
+    secret, examined = {x["t"] for x in held}, {x["of"] for x in held}
+    sources = [{"n": s["n"], "kind": s["kind"], "title": s["title"], "url": s["url"], "at": s["at"], "who": s.get("who", "")}
+               for s in dossier.sources]
+    parts, exam = [], _moved(held, old.get("sources") or [], sources)
+    for p in (Part(p.facet, [e for e in p.extracts if e.text not in secret]) for p in dossier.parts):
         if p.facet.id in PASSING or not p.extracts:
             continue
-        spare = _spare(p, names, set(learnt))
+        spare = _spare(p, names, known) if p.facet.id not in examined else None
         if spare is not None:
             exam.append({"q": askable(spare.text, names), "t": spare.text, "s": spare.source["n"], "lang": spare.lang,
                          "of": p.facet.id})
@@ -139,9 +147,28 @@ def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] 
     waiting = {asked(p.facet, dossier.theme) for p in dossier.parts if p.facet.id in PASSING}
     return {"key": topic.key, "fr": topic.fr, "en": topic.en or dossier.theme.en, "matter": topic.matter, "level": topic.level,
             "nature": topic.nature, "at": now, "v": VERSION, "parts": parts, "exam": exam, "learnt": learnt,
-            "open": [q for q in dossier.open() if q not in waiting],
-            "sources": [{"n": s["n"], "kind": s["kind"], "title": s["title"], "url": s["url"], "at": s["at"],
-                         "who": s.get("who", "")} for s in dossier.sources]}
+            "open": [q for q in dossier.open() if q not in waiting], "sources": sources}
+
+
+def sentences(course: Record) -> Set[str]:
+    """Les phrases d'un cours, celles de son examen à part."""
+    return {e["t"] for p in course.get("parts") or [] for e in p["extracts"]}
+
+
+def _moved(held: Sequence[Dict[str, Any]], before: Sequence[Dict[str, Any]], sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Les phrases d'examen d'un cours complété, au numéro que porte
+    maintenant leur source ; une source qui n'y est plus y revient."""
+    out = []
+    for x in held:
+        s = next((s for s in before if s["n"] == x["s"]), None)
+        if s is None:
+            continue
+        now = next((t for t in sources if (t["url"], t["title"]) == (s["url"], s["title"])), None)
+        if now is None:
+            now = {**s, "n": max((t["n"] for t in sources), default=0) + 1}
+            sources.append(now)
+        out.append({**x, "s": now["n"]})
+    return out
 
 
 def recall(course: Record) -> Dossier:

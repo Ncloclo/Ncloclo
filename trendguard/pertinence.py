@@ -262,10 +262,12 @@ def _spelt(short: str, text: str) -> List[str]:
 class Named:
     """Ce qui nomme un sujet dans une source : son nom, dans chacune de ses
     langues, et son sigle (« RSI »), quand la source parle des marchés et ne
-    l'épelle pas autrement (« repetitive strain injury (RSI) »)."""
+    l'épelle pas autrement (« repetitive strain injury (RSI) »). `loose` : des
+    mots libres (« devenir trader »), qui comptent même loin l'un de l'autre."""
 
-    def __init__(self, names: Iterable[str], source: str):
+    def __init__(self, names: Iterable[str], source: str, loose: bool = False):
         self.names = tuple(n for n in dict.fromkeys(names) if n)
+        self._says = speaks_of if loose else _says
         self.short: List[str] = []
         for s in sorted({s for n in self.names for s in initials(n)}) if MARKETS & set(documents.words(source)) else ():
             spelt = _spelt(s, source)
@@ -280,7 +282,7 @@ class Named:
 
     def within(self, text: str) -> bool:
         """Ce texte de la source nomme-t-il le sujet ?"""
-        return self.by_initials(text) or any(_says(n, text) for n in self.names)
+        return self.by_initials(text) or any(self._says(n, text) for n in self.names)
 
     def defined_by(self, sentence: str) -> bool:
         """Cette phrase de la source dit-elle ce qu'il est (`defines`) ?"""

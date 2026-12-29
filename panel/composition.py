@@ -1,0 +1,233 @@
+"""La réponse que lit la personne (docs/RACHELLE.md) : assemblée de ce que les
+agents ont réuni et de ce que les IA en ont écrit, d'abord en brouillon,
+pendant qu'ils travaillent encore, puis une fois pour toutes.
+
+    lay_out   les parties de la réponse et leurs sources, numérotées : la page
+              et les IA citent les mêmes numéros
+    draft     la réponse telle qu'elle est jusqu'ici
+    final     L'essentiel, une partie par question, les faits du bot, vos
+              documents, ce qui reste ouvert, où aller ensuite, les sources
+              avec leur lien, l'avis de chaque IA, les limites, la solidité
+
+Une partie que personne n'a rédigée cite ses sources mot pour mot.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+from trendguard import cursus
+from trendguard.assimilation import agreement
+from trendguard.enquete import ANSWER, NEWS, Extract, Piece
+from trendguard.extraits import excerpt, gist
+from trendguard.garde_fou import redact
+from trendguard.texte import fr, langue
+from trendguard.verificateur import CONSULTED, reproach
+
+from .demande import Job
+from .dossier import PART_BRIEF, Block, Gathered, blocks, links, number, renumbered
+from .orchestre_textes import listed
+from .redacteur import WHOLE
+from .relecture import Author, Reviewed
+
+QUOTES = 4                     # phrases citées pour une partie que personne n'a rédigée, au plus
+NEXT = 4                       # sujets proposés ensuite
+CUT = "\x1e"                   # sépare deux morceaux de la réponse le temps de renuméroter ses sources
+
+
+@dataclass
+class Page:
+    """Ce dont la réponse est faite."""
+    job: Job
+    g: Gathered
+    shown: List[Block]
+    own: List[Piece]                                        # vos documents, numérotés
+    sources: List[Piece]
+    main: str = ""                                          # la réponse entière d'une IA en ligne
+    extras: List[str] = field(default_factory=list)         # ce que les autres IA ajoutent
+
+
+def lay_out(job: Job, g: Gathered) -> Page:
+    """Les parties de la réponse : vos pièces jointes, puis celles des
+    enquêtes ; une question sur le bot n'en a qu'une, que ses faits
+    nourrissent."""
+    shown = blocks(g.dossiers, job.speak)
+    if g.files:
+        room = PART_BRIEF // len(g.files)
+        shown.insert(0, Block("pieces", job.say("atts"), job.message, [
+            Extract(excerpt(p["text"], room), dict(p), langue(p["text"]) or job.speak, 1.0, 0) for p in g.files]))
+    own = [dict(p) for p in g.own]
+    return Page(job, g, shown or [Block(ANSWER.id, ANSWER.title[1 if job.speak == "en" else 0], job.message, [])], own,
+                number(shown, own))
+
+
+# ══════════════════════════════════════════════════════════════════════
+# Le corps de la réponse
+# ══════════════════════════════════════════════════════════════════════
+
+def _quote(job: Job, e: Extract) -> str:
+    """Une phrase d'une source, telle qu'elle est écrite ; sa langue est dite
+    quand ce n'est pas celle de la personne. Le titre d'un article se donne
+    avec son journal et sa date."""
+    if e.source["kind"] in NEWS:
+        return f"{e.source['title']} [{e.source['n']}]"
+    said = f"“{e.text}”" if job.speak == "en" else f"« {e.text} »"
+    other = "" if e.lang == job.speak or e.lang not in ("fr", "en") else job.say("in_" + e.lang)
+    return f"{said}{other} [{e.source['n']}]"
+
+
+def _told(job: Job, b: Block, but: Optional[Extract] = None) -> str:
+    """Le texte d'une partie : ce qu'en a rédigé le modèle local, sinon ses
+    sources ; `but` : la phrase déjà citée au-dessus."""
+    if b.text:
+        return b.text
+    if b.id == "pieces":
+        return "\n".join(f"- [{e.source['n']}] {e.source['title']} : {excerpt(e.text, 600)}" for e in b.extracts)
+    return "\n".join(f"- {_quote(job, e)}" for e in [e for e in b.extracts if e is not but][:QUOTES])
+
+
+def _body(page: Page) -> List[str]:
+    """L'essentiel, puis le détail : une partie par question, ou la longue
+    réponse d'une IA en ligne ; courte, elle ouvre ces parties sans les
+    remplacer. Rien n'est dit deux fois."""
+    job = page.job
+    said, sep, tail = page.main.partition(CONSULTED)
+    lead = said.strip()
+    if len(said) >= WHOLE:
+        lead, text = gist(said)
+        text = text if text.startswith("**") else f"**{job.say('detail')}**\n{text}"
+    else:
+        first: Optional[Extract] = None
+        top = page.shown[0]
+        if not lead and not top.text and top.id != "pieces" and top.extracts:
+            first = next((e for e in top.extracts if e.lang == job.speak), top.extracts[0])
+        told = [(b.title, _told(job, b, first)) for b in page.shown]
+        text = "\n\n".join(f"**{title}**\n{x}" for title, x in told if x)
+        if first:
+            lead = _quote(job, first)
+        elif not lead:
+            lead, text = gist(text)
+    parts = [f"**{job.say('essentiel')}**\n{lead}"] if lead else []
+    parts += [text] if text else []
+    parts += [sep.strip() + tail] if tail else []          # les pages que l'IA a consultées elle-même
+    parts += [f"**{job.say('others')}**\n" + "\n".join(page.extras)] if page.extras else []
+    return parts
+
+
+def _yours(page: Page, said: str) -> List[str]:
+    """Vos documents qui répondent aussi, quand la réponse ne les cite pas
+    déjà."""
+    rest = [p for p in page.own if f"[{p['n']}]" not in said]
+    return [f"**{page.job.say('docs')}**\n" + "\n".join(f"- [{p['n']}] « {excerpt(p['text'], 260)} » ({p['title']})" for p in rest)
+            ] if rest else []
+
+
+def _bot(page: Page) -> List[str]:
+    """Les faits du bot et, si aucune IA ne les a lus en entier, ses autres
+    analyses."""
+    job, g = page.job, page.g
+    parts = [f"**{job.say('facts')}**\n{g.facts}"] if g.facts else []
+    if g.brain and not page.main:
+        parts.append(f"**{job.say('brain')}**\n" + "\n".join(f"- {excerpt(p['text'], 400)}" for p in g.brain))
+    return parts
+
+
+def _numbered(page: Page) -> Tuple[List[str], List[str], List[Piece]]:
+    """Le corps de la réponse, vos documents, et les sources qu'ils citent,
+    numérotées de 1 à n dans l'ordre de la lecture."""
+    body = _body(page)
+    text, kept = renumbered(CUT.join([*body, *_yours(page, "\n".join(body))]), page.sources)
+    parts = [x for x in text.split(CUT) if x]
+    return parts[:len(body)], parts[len(body):], kept
+
+
+def _listing(job: Job, kept: Sequence[Piece]) -> List[str]:
+    """Les sources citées, chacune avec son lien."""
+    return [f"**{job.say('sources')}**\n" + "\n".join(
+        f"- [{p['n']}] {p['title']}" + (f" [{job.say('read')}]({p['url']})" if p["url"] else "") for p in kept)] if kept else []
+
+
+def draft(page: Page) -> str:
+    """La réponse telle qu'elle est jusqu'ici ("" : rien à montrer encore)."""
+    body, yours, kept = _numbered(page)
+    if not body and not yours:
+        return ""
+    parts = [*body, *yours, *_listing(page.job, kept), page.job.say("draft")]
+    return redact("\n\n".join(parts), links(kept, page.main))
+
+
+# ══════════════════════════════════════════════════════════════════════
+# La réponse finale
+# ══════════════════════════════════════════════════════════════════════
+
+def final(page: Page, texts: Sequence[Reviewed], ais: Sequence[Author], grade: str, why: Sequence[str],
+          demo: bool = False) -> Tuple[str, List[Dict[str, Any]], List[str]]:
+    """La réponse entière, ses sources et les questions à poser ensuite.
+    `texts` : ce que les IA ont écrit, relu ; `ais` : les IA consultables."""
+    job = page.job
+    body, yours, kept = _numbered(page)
+    left = [q for d in page.g.dossiers if not d.theme.question for q in d.open(job.speak)]
+    near = _near(job, "\n".join(body))
+    parts = [*body, *_bot(page), *yours]
+    parts += [f"**{job.say('open')}**\n" + "\n".join(f"- {q}" for q in left)] if left else []
+    parts += [f"**{job.say('next')}**\n" + ", ".join(near) + "."] if near else []
+    parts += _listing(job, kept)
+    rows = _views(job, texts)
+    parts += [f"**{job.say('ais')}**\n" + "\n".join(rows)] if rows else []
+    parts.append(f"**{job.say('limits')}**\n" + "\n".join(f"- {x}" for x in _limits(page, texts, ais, grade, why, demo)))
+    sources = [{k: p[k] for k in ("n", "kind", "title", "url", "private")} for p in kept]
+    return redact("\n\n".join(parts), links(kept, page.main)), sources, [job.say("explain", name=n) for n in near]
+
+
+def _near(job: Job, said: str) -> List[str]:
+    """Où aller ensuite : les sujets que la réponse nomme, puis les voisins de
+    celui de la question dans le programme du bot."""
+    if not job.plan.themes:
+        return []
+    mine = {t.key for t in job.plan.topics}
+    near = [t for t in cursus.related(next(iter(job.plan.topics), None), said, NEXT + len(mine)) if t.key not in mine]
+    return [(t.en or t.fr) if job.speak == "en" else t.fr for t in near[:NEXT]]
+
+
+def _views(job: Job, texts: Sequence[Reviewed]) -> List[str]:
+    """L'avis de chaque IA : retenue (et ce que le vérificateur a retiré),
+    écartée, non consultée ou sans réponse ; leur accord."""
+    with job.lock:
+        steps = [(sid, dict(job.steps[sid])) for sid in job.order if sid.startswith("ia")]
+    rows = []
+    for sid, s in steps:
+        mine = [t for t in texts if t.by.sid == sid]
+        ok = [t for t in mine if t.ok]
+        cut = [r for t in ok for r in t.removed]
+        if ok:
+            said = job.say("kept_parts", ok=len(ok), n=len(mine)) if ok[0].part else job.say("kept")
+            said += job.say("kept_cut", n=len(cut), why=_reasons(job, [r["code"] for r in cut])) if cut else ""
+        elif mine:
+            said = job.say("rejected", why=_reasons(job, [t.reason for t in mine]))
+        elif s["state"] in ("saute", "echec"):
+            said = job.say("skipped" if s["state"] == "saute" else "failed", why=s["detail"] or "–")
+        else:
+            continue
+        rows.append(f"- {s['label']} : {said}")
+    agree = agreement([t.text for t in texts if t.ok and not t.part])
+    return rows + ([f"- {job.say('agree', pct=fr(agree * 100, '.0f'))}"] if agree is not None else [])
+
+
+def _reasons(job: Job, codes: Sequence[str]) -> str:
+    return ", ".join(dict.fromkeys(reproach(job.speak, c) for c in codes))
+
+
+def _limits(page: Page, texts: Sequence[Reviewed], ais: Sequence[Author], grade: str, why: Sequence[str], demo: bool) -> List[str]:
+    """Ce qu'il faut savoir avant de se fier à cette réponse."""
+    job = page.job
+    cut = [r["code"] for t in texts if t.ok for r in t.removed]
+    out = [job.say("no_direct")] if any(d.theme.question and d.open() for d in page.g.dossiers) else []
+    out += [job.say("removed", n=len(cut), why=_reasons(job, cut))] if cut else []
+    out += [job.say("kept_local")] if page.g.private else []
+    if demo:
+        out.append(job.say("demo_note"))
+    else:
+        out += [job.say("no_answer")] if ais and not any(t.ok for t in texts) else []
+        out += [job.say("no_cloud")] if not any(a.kind == "CLOUD" for a in ais) else []
+    return [*out, job.say("no_advice"), job.say("grade_line", grade=job.say("g_" + grade), why=listed(job.speak, why))]

@@ -1,0 +1,219 @@
+"""Ce que le bot écrit à partir de son dossier : les parties confiées au modèle
+local et l'harmonisation des IA en ligne (panel/redacteur.py), la relecture
+(panel/relecture.py), la réponse assemblée (panel/composition.py)."""
+
+import pytest
+from commun_rachelle import BOTH, KEY, LOCAL, MODELS, AIs, approved, ctx
+
+from panel import composition, redacteur, relecture
+from panel.consultation import AIHelper
+from panel.demande import Job
+from panel.dossier import Block, Gathered, number
+from panel.orchestre_textes import L
+from panel.relecture import Author, Reviewed, audit, review
+from panel.repartiteur import plan
+from trendguard.enquete import Extract, Theme, inquire, piece
+
+MISTRAL, GEMINI = Author("ia:mistral", "mistral", "Mistral", "CLOUD"), Author("ia:gemini", "gemini", "Gemini", "CLOUD")
+HERE = Author("ia_locale", "local", "Modèle local (qwen-essai)", "LOCAL")
+RSI = Theme("Relative strength index", "Relative strength index")
+WIKI = piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI",
+             "Le RSI est un indicateur de marché que suivent les investisseurs. Le RSI se calcule en divisant la moyenne des hausses par "
+             "celle des baisses de la bourse.",
+             "https://fr.wikipedia.org/wiki/RSI", own=True)
+
+
+def job(question="Qu'est-ce que le RSI ?", lang="fr"):
+    j = Job("essai", question, lang, "en" if lang == "en" else "fr", ctx=ctx(), plan=plan(question, ctx(), {}))
+    j.route([(a, a) for a in ("ia_locale", "ia:mistral", "ia:gemini", "verificateur", "correcteur", "fusion")])
+    return j
+
+
+def block(bid, n=1, lang="fr"):
+    """Une partie de la réponse et ses `n` phrases."""
+    return Block(bid, bid, f"{bid} ?", [
+        Extract(f"Phrase {k} de la partie {bid}, sur le RSI et la bourse.", piece("web", "web", f"{bid} {k}", "x", f"https://{bid}.example/{k}"),
+                lang, 1.0, 0) for k in range(n)])
+
+
+def said(by, text, part="", ok=True, removed=()):
+    return Reviewed(by, ok, text, list(removed), "" if ok else "vide", part=part)
+
+
+def helper(tmp_path, ai, env=None):
+    return AIHelper(dict(BOTH if env is None else env), post=ai, ledger_path=approved(tmp_path, *MODELS, ("gemini", "gemini-2.5-flash")))
+
+
+# ---------- Ce que rédige le modèle local ----------
+
+def test_the_most_important_parts_are_written_first():
+    """Quatre parties au plus : la réponse d'abord, puis celles qui ont assez à
+    dire ou qui ne se lisent qu'en anglais. Les titres de presse se citent."""
+    shown = [block("usage", 3), block("actualite", 5), block("limites", 2, "en"), block("quoi", 1), block("comment", 1), block("sujet:1", 4),
+             block("preuves", 3), block("reponse", 1)]
+    assert [b.id for b in redacteur.to_write(shown, "fr")] == ["reponse", "sujet:1", "limites", "preuves"]
+    assert [b.id for b in redacteur.to_write([block("quoi", 1), block("comment", 1)], "fr")] == ["quoi"]      # la première, toujours
+    assert redacteur.to_write([block("actualite", 6)], "fr") == []
+
+
+def test_a_part_is_written_reviewed_and_keeps_its_sources(tmp_path):
+    """Écartée (un chiffre inventé), la partie garde les phrases de ses sources
+    et le modèle passe à la suivante."""
+    ai = AIs(local=lambda read: "Le RSI a rapporté 4 321 USDT cette année, un résultat très régulier." if "quoi ?" in read else
+             "Le RSI se calcule sur les séances récentes. Il sert surtout à patienter avant un achat.")
+    j, shown, seen = job(), [block("quoi", 3), block("comment", 3)], []
+    sources = number(shown)
+    got = redacteur.parts(j, helper(tmp_path, ai, LOCAL), HERE, Gathered(facts="**RSI** : de 0 à 100."), shown, sources, j.clock() + 900,
+                          lambda: seen.append([b.id for b in shown if b.text]))
+    assert [(t.part, t.ok) for t in got] == [("quoi", False), ("comment", True)] and seen == [["comment"]]
+    assert shown[1].text.endswith("avant un achat. [4] [5] [6]")                    # il ne citait rien : ce qu'il a lu est dit
+    assert j.steps["ia_locale"]["state"] == "ok" and "1" in j.steps["ia_locale"]["detail"]
+    first, second = ai.read("local")
+    assert "de 0 à 100" in first and "de 0 à 100" not in second                    # les faits du bot : une fois suffit
+    # Le temps manque, ou une IA en ligne a tout dit : il s'arrête.
+    assert redacteur.parts(job(), helper(tmp_path, ai, LOCAL), HERE, Gathered(), shown, sources, j.clock(), lambda: None) == []
+    ai.asked.clear()
+    redacteur.parts(job(), helper(tmp_path, ai, LOCAL), HERE, Gathered(), shown, sources, j.clock() + 900, lambda: None, lambda: True)
+    assert len(ai.asked) == 1
+
+
+# ---------- Ce qu'écrivent les IA en ligne ----------
+
+def test_two_online_answers_become_one(tmp_path):
+    env = dict(BOTH, GEMINI_API_KEY=KEY)
+    texts = [said(MISTRAL, "Le RSI compare les hausses et les baisses du marché."), said(GEMINI, "Le RSI va de 0 à 100 selon les séances.")]
+    merged = "Le RSI compare les hausses et les baisses du marché, sur une échelle de 0 à 100."
+    ai, j = AIs(fusion=merged), job()
+    main, extras, told = redacteur.fuse(j, helper(tmp_path, ai, env), texts, Gathered(), [], [])
+    assert (main, extras) == (merged, []) and "2" in told
+    assert "RÉPONSE A, de Mistral" in ai.read("fusion")[0] and "RÉPONSE B, de Gemini" in ai.read("fusion")[0]
+    # La fusion échoue : la meilleure réponse, et ce que l'autre ajoute.
+    other = "Les traders prudents attendent toujours la confirmation d'une moyenne mobile longue avant d'acheter."
+    longer = said(MISTRAL, "Le RSI compare les hausses et les baisses du marché. " * 40)
+    main, extras, _told = redacteur.fuse(job(), helper(tmp_path, AIs(fusion=OSError("coupé")), env), [longer, said(GEMINI, other)],
+                                         Gathered(), [], [])
+    assert main == longer.text and extras == [f"- {other} (Gemini)"]
+    assert redacteur.fuse(job(), None, [said(HERE, "Une partie.", part="quoi"), said(MISTRAL, "", ok=False)], Gathered(), [], []) == ("", [], "")
+
+
+def test_only_what_is_new_is_added():
+    best = "Le RSI compare la moyenne des hausses à la moyenne des baisses sur quatorze séances."
+    again = said(GEMINI, "Le RSI compare la moyenne des hausses à celle des baisses, sur quatorze séances de bourse.")
+    more = said(HERE, "**Ce que cela change pour un débutant en bourse**\nLes traders prudents attendent toujours une confirmation avant d'acheter une action. "
+                      "Une forte tendance peut durer plusieurs semaines sans aucun signal contraire. Les frais de courtage grignotent les petits "
+                      "gains répétés. Un journal de bord aide à corriger ses erreurs habituelles. Wilder a publié sa méthode dans un livre "
+                      "devenu célèbre. Trop court.")
+    got = redacteur.novel(best, [again, more])
+    assert len(got) == 4 and all(line.endswith(f"({HERE.label})") for line in got)      # quatre au plus, titres et bribes à part
+    assert got[0].startswith("- Les traders prudents") and redacteur.novel(more.text, [more]) == []
+
+
+def test_the_words_to_look_for_in_english(tmp_path):
+    """Une traduction, pas une phrase ; sans IA ou en panne, on cherche en
+    français. Vos documents servent : seul le modèle local traduit."""
+    assert redacteur.translator(None) is None and redacteur.translator(helper(tmp_path, AIs(), {})) is None
+    ai = AIs(mots='Voici : {"en": "regulated savings account (France), please do more"}')
+    assert redacteur.translator(helper(tmp_path, ai))("livret A") == "regulated savings account France please do"
+    assert "11434" not in str(ai.asked[0][2].get("model")) and ai.asked[0][2]["model"].startswith("mistral")
+    for broken in (AIs(mots=OSError("coupé")), AIs(mots="je ne sais pas"), AIs(mots='{"en": null}')):
+        assert redacteur.translator(helper(tmp_path, broken))("livret A") == ""
+    ai = AIs(mots='{"en": "savings account"}')
+    assert redacteur.translator(helper(tmp_path, ai), private=True)("livret A") == "savings account"
+    assert ai.asked[0][2]["model"] == "qwen-essai"
+    assert redacteur.translator(helper(tmp_path, ai, {"MISTRAL_API_KEY": KEY}), private=True) is None
+
+
+# ---------- La relecture ----------
+
+def test_a_text_is_checked_against_what_its_ai_read():
+    brief, sources = "Le RSI va de 0 à 100. TrendGuard gagne 32 % par an.", [dict(WIKI, n=1)]
+    got = review(job(), MISTRAL, "Le RSI va de 0 à 100 [1] [7]. Il gagne à tous les coups dans 63,7 % des cas. La stratégie de TrendGuard a gagné "
+                                 "32 % par an sur le marché [FAITS].", brief, sources)
+    assert got.ok and [r["code"] for r in got.removed] == ["percent"]                # un chiffre que rien de ce qu'elle a lu ne dit
+    assert "63,7" not in got.text and "[7]" not in got.text and "[FAITS]" not in got.text and "[1]" in got.text
+    assert got.compared and L["compare"][0] in got.text                             # un résultat se compare au bitcoin conservé
+
+
+def test_titles_and_lists_look_the_same_whatever_the_ai():
+    """« ### Titre » et « * point » s'affichaient tels quels dans le chat."""
+    assert relecture.tidy("### Le calcul ###\nIl se calcule ainsi :\n* une moyenne\n  - une autre\n---\n## **Les limites**\n• un risque\n**Fin**") == (
+        "**Le calcul**\nIl se calcule ainsi :\n- une moyenne\n- une autre\n**Les limites**\n- un risque\n**Fin**")
+    assert relecture.tidy("Le RSI vaut -3 % ou 5*2.\n**Gras** au début.") == "Le RSI vaut -3 % ou 5*2.\n**Gras** au début."
+
+
+def test_how_solid_an_answer_is():
+    """« Élevée » demande des réponses recoupées et aucune phrase retirée ; une
+    question du bot, ses faits seuls."""
+    pages = [dict(WIKI)] + [piece("web", "web", "RSI", text, f"https://{site}.example/1") for site, text in (
+        ("a", "The RSI is a market indicator that measures the strength of recent price moves of a stock."),
+        ("b", "The RSI is calculated from the average of gains and the average of losses over fourteen trading sessions."),
+        ("c", "Traders use the RSI to spot an overbought market before the other investors do. However the RSI fails when the market moves "
+              "sideways, a risk that many beginners forget."))]
+    g = Gathered(facts="Le RSI va de 0 à 100.", dossiers=[inquire(RSI, pages)])
+    shown = composition.lay_out(job(), g).shown
+    grade, why = audit(job(), g, shown, [], 4)
+    assert grade == "high" and L["a_crossed"][0].split("{")[0] in " ".join(why)
+    cut = said(MISTRAL, "Le RSI.", removed=[{"code": "chiffre", "text": "x"}])
+    assert audit(job(), g, shown, [cut], 4)[0] == "medium"
+    nothing = Gathered(facts="Le RSI va de 0 à 100.", dossiers=[inquire(RSI, [])])
+    assert audit(job(), nothing, [], [], 0)[0] == "low"                               # aucune source ne l'appuie
+    value = Gathered(facts="L'or cote 4 000 $.", dossiers=[inquire(Theme("Or", "Gold", nature="valeur"), [])])
+    assert audit(job(), value, [], [], 0)[0] == "medium"                              # ses cours et sa tendance, eux, sont exacts
+    assert audit(job("Comment va le bot ?"), Gathered(facts="Tout va bien."), [], [], 0)[0] == "medium"
+    assert audit(job("Comment va le bot ?"), Gathered(facts="Tout va bien."), [], [said(MISTRAL, "Tout va bien.")], 0)[0] == "high"
+    assert audit(job("Et alors ?"), Gathered(), [], [], 0) == ("low", [L["a_none"][0]])
+
+
+def test_what_the_checker_says_in_the_route():
+    j = job()
+    relecture.told(j, [])
+    assert {j.steps[s]["state"] for s in ("verificateur", "correcteur")} == {"vide"}
+    j = job()
+    relecture.told(j, [said(MISTRAL, "Bien.", removed=[{"code": "chiffre", "text": "x"}]), said(GEMINI, "", ok=False)])
+    assert "Gemini" in j.steps["correcteur"]["detail"] and j.steps["verificateur"]["state"] == "ok"
+
+
+# ---------- La réponse assemblée ----------
+
+def test_the_draft_says_only_what_is_found():
+    j = job("Et alors ?")
+    assert composition.draft(composition.lay_out(j, Gathered())) == ""               # rien à montrer encore
+    j = job()
+    page = composition.lay_out(j, Gathered(dossiers=[inquire(RSI, [dict(WIKI)])]))
+    text = composition.draft(page)
+    assert text.startswith("**L'essentiel**\n« Le RSI est un indicateur de marché que suivent les investisseurs. » [1]")
+    assert text.endswith(L["draft"][0])
+    assert "[lire](https://fr.wikipedia.org/wiki/RSI)" in text and [p["n"] for p in page.sources] == [1]
+
+
+def test_an_attached_file_opens_the_answer():
+    mine = piece("piece", "pieces", "releve.pdf", "Le solde du compte est de 412 euros.", private=True)
+    page = composition.lay_out(job(), Gathered(files=[mine], dossiers=[inquire(RSI, [dict(WIKI)])]))
+    assert [b.id for b in page.shown][:2] == ["pieces", "quoi"] and page.g.private
+    answer, sources, _then = composition.final(page, [], [], "medium", ["x"])
+    assert "[1] releve.pdf : Le solde" in answer and L["kept_local"][0] in answer and sources[0]["private"] and not sources[0]["url"]
+
+
+def test_the_answer_says_which_ai_wrote_what_and_where_to_go_next():
+    j, g = job(), Gathered(facts="Le RSI va de 0 à 100.", dossiers=[inquire(RSI, [dict(WIKI)])])
+    j.step("ia:gemini", "saute", "sans prix déclaré")
+    j.step("ia:mistral", "ok")
+    page = composition.lay_out(j, g)
+    page.main = "Le RSI compare les hausses et les baisses du marché [1]. Il se lit avec la tendance."
+    answer, sources, then = composition.final(page, [said(MISTRAL, page.main)], [MISTRAL, GEMINI], "medium", ["une source"])
+    assert answer.startswith("**L'essentiel**\nLe RSI compare") and "**Ce que c'est**" in answer      # courte, elle ouvre les parties
+    assert "- ia:mistral : " in answer and "sans prix déclaré" in answer and L["no_advice"][0] in answer
+    assert "RSI" not in " ".join(then) and len(then) == composition.NEXT and sources[0]["n"] == 1
+    english = job("What is the RSI?", "en")
+    page = composition.lay_out(english, Gathered(dossiers=[inquire(RSI, [dict(WIKI)], "en")]))
+    answer, _sources, then = composition.final(page, [], [], "medium", ["one source"])
+    assert L["sources"][1] in answer and L["sources"][0] not in answer and all(t.startswith("Explain") for t in then)
+    bot = composition.lay_out(job("Pourquoi le bot attend ?"), Gathered(facts="Le bitcoin baisse."))
+    assert composition.final(bot, [], [], "medium", ["ses faits"])[2] == []            # une question sur le bot ne mène à aucun cours
+
+
+@pytest.mark.parametrize("question, line", [("Quelle est la différence entre le RSI et le MACD ?", True), ("Qu'est-ce que le RSI ?", False)])
+def test_a_question_without_a_direct_answer_is_said(question, line):
+    j = job(question)
+    page = composition.lay_out(j, Gathered(dossiers=[inquire(t, [dict(WIKI)] if t.fr == RSI.fr else []) for t in j.plan.themes]))
+    assert (L["no_direct"][0] in composition.final(page, [], [], "medium", ["x"])[0]) is line

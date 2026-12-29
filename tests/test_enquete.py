@@ -113,6 +113,28 @@ def test_a_question_is_asked_as_it_was_written():
     assert d.open() == [] and inquire(t, []).open() == [t.question]        # ses autres questions ne sont là que pour aider
 
 
+def test_a_question_about_two_subjects_is_answered_by_what_speaks_of_both():
+    """« La différence entre le RSI et le MACD » : dire ce qu'est le RSI n'y
+    répond pas ; l'aperçu de chaque sujet, lui, ne laisse rien d'ouvert."""
+    t = RSI._replace(nature="question", question="Quelle est la différence entre le RSI et le MACD ?", others=(("MACD", "MACD"),), words=("", ""))
+    assert t.names() == ("Relative strength index", "MACD") and "MACD" in t.asking() and RSI.asking() == RSI.fr
+    both = "The difference between the RSI and the MACD is simple, because the RSI has two bounds while the MACD has none on the market."
+    alone = "The RSI is a market indicator that measures the strength of recent price moves over fourteen trading sessions."
+    d = inquire(t, [piece("forum", "forums", "RSI or MACD", both, "a"), piece("web", "web", "RSI", alone, "b")])
+    assert told(d, "reponse") == [both] and d.open() == []
+    look = inquire(RSI._replace(nature="apercu"), [])
+    assert {p.facet.id for p in look.parts} == {"quoi", "comment", "limites"} and look.open() == []
+
+
+def test_free_words_count_even_far_from_each_other():
+    """Une question sans sujet connu se cherche avec ses mots ; un nom, lui, ne
+    se coupe pas (« carry along trade » n'est pas le « carry trade »)."""
+    text = "Un bon trader suit une longue formation avant de le devenir, parce que la bourse punit les débutants pressés."
+    free = Theme("devenir trader", nature="question", question="Comment devenir un bon trader en bourse ?", loose=True)
+    page = piece("web", "web", "Se former", text, "a")
+    assert told(inquire(free, [page]), "reponse") == [text] and inquire(free._replace(loose=False), [page]).sources == []
+
+
 def test_a_headline_answers_what_is_happening():
     """Un titre de presse n'a pas de point final : aucun n'était cité (29/12/2026)."""
     news = [piece("actualite", "google", f"{x} (Le Journal)", x, f"u{k}") for k, x in enumerate((

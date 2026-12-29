@@ -22,8 +22,10 @@ from . import market_watch as mw
 API = {"fr": "https://fr.wikipedia.org/w/api.php?", "en": "https://en.wikipedia.org/w/api.php?"}
 RETRY_PAUSE = 5.0              # secondes avant de redemander à Wikipédia trop occupé (une seule fois ; sa règle)
 INTRO = 2500                   # caractères d'une introduction, pour choisir la page
+GOOD = 2                       # ce que vaut une page qui parle du sujet et de finance (pertinence.closeness)
 Page = Dict[str, Any]          # title, extract, english (les titres anglais de la même page)
 Read = Callable[[str], Any]
+Judge = Callable[[str, str], int]        # (titre, texte) : à quel point cette page parle du sujet
 
 
 class NoAnswer(RuntimeError):
@@ -71,19 +73,31 @@ def pages(read: Read, lang: str, query: str, limit: int, intro: Optional[int] = 
     return [found[i] for i in ids if i in found]
 
 
-def article(read: Read, lang: str, name: str, judge: Optional[Callable[[str, str], int]] = None) -> Optional[Page]:
+def article(read: Read, lang: str, name: str, judge: Optional[Judge] = None, least: int = 0) -> Optional[Page]:
     """L'article entier d'un sujet : celui qui porte ce titre (une lecture, ses
     redirections suivies) ; sinon, avec `judge(titre, texte)`, le plus proche
-    des trois premiers d'une recherche (0 : il ne parle pas du sujet)."""
+    des trois premiers d'une recherche (0 : il ne parle pas du sujet). `least` :
+    ce titre n'est pas vérifié ; sa page doit alors valoir au moins cela, et
+    une meilleure passe devant (l'« AirDrop » d'Apple n'est pas celui des
+    cryptos)."""
     page = next(iter(_texts(read, lang, None, titles=name, redirects=1).values()), None)
-    if page is not None or judge is None:
+    if judge is None or (page is not None and not least):
         return page
-    near = [(max(judge(t, p["extract"]) for t in (p["title"], *p["english"])), -k, p)
-            for k, p in enumerate(pages(read, lang, re.sub(r"\s*\(.*?\)", "", name), 3, INTRO))]
+    mine = _worth(judge, page) if page is not None else 0
+    if mine >= GOOD:
+        return page
+    near = [(_worth(judge, p), -k, p) for k, p in enumerate(pages(read, lang, re.sub(r"\s*\(.*?\)", "", name), 3, INTRO))]
     best = max(near, key=lambda x: x[:2], default=None)
-    if best is None or not best[0]:
-        return None
+    if best is None or best[0] <= max(mine, least - 1):
+        return page if mine >= max(least, 1) else None
     return next(iter(_texts(read, lang, None, titles=best[2]["title"], redirects=1).values()), None)
+
+
+def _worth(judge: Judge, page: Page) -> int:
+    """Ce que vaut une page, sur son introduction ; un article qui ne nomme le
+    sujet que plus loin (« Ordre de bourse » pour un ordre stop) vaut 1."""
+    titles = (page["title"], *page["english"])
+    return max(judge(t, page["extract"][:INTRO]) for t in titles) or min(1, max(judge(t, page["extract"]) for t in titles))
 
 
 def url(lang: str, title: str) -> str:

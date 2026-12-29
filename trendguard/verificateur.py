@@ -1,7 +1,7 @@
 """Le vérificateur de Rachelle : chaque phrase d'une IA, confrontée à ce
-qu'elle a lu, avant de vous être montrée. L'orchestre (panel/orchestre.py)
-vérifie une réponse entière ; la conversation avec le modèle local
-(panel/dialogue.py), chaque phrase dès qu'elle est écrite.
+qu'elle a lu, avant de vous être montrée. L'orchestre (panel/relecture.py)
+vérifie une réponse entière, ou une partie ; la conversation avec le modèle
+local (panel/dialogue.py), chaque phrase dès qu'elle est écrite.
 """
 
 from __future__ import annotations
@@ -66,6 +66,7 @@ BACKTEST = re.compile(r"\b(?:backtests?|historique|resultats? passes?|par an|ann
 _NUM = r"(\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,](\d+))?"      # espace des milliers, insécable ou non
 AMOUNT = re.compile(_NUM + r"\s*(?:USDT|USDC|USD|\$|€|dollars?|euros?)(?![A-Za-z])", re.I)
 NUMBER = re.compile(r"(?<![\w.,])" + _NUM)
+ASIAN = re.compile("[\u3040-\u30ff\u3400-\u9fff]")
 
 
 def _number(intpart: str, frac: Optional[str]) -> float:
@@ -149,13 +150,20 @@ def sift(body: str, known: Sequence[float], urls: Collection[str] = (),
     return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip(), removed, total
 
 
-def check(text: str, sources: str, allowed: Sequence[str] = (), speak: str = "") -> Dict[str, Any]:
+def foreign(sentence: str, lang: str) -> Tuple[str, str]:
+    """Des caractères chinois ou japonais dans une phrase d'une autre langue :
+    le modèle local, chinois, en glisse parfois ; ("language", "") alors."""
+    return ("language", "") if ASIAN.search(sentence) and lang not in ("zh", "ja", "ko") else ("", "")
+
+
+def check(text: str, sources: str, allowed: Sequence[str] = (), speak: str = "", lang: str = "fr") -> Dict[str, Any]:
     """Le vérificateur : chaque phrase d'une réponse d'IA est confrontée aux
     sources qu'elle a reçues (`sources` : la question et son dossier ;
     `allowed` : les adresses des sources). Les phrases fautives sont
     retirées (`removed`) ; une réponse trop fautive, trop courte, refusée ou
     dans une autre langue que `speak` (fr, en ; vide : non vérifiée) est
-    écartée (`ok` faux, `reason` : code de REASONS). Les secrets sont
+    écartée (`ok` faux, `reason` : code de REASONS) ; `lang` : la langue
+    demandée (`foreign`). Les secrets sont
     masqués ; les sources consultées par Claude (recherche web) restent
     citables."""
     body, _sep, tail = str(text or "").strip().partition(CONSULTED)
@@ -172,7 +180,7 @@ def check(text: str, sources: str, allowed: Sequence[str] = (), speak: str = "")
         return rejected("language")
     known = numbers(sources)
     urls = {_url_key(u) for u in list(allowed) + consulted}
-    cleaned, removed, total = sift(body, known, urls)
+    cleaned, removed, total = sift(body, known, urls, lambda s: foreign(s, lang))
     if total and len(removed) / total > MAX_CUT:
         return rejected("too_many", removed, total)
     if len(cleaned) < MIN_ANSWER:

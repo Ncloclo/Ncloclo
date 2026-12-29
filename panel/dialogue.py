@@ -32,11 +32,13 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Set, Tuple
 from trendguard import modele_local, modeles, ollama, systeme
 from trendguard.garde_fou import redact
 from trendguard.texte import plain
-from trendguard.verificateur import NEGATION, SENTENCE, links, numbers, reproach, sift
+from trendguard.verificateur import NEGATION, SENTENCE, foreign, links, numbers, reproach, sift
 
+from .consultation import system_for, why_not
 from .dialogue_calculs import calculs
-from .orchestre import DEEP, STRONG, recent, shortened, system_for, why_not, written
+from .dossier import recent, shortened, written
 from .rachelle_sujets import SOCIAL, speaks, topic_text
+from .repartiteur import DEEP, STRONG
 
 OUT = 220                            # jetons d'une réponse, au plus : cinq phrases courtes (1 à 2 minutes sur ce PC)
 FACTS = 700                          # caractères de la réponse écrite donnés au modèle
@@ -108,7 +110,6 @@ ACTS = re.compile(r"\bje (?:(?:vais|peux|pourrai|vous|le|la|les|l|en) ){0,3}(?:p
                   r"\bi (?:have |ve )?(?:bought|sold|executed)\b")
 CLAUSE = re.compile(r"[,;:]|\bmais\b|\bbut\b", re.I)
 INNER = re.compile(r"\b(?:FAITS|CALCULS|MESSAGE|ÉTAT DU BOT|FACTS|CALCULATIONS|BOT STATE)\b")      # les titres de `_brief`
-ASIAN = re.compile("[\u3040-\u30ff\u3400-\u9fff]")               # son modèle, chinois, y glisse parfois
 NAMED = re.compile(r"^\s*(?:\*\*)?(?:rachelle|réponse|assistante?|answer|message)(?:\*\*)?\s*:\s*(?:\*\*)?", re.I)
 
 
@@ -136,9 +137,7 @@ def unsaid(sentence: str, known: Sequence[float], lang: str) -> Tuple[str, str]:
             return "acts", ""
     if INNER.search(sentence):
         return "inner", ""
-    if ASIAN.search(sentence) and lang not in ("zh", "ja", "ko"):
-        return "language", ""
-    return "", ""
+    return foreign(sentence, lang)
 
 
 @dataclass
@@ -222,7 +221,7 @@ def _pairs(history: Any) -> List[Exchange]:
 
 
 class Dialogue:
-    """La conversation (voir le haut du module). `ai` : assistant.AIHelper ;
+    """La conversation (voir le haut du module). `ai` : consultation.AIHelper ;
     `demo` : réponses simulées, sans modèle ; `sync` : tout s'exécute dans
     l'appel, et `clock` est remplaçable (essais)."""
 

@@ -117,6 +117,19 @@ def test_every_other_turn_goes_to_what_your_contents_name():
     assert state["wanted"] == []
 
 
+def test_gold_is_named_by_its_article_only():
+    """« Or, le marché baisse » faisait de l'or un sujet de la moitié des
+    textes ; « actions » a un autre sens tous les jours."""
+    assert cursus.subjects_in("L'or monte quand le dollar baisse. L'or protège de l'inflation.")[0] == ("Matières premières", "Or")
+    for text in ("Or, le marché baisse depuis lundi.", "Buy or sell the market.", "Ses actions parlent pour lui."):
+        assert not {name for _matter, name in cursus.subjects_in(text)} & {"Or", "Action (finance)"}, text
+
+
+def test_every_name_of_a_subject_is_known():
+    assert cursus.names(cursus.called("RSI")) >= {"rsi", "relative strength index"}
+    assert "loi de l offre et de la demande" in cursus.names(cursus.called("offre et demande"))
+
+
 def test_a_subject_it_discovered_can_enter_the_programme():
     state = {}
     cursus.extend(state, ["Prime de risque obligataire"], "Obligations", level="Doctorat")

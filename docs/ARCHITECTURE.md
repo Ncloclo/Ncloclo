@@ -126,7 +126,8 @@ Internet, échoue (`tests/conftest.py`).
 | `parcours.py` | le parcours d'un contenu : ce que les cinq agents en ont fait, et les étapes de vos consignes que le bot suit déjà ; relit, ne décide rien |
 | `enquete.py` | l'enquête (`docs/RECHERCHE_APPROFONDIE.md`) : les questions que le bot se pose sur un sujet, et les phrases qui y répondent, citées avec leur source ; sans IA ni réseau |
 | `enquete_sources.py` | les sept agents qui réunissent les sources d'une enquête, tous en même temps, puis la seconde recherche sur ce qui manque ; une source muette est dite |
-| `wikipedia.py` | lire Wikipédia, en français et en anglais : un seul endroit, une panne jamais prise pour « aucune page » |
+| `wikipedia.py` | lire Wikipédia, en français et en anglais : un seul endroit, une panne jamais prise pour « aucune page », un homonyme jamais pris pour le sujet |
+| `anglais.py` | les mots d'une question en anglais, pour les forums et les travaux de recherche : une table, sans IA ; un mot inconnu n'est jamais deviné |
 | `etude.py` | études de l'Atelier (`docs/ETUDE.md`), le bureau : lance les treize agents sur une vidéo, un audio, une image ou un document, garde leurs rapports (data_atelier/strategies/), étudie seul ce qui est ajouté (secteur et mémoire libre), envoie au Conseiller ce qui réussit tout ; jamais la règle de trading ; commandes `atelier etudier` et `atelier idees` |
 | `etude_agents.py` | les treize agents d'une étude, l'un après l'autre : chacun écrit ce qu'il a fait, un agent en panne n'arrête pas les autres |
 | `etude_aiguilleur.py` | l'aiguilleur : de quoi parle une source, et la file de l'étude automatique |
@@ -242,7 +243,7 @@ Internet, échoue (`tests/conftest.py`).
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
 | `interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
-| `assistant.py` | Rachelle : la conversation (garde-fou, réponse immédiate, IA consultées par le socle, `AIHelper.consult`) |
+| `assistant.py` | Rachelle : la conversation (garde-fou, réponse immédiate, leçons) ; tout le reste, elle le demande au bot (`bureau.py`) |
 | `rachelle_sujets.py` | de quoi parle une question, et la réponse intégrée qui en découle, dans la langue demandée |
 | `rachelle_fr.py`, `rachelle_fr_moteurs.py` | ses réponses en français, sujet par sujet ; celles sur les moteurs du bot et leurs examens |
 | `rachelle_en.py` | ses réponses en anglais, pour toute langue autre que le français |
@@ -251,7 +252,20 @@ Internet, échoue (`tests/conftest.py`).
 | `news.py` | actualités (18 flux, au moins un par section) et cours des marchés du panneau |
 | `presse.py` | de quelles valeurs parle chaque article, et lesquels sont « à vous » |
 | `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
-| `orchestre.py` | agents de Rachelle (`docs/RACHELLE.md`) : répartiteur, collecte en parallèle (faits et cerveau du bot, bibliothèque, actualités, Wikipédia et arXiv, YouTube, pièces jointes), IA locale et en ligne sur un dossier à leur taille, vérificateur phrase par phrase, correcteur, fusion, auditeur ; réponses solides retenues dans la mémoire du bot |
+| `bureau.py` | le bureau du bot : la seule porte par laquelle Rachelle lui parle (question à approfondir, conversation, leçons, passages) ; ce qui manque ou tombe en panne laisse sa réponse intégrée |
+| `orchestre.py` | l'orchestre du bot (`docs/RACHELLE.md`) : qui travaille, dans quel ordre, et la réponse qui s'écrit pendant ce temps |
+| `repartiteur.py` | une question mérite-t-elle une enquête, et sur quoi : un sujet, une valeur, une question qui met deux sujets en rapport, des mots libres |
+| `demande.py` | une question en cours : l'itinéraire de ses agents, son brouillon, sa réponse |
+| `collecteurs.py` | ce que le bot a déjà, sur ce PC : faits, autres analyses, bibliothèque, actualités, pièces jointes |
+| `enqueteur.py` | ce qu'il cherche : son cours, puis sept agents en même temps, une seconde recherche sur ce qui manque ; lectures comptées, une page lue une fois |
+| `dossier.py` | le dossier d'une question : ses parties, leurs sources numérotées, ce qu'en lit chaque IA ; ce qui est à vous ne va qu'au modèle local |
+| `redacteur.py` | ce qu'écrivent les IA : le modèle local une partie à la fois, les IA en ligne en entier, leur harmonisation ; leurs invites enregistrées |
+| `relecture.py` | la relecture : chaque phrase confrontée à ce que l'IA a lu, titres et listes mis en forme, solidité de la réponse |
+| `composition.py` | la réponse que vous lisez : l'essentiel, une partie par question, les faits du bot, ce qui reste ouvert, la suite, les sources, les limites |
+| `memoire.py` | ce que le bot en retient : le cours du sujet, une notion nouvelle au programme, une réponse solide à une question libre |
+| `consultation.py` | consulter une IA par le socle multi-modèles (`AIHelper.consult`) : invite, confidentialité, banc, budget et trace |
+| `orchestre_textes.py` | les mots des agents : leur nom, leurs étapes, les titres de la réponse, en français et en anglais |
+| `demo_enquete.py` | les sources écrites pour la démonstration : rien n'y est lu |
 | `dialogue.py` | conversation continue avec le modèle local : ce qu'il lit de chaque message, ses phrases vérifiées avant d'être montrées, l'arrêt, l'oubli |
 | `dialogue_calculs.py` | les calculs d'un message, faits par le code pour le modèle local |
 | `videos.py` | page Vidéos : recherche ou lien collé, moments, état ; la clé n'y est jamais envoyée ; la même page en démonstration |
@@ -274,7 +288,7 @@ Internet, échoue (`tests/conftest.py`).
 | `static/js/six.js` | les six cartes de section, identiques, et les achats possibles de chacune |
 | `static/js/recherche.js` | le champ « Chercher une valeur » du tableau de bord et des graphiques |
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
-| `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, bouton « Approfondir », pièces jointes, liens des sources |
+| `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, réponse qui s'écrit, bouton « Approfondir », questions à poser ensuite, pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
 | `static/js/ecole.js` | l'École du bot : bulletin des huit matières, cadence, journal ; le parcours d'un contenu devant les cinq agents |
 | `static/js/contenus.js` | la bibliothèque de l'Atelier : vos contenus, triés par nature, et à part ce que le bot a appris seul |
@@ -425,6 +439,9 @@ trendguard_bot.py ─► trendguard
   `bot_routines.py` et `bot_execution.py` (deux parties ajoutées par
   héritage), avec les types communs dans `bot_types.py`.
 - Le panneau lit la base du bot sans la modifier et ne passe aucun ordre.
+- Rachelle (`assistant.py`, `rachelle_*.py`) ne parle qu'au bot, par
+  `bureau.py` : ses modules n'atteignent ni une IA, ni le web, ni la
+  bibliothèque, ni les agents (`tests/test_rachelle_bureau.py` le vérifie).
 - Le code du bot n'importe jamais `research` : le laboratoire et les études
   chargent leurs données par la même fonction (`evolution.load_history`, via
   `research/commun.py` pour les études).

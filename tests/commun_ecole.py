@@ -1,5 +1,6 @@
-"""Ce que partagent les essais de l'École : un web simulé dont chaque article
-nomme son sujet, et de quoi faire un cours sans enquête."""
+"""Ce que partagent les essais de l'École et des enquêtes : un web simulé dont
+chaque article nomme son sujet, une toile simulée, et de quoi faire un cours
+sans enquête."""
 
 import json
 import urllib.parse
@@ -39,7 +40,7 @@ class Web:
     def __init__(self, empty=False):
         self.urls, self.empty = [], empty
 
-    def __call__(self, url):
+    def __call__(self, url, timeout=0):
         self.urls.append(url)
         at = urllib.parse.urlsplit(url)
         q = dict(urllib.parse.parse_qsl(at.query))
@@ -55,6 +56,26 @@ class Web:
             "extract": (FR if at.hostname.startswith("fr") else EN).replace("{x}", WIDER.get(q["titles"], q["titles"])),
             "langlinks": [{"lang": "en", "*": q["titles"]}]}}
         return json.dumps({"query": {"pages": pages}}).encode()
+
+
+def find(title, text, url="https://exemple.org/1", who="", at=""):
+    """Une trouvaille de la toile."""
+    return {"title": title, "text": text, "url": url, "who": who, "at": at}
+
+
+class Net:
+    """La toile (trendguard/toile.py) simulée : ce que répond chaque source, ou
+    la panne qu'elle a. `asked` : (source, mots anglais, pour qui)."""
+
+    def __init__(self, **answers):
+        self.answers, self.asked = answers, []
+
+    def search(self, sid, terms, who=""):
+        self.asked.append((sid, terms.en, who))
+        got = self.answers.get(sid, [])
+        if isinstance(got, Exception):
+            raise got
+        return got
 
 
 def pupil(tmp_path, web=None, values=(), env=None):

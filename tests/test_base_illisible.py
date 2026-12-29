@@ -14,7 +14,7 @@ from test_cognitif import NOW, _deps
 
 import trendguard_bot as tg
 import v29
-from panel import orchestre, rachelle_en, rachelle_fr, rachelle_sujets
+from panel import rachelle_en, rachelle_fr, rachelle_sujets, repartiteur
 from panel import server as ps
 from trendguard import (
     chantiers,
@@ -52,7 +52,7 @@ def panel(g, monkeypatch):
     monkeypatch.setattr(socket.socket, "connect", cut)
     _base(g, DAMAGED)
     app = ps.build_app(g)
-    app.assistant.orchestra = None
+    app.assistant.desk.orchestra = None
     return app
 
 
@@ -167,7 +167,7 @@ def test_rachelle_says_how_to_put_a_backup_back():
             r = rachelle_sujets.local_answer(q, {}, lang)
             assert r["topics"][0] == "sauvegardes", q
             assert "trendguard_bot.py stop" in r["answer"] and "trendguard_bot.py restaurer-base" in r["answer"], q
-            assert orchestre.wanted(q, r) == (False, ""), q
+            assert repartiteur.wanted(q, r) == (False, ""), q
     assert rachelle_sujets.local_answer("Le rapport de cette nuit", {})["topics"][0] == "report"
 
 

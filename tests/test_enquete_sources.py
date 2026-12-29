@@ -7,6 +7,10 @@ import threading
 import time
 import urllib.parse
 
+import pytest
+from commun_ecole import Net, find
+from test_wikipedia import Site, page
+
 from trendguard import enquete_sources as sources
 from trendguard.enquete import Theme
 from trendguard.enquete_sources import Means, gather, investigate
@@ -34,24 +38,6 @@ def wiki(url, pages=None):
     return json.dumps({"query": {"pages": {"1": page} if text else {}}}).encode()
 
 
-def find(title, text, url="https://exemple.org/1", who="", at=""):
-    return {"title": title, "text": text, "url": url, "who": who, "at": at}
-
-
-class Net:
-    """La toile : ce que répond chaque source, ou la panne qu'elle a."""
-
-    def __init__(self, **answers):
-        self.answers, self.asked = answers, []
-
-    def search(self, sid, terms, who=""):
-        self.asked.append((sid, terms.en, who))
-        got = self.answers.get(sid, [])
-        if isinstance(got, Exception):
-            raise got
-        return got
-
-
 def test_a_wider_page_only_counts_where_it_names_the_subject():
     d, found = investigate(Means(wiki), STOP, ("encyclopedie",))
     said = [e.text for p in d.parts for e in p.extracts]
@@ -70,10 +56,36 @@ def test_the_encyclopedia_gives_the_english_name_the_others_wait_for():
     found, name = gather(m, Theme("Bourse de Tokyo"), ("forums", "encyclopedie"))
     assert name == "Tokyo Stock Exchange" and ("stackexchange", "Tokyo Stock Exchange", "rachelle") in net.asked
     assert found["forums"].state == "ok" and found["forums"].pieces[0]["kind"] == "forum"
-    # Sans encyclopédie, personne ne le donnera : les agents ne l'attendent pas.
+    # Sans encyclopédie, personne ne le donnera : les agents ne l'attendent pas, le nom français en tient lieu…
     began = time.monotonic()
-    found, _ = gather(Means(wiki, net), Theme("Sujet sans nom"), ("forums", "recherche"))
-    assert time.monotonic() - began < 2 and {f.state for f in found.values()} == {"saute"}
+    found, name = gather(Means(wiki, net), Theme("Livret A"), ("forums", "recherche"))
+    assert time.monotonic() - began < 2 and name == "" and ("stackexchange", "Livret A", "atelier") in net.asked
+    # … sauf des mots libres, qui ne diraient rien en anglais.
+    found, _ = gather(Means(wiki, net), Theme("krach banques régionales", nature="question", question="?", loose=True), ("forums", "recherche"))
+    assert {f.state for f in found.values()} == {"saute"}
+
+
+APPLE = page("AirDrop", "AirDrop is a proprietary wireless ad hoc service in Apple's operating systems, which can transfer files among devices.")
+COINS = page("Airdrop (cryptocurrency)", "An airdrop is an unsolicited distribution of a cryptocurrency token or coin, usually for free, to wallets.")
+
+
+@pytest.mark.parametrize("who, reader, hits, titles", [
+    ("rachelle", "fr", ("AirDrop", "Airdrop (cryptocurrency)"), ["Airdrop (cryptocurrency)"]),
+    ("rachelle", "fr", ("AirDrop",), []),                          # l'autre langue n'aide que si elle parle de finance
+    ("rachelle", "en", ("AirDrop",), ["AirDrop"]),                 # dans la vôtre, à défaut d'une meilleure page
+    ("atelier", "en", ("AirDrop",), []),                           # jamais dans un cours
+])
+def test_a_name_nobody_checked_may_hide_another(who, reader, hits, titles):
+    english = Site([APPLE, COINS], hits, {"airdrop": "AirDrop"})
+    found, _ = gather(Means(lambda url: english(url) if "//en." in url else wiki(url, {}), who=who, reader=reader),
+                      Theme("airdrop", "airdrop"), ("encyclopedie",))
+    assert [p["title"].split(" : ")[1] for p in found["encyclopedie"].pieces] == titles
+    # Le titre que donne la page française est bien le même sujet : pris tel quel.
+    fr, en = Site([page("Largage", "Un largage se fait par avion.", "Airdrop")]), Site([page("Airdrop", "An airdrop is a delivery by plane.")])
+    found, name = gather(Means(lambda url: (en if "//en." in url else fr)(url)), Theme("Largage"), ("encyclopedie",))
+    assert found["encyclopedie"].state == "vide" and name == ""                      # pour un cours : hors de la finance
+    found, name = gather(Means(lambda url: (en if "//en." in url else fr)(url), who="rachelle"), Theme("Largage"), ("encyclopedie",))
+    assert len(found["encyclopedie"].pieces) == 2 and name == "Airdrop"
 
 
 def test_a_silent_source_is_said_never_taken_for_nothing():
