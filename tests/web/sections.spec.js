@@ -6,6 +6,7 @@
 // et l'anglais.
 import { test, expect } from "@playwright/test";
 import { overflowing } from "./debord.js";
+import { openRachelle } from "./rachelle.js";
 
 const BASE = "http://127.0.0.1:8799";
 const IDS = ["crypto", "forex", "commodities", "indices", "stocks", "bonds"];
@@ -127,7 +128,7 @@ test("Rachelle donne la même somme que la page", async ({ page }) => {
   await open(page);
   await ask(page, [5, 2, 0, 1, 0, 0]);
   const [today, rough] = [await calm(page).textContent(), await page.locator("#sx-rough strong").textContent()].map((x) => x.replace(/\s/g, " "));
-  await page.locator("#chat-fab").click();
+  await openRachelle(page);
   await page.locator("#chat-input").fill("Quelle somme minimale pour 5 cryptos, 2 devises et 1 indice ?");
   await page.locator("#chat-input").press("Enter");
   const answer = page.locator("#chat-log .msg.bot").last();

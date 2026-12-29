@@ -48,6 +48,7 @@ class Job:
     grade: str = ""
     audit: List[str] = field(default_factory=list)
     finished: Optional[float] = None
+    hidden: bool = False          # « Effacer » : elle ne se retrouve plus, et s'oublie à sa fin
     lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     @property
@@ -81,10 +82,10 @@ class Job:
             if detail:
                 s["detail"] = redact(detail)[:300]
 
-    def write(self, draft: str) -> None:
-        """La réponse telle qu'elle est écrite jusqu'ici."""
+    def write(self, draft: str, sources: Sequence[Dict[str, Any]] = ()) -> None:
+        """La réponse telle qu'elle est écrite jusqu'ici, et ses sources."""
         with self.lock:
-            self.draft = draft
+            self.draft, self.sources = draft, list(sources)
 
     def fail(self, why: str, core: str) -> None:
         """L'approfondissement s'arrête : l'itinéraire dit pourquoi, et ce qui
@@ -95,7 +96,7 @@ class Job:
                     s["state"] = "echec"
                     s["detail"] = s["detail"] or why
             self.answer = (core + "\n\n" if core else "") + self.say("failed_job", why=why)
-            self.state, self.draft, self.finished = "echec", "", self.clock()
+            self.state, self.draft, self.sources, self.finished = "echec", "", [], self.clock()
 
     def end(self, answer: str, grade: str, audit: List[str], sources: List[Dict[str, Any]], then: List[str]) -> None:
         """La réponse vérifiée, sa solidité, ses sources et la suite."""

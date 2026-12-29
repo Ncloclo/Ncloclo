@@ -65,6 +65,7 @@ from .repartiteur import plan, wanted
 
 MAX_JOBS = 20                  # réponses approfondies gardées en mémoire, au plus
 JOB_TTL = 30 * 60              # une réponse approfondie est oubliée 30 minutes après la fin
+AGAIN = 3                      # réponses approfondies retrouvées en rechargeant la page, au plus
 RUNNING_MAX = 2                # questions approfondies en même temps (le modèle local de ce PC est lent)
 QUEUE_MAX = 6                  # réponses approfondies en cours ou en attente, au plus
 JOB_LIMIT = 20 * 60            # délai maximal d'une réponse approfondie, en secondes
@@ -104,8 +105,9 @@ class Orchestra:
               files: Sequence[str] = (), deep: bool = False, hint: str = "",
               done: Optional[Callable[[str], None]] = None) -> Optional[Dict[str, Any]]:
         """Lance l'enquête d'une question si le répartiteur la juge utile :
-        son identifiant et son itinéraire, ou None. `done(réponse)` : appelé
-        quand elle est trouvée ; le modèle local suit alors la conversation."""
+        son identifiant, son itinéraire et ce que Rachelle dit en attendant,
+        ou None. `done(réponse)` : appelé quand elle est trouvée ; le modèle
+        local suit alors la conversation."""
         message = str(message or "").strip()
         planned = plan(hint or message, ctx, local, hint)
         ok, why = wanted(hint or message, local, deep, files, planned)
@@ -126,7 +128,7 @@ class Orchestra:
         else:
             threading.Thread(target=self.run, args=(job,), name=f"rachelle-{job.id}", daemon=True).start()
         snap = job.snapshot()
-        return {"id": job.id, "steps": snap["steps"], "why": job.why, "state": snap["state"]}
+        return {"id": job.id, "steps": snap["steps"], "why": job.why, "state": snap["state"], "first": self._first(job)}
 
     def get(self, jid: str) -> Optional[Dict[str, Any]]:
         """Où en est une réponse approfondie (demande.Job.snapshot)."""
@@ -134,8 +136,32 @@ class Orchestra:
             job = self.jobs.get(str(jid or ""))
         return job.snapshot() if job is not None else None
 
+    @staticmethod
+    def _first(job: Job) -> str:
+        """Ce que Rachelle dit tout de suite, avant ce que les agents
+        trouvent."""
+        ready = job.local.get("topics") or job.local.get("documents")
+        return str(job.local.get("answer") or "") if ready else job.say("asking")
+
+    def recent(self) -> List[Dict[str, Any]]:
+        """Les dernières questions approfondies, finies ou non : la page les
+        retrouve en se rechargeant, et le téléphone aussi."""
+        with self.lock:
+            self._forget(self.clock())
+            kept = sorted((j for j in self.jobs.values() if not j.hidden), key=lambda j: j.created)[-AGAIN:]
+        return [{"id": j.id, "at": j.created, "message": j.message, "lang": j.speak, "first": self._first(j), "state": j.state,
+                 "steps": j.snapshot()["steps"]} for j in kept]
+
+    def forget(self) -> None:
+        """« Effacer » : aucune ne se retrouve plus ; celle qui est en cours
+        s'oublie à sa fin."""
+        with self.lock:
+            for j in self.jobs.values():
+                j.hidden = True
+            self._forget(self.clock())
+
     def _forget(self, now: float) -> None:
-        for k in [k for k, j in self.jobs.items() if j.finished and now - j.finished > JOB_TTL]:
+        for k in [k for k, j in self.jobs.items() if j.finished and (j.hidden or now - j.finished > JOB_TTL)]:
             del self.jobs[k]
         over = sorted((j for j in self.jobs.values() if j.finished), key=lambda j: j.finished or 0.0)
         for j in over[:max(0, len(self.jobs) - MAX_JOBS + 1)]:
@@ -181,7 +207,7 @@ class Orchestra:
         job.step("repartiteur", "ok", job.say("plan", why=job.why, what=job.say("plan_themes", names=names) if names else job.say("plan_none")))
         g, read = self._gather(job)
         page = lay_out(job, g)
-        job.write(draft(page))
+        job.write(*draft(page))
         ais = [] if self.demo else authors(self.ai, job.speak)
         texts = [] if self.demo else self._write(job, page, ais, t_end)
         told(job, texts)
@@ -239,7 +265,7 @@ class Orchestra:
         means = Means(self.reads.reader(), self.web, self.videos, "rachelle", job.speak, translator(self.ai, private=g.private))
 
         def advance(dossiers: List[Dossier]) -> None:
-            job.write(draft(lay_out(job, Gathered(own=g.own, dossiers=dossiers))))
+            job.write(*draft(lay_out(job, Gathered(own=g.own, dossiers=dossiers))))
         return enquire(job, means, [*g.news, *g.known, *g.own], getattr(self.library, "root", ""), web, advance)
 
     def _web_on(self) -> bool:
@@ -254,7 +280,7 @@ class Orchestra:
             job.step(sid, "ok", job.say("demo"))
             if sid == "encyclopedie":
                 g.dossiers = demo_enquete.dossiers(job.plan.themes, job.speak)
-                job.write(draft(lay_out(job, g)))
+                job.write(*draft(lay_out(job, g)))
         return []
 
     # ---------- Rédiger ----------
@@ -272,7 +298,7 @@ class Orchestra:
 
         def refresh() -> None:
             with lock:
-                job.write(draft(page))
+                job.write(*draft(page))
 
         def heard(got: Reviewed) -> None:
             if got.ok and not page.main:

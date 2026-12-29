@@ -279,7 +279,7 @@ class Dialogue:
             return self._seen(turn) if turn is not None else None
 
     def _seen(self, t: Turn) -> Dict[str, Any]:
-        return {"id": t.id, "by": t.by, "state": t.state, "message": t.message, "facts": t.facts, "text": t.text,
+        return {"id": t.id, "at": t.created, "by": t.by, "state": t.state, "message": t.message, "facts": t.facts, "text": t.text,
                 "words": t.words, "seconds": round((t.ended or self.clock()) - t.created, 1), "speed": t.speed(),
                 "removed": len(t.removed), "why": t.why, "lang": t.lang,
                 "reasons": ", ".join(dict.fromkeys(reproach(t.talk.speak, c) for c in t.removed))}

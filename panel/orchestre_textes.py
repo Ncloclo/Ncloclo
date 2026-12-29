@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, Sequence, Tuple
 
+from trendguard.texte import accorde
+
 AGENTS: Dict[str, Tuple[str, str]] = {
     "repartiteur": ("Répartiteur", "Dispatcher"),
     "faits": ("Faits du bot", "Bot facts"),
@@ -51,7 +53,7 @@ L: Dict[str, Tuple[str, str]] = {
     # Ce que le bot a déjà
     "facts_ok": ("réponse immédiate et état du bot ; valeurs citées : {names}", "instant answer and bot state; values named: {names}"),
     "brain_none": ("aucune autre analyse du bot ne touche la question", "no other analysis of the bot concerns the question"),
-    "brain_ok": ("{n} analyse(s) du bot transmise(s) : {titles}", "{n} analysis(es) of the bot passed on: {titles}"),
+    "brain_ok": ("{n} analyse(s) du bot transmise(s) : {titles}", "{n} finding(s) of the bot passed on: {titles}"),
     "course_none": ("le bot n'a pas encore étudié ce sujet", "the bot has not studied this subject yet"),
     "course_ok": ("cours repris : {names}", "courses recalled: {names}"),
     "no_library": ("bibliothèque de l'Atelier absente", "no Workshop library"),
@@ -144,7 +146,10 @@ L: Dict[str, Tuple[str, str]] = {
     "ais": ("Avis des IA", "The AIs' views"),
     "limits": ("À vérifier, limites", "To check, limits"),
     "read": ("lire", "read"),
-    "draft": ("Mes agents continuent : cette réponse se complète d'elle-même.", "My agents are still working: this answer completes itself."),
+    "asking": ("Je n'ai pas de réponse toute prête : le bot interroge ses agents (web, forums, vidéos, IA, vos documents)…",
+               "I have no ready-made answer: the bot is asking its agents (web, forums, videos, AI, your documents)…"),
+    "draft": ("Les agents du bot continuent : cette réponse se complète d'elle-même.",
+              "The bot's agents are still working: this answer completes itself."),
     "in_en": (" (en anglais)", " (in English)"),
     "in_fr": (" (en français)", " (in French)"),
     "kept": ("retenue", "kept"),
@@ -180,9 +185,10 @@ L: Dict[str, Tuple[str, str]] = {
 
 
 def say(speak: str, key: str, **kw: Any) -> str:
-    """Un texte de l'orchestre dans la langue de Rachelle (fr ou en)."""
+    """Un texte de l'orchestre dans la langue de Rachelle (fr ou en), accordé
+    avec ses nombres."""
     text = L[key][1 if speak == "en" else 0]
-    return text.format(**kw) if kw else text
+    return accorde(text.format(**kw), speak) if kw else text
 
 
 def name_of(speak: str, sid: str) -> str:

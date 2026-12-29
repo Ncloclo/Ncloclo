@@ -55,7 +55,7 @@ DATA_NAMES = {
     "sections": "your sections", "valeurs": "prices of all assets",
     "courtiers": "brokers", "reasoning": "reasoning of the day", "positions": "positions", "anticipation": "anticipation",
     "security": "security centre", "report": "daily report", "expert": "expert diagnosis", "modeles": "AI models",
-    "rachelle": "my agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
+    "rachelle": "the bot's agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
 FRENCH_ONLY = "(I can only explain this topic in French for now.)"
 OPENERS = ("With pleasure!", "Of course!", "Very good question!", "Gladly!")
 CLOSERS = ("Don't hesitate if you have another question.", "I remain at your disposal.",
@@ -826,13 +826,18 @@ def a_sante(ctx: Dict[str, Any]) -> str:
 
 
 def a_rachelle(ctx: Dict[str, Any]) -> str:
-    """How Rachelle answers, which AIs she consults (measured state), how to add one."""
+    """How Rachelle answers: she only talks to the bot; whom it asks for her
+    (measured state), and how to add an AI."""
     r = ctx.get("rachelle") or {}
-    lines = ["**How I answer**: first at once, on this PC, with my written rules and the bot's data; then, for a "
-             "question that deserves it, my orchestra of agents goes deeper in parallel and the answer is enriched in "
-             "the chat, with each agent's itinerary:",
-             "- collecting: bot facts, the bot's brain (its analyses close to the question), your documents and what "
-             "it has learned, news, web (Wikipedia, arXiv), videos (YouTube), attachments;"]
+    lines = ["**How I answer**: at once, with my written rules and the bot's data. For the rest, I only talk to the bot: "
+             "when a question deserves it, it asks all its agents at the same time, and the answer is written before your "
+             "eyes, with each agent's itinerary:",
+             "- what it already has: its figures, its analyses, its School's course on the topic, your library, the news, "
+             "your attachments;",
+             "- what it looks up: encyclopedia (Wikipedia), research papers (arXiv, OpenAlex), forums (Stack Exchange, "
+             "Hacker News), social networks (Mastodon), web pages, Google News, videos (YouTube); it asks itself its own "
+             "questions (what it is, how it works, the limits, what studies say…) and searches again for those left "
+             "unanswered;"]
     if r.get("demo"):
         lines.append("- in the demo, the agents are simulated: no AI and no web reading.")
     else:
@@ -848,9 +853,11 @@ def a_rachelle(ctx: Dict[str, Any]) -> str:
                      "entry, benchmark run automatically);")
         if r.get("ai_enabled") is False:
             lines.append("- PANEL_ASSISTANT_IA=false: no AI is consulted.")
-    lines.append("- finally a checker (amounts, percentages and links absent from the sources, promises of gains, "
-                 "personal advice), a corrector, the merger and an auditor that rates the answer's reliability; a "
-                 "reliable answer on a notion enters my memory (Workshop): I learn.")
+    lines.append("- then a checker (amounts, percentages and links absent from the sources, promises of gains, "
+                 "personal advice), a corrector, the merger into a single answer and an auditor that rates its "
+                 "reliability;")
+    lines.append("- the answer goes at the same time to you, to the bot's course on this topic and to the local model: "
+                 "every question you ask teaches them something.")
     lines.append("If an answer seems wrong to you, tell me which one: « Why? » shows where it comes from, and you can "
                  "teach me the right answer in the Workshop (lesson).")
     return "\n".join(lines)

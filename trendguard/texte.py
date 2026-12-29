@@ -35,6 +35,21 @@ def fr(x: float, spec: str = ".2f") -> str:
     return en(x, spec).replace(",", " ").replace(".", ",")
 
 
+def accorde(text: str, lang: str = "fr") -> str:
+    """« 3 source(s) réunie(s) » → « 3 sources réunies », « 1 source(s) » →
+    « 1 source » : le nombre écrit avant décide. En français, zéro et un sont
+    au singulier ; en anglais, seul un l'est."""
+    many = True
+
+    def one(m: "re.Match[str]") -> str:
+        nonlocal many
+        if m.group(1):
+            many = int(m.group(1)) != 1 if lang == "en" else int(m.group(1)) > 1
+            return m.group(1)
+        return "s" if many else ""
+    return re.sub(r"(\d+)|(?<=\w\w)\(s\)", one, text)
+
+
 def a_plat(text: object) -> str:
     """Un texte réduit à ses mots, pour les comparer : minuscules, sans accent
     ni ponctuation. « L'or, 2 matières premières » → « l or 2 matieres

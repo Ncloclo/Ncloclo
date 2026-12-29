@@ -38,10 +38,12 @@ class Desk:
     # ══════════════════════════════════════════════════════════════════
 
     def abilities(self) -> Dict[str, Any]:
-        """Ce que Rachelle peut demander : une IA, des agents, la lecture de
-        fichiers, la conversation avec le modèle local et ses échanges."""
+        """Ce que Rachelle peut demander : une IA, des agents (et leurs
+        dernières réponses), la lecture de fichiers, la conversation avec le
+        modèle local et ses échanges."""
         return {"ai": self.ai.label if self.ai is not None else None, "orchestra": self.orchestra is not None,
                 "attach": self.library is not None and self.orchestra is not None,
+                "jobs": self.orchestra.recent() if self.orchestra is not None else [],
                 "talk": self.dialogue.view(turns=True) if self.dialogue is not None and self.talks() else None}
 
     def describe(self, rows: Sequence[Dict[str, Any]] = ()) -> Dict[str, Any]:
@@ -110,8 +112,12 @@ class Desk:
         return turn
 
     def steer(self, action: str, tid: str = "", lang: str = "fr", history: Any = None) -> Dict[str, Any]:
-        """« Arrêter » (un échange), « Effacer », ou préparer le modèle quand
-        la personne commence à écrire."""
+        """« Arrêter » (un échange), « Effacer » (les réponses des agents
+        aussi), ou préparer le modèle quand la personne commence à écrire."""
+        if action == "forget" and self.orchestra is not None:
+            self.orchestra.forget()
+            if not self.talks():
+                return {"ok": True}
         self._heard()
         todo: Dict[str, Callable[[], Any]] = {"stop": lambda: self.dialogue.stop(tid), "forget": lambda: self.dialogue.forget(),
                                               "warm": lambda: self.dialogue.warm(lang, history)}

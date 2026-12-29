@@ -379,7 +379,7 @@ def test_the_bot_passes_its_own_analyses(tmp_path):
     orch, _lr = bot(tmp_path, ai)
     snap = ask(orch, "Pourquoi le bot a vendu ADA ?", deep=True)
     brain = steps(snap)["cerveau"]
-    assert brain["state"] == "ok" and "analyse(s) du bot transmise(s)" in brain["detail"]
+    assert brain["state"] == "ok" and re.match(r"\d+ analyses? du bot transmises? : ", brain["detail"])
     sell = rachelle_sujets.topic_text("sell", dict(ctx(), message="Pourquoi le bot a vendu ADA ?"), "fr").replace("**", "")
     assert sell[:80] in ai.read("ligne")[0] and "FAITS DU BOT" in ai.read("ligne")[0]
 
@@ -422,6 +422,30 @@ def test_jobs_are_bounded_and_forgotten():
     for job in list(orch.jobs.values()) * orc.QUEUE_MAX:                               # trop de questions en cours : on n'en ajoute pas
         orch.jobs[str(len(orch.jobs))] = type(job)(str(len(orch.jobs)), "?")
     assert ask(orch, "Qu'est-ce que le RSI ?") is None
+
+
+def test_a_long_answer_is_found_again_until_the_conversation_is_cleared():
+    """La page se recharge, ou le téléphone prend la suite : les dernières
+    questions reviennent dans l'ordre, avec ce que Rachelle en disait d'abord."""
+    clock = [1000.0]
+    orch = orc.Orchestra(demo=True, sync=True, sleep=lambda s: None, clock=lambda: clock[0])
+    for question in ("Qu'est-ce que le RSI ?", "C'est quoi un livret A ?", "Qu'est-ce que le MACD ?", "Qu'est-ce que la volatilité ?"):
+        clock[0] += 60
+        ask(orch, question)
+    again = orch.recent()
+    assert [j["message"] for j in again] == ["C'est quoi un livret A ?", "Qu'est-ce que le MACD ?", "Qu'est-ce que la volatilité ?"]
+    assert again[0]["first"] == L["asking"][0] and "MACD" in again[1]["first"] and again[0]["at"] < again[1]["at"]
+    assert all(j["state"] == "fini" and orch.get(j["id"])["answer"] for j in again)
+    running = orch.jobs[again[2]["id"]]
+    running.state, running.finished = "en_cours", None
+    orch.forget()
+    assert orch.recent() == [] and list(orch.jobs) == [running.id]                     # celle qui est en cours s'oublie à sa fin
+    running.finished = clock[0]
+    assert orch.recent() == [] and orch.jobs == {}
+    clock[0] += 60
+    ask(orch, "Qu'est-ce que le RSI ?")
+    clock[0] += orc.JOB_TTL + 1
+    assert orch.recent() == []
 
 
 def test_a_video_is_cited_at_the_moment_that_answers(tmp_path):

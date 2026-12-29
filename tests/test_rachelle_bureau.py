@@ -33,6 +33,12 @@ class Agents:
     def __init__(self, broken=False):
         self.asked, self.broken = [], broken
 
+    def recent(self):
+        return [{"id": "abc", "message": m} for m, _how in self.asked]
+
+    def forget(self):
+        self.asked = []
+
     def start(self, message, history, ctx, local, **kw):
         if self.broken:
             raise RuntimeError("agents indisponibles")
@@ -74,7 +80,7 @@ def test_rachelle_knows_nobody_but_the_bot():
 
 def test_an_empty_desk_leaves_rachelle_her_own_answer():
     desk = Desk()
-    assert desk.abilities() == {"ai": None, "orchestra": False, "attach": False, "talk": None}
+    assert desk.abilities() == {"ai": None, "orchestra": False, "attach": False, "jobs": [], "talk": None}
     assert desk.lesson("Qu'est-ce que le RSI ?", "") is None and desk.passages("Qu'est-ce que le RSI ?") == [] and desk.describe() == {}
     assert desk.research("Qu'est-ce que le RSI ?", [], ctx(), answered("Qu'est-ce que le RSI ?")) is None
     assert not desk.talks() and not desk.looks_up("Qu'est-ce que le RSI ?", ctx(), {})
@@ -140,4 +146,11 @@ def test_what_rachelle_can_ask_for(tmp_path):
         root = ""
     desk = talking(tmp_path, orchestra=Agents(), library=Shelf())
     can = desk.abilities()
-    assert can["orchestra"] and can["attach"] and can["ai"] and can["talk"]["turns"] == []
+    assert can["orchestra"] and can["attach"] and can["ai"] and can["talk"]["turns"] == [] and can["jobs"] == []
+
+
+def test_clearing_the_conversation_clears_the_long_answers_too(tmp_path):
+    for desk in (talking(tmp_path, orchestra=Agents()), Desk(orchestra=Agents())):       # avec, puis sans modèle local
+        desk.research("Qu'est-ce que le RSI ?", [], ctx(), {})
+        assert [j["message"] for j in desk.abilities()["jobs"]] == ["Qu'est-ce que le RSI ?"]
+        assert desk.steer("forget")["ok"] and desk.abilities()["jobs"] == []

@@ -177,13 +177,18 @@ def test_what_the_checker_says_in_the_route():
 
 def test_the_draft_says_only_what_is_found():
     j = job("Et alors ?")
-    assert composition.draft(composition.lay_out(j, Gathered())) == ""               # rien à montrer encore
+    assert composition.draft(composition.lay_out(j, Gathered())) == ("", [])         # rien à montrer encore
     j = job()
     page = composition.lay_out(j, Gathered(dossiers=[inquire(RSI, [dict(WIKI)])]))
-    text = composition.draft(page)
+    text, sources = composition.draft(page)
     assert text.startswith("**L'essentiel**\n« Le RSI est un indicateur de marché que suivent les investisseurs. » [1]")
     assert text.endswith(L["draft"][0])
     assert "[lire](https://fr.wikipedia.org/wiki/RSI)" in text and [p["n"] for p in page.sources] == [1]
+    assert [(s["n"], s["url"]) for s in sources] == [(1, "https://fr.wikipedia.org/wiki/RSI")] and "text" not in sources[0]
+    j.write(text, sources)
+    assert j.snapshot()["sources"] == sources and j.snapshot()["draft"] == text      # la page fait de [1] un lien
+    j.fail("panne", "Le RSI va de 0 à 100.")
+    assert not j.snapshot()["sources"] and not j.snapshot()["draft"]
 
 
 def test_an_attached_file_opens_the_answer():

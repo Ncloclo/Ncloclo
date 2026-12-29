@@ -148,13 +148,19 @@ def _listing(job: Job, kept: Sequence[Piece]) -> List[str]:
         f"- [{p['n']}] {p['title']}" + (f" [{job.say('read')}]({p['url']})" if p["url"] else "") for p in kept)] if kept else []
 
 
-def draft(page: Page) -> str:
-    """La réponse telle qu'elle est jusqu'ici ("" : rien à montrer encore)."""
+def _shared(kept: Sequence[Piece]) -> List[Dict[str, Any]]:
+    """Les sources telles que la page les reçoit."""
+    return [{k: p[k] for k in ("n", "kind", "title", "url", "private")} for p in kept]
+
+
+def draft(page: Page) -> Tuple[str, List[Dict[str, Any]]]:
+    """La réponse telle qu'elle est jusqu'ici ("" : rien à montrer encore) et
+    ses sources."""
     body, yours, kept = _numbered(page)
     if not body and not yours:
-        return ""
+        return "", []
     parts = [*body, *yours, *_listing(page.job, kept), page.job.say("draft")]
-    return redact("\n\n".join(parts), links(kept, page.main))
+    return redact("\n\n".join(parts), links(kept, page.main)), _shared(kept)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -176,8 +182,7 @@ def final(page: Page, texts: Sequence[Reviewed], ais: Sequence[Author], grade: s
     rows = _views(job, texts)
     parts += [f"**{job.say('ais')}**\n" + "\n".join(rows)] if rows else []
     parts.append(f"**{job.say('limits')}**\n" + "\n".join(f"- {x}" for x in _limits(page, texts, ais, grade, why, demo)))
-    sources = [{k: p[k] for k in ("n", "kind", "title", "url", "private")} for p in kept]
-    return redact("\n\n".join(parts), links(kept, page.main)), sources, [job.say("explain", name=n) for n in near]
+    return redact("\n\n".join(parts), links(kept, page.main)), _shared(kept), [job.say("explain", name=n) for n in near]
 
 
 def _near(job: Job, said: str) -> List[str]:

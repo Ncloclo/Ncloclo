@@ -145,11 +145,7 @@ class Assistant:
         if job is None and chat:
             return self._converse(message, question, history, ctx, local, code, note)
         if job:
-            local["job"] = job
-            if not local.get("topics") and not local.get("documents"):
-                local["answer"] = (("Je n'ai pas de réponse toute prête : le bot interroge ses agents (web, IA, vos "
-                                    "documents)…") if local_lang == "fr" else
-                                   "I have no ready-made answer: the bot is asking its agents (web, AI, your documents)…")
+            local["job"], local["answer"] = job, job["first"]
         if note:
             local["answer"] += "\n" + note
         return local

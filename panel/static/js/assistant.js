@@ -1,14 +1,15 @@
 // Panneau TrendGuard : Rachelle, la fenêtre de dialogue. Garde-fou côté
 // navigateur : un secret collé ne quitte jamais la page. La réponse immédiate
-// arrive d'abord ; quand la question le mérite, l'orchestre de Rachelle
-// (panel/orchestre.py) l'approfondit : l'itinéraire de ses agents s'affiche
-// sous la réponse, puis la réponse approfondie, vérifiée et sourcée. La
-// conversation continue avec le modèle local de ce PC est dans dialogue.js.
+// arrive d'abord ; quand la question le mérite, les agents du bot
+// l'approfondissent (itineraire.js) : la réponse s'écrit sous vos yeux, chaque
+// renvoi [1] mène à sa source. La conversation continue avec le modèle local
+// de ce PC est dans dialogue.js.
 
-import { $, api, el, lang, nf, reduceMotion, sleep, t, verbatim, waitBase } from "./core.js";
+import { $, api, el, lang, prefs, reduceMotion, sleep, t, verbatim, waitBase } from "./core.js";
 import { followTurn, forget, setTalk, talking, warm } from "./dialogue.js";
 import { currentCountry } from "./geo.js";
 import { toEnglish } from "./i18n.js";
+import { followJob } from "./itineraire.js";
 
 // ---------- Assistant (fenêtre de dialogue) ----------
 // Garde-fou côté navigateur : une clé, un mot de passe ou un code collés ne
@@ -43,8 +44,11 @@ function looksSecret(t) {
 }
 // Texte enrichi : **gras**, liens [texte](https://…) et adresses https://…,
 // construits dans le DOM (jamais de HTML venu d'une réponse) ; un lien
-// s'ouvre dans un nouvel onglet, sans accès à cette page.
+// s'ouvre dans un nouvel onglet, sans accès à cette page. Une ligne toute en
+// gras est un titre ; un renvoi [1] mène à la source qui porte ce numéro.
 const RICH = /(\*\*[^*\n]+\*\*|\[[^\]\n]{1,200}\]\(https?:\/\/[^\s)]+\)|https?:\/\/[^\s<>"'«»()[\]]+)/;
+const TITLE = /^\*\*[^*]+\*\*$/;
+const CITE = /\[(\d{1,2})\]/;
 function link(href, label) {
   const a = el("a", "", label);
   a.href = href;
@@ -52,10 +56,24 @@ function link(href, label) {
   a.rel = "noopener noreferrer";
   return a;
 }
-function inlineRich(node, text) {
+function cited(node, text, sources) {
+  text.split(CITE).forEach((part, i) => {
+    const s = i % 2 ? sources.find((x) => String(x.n) === part) : null;
+    if (!s) {
+      if (part) node.append(document.createTextNode(i % 2 ? `[${part}]` : part));
+      return;
+    }
+    const mark = s.url ? link(s.url, `[${part}]`) : el("span", "", `[${part}]`);     // vos documents n'ont pas d'adresse
+    mark.classList.add("cite");
+    mark.setAttribute("translate", "no");
+    mark.title = s.title;
+    node.append(mark);
+  });
+}
+function inlineRich(node, text, sources) {
   text.split(RICH).forEach((part, i) => {
     if (!part) return;
-    if (i % 2 === 0) node.append(document.createTextNode(part));
+    if (i % 2 === 0) cited(node, part, sources);
     else if (part.startsWith("**")) node.append(el("strong", "", part.slice(2, -2)));
     else if (part.startsWith("[")) {
       const m = /^\[([^\]]+)\]\((.+)\)$/.exec(part);
@@ -69,21 +87,33 @@ function inlineRich(node, text) {
   });
   return node;
 }
-function richText(node, text) {
+// Un guillemet ne se retrouve jamais seul au bord d'une ligne.
+const quoted = (text) => text.replace(/« /g, "«\u00a0").replace(/ »/g, "\u00a0»");
+function richText(node, text, sources = []) {
   let ul = null;
-  text.split("\n").forEach((line) => {
+  quoted(text).split("\n").forEach((line) => {
     if (/^- /.test(line)) {
       if (!ul) { ul = el("ul"); node.append(ul); }
-      ul.append(inlineRich(el("li"), line.slice(2)));
-    } else {
-      ul = null;
-      if (line.trim()) node.append(inlineRich(el("p"), line));
+      ul.append(inlineRich(el("li"), line.slice(2), sources));
+      return;
     }
+    ul = null;
+    if (!line.trim()) return;
+    const p = inlineRich(el("p"), line, sources);
+    if (TITLE.test(line.trim())) {                                    // une partie d'une longue réponse
+      p.className = "bubble-title";
+      p.setAttribute("role", "heading");
+      p.setAttribute("aria-level", "3");
+    }
+    node.append(p);
   });
 }
-function chatScroll() {
+const glide = (top) => $("#chat-log").scrollTo({ top, behavior: reduceMotion.matches ? "auto" : "smooth" });
+const chatScroll = () => glide($("#chat-log").scrollHeight);
+// Une longue réponse se lit depuis son début.
+function showTop(li) {
   const log = $("#chat-log");
-  log.scrollTo({ top: log.scrollHeight, behavior: reduceMotion.matches ? "auto" : "smooth" });
+  glide(log.scrollTop + li.getBoundingClientRect().top - log.getBoundingClientRect().top - 10);
 }
 // Voix (étape 21) : la réponse lue à voix haute par le navigateur, sur ce PC,
 // dans la langue du panneau (une voix de l'appareil de préférence) ; un
@@ -107,16 +137,18 @@ function speak(text, btn) {
   btn.setAttribute("aria-pressed", "true");
   window.speechSynthesis.speak(u);
 }
+// `extra.tone` et `extra.label` : la nature du message et son étiquette ;
+// `top` : montré depuis son début, `still` : sans bouger ce qui est lu.
 function chatMessage(role, text, extra = {}) {
-  const li = el("li", `msg ${role}${extra.refused ? " refused" : ""}${extra.deep ? " deep" : ""}${extra.failed ? " failed" : ""}`);
-  if (extra.deep) li.append(el("span", "msg-deep", extra.failed ? "Approfondissement interrompu" : `Réponse approfondie · solidité ${extra.deep}`));
+  const li = el("li", `msg ${role}${extra.refused ? " refused" : ""}${extra.tone ? ` ${extra.tone}` : ""}`);
+  if (extra.label) li.append(el("span", "msg-deep", extra.label));
   if (extra.quote) {                                                  // la question d'origine, si la conversation a continué
     li.append(verbatim("q", "msg-quote", extra.quote.length > 140 ? extra.quote.slice(0, 139) + "…" : extra.quote));
   }
   const bubble = el("div", "bubble");
   if (role === "user") bubble.setAttribute("translate", "no");        // vos mots restent les vôtres
   else if (extra.lang) bubble.dataset.lang = extra.lang;             // langue de la réponse
-  richText(bubble, text);
+  richText(bubble, text, extra.sources);
   li.append(bubble);
   if (extra.actions && extra.actions.length) {
     const acts = el("div", "msg-actions");
@@ -145,7 +177,7 @@ function chatMessage(role, text, extra = {}) {
   if (role === "bot" && extra.question && !extra.refused && !extra.job && CHAT.info && CHAT.info.orchestra) {
     const b = el("button", "chip deepen", "🔎 Approfondir");
     b.type = "button";
-    b.title = "Mes agents cherchent plus loin : web, IA, vos documents";
+    b.title = "Les agents du bot cherchent plus loin : web, forums, réseaux sociaux, vidéos, IA, vos documents";
     b.addEventListener("click", () => deepen(li, b, extra.question));
     li.append(b);
   }
@@ -158,7 +190,8 @@ function chatMessage(role, text, extra = {}) {
     li.append(b);
   }
   $("#chat-log").append(li);
-  chatScroll();
+  if (extra.top) showTop(li);
+  else if (!extra.still) chatScroll();
   return li;
 }
 function remember(role, text) {
@@ -170,17 +203,23 @@ async function converse(li, turn) {
   const end = await followTurn(li, turn, richText, chatScroll);
   if (end) remember("assistant", end.text || end.facts);
 }
-// La conversation en cours, retrouvée en rechargeant la page ou sur le téléphone.
-function restore(turns) {
-  turns.forEach((turn) => {
-    chatMessage("user", turn.message);
-    remember("user", turn.message);
-    if (turn.by === "modele") converse(chatMessage("bot", "", { lang: turn.lang, question: turn.message }), turn);
+// La conversation en cours, retrouvée en rechargeant la page ou sur le
+// téléphone, dans l'ordre : les échanges avec le modèle local, et les questions
+// que les agents du bot approfondissent, finies ou non.
+async function restore(talk, jobs) {
+  const turns = ((talk && talk.turns) || []).filter((turn) => turn.by === "modele" || !jobs.some((job) => job.message === turn.message));
+  for (const x of [...turns, ...jobs].sort((a, b) => a.at - b.at)) {
+    chatMessage("user", x.message);
+    remember("user", x.message);
+    if (x.steps) {
+      const found = followJob(chatMessage("bot", x.first, { lang: x.lang }), x, x.message, WINDOW);
+      if (x.state !== "en_cours") await found;
+    } else if (x.by === "modele") converse(chatMessage("bot", "", { lang: x.lang, question: x.message }), x);
     else {
-      chatMessage("bot", turn.text, { lang: turn.lang });
-      remember("assistant", turn.text);
+      chatMessage("bot", x.text, { lang: x.lang });
+      remember("assistant", x.text);
     }
-  });
+  }
 }
 function chatSuggestions(list) {
   $("#chat-sugg").replaceChildren(...(list || []).map((q) => {
@@ -191,64 +230,8 @@ function chatSuggestions(list) {
   }));
 }
 
-// ---------- Itinéraire des agents (réponse approfondie) ----------
-// Chaque agent de l'orchestre a son étape : en attente, au travail, fini,
-// rien trouvé, non consulté (et pourquoi) ou en échec.
-const STEP_ICON = { attente: "○", en_cours: "◔", ok: "✓", vide: "–", saute: "↷", echec: "✗" };
-const FINAL = new Set(["ok", "vide", "saute", "echec"]);
-const fsec = (ms) => (ms < 1000 ? "< 1 s" : ms < 60000 ? `${nf(1).format(ms / 1000)} s`
-  : `${Math.floor(ms / 60000)} min ${String(Math.round((ms % 60000) / 1000)).padStart(2, "0")} s`);
-function routeBox(li) {
-  let box = li.querySelector(".msg-route");
-  if (!box) {
-    box = el("details", "msg-route");
-    box.open = true;
-    box.setAttribute("aria-live", "off");             // l'itinéraire bouge souvent : pas lu à chaque étape
-    box.append(el("summary"), el("ol"));
-    li.insertBefore(box, li.querySelector(":scope > .msg-why, :scope > .chip") || null);
-  }
-  return box;
-}
-function renderRoute(box, snap) {
-  const steps = snap.steps || [];
-  const done = steps.filter((s) => FINAL.has(s.state)).length;
-  box.querySelector("summary").textContent = snap.state && snap.state !== "en_cours"
-    ? `Itinéraire de mes agents (${fsec((snap.elapsed || 0) * 1000)})`
-    : `Mes agents approfondissent… (${done} sur ${steps.length})`;
-  box.querySelector("ol").replaceChildren(...steps.map((s) => {
-    const item = el("li", `route-step ${s.state}`);
-    item.append(el("span", "route-icon", STEP_ICON[s.state] || "·"), el("span", "route-label", s.label));
-    if (FINAL.has(s.state) && s.ms != null) item.append(el("span", "route-ms", fsec(s.ms)));
-    if (s.detail) item.append(el("span", "route-detail", s.detail));
-    return item;
-  }));
-}
-async function followJob(li, job, question) {
-  const box = routeBox(li);
-  renderRoute(box, job);
-  const t0 = performance.now();
-  for (;;) {
-    await sleep(performance.now() - t0 < 60000 ? 1500 : 3000);
-    if (!li.isConnected) return;                       // conversation effacée
-    let snap;
-    try {
-      snap = await api("/api/assistant/job?id=" + encodeURIComponent(job.id));
-    } catch (e) {
-      box.querySelector("summary").textContent = `Suivi interrompu (${e.message}).`;
-      return;
-    }
-    renderRoute(box, snap);
-    if (snap.state !== "en_cours") {
-      box.open = false;
-      const moved = $("#chat-log").lastElementChild !== li;     // d'autres messages depuis : rappeler la question
-      chatMessage("bot", snap.answer, { lang: snap.lang, why: snap.why, deep: snap.grade || "–", failed: snap.state === "echec",
-        quote: moved ? question : "" });
-      CHAT.history.push({ role: "assistant", text: snap.answer });
-      CHAT.history = CHAT.history.slice(-12);
-      return;
-    }
-  }
-}
+// ---------- Réponse approfondie (itineraire.js) ----------
+const WINDOW = { message: chatMessage, rich: richText, top: showTop, remember, suggest: chatSuggestions };
 async function deepen(li, btn, question) {
   btn.disabled = true;
   try {
@@ -257,7 +240,7 @@ async function deepen(li, btn, question) {
     if (en) body.message_en = en;
     const r = await api("/api/assistant", { body });
     btn.remove();
-    if (r.job) followJob(li, r.job, question);
+    if (r.job) followJob(li, r.job, question, WINDOW);
     else li.append(el("p", "msg-note", "Approfondissement indisponible pour le moment."));
   } catch (e) {
     btn.disabled = false;
@@ -334,7 +317,7 @@ async function openChat() {
       chatMessage("bot", `${t(greeting())} ! ${info.welcome}`, { lang: info.lang });
       chatSuggestions(info.suggestions);
       setTalk(info.talk);
-      if (info.talk) restore(info.talk.turns || []);
+      restore(info.talk, info.jobs || []);
     } catch (e) {
       CHAT.loaded = false;
       chatMessage("bot", `Je suis désolée, je ne peux pas vous répondre pour le moment (${e.message}). Réessayez dans un instant.`);
@@ -397,7 +380,7 @@ async function sendChat(text) {
     }
     if (r.turn) converse(li, r.turn);
     if (r.suggestions && r.suggestions.length) chatSuggestions(r.suggestions);
-    if (r.job) followJob(li, r.job, shown);        // les agents approfondissent : itinéraire sous la réponse
+    if (r.job) followJob(li, r.job, shown, WINDOW);        // les agents approfondissent : itinéraire sous la réponse
   } catch (e) {
     await think("");
     typing.remove();
@@ -408,6 +391,17 @@ async function sendChat(text) {
     $("#chat-send").disabled = false;
   }
 }
+// Une longue réponse se lit mieux en grand ; le choix est gardé sur cet appareil.
+function setWide(on) {
+  $("#chat").classList.toggle("wide", on);
+  $("#chat-wide").setAttribute("aria-pressed", String(on));
+}
+setWide(prefs.get("chat-grand", "0") === "1");
+$("#chat-wide").addEventListener("click", () => {
+  const on = !$("#chat").classList.contains("wide");
+  prefs.set("chat-grand", on ? "1" : "0");
+  setWide(on);
+});
 $("#chat-fab").addEventListener("click", openChat);
 $("#chat-close").addEventListener("click", closeChat);
 $("#chat-clear").addEventListener("click", () => {
