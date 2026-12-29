@@ -1,10 +1,16 @@
 """Assistant du panneau : périmètre des réponses, garde-fou de sécurité
-(secrets masqués, demandes dangereuses refusées), IA facultative filtrée."""
+(secrets masqués, demandes dangereuses refusées), une seule porte vers le bot,
+IA facultative filtrée."""
 
 import pytest
+from commun_rachelle import KEY, LOCAL, AIs, approved, ctx
 
-from panel import assistant as asst
 from panel import rachelle_commun, rachelle_fr, rachelle_presse, rachelle_sujets
+from panel.assistant import Assistant
+from panel.bureau import Desk
+from panel.consultation import AIHelper
+from panel.orchestre import Orchestra
+from panel.redacteur import EXPERT_SYSTEM
 from trendguard import garde_fou
 
 ALLOWED = {
@@ -131,25 +137,8 @@ def test_pasted_secrets_are_masked_and_revocation_advised(msg):
     assert kind == "masked" and "révoquer" in text and "désolée" in text
 
 
-def ctx():
-    return {"status": {"mode": "paper", "state": "running", "equity": 10_120.0,
-                       "start_equity": 10_000.0, "positions": 6, "max_positions": 8,
-                       "drawdown_pct": -1.2, "regime_bull": True, "password": False,
-                       "lan_urls": ["http://192.168.1.20:8765"],
-                       "autonomy": {"autostart": True}},
-            "news": {"items": [{"title": "Bitcoin monte", "source": "CoinDesk", "category": "crypto"},
-                               {"title": "Le CAC recule", "source": "Le Monde", "category": "finance"}],
-                     "markets": {"crypto": {"market_cap_usd": 2.9e12, "market_cap_change_24h_pct": 1.2,
-                                            "btc_dominance_pct": 58.1},
-                                 "fear_greed": {"value": 74, "label": "Avidité"},
-                                 "quotes": [{"id": "cac40", "name": "CAC 40", "price": 8077.8,
-                                             "change_pct": -0.35, "unit": ""}]},
-                     "crypto_prices": {"btc": {"price": 84_000.0, "change_pct": 0.5}}},
-            "reasoning": {"current": {"lines": ["Marché haussier.", "Aucun changement."]}}}
-
-
 def test_local_answers_use_live_figures_and_offer_actions():
-    a = asst.Assistant(None)
+    a = Assistant()
     r = a.reply("Comment va le marché crypto ?", [], ctx)
     assert r["source"] == "local" and "84 000 $" in r["answer"] and "74/100" in r["answer"]
     assert r["actions"][0]["href"] == "#news" and "Bitcoin monte" in r["answer"]
@@ -166,7 +155,7 @@ def test_local_answers_use_live_figures_and_offer_actions():
 
 
 def test_rachelle_is_polite_and_introduces_herself():
-    a = asst.Assistant(None)
+    a = Assistant()
     info = a.info()
     assert info["name"] == "Rachelle" and info["welcome"].startswith("Je suis Rachelle")
     for hidden in ("Je réponds uniquement", "information secrète", "assistant du panneau"):
@@ -181,53 +170,37 @@ def test_rachelle_is_polite_and_introduces_herself():
     assert "désolée" in garde_fou.REFUSED and "votre sécurité" in garde_fou.REFUSED
 
 
-def test_refusal_never_reaches_the_ai_nor_the_context():
-    calls = []
-
-    class AI:
-        provider = object()
-        label = "Test"
-
-        def ask(self, system, messages):
-            calls.append(messages)
-            return "réponse"
+def test_a_refused_request_never_reaches_the_bot():
+    """Un secret collé, une demande dangereuse : ni l'état du bot, ni ses
+    agents, ni une IA n'en voient rien."""
+    class Closed:
+        def __getattr__(self, name):
+            raise AssertionError(f"{name} : demandé au bot pour une demande refusée")
 
     def no_ctx():
         raise AssertionError("contexte lu pour une demande refusée")
-    a = asst.Assistant(AI())
+    a = Assistant(Closed())
     for msg in REFUSED + MASKED:
-        r = a.reply(msg, [], no_ctx)
-        assert r["refused"] and r["answer"] in (garde_fou.REFUSED, garde_fou.MASKED)
-    assert calls == []
+        for talk in (False, True):
+            r = a.reply(msg, [], no_ctx, talk=talk)
+            assert r["refused"] and r["answer"] in (garde_fou.REFUSED, garde_fou.MASKED)
 
 
-def _approved(tmp_path, *models):
-    """Un journal des IA où ces modèles ont réussi leur banc."""
-    from trendguard import modeles
-    path = str(tmp_path / "trendguard_modeles.db")
-    led = modeles.Ledger(path)
-    for provider, model in models:
-        led.bench_record("essai", modeles.bench_version(), {
-            "provider": provider, "model": model, "accuracy": 1.0, "categories": {"faits": 1.0}, "p50_ms": 500,
-            "cases": 8, "errors": 0, "passed": True, "note": ""})
-    led.close()
-    return path
+def test_a_key_is_masked_and_the_address_of_a_source_is_not():
+    """Presque toutes les adresses des actualités ont l'air d'une clé."""
+    key, news = "aB3xY" * 8, "https://news.google.com/rss/articles/CBMi" + "aB3xY" * 12 + "?oc=5"
+    said = garde_fou.redact(f"Voir {news} ; clé {key} ; https://exemple.com/{key}", [news, ""])
+    assert news in said and key not in said.replace(news, "") and said.count("•••") == 2
 
 
 def test_ai_answer_is_filtered_and_history_cleaned(tmp_path):
-    """Rachelle répond tout de suite, puis ses agents consultent l'IA : la
-    conversation transmise est nettoyée (un secret collé n'y est pas) et la
+    """Rachelle répond tout de suite, puis les agents du bot consultent l'IA :
+    la conversation transmise est nettoyée (un secret collé n'y est pas) et la
     réponse de l'IA filtrée (secrets masqués)."""
-    from panel import orchestre
-    path = _approved(tmp_path, ("mistral", "mistral-medium-latest"))
-    seen = []
-
-    def post(url, payload, headers, timeout):
-        seen.append(payload["messages"][-1]["content"])
-        return {"choices": [{"message": {"content": "Le RSI compare les hausses et les baisses récentes. "
-                                                    "Voici : sk-ant-abcdefghijklmnopqrstu."}}]}
-    ai = asst.AIHelper({"MISTRAL_API_KEY": "k" * 20, "TG_RACHELLE_WEB": "false"}, post=post, ledger_path=path)
-    a = asst.Assistant(ai, None, orchestre.Orchestra(ai, sync=True))
+    said = AIs(ligne="Le RSI compare les hausses et les baisses récentes. Voici : sk-ant-abcdefghijklmnopqrstu.")
+    ai = AIHelper({"MISTRAL_API_KEY": KEY, "TG_RACHELLE_WEB": "false"}, post=said,
+                  ledger_path=approved(tmp_path, ("mistral", "mistral-medium-latest")))
+    a = Assistant(Desk(ai, orchestra=Orchestra(ai, sync=True)))
     hist = [{"role": "assistant", "text": "Bonjour"},
             {"role": "user", "text": "mon mot de passe est Soleil2024!"},
             {"role": "assistant", "text": garde_fou.MASKED},
@@ -236,33 +209,23 @@ def test_ai_answer_is_filtered_and_history_cleaned(tmp_path):
     assert r["source"] == "local" and "RSI" in r["answer"] and r["job"]["id"]     # la réponse immédiate d'abord
     snap = a.job(r["job"]["id"])
     assert snap["state"] == "fini" and "sk-ant" not in snap["answer"] and "•••" in snap["answer"]
-    assert len(seen) == 1 and "Soleil2024" not in seen[0] and "Vous : Et la bourse ?" in seen[0]
-    assert seen[0].startswith("QUESTION : Qu'est-ce que le RSI ?")
+    (read,) = said.read("ligne")
+    assert "Soleil2024" not in read and "- Et la bourse ?" in read and "Le CAC" not in read
+    assert read.startswith("QUESTION : Qu'est-ce que le RSI ?")
 
 
-def test_ai_failure_falls_back_to_local_answer():
-    class AI:
-        provider = object()
-        label = "Claude"
-
-        def ask(self, system, messages):
+def test_agents_that_cannot_start_leave_the_immediate_answer():
+    class Broken:
+        def start(self, *a, **k):
             raise OSError("réseau coupé")
-    r = asst.Assistant(AI()).reply("Qu'est-ce qu'un stop ?", [], ctx)
-    assert r["source"] == "local" and "Stop" in r["answer"]
+    r = Assistant(Desk(orchestra=Broken())).reply("Qu'est-ce qu'un stop ?", [], ctx, deep=True)
+    assert r["source"] == "local" and "Stop" in r["answer"] and "job" not in r
 
 
 def test_ai_helper_prefers_claude_and_can_be_disabled(tmp_path):
-    from panel import orchestre
-    from trendguard import modeles
-    path = str(tmp_path / "trendguard_modeles.db")
-    led = modeles.Ledger(path)
-    for provider, model in (("claude", "claude-sonnet-5-5"), ("mistral", "mistral-medium-latest")):
-        led.bench_record("essai", modeles.bench_version(), {   # banc réussi : modèle approuvé
-            "provider": provider, "model": model, "accuracy": 1.0, "categories": {"faits": 1.0}, "p50_ms": 500,
-            "cases": 8, "errors": 0, "passed": True, "note": ""})
-    led.close()
+    path = approved(tmp_path, ("claude", "claude-sonnet-5-5"), ("mistral", "mistral-medium-latest"))
     env = {"OPENAI_API_KEY": "k1", "ANTHROPIC_API_KEY": "k2"}
-    h = asst.AIHelper(env, ledger_path=path)
+    h = AIHelper(env, ledger_path=path)
     assert h.label == "Claude" and h.model == "claude-sonnet-5-5"
 
     class Resp:
@@ -276,13 +239,13 @@ def test_ai_helper_prefers_claude_and_can_be_disabled(tmp_path):
                 assert kw["model"] == "claude-sonnet-5-5" and kw["messages"][-1]["role"] == "user"
                 return Resp()
     h.claude_factory = lambda key: Client()
-    prompt = ("rachelle", orchestre.EXPERT_SYSTEM)
+    prompt = ("rachelle", EXPERT_SYSTEM)
     ex = h.consult(["claude"], prompt, "système", [{"role": "user", "content": "salut"}])
     assert ex.ok and ex.text == "Bonjour" and ex.provider == "claude"
     assert not h.consult(["openai"], prompt, "s", [{"role": "user", "content": "x"}]).ok   # jamais évaluée
-    assert asst.AIHelper(dict(env, PANEL_ASSISTANT_IA="false")).label is None
-    assert asst.AIHelper({}).label is None
-    other = asst.AIHelper({"MISTRAL_API_KEY": "k"}, post=lambda url, payload, headers, timeout: {
+    assert AIHelper(dict(env, PANEL_ASSISTANT_IA="false")).label is None
+    assert AIHelper({}).label is None
+    other = AIHelper({"MISTRAL_API_KEY": "k"}, post=lambda url, payload, headers, timeout: {
         "choices": [{"message": {"content": "ok"}}]}, ledger_path=path)
     assert other.label == "Mistral" and other.consult(["mistral"], prompt, "s", [{"role": "user", "content": "x"}]).text == "ok"
 
@@ -302,7 +265,7 @@ def test_news_and_night_report_follow_the_question():
 
 
 def test_anticipation_security_and_advice_answers():
-    a = asst.Assistant(None)
+    a = Assistant()
     assert "après la première décision" in a.reply("Que va faire le bot ce soir ?", [], ctx)["answer"]
     f = {"ready": True, "hours_left": 2.5,
          "sells": [{"asset": "ada", "stop": 0.27, "dist_pct": -3.1, "prob": 0.64}],
@@ -331,18 +294,17 @@ def test_rachelle_gives_the_local_model_only_a_dossier_its_size():
     """Le modèle local (4 096 jetons par défaut) ne lit qu'un dossier à sa
     taille : l'orchestre le raccourcit pour lui, et un dossier trop long
     n'est jamais envoyé (Ollama le couperait sans prévenir)."""
-    from panel import orchestre
-    local = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434/v1/chat/completions"}
+    local = {"TG_LLM_LOCAL_URL": LOCAL["TG_LLM_LOCAL_URL"]}
     seen = []
 
     def post(url, payload, headers, timeout):
         seen.append(len(payload["messages"][-1]["content"]))
         return {"choices": [{"message": {"content": "Réponse du modèle local"}}], "usage": {}}
-    prompt = ("rachelle", orchestre.EXPERT_SYSTEM)
-    small = asst.AIHelper(local, post=post)
+    prompt = ("rachelle", EXPERT_SYSTEM)
+    small = AIHelper(local, post=post)
     assert small.label == "Modèle local"
-    ex = small.consult(["local"], prompt, orchestre.EXPERT_SYSTEM, [{"role": "user", "content": "x" * 20000}])
+    ex = small.consult(["local"], prompt, EXPERT_SYSTEM, [{"role": "user", "content": "x" * 20000}])
     assert not ex.ok and ex.attempts[0]["refused"] == "dossier trop long pour ce modèle"
-    big = asst.AIHelper(dict(local, TG_LLM_LOCAL_CONTEXT="32768"), post=post)
-    ex = big.consult(["local"], prompt, orchestre.EXPERT_SYSTEM, [{"role": "user", "content": "x" * 90000}])
+    big = AIHelper(dict(local, TG_LLM_LOCAL_CONTEXT="32768"), post=post)
+    ex = big.consult(["local"], prompt, EXPERT_SYSTEM, [{"role": "user", "content": "x" * 90000}])
     assert not ex.ok and seen == []                                   # trop long même pour 32 768 jetons : rien n'est parti

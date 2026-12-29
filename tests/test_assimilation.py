@@ -12,6 +12,7 @@ import trendguard_bot as tg
 from panel import assistant as pa
 from panel import rachelle_passages
 from panel import server as ps
+from panel.bureau import Desk
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
 from trendguard import cadence, modele_local, modeles, recoupement, youtube
@@ -442,7 +443,7 @@ def test_the_panel_route_learns_now_but_never_in_demo(tmp_path):
     market = DemoMarket()
     lib = doc.Library(str(tmp_path / "panel-lib"))
     app = ps.PanelApp(cfg, DemoData(market), market, DemoControl(), None, False, "", True, [], news=DemoNews(),
-                      assistant=pa.Assistant(None, lib), library=lib)
+                      assistant=pa.Assistant(Desk(library=lib)), library=lib)
     code, view = app.api("GET", "/api/atelier", {}, {})
     assert code == 200 and view["learning"] is None                  # pas de fil d'apprentissage ici
     lr, _e, _c = _learner(tmp_path)
@@ -464,7 +465,7 @@ class _CloudAI:
 def test_rachelle_keeps_your_documents_on_this_pc_and_marks_the_web_to_check(tmp_path):
     lib = doc.Library(str(tmp_path / "lib"))
     lib.add_text("Carnet", "La tontine du quartier se réunit le premier samedi du mois.")
-    r = pa.Assistant(_CloudAI(), lib).reply("Quand se réunit la tontine du quartier ?", [], lambda: {})
+    r = pa.Assistant(Desk(_CloudAI(), lib)).reply("Quand se réunit la tontine du quartier ?", [], lambda: {})
     assert r["source"] == "local" and "premier samedi" in r["answer"]
     lib.add_derived("web", "Wikipédia (fr) : Tontine", "Une tontine est une épargne collective rotative.", "x",
                     "https://fr.wikipedia.org/wiki/Tontine")

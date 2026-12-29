@@ -415,7 +415,7 @@ Contrats de données → Base de données et journal financier → Noyau cogniti
 | Propriétaire | vous |
 | Dépend de | Sécurité de base (sécurité), Observabilité et audit (données), Socle multi-modèles d'IA (souple) |
 | Bloque | Centre de commande 3D |
-| Code | `panel/server.py`, `panel/assistant.py`, `panel/orchestre.py`, `panel/static/app.js`, `panel/interface.py` |
+| Code | `panel/server.py`, `panel/assistant.py`, `panel/bureau.py`, `panel/orchestre.py`, `panel/static/app.js`, `panel/interface.py` |
 | Tests | `tests/test_panel.py`, `tests/test_assistant.py`, `tests/test_orchestre.py`, `tests/test_interface.py` |
 | Contrats | `PanelCommand.v1`, `InterfaceReadinessReport.v1` |
 | Documentation | [`README.md`](README.md), [`INTERFACE.md`](INTERFACE.md) |

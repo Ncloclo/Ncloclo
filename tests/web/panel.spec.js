@@ -2,6 +2,7 @@
 // démonstration (serveur lancé par playwright.config.js, sans réseau).
 import { test, expect } from "@playwright/test";
 import { overflowing } from "./debord.js";
+import { openRachelle } from "./rachelle.js";
 
 const BASE = "http://127.0.0.1:8799";
 
@@ -89,7 +90,7 @@ test("assistant : réponses, garde-fou de sécurité, actions", async ({ page })
   const posts = [];
   page.on("request", (r) => { if (r.method() === "POST" && r.url().endsWith("/api/assistant")) posts.push(r.postData()); });
   await page.goto(BASE + "/#dash");
-  await page.locator("#chat-fab").click();
+  await openRachelle(page);
   const chat = page.locator("#chat");
   await expect(chat).toBeVisible();
   await expect(page.locator("#chat-title")).toHaveText("Rachelle");
@@ -172,35 +173,102 @@ test("temps de chargement : 3 s entre rubriques et sélections, réflexion de Ra
   expect(errors).toEqual([]);
 });
 
-test("Rachelle : ses agents approfondissent, avec leur itinéraire", async ({ page }) => {
+test("Rachelle : les agents du bot approfondissent, avec leur itinéraire", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#dash");
-  await page.locator("#chat-fab").click();
+  await openRachelle(page);
   await expect(page.locator("#chat-log .msg.bot").first()).toContainText("Je suis Rachelle");
   await expect(page.locator(".chat-attach")).toBeHidden();                 // la démo ne lit aucun fichier
   await page.locator("#chat-input").fill("Qu'est-ce que le RSI ?");
   await page.locator("#chat-input").press("Enter");
   const route = page.locator("#chat-log .msg-route").first();
   await expect(route.locator(".route-step").first()).toContainText("Répartiteur");
-  const deep = page.locator("#chat-log .msg.bot.deep").first();
+  const deep = page.locator("#chat-log .msg.bot.deep:not(.writing)");
   await expect(deep.locator(".msg-deep")).toHaveText("Réponse approfondie · solidité démonstration", { timeout: 15_000 });
   await expect(deep).toContainText("Démonstration");
-  await expect(route.locator("summary")).toContainText("Itinéraire de mes agents");
+  await expect(route.locator("summary")).toContainText("Itinéraire des agents du bot");
+  await expect(page.locator("#chat-sugg .chip").first()).toContainText("Explique-moi : ");       // où aller ensuite
   // L'état du bot a sa réponse exacte tout de suite ; « Approfondir » à la demande.
   await page.locator("#chat-input").fill("Comment va le bot ?");
   await page.locator("#chat-input").press("Enter");
   const deepen = page.locator("#chat-log .msg.bot").last().locator(".chip.deepen");
   await expect(deepen).toBeVisible();
   await deepen.click();
-  await expect(page.locator("#chat-log .msg.bot.deep")).toHaveCount(2, { timeout: 15_000 });
+  await expect(deep).toHaveCount(2, { timeout: 15_000 });
   await expect(page.locator("#chat-log .chip.deepen")).toHaveCount(0);
+  await page.reload();                                                     // une longue réponse ne se perd pas
+  await page.locator("#chat-fab").click();
+  await expect(deep).toHaveCount(2, { timeout: 15_000 });
+  await expect(page.locator("#chat-log .msg.user")).toHaveText(["Qu'est-ce que le RSI ?", "Comment va le bot ?"]);
+  await page.locator("#chat-clear").click();
+  await expect(page.locator("#chat-log .msg")).toHaveCount(1);
+  await page.reload();
+  await page.locator("#chat-fab").click();
+  await expect(page.locator("#chat-log .msg.bot")).toHaveCount(1);
+  await expect(page.locator("#chat-log .msg.user")).toHaveCount(0);        // effacée partout
   expect(errors).toEqual([]);
+});
+
+test("Rachelle : la réponse s'écrit sous vos yeux, puis la réponse vérifiée prend sa place", async ({ page }) => {
+  const errors = watchErrors(page);
+  const wiki = "https://fr.wikipedia.org/wiki/Relative_strength_index";
+  const long = Array.from({ length: 60 }, (_x, i) => `- Point ${i + 1} du détail [1].`).join("\n");
+  const steps = (state) => [["repartiteur", "ok"], ["encyclopedie", state]].map(([id, s]) => ({ id, label: id, state: s, detail: "", ms: 900 }));
+  const told = [
+    { state: "en_cours", steps: steps("en_cours"), draft: "**L'essentiel**\nPremière phrase [1]." },
+    { state: "en_cours", steps: steps("en_cours"), draft: `**L'essentiel**\nPremière phrase [1].\n\n**Le détail**\n${long}` },
+    { state: "fini", steps: steps("ok"), grade: "élevée", why: ["une encyclopédie"], next: ["Explique-moi : MACD"],
+      answer: `**L'essentiel**\nRéponse vérifiée [1], et vos notes [2].\n\n**Le détail**\n${long}` },
+  ];
+  const sources = [{ n: 1, kind: "wikipedia", title: "Relative strength index", url: wiki, private: false },
+    { n: 2, kind: "notes", title: "mes notes.pdf", url: "", private: true }];
+  let polls = 0, cut = 0;
+  await page.route("**/api/assistant/job?*", (route) => {
+    if (polls === 1 && cut++ < 1) return route.abort();                    // le PC sort de veille : on réessaie
+    return route.fulfill({ json: { id: "x", lang: "fr", answer: "", draft: "", grade: "", why: [], next: [], elapsed: 4, sources, ...told[Math.min(polls++, 2)] } });
+  });
+  await page.goto(BASE + "/#dash");
+  await openRachelle(page);
+  await page.locator("#chat-input").fill("Qu'est-ce que le RSI ?");
+  await page.locator("#chat-input").press("Enter");
+  const log = page.locator("#chat-log"), writing = log.locator(".msg.writing"), deep = log.locator(".msg.deep:not(.writing)");
+  await expect(writing.locator(".msg-deep")).toHaveText("Réponse en cours d'écriture… (1 sur 2)");
+  await expect(log.locator(".msg-route")).not.toHaveAttribute("open", "");           // l'itinéraire se replie
+  await expect(writing.locator("li")).toHaveCount(60);                     // le même message se complète
+  const under = async (li) => (await li.boundingBox()).y - (await log.boundingBox()).y;
+  await expect.poll(() => under(writing)).toBeLessThan(40);                // et se lit depuis son début
+  await expect(deep.locator(".msg-deep")).toHaveText("Réponse approfondie · solidité élevée");
+  await expect(writing).toHaveCount(0);
+  await expect.poll(() => under(deep)).toBeLessThan(40);
+  expect(await under(deep)).toBeGreaterThanOrEqual(0);
+  await expect(deep.getByRole("heading")).toHaveText(["L'essentiel", "Le détail"]);
+  await expect(deep.locator("a.cite").first()).toHaveAttribute("href", wiki);        // chaque renvoi mène à sa source
+  await expect(deep.locator("span.cite")).toHaveText("[2]");               // vos documents n'ont pas d'adresse
+  await expect(page.locator("#chat-sugg .chip")).toHaveText(["Explique-moi : MACD"]);
+  expect(errors).toEqual([]);
+});
+
+test("Rachelle : la grande fenêtre, gardée d'une visite à l'autre", async ({ page }) => {
+  await page.goto(BASE + "/#dash");
+  await openRachelle(page);
+  const width = async () => (await page.locator("#chat").boundingBox()).width;
+  expect(await width()).toBeLessThan(420);
+  await page.locator("#chat-wide").click();
+  await expect(page.locator("#chat-wide")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(width).toBeGreaterThan(800);
+  await page.reload();
+  await page.locator("#chat-fab").click();
+  await expect.poll(width).toBeGreaterThan(800);
+  await page.setViewportSize({ width: 390, height: 780 });                 // au téléphone, elle prend déjà tout l'écran
+  await expect(page.locator("#chat-wide")).toBeHidden();
+  await expect.poll(width).toBe(390);
+  expect(await overflowing(page)).toEqual([]);
 });
 
 test("Rachelle : conversation continue avec le modèle local", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#dash");
-  await page.locator("#chat-fab").click();
+  await openRachelle(page);
   const bar = page.locator(".chat-local");
   await expect(bar).toContainText("éteint");                               // en démonstration, à votre demande
   await bar.locator(".switch").click();

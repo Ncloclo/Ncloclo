@@ -15,6 +15,7 @@ import trendguard_bot as tg
 from panel import assistant as pa
 from panel import conseiller as cs
 from panel import server as ps
+from panel.bureau import Desk
 from panel.demo import DemoControl, DemoData, DemoMarket, DemoNews
 from trendguard import assimilation as asm
 from trendguard import documents as doc
@@ -241,7 +242,7 @@ def test_the_panel_routes_and_their_rights(tmp_path):
 
     def app(loopback):
         return ps.PanelApp(_cfg(tmp_path), DemoData(market), market, DemoControl(), None, False, "", loopback, [],
-                           news=DemoNews(), assistant=pa.Assistant(None, adv.lib), library=adv.lib, advisor=adv)
+                           news=DemoNews(), assistant=pa.Assistant(Desk(library=adv.lib)), library=adv.lib, advisor=adv)
     local = app(True)
     assert local.api("GET", "/api/conseiller", {}, {})[0] == 200
     assert local.api("POST", "/api/conseiller/review", {}, {})[1]["count"] == 3

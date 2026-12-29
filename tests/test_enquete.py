@@ -2,8 +2,6 @@
 sujet, la phrase de chaque source qui y répond, ce qui reste sans réponse. Les
 textes viennent de vraies pages, raccourcies ; aucune lecture ici."""
 
-import pytest
-
 from trendguard import enquete
 from trendguard.enquete import Theme, inquire, piece
 
@@ -64,17 +62,6 @@ def test_only_what_speaks_of_the_subject_is_kept():
     assert inquire(carry, [piece("arxiv", "recherche", "A study", toy, "a")]).sources == []       # un autre sujet, presque le même nom
 
 
-@pytest.mark.parametrize("sentence", [
-    "Trend Following Bond Yields And Prices In The Eurozone And Beyond Europe.",                # un sommaire
-    "Le stop suiveur protège-t-il vraiment les gains déjà acquis par un investisseur ?",        # une question
-    "RSI = 100 - 100 / (1 + RS), where RS^2 = {U/D} and SMMA(U)SMMA(U+D) is the smoothed sum.", # une formule
-    "which is why the trailing stop is popular with investors who cannot watch the market.",    # un morceau de phrase
-    "Main article: Order (exchange), which lists every type of order used by an exchange today.",
-    "You agree to buy the metal in one year from now for a price of (e.g.).", "Trop court.", "x" * 500 + "."])
-def test_what_is_not_a_sentence_is_never_quoted(sentence):
-    assert not enquete.readable(sentence)
-
-
 def test_initials_name_a_subject_only_in_a_text_about_markets_that_does_not_spell_them_otherwise():
     fund = Theme("Fonds négocié en bourse", "Exchange-traded fund")
     says = "Un ETF est un fonds coté qui permet de détenir un indice entier avec un seul achat en bourse."
@@ -85,12 +72,6 @@ def test_initials_name_a_subject_only_in_a_text_about_markets_that_does_not_spel
         assert inquire(RSI, [piece("web", "web", "RSI", elsewhere, "a")]).sources == []
     spelt = "The relative-strength index (RSI) is measured from closing prices, and traders use it with great care."
     assert inquire(RSI, [piece("web", "web", "Blog", f"{spelt} The RSI is measured from fourteen sessions as a default formula.", "a")]).sources
-
-
-def test_a_sentence_that_leans_on_the_one_before_keeps_it():
-    text = "Le halving divise la récompense des mineurs de bitcoin par deux. Il revient environ tous les quatre ans depuis 2012."
-    lines = enquete.lines_of(piece("web", "web", "Halving", text))
-    assert lines[1].text == text and lines[0].text.endswith("par deux.")
 
 
 def test_a_followed_value_is_studied_for_what_moves_its_price():
@@ -109,11 +90,58 @@ def test_a_question_is_asked_as_it_was_written():
     d = inquire(t, [piece("web", "web", "Halving", "Le halving fait parfois monter le bitcoin parce que l'offre nouvelle diminue de "
                                                    "moitié alors que la demande reste la même.", "u")])
     assert d.parts[0].facet.id == "reponse" and "parce que l'offre" in told(d, "reponse")[0]
-    assert enquete.asked(d.parts[0].facet, t) == t.question and enquete.asked(d.parts[1].facet, t, "en") == "Bitcoin halving: how does it work?"
+    assert enquete.asked(d.parts[0].facet, t) == t.question and enquete.asked(d.parts[2].facet, t, "en") == "How it works"
+    assert d.open() == [] and inquire(t, []).open() == [t.question]        # ses autres questions ne sont là que pour aider
+
+
+def test_a_question_about_two_subjects_is_answered_by_what_speaks_of_both():
+    """« La différence entre le RSI et le MACD » : dire ce qu'est le RSI n'y
+    répond pas ; l'aperçu de chaque sujet, lui, ne laisse rien d'ouvert."""
+    t = RSI._replace(nature="question", question="Quelle est la différence entre le RSI et le MACD ?", others=(("MACD", "MACD"),), words=("", ""))
+    assert t.names() == ("Relative strength index", "MACD") and t.asking() == RSI.asking() == []       # rien que ses sujets, et leur sigle
+    both = "The difference between the RSI and the MACD is simple, because the RSI has two bounds while the MACD has none on the market."
+    alone = "The RSI is a market indicator that measures the strength of recent price moves over fourteen trading sessions."
+    d = inquire(t, [piece("forum", "forums", "RSI or MACD", both, "a"), piece("web", "web", "RSI", alone, "b")])
+    assert told(d, "reponse") == [both] and d.open() == []
+    look = inquire(RSI._replace(nature="apercu"), [])
+    assert {p.facet.id for p in look.parts} == {"quoi", "comment", "limites"} and look.open() == []
+
+
+def test_free_words_count_even_far_from_each_other():
+    """Une question sans sujet connu se cherche avec ses mots ; un nom, lui, ne
+    se coupe pas (« carry along trade » n'est pas le « carry trade »)."""
+    text = "Un bon trader suit une longue formation avant de le devenir, parce que la bourse punit les débutants pressés."
+    free = Theme("devenir trader", nature="question", question="Comment devenir un bon trader en bourse ?", loose=True)
+    page = piece("web", "web", "Se former", text, "a")
+    assert told(inquire(free, [page]), "reponse") == [text] and inquire(free._replace(loose=False), [page]).sources == []
+
+
+def test_a_headline_answers_what_is_happening():
+    """Un titre de presse n'a pas de point final : aucun n'était cité (29/12/2026)."""
+    news = [piece("actualite", "google", f"{x} (Le Journal)", x, f"u{k}") for k, x in enumerate((
+        "Le cours de l'or recule après la hausse du dollar américain", "L'or, une valeur refuge…"))]
+    d = inquire(Theme("Or", "Gold", nature="valeur"), news)
+    assert told(d, "actualite") == ["Le cours de l'or recule après la hausse du dollar américain"]
+    assert not enquete.Named(("Or",), "x").within("Le blé monte ; or, le cours du maïs baisse.")    # la conjonction
+
+
+def test_what_the_bot_already_knows_joins_what_it_reads():
+    """Un cours redevient un dossier : ses phrases gardent leur question, une
+    page relue ne compte qu'une fois, et une question posée reprend celles qui
+    ont ses mots."""
+    known = inquire(RSI, [piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI", WIKI, "u1", full=WIKI, own=True)])
+    again = piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI", WIKI, "u1", full=WIKI, own=True)
+    new = piece("forum", "forums", "RSI", "En pratique, j'utilise le RSI avec la tendance du marché, jamais tout seul.", "u2")
+    d = inquire(RSI, [again, new], known=known)
+    assert [s["url"] for s in d.sources] == ["u1", "u2"] and [s["n"] for s in d.sources] == [1, 2]
+    said = [e.text for p in d.parts for e in p.extracts]
+    assert len(said) == len(set(said)) and told(d, "quoi") == told(known, "quoi")
+    why = RSI._replace(nature="question", question="Pourquoi le RSI donne-t-il de faux signaux ?")
+    assert why.asking() == [["faux", "signaux"]] and "alors de faux signaux" in told(inquire(why, [], known=known), "reponse")[0]
 
 
 def test_what_an_ai_reads_is_numbered_cut_and_without_your_documents():
-    mine = piece("document", "documents", "Mes notes", "Selon moi le RSI est un indicateur de bourse que je règle sur sept séances.", private=True)
+    mine = piece("document", "documents", "Mes notes", "Le RSI est un indicateur de bourse que je règle toujours sur sept séances.", private=True)
     d = inquire(RSI, [piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI", WIKI, "u1", full=WIKI, own=True), mine])
     part = d.parts[0]
     assert any(e.source is mine for e in part.extracts)

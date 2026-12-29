@@ -7,6 +7,10 @@ import threading
 import time
 import urllib.parse
 
+import pytest
+from commun_ecole import Net, find
+from test_wikipedia import Site, page
+
 from trendguard import enquete_sources as sources
 from trendguard.enquete import Theme
 from trendguard.enquete_sources import Means, gather, investigate
@@ -34,29 +38,12 @@ def wiki(url, pages=None):
     return json.dumps({"query": {"pages": {"1": page} if text else {}}}).encode()
 
 
-def find(title, text, url="https://exemple.org/1", who="", at=""):
-    return {"title": title, "text": text, "url": url, "who": who, "at": at}
-
-
-class Net:
-    """La toile : ce que répond chaque source, ou la panne qu'elle a."""
-
-    def __init__(self, **answers):
-        self.answers, self.asked = answers, []
-
-    def search(self, sid, terms, who=""):
-        self.asked.append((sid, terms.en, who))
-        got = self.answers.get(sid, [])
-        if isinstance(got, Exception):
-            raise got
-        return got
-
-
-def test_a_wider_page_only_counts_where_it_names_the_subject():
+def test_a_wider_page_counts_where_it_opens_and_where_it_names_the_subject():
     d, found = investigate(Means(wiki), STOP, ("encyclopedie",))
     said = [e.text for p in d.parts for e in p.extracts]
     assert any("ne redescend jamais" in t for t in said) and any("follows the market" in t for t in said)
-    assert not any("ordre limité" in t or "An order is" in t for t in said)             # vrai, mais d'un autre sujet
+    assert any(t.startswith("Un ordre de bourse est") for t in said)                    # il dit d'abord de quoi le stop suiveur est une sorte
+    assert not any("ordre limité" in t for t in said)                                   # vrai, mais d'un autre sujet
     assert found["encyclopedie"].state == "ok" and found["encyclopedie"].detail[0] == "2 articles : Ordre de bourse ; Order (exchange)"
     # Un article à son nom : chaque phrase en parle, même sans le redire.
     d, _ = investigate(Means(wiki), Theme("Ordre de bourse", "Order (exchange)"), ("encyclopedie",))
@@ -70,10 +57,36 @@ def test_the_encyclopedia_gives_the_english_name_the_others_wait_for():
     found, name = gather(m, Theme("Bourse de Tokyo"), ("forums", "encyclopedie"))
     assert name == "Tokyo Stock Exchange" and ("stackexchange", "Tokyo Stock Exchange", "rachelle") in net.asked
     assert found["forums"].state == "ok" and found["forums"].pieces[0]["kind"] == "forum"
-    # Sans encyclopédie, personne ne le donnera : les agents ne l'attendent pas.
+    # Sans encyclopédie, personne ne le donnera : les agents ne l'attendent pas, le nom français en tient lieu…
     began = time.monotonic()
-    found, _ = gather(Means(wiki, net), Theme("Sujet sans nom"), ("forums", "recherche"))
-    assert time.monotonic() - began < 2 and {f.state for f in found.values()} == {"saute"}
+    found, name = gather(Means(wiki, net), Theme("Livret A"), ("forums", "recherche"))
+    assert time.monotonic() - began < 2 and name == "" and ("stackexchange", "Livret A", "atelier") in net.asked
+    # … sauf des mots libres, qui ne diraient rien en anglais.
+    found, _ = gather(Means(wiki, net), Theme("krach banques régionales", nature="question", question="?", loose=True), ("forums", "recherche"))
+    assert {f.state for f in found.values()} == {"saute"}
+
+
+APPLE = page("AirDrop", "AirDrop is a proprietary wireless ad hoc service in Apple's operating systems, which can transfer files among devices.")
+COINS = page("Airdrop (cryptocurrency)", "An airdrop is an unsolicited distribution of a cryptocurrency token or coin, usually for free, to wallets.")
+
+
+@pytest.mark.parametrize("who, reader, hits, titles", [
+    ("rachelle", "fr", ("AirDrop", "Airdrop (cryptocurrency)"), ["Airdrop (cryptocurrency)"]),
+    ("rachelle", "fr", ("AirDrop",), []),                          # l'autre langue n'aide que si elle parle de finance
+    ("rachelle", "en", ("AirDrop",), ["AirDrop"]),                 # dans la vôtre, à défaut d'une meilleure page
+    ("atelier", "en", ("AirDrop",), []),                           # jamais dans un cours
+])
+def test_a_name_nobody_checked_may_hide_another(who, reader, hits, titles):
+    english = Site([APPLE, COINS], hits, {"airdrop": "AirDrop"})
+    found, _ = gather(Means(lambda url: english(url) if "//en." in url else wiki(url, {}), who=who, reader=reader),
+                      Theme("airdrop", "airdrop"), ("encyclopedie",))
+    assert [p["title"].split(" : ")[1] for p in found["encyclopedie"].pieces] == titles
+    # Le titre que donne la page française est bien le même sujet : pris tel quel.
+    fr, en = Site([page("Largage", "Un largage se fait par avion.", "Airdrop")]), Site([page("Airdrop", "An airdrop is a delivery by plane.")])
+    found, name = gather(Means(lambda url: (en if "//en." in url else fr)(url)), Theme("Largage"), ("encyclopedie",))
+    assert found["encyclopedie"].state == "vide" and name == ""                      # pour un cours : hors de la finance
+    found, name = gather(Means(lambda url: (en if "//en." in url else fr)(url), who="rachelle"), Theme("Largage"), ("encyclopedie",))
+    assert len(found["encyclopedie"].pieces) == 2 and name == "Airdrop"
 
 
 def test_a_silent_source_is_said_never_taken_for_nothing():
@@ -129,6 +142,62 @@ def test_a_question_left_open_is_searched_again_with_its_own_words():
     assert len(found["forums"].pieces) == 2 and found["forums"].detail[0].startswith("2 avis")
     once, _ = investigate(Means(wiki, net), STOP, ("encyclopedie", "forums"), second=False)
     assert not any("sudden gap" in e.text for p in once.parts for e in p.extracts)
+
+
+def test_the_first_dossier_is_shown_without_waiting_for_the_second_search():
+    """`draft` reçoit ce que la première recherche a trouvé ; les questions
+    trop peu servies partent ensuite toutes ensemble."""
+    drafts, running, most, lock = [], [0], [0], threading.Lock()
+
+    class Slow(Net):
+        def search(self, sid, terms, who=""):
+            if len(terms.en.split()) > 2:                                           # la seconde recherche : « Trailing stop risk… »
+                with lock:
+                    running[0] += 1
+                    most[0] = max(most[0], running[0])
+                time.sleep(0.15)
+                with lock:
+                    running[0] -= 1
+            return super().search(sid, terms, who)
+    net = Slow()
+    d, _ = investigate(Means(wiki, net), STOP, ("encyclopedie",), draft=drafts.append, again=("forums", "recherche"))
+    assert len(drafts) == 1 and drafts[0].sources and {s["kind"] for s in drafts[0].sources} == {"wikipedia"}
+    assert {sid for sid, _t, _w in net.asked} >= {"stackexchange", "openalex"} and most[0] >= 2
+    assert [p.facet.id for p in d.parts] == [p.facet.id for p in drafts[0].parts]
+
+
+def test_what_the_bot_knows_is_there_even_when_the_web_is_not():
+    known, _ = investigate(Means(wiki), STOP, ("encyclopedie",), second=False)
+
+    def cut(url):
+        raise OSError("réseau coupé")
+    drafts = []
+    d, found = investigate(Means(cut), STOP, ("encyclopedie",), known=known, draft=drafts.append, second=False)
+    assert found["encyclopedie"].state == "echec" and drafts[0] is d
+    assert [e.text for p in d.parts for e in p.extracts] == [e.text for p in known.parts for e in p.extracts]
+
+
+def test_the_words_of_a_question_are_translated_only_when_no_page_gives_them():
+    asked = []
+
+    def translate(text):
+        asked.append(text)
+        return "central bank gold purchases reason"
+    net, question = Net(), "Pourquoi les banques centrales achètent-elles ?"
+    theme = Theme("Banques centrales", nature="question", question=question)
+    investigate(Means(lambda url: wiki(url, {}), net, translate=translate), theme, ("encyclopedie", "forums"))
+    assert asked == [question, question]                                           # pour le nom, puis pour les mots de la question
+    assert net.asked[0][1] == "central bank gold purchases reason"
+    asked.clear()
+    investigate(Means(wiki, Net(), translate=translate), STOP, ("encyclopedie", "forums"))
+    assert asked == []                                                             # son nom anglais est connu
+
+
+def test_headlines_of_a_value_talk_about_money():
+    net = Net(google=[find("L'or olympique échappe aux Bleus", "x", who="L'Équipe"),
+                      find("Le cours de l'or recule après la hausse du dollar", "x", "https://exemple.org/4", "Les Echos")])
+    found, _ = gather(Means(wiki, net), Theme("Or", "Gold", nature="valeur"), ("google",))
+    assert [p["title"] for p in found["google"].pieces] == ["Le cours de l'or recule après la hausse du dollar (Les Echos)"]
 
 
 def test_headlines_must_name_the_subject_and_its_field():

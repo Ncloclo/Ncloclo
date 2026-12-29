@@ -1,10 +1,12 @@
-"""Ce que partagent les essais de l'École : un web simulé dont chaque article
-nomme son sujet, et de quoi faire un cours sans enquête."""
+"""Ce que partagent les essais de l'École et des enquêtes : un web simulé dont
+chaque article nomme son sujet, une toile simulée, et de quoi faire un cours
+sans enquête."""
 
 import json
 import urllib.parse
 
 from trendguard import assimilation as asm
+from trendguard import cursus
 from trendguard import documents as doc
 
 NOW = 1_800_000_000.0
@@ -39,7 +41,7 @@ class Web:
     def __init__(self, empty=False):
         self.urls, self.empty = [], empty
 
-    def __call__(self, url):
+    def __call__(self, url, timeout=0):
         self.urls.append(url)
         at = urllib.parse.urlsplit(url)
         q = dict(urllib.parse.parse_qsl(at.query))
@@ -57,6 +59,26 @@ class Web:
         return json.dumps({"query": {"pages": pages}}).encode()
 
 
+def find(title, text, url="https://exemple.org/1", who="", at=""):
+    """Une trouvaille de la toile."""
+    return {"title": title, "text": text, "url": url, "who": who, "at": at}
+
+
+class Net:
+    """La toile (trendguard/toile.py) simulée : ce que répond chaque source, ou
+    la panne qu'elle a. `asked` : (source, mots anglais, pour qui)."""
+
+    def __init__(self, **answers):
+        self.answers, self.asked = answers, []
+
+    def search(self, sid, terms, who=""):
+        self.asked.append((sid, terms.en, who))
+        got = self.answers.get(sid, [])
+        if isinstance(got, Exception):
+            raise got
+        return got
+
+
 def pupil(tmp_path, web=None, values=(), env=None):
     """Un bot qui va à l'École, sans autre source que ce web : (lui, son horloge)."""
     clock = [NOW]
@@ -69,8 +91,9 @@ def course(name, says, exam=(), matter="Trading", level="Licence", key=None):
     """Un cours tout fait : une question, ses phrases, et ses questions
     d'examen (la phrase entière ; ____ : le nom caché)."""
     return {"key": key or name.lower(), "fr": name, "en": name, "matter": matter, "level": level, "nature": "notion", "at": NOW,
-            "v": 2, "learnt": [], "open": [], "sources": [{"n": 1, "kind": "wikipedia", "title": f"Wikipédia (fr) : {name}",
-                                                          "url": f"https://fr.wikipedia.org/wiki/{name}", "at": "", "who": ""}],
+            "v": cursus.VERSION, "learnt": [], "open": [], "sources": [
+                {"n": 1, "kind": "wikipedia", "title": f"Wikipédia (fr) : {name}", "url": f"https://fr.wikipedia.org/wiki/{name}", "at": "", "who": "",
+                 "own": True, "wide": False}],
             "parts": [{"id": "quoi", "title": "Ce que c'est", "ask": f"{name} : qu'est-ce que c'est ?", "voices": 1,
                        "extracts": [{"t": s, "s": 1, "lang": "fr"} for s in says]}],
             "exam": [{"q": s.replace(name, "____"), "t": s, "s": 1, "lang": "fr", "of": "quoi"} for s in exam]}

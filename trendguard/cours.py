@@ -5,6 +5,8 @@ un sujet, rangé question par question.
     record   l'enquête devient un cours : les phrases qui répondent à chaque
              question, leurs sources, les questions restées ouvertes, et
              quelques phrases mises de côté pour l'examen (examens.py)
+    recall   le cours redevient un dossier : une question sur son sujet a tout
+             de suite sa réponse, que de nouvelles lectures complètent
     text     le cours tel que la bibliothèque le garde
     lesson, gist, drills    ce que le modèle local lit, l'essentiel, les
              exercices
@@ -30,7 +32,8 @@ from urllib.parse import urlsplit
 from . import autonomy, documents
 from .cursus import VERSION, Topic
 from .cursus import key as key_of
-from .enquete import Dossier, Extract, Part, asked, bare
+from .enquete import Dossier, Extract, Part, Theme, asked, bare, piece
+from .enquete_questions import FACETS, NOTION
 from .pertinence import LINKS
 from .texte import a_plat
 
@@ -44,6 +47,7 @@ SPARE = 4                      # à partir de tant de phrases, une question en p
 HIDDEN = "____"                # le nom du sujet, caché dans une phrase d'examen
 SOLID, CROSSED = 4, 3          # questions répondues, et recoupées, pour proposer un sujet découvert au programme
 ENOUGH_WORDS = 8               # mots qu'une phrase d'examen garde, au moins
+KNOWN = 6.0                    # note d'une phrase apprise avant que les cours ne gardent les leurs (29/12/2026)
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -116,29 +120,72 @@ def voice(source: Dict[str, Any]) -> str:
         urlsplit(str(source.get("url") or "")).hostname or str(source.get("title")))
 
 
-def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] = None) -> Record:
+def record(topic: Topic, dossier: Dossier, now: float, before: Optional[Record] = None, completes: bool = False) -> Record:
     """Le cours d'un sujet : ses questions répondues, celles restées ouvertes,
     ses sources, et ce qui est gardé pour l'examen. `before` : le cours qu'il
-    remplace."""
-    names, learnt = names_of(topic), list((before or {}).get("learnt") or [])
-    parts, exam = [], []
-    for p in dossier.parts:
+    remplace ; `completes` : il ne fait que le compléter (une question de
+    Rachelle l'a fait relire). Son examen reste alors le même, ses phrases
+    n'entrent pas dans le cours, et aucune phrase déjà sue n'en devient une."""
+    old: Record = before or {}
+    names, learnt = names_of(topic), list(old.get("learnt") or [])
+    held = list(old.get("exam") or []) if completes else []
+    known = {*learnt, *(sentences(old) if completes else ())}
+    secret, examined = {x["t"] for x in held}, {x["of"] for x in held}
+    sources = [{"n": s["n"], "kind": s["kind"], "title": s["title"], "url": s["url"], "at": s["at"], "who": s.get("who", ""),
+                "own": bool(s.get("own")), "wide": bool(s.get("wide"))} for s in dossier.sources]
+    parts, exam = [], _moved(held, old.get("sources") or [], sources)
+    for p in (Part(p.facet, [e for e in p.extracts if e.text not in secret]) for p in dossier.parts):
         if p.facet.id in PASSING or not p.extracts:
             continue
-        spare = _spare(p, names, set(learnt))
+        spare = _spare(p, names, known) if p.facet.id not in examined else None
         if spare is not None:
             exam.append({"q": askable(spare.text, names), "t": spare.text, "s": spare.source["n"], "lang": spare.lang,
                          "of": p.facet.id})
         kept = [e for e in p.extracts if e is not spare]
         parts.append({"id": p.facet.id, "title": p.facet.title[0], "ask": asked(p.facet, dossier.theme),
                       "voices": len({voice(e.source) for e in kept}),
-                      "extracts": [{"t": e.text, "s": e.source["n"], "lang": e.lang} for e in kept]})
+                      "extracts": [{"t": e.text, "s": e.source["n"], "lang": e.lang, "k": round(e.score, 2), "at": e.at,
+                                    **({} if e.head is None else {"h": e.head}), **({"c": e.lead} if e.lead else {})} for e in kept]})
     waiting = {asked(p.facet, dossier.theme) for p in dossier.parts if p.facet.id in PASSING}
     return {"key": topic.key, "fr": topic.fr, "en": topic.en or dossier.theme.en, "matter": topic.matter, "level": topic.level,
             "nature": topic.nature, "at": now, "v": VERSION, "parts": parts, "exam": exam, "learnt": learnt,
-            "open": [q for q in dossier.open() if q not in waiting],
-            "sources": [{"n": s["n"], "kind": s["kind"], "title": s["title"], "url": s["url"], "at": s["at"],
-                         "who": s.get("who", "")} for s in dossier.sources]}
+            "open": [q for q in dossier.open() if q not in waiting], "sources": sources}
+
+
+def sentences(course: Record) -> Set[str]:
+    """Les phrases d'un cours, celles de son examen à part."""
+    return {e["t"] for p in course.get("parts") or [] for e in p["extracts"]}
+
+
+def _moved(held: Sequence[Dict[str, Any]], before: Sequence[Dict[str, Any]], sources: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Les phrases d'examen d'un cours complété, au numéro que porte
+    maintenant leur source ; une source qui n'y est plus y revient."""
+    out = []
+    for x in held:
+        s = next((s for s in before if s["n"] == x["s"]), None)
+        if s is None:
+            continue
+        now = next((t for t in sources if (t["url"], t["title"]) == (s["url"], s["title"])), None)
+        if now is None:
+            now = {**s, "n": max((t["n"] for t in sources), default=0) + 1}
+            sources.append(now)
+        out.append({**x, "s": now["n"]})
+    return out
+
+
+def recall(course: Record) -> Dossier:
+    """Le cours redevenu un dossier (enquete.py) : l'enquête en jugera les
+    phrases comme celles qu'elle vient de lire. Celles que garde son examen n'y
+    sont pas : elles ne se disent pas avant lui."""
+    theme = Theme(str(course["fr"]), str(course.get("en") or ""), nature=str(course.get("nature") or "notion"))
+    sources = {s["n"]: {**piece(s["kind"], "ecole", s["title"], "", s["url"], at=s["at"], wide=bool(s.get("wide"))),
+                        "who": s.get("who", ""), "n": s["n"], "own": s.get("own")} for s in course["sources"]}
+    facets = {f.id: f for f in FACETS.get(theme.nature, NOTION)}
+    parts = [Part(facets[p["id"]], [Extract(e["t"], sources[e["s"]], e["lang"], float(e.get("k") or KNOWN), int(e.get("at") or at), e.get("h"),
+                                            str(e.get("c") or "")) for at, e in enumerate(p["extracts"]) if e["s"] in sources])
+             for p in course["parts"] if p["id"] in facets]
+    cited = {e.source["n"] for p in parts for e in p.extracts}
+    return Dossier(theme, parts, [s for n, s in sources.items() if n in cited])
 
 
 def text(course: Record) -> str:

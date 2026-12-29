@@ -73,6 +73,14 @@ def test_an_article_is_found_by_its_name_then_by_the_nearest_page():
     assert near["title"] == "Ordre de bourse" and site.asked[-3]["srsearch"] == "Stop suiveur"      # cherché sans sa précision
     assert wikipedia.article(site, "fr", "Stop suiveur", lambda title, text: 0) is None             # aucune page n'en parle
     assert wikipedia.url("fr", "Ordre de bourse") == "https://fr.wikipedia.org/wiki/Ordre_de_bourse"
+    # Un titre que personne n'a vérifié : sa page doit valoir assez, et une meilleure passe devant.
+    def judge(title, text):
+        return {"Bourse": 1, "Ordre de bourse": 3}.get(title, 0)
+    assert wikipedia.article(site, "fr", "Bourse", judge)["title"] == "Bourse"                      # vérifié : pris tel quel
+    assert wikipedia.article(site, "fr", "Bourse", judge, least=1)["title"] == "Ordre de bourse"
+    site.hits = ("Bourse",)
+    assert wikipedia.article(site, "fr", "Bourse", judge, least=1)["title"] == "Bourse"             # rien de mieux
+    assert wikipedia.article(site, "fr", "Bourse", judge, least=wikipedia.GOOD) is None
 
 
 def test_the_whole_bot_shares_the_pace_a_site_asks_for(monkeypatch):
@@ -86,3 +94,8 @@ def test_the_whole_bot_shares_the_pace_a_site_asks_for(monkeypatch):
     assert waits == [0.0] * most and most <= 10 and window >= 60
     assert mw.wait_turn("https://en.wikipedia.org/w/api.php") == window and slept == [window]       # les deux langues, un seul compte
     assert mw.wait_turn("https://api.binance.com/api/v3/ping") == 0.0                               # ce site n'en demande pas
+    # Une étude de fond en laisse à vos questions : elle attend, une question passe tout de suite.
+    monkeypatch.setattr(mw, "_TURNS", mw.collections.defaultdict(mw.collections.deque))
+    url, spare = "https://fr.wikipedia.org/w/api.php", 4
+    assert [mw.wait_turn(url, spare) for _ in range(most - spare)] == [0.0] * (most - spare)
+    assert mw.wait_turn(url) == 0.0 and mw.wait_turn(url, spare) > 0

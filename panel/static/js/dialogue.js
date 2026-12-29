@@ -86,11 +86,13 @@ export async function warm(lang, history) {
   } catch { /* il sera préparé avec le message */ }
 }
 
-/** « Effacer » : le modèle oublie la conversation. */
+/** « Effacer » : le modèle et les agents du bot oublient la conversation. */
 export async function forget() {
   TALK.warmed = 0;
-  if (!TALK.info) return;
-  try { show(await api("/api/assistant/talk", { body: { action: "forget" } })); } catch { /* panneau relancé : déjà oubliée */ }
+  try {
+    const info = await api("/api/assistant/talk", { body: { action: "forget" } });
+    if (TALK.info) show(info);
+  } catch { /* panneau relancé : déjà oubliée */ }
 }
 
 function ending(turn) {

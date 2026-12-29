@@ -72,7 +72,7 @@ from . import (
     youtube,
 )
 from . import market_watch as mw
-from .enquete import bare
+from .enquete import Piece, bare, inquire
 from .enquete_sources import Means, investigate
 from .modele_local import gives_way, local_json, resting, up
 from .pertinence import tells_of
@@ -103,6 +103,7 @@ RELEVANT = 2                        # mots du sujet qu'une trouvaille du web doi
 FILTER_VERSION = 1                  # trouvailles déjà gardées repassées au filtre (une fois)
 READS_VERSION = 1                   # lectures comptées Ollama fermé, rendues (une fois)
 PAUSE = 1.0                         # secondes entre deux lectures d'un même site
+SPARE = 4                           # lectures de Wikipédia par minute laissées à vos questions (9 en tout)
 TIMEOUT = 30
 SENTENCE = re.compile(r"(?<=[.!?…])\s+")
 Keep = Callable[[str, str], Any]    # (titre, texte) : cette trouvaille parle-t-elle du sujet ?
@@ -358,6 +359,42 @@ class Learner:
         if self.videos.key():
             self._youtube(topic.fr, eid, day, lambda title, text: tells_of(bare(topic.fr), f"{title} {text}"))
         return cours.said(course)
+
+    def taught(self, topic: cursus.Topic, pieces: Sequence[Piece], first: bool = True,
+               wait: float = 900.0) -> Tuple[str, Optional[cours.Record]]:
+        """Ce qu'une question posée à Rachelle a fait lire sur un sujet entre
+        dans son cours, comme une étude du programme : sources publiques
+        seulement, jamais un document, une vidéo ni une réponse d'IA. Sans
+        cours encore, `first` en fait un ; sinon (la question portait sur un
+        point précis) le sujet passe devant au programme, qui l'étudiera en
+        entier. Rend « cours » et le cours, « demande », « connu » (il disait
+        déjà tout) ou « rien ». Le bot étudie déjà : ValueError après `wait`
+        secondes."""
+        public = [p for p in pieces if p["agent"] in cours.AGENTS and not p["private"]]
+        with self.session(wait) as st:
+            state, now = st.setdefault("cursus", {}), self.clock()
+            if topic.level == cursus.DEEPER:
+                cursus.adopt(state, topic, self.values())
+            before = cours.load(self.lib.root, topic.key)
+            if before is None and not first:
+                cursus.ask(state, topic)
+                return "demande", None
+            dossier = inquire(topic.theme(), public, limit=cours.EXTRACTS, known=cours.recall(before) if before else None)
+            if not dossier.sources:
+                return "rien", None
+            course = cours.record(topic, dossier, now, before, completes=before is not None)
+            if before is not None and cours.sentences(course) <= cours.sentences(before):
+                return "connu", None
+            whole = before is None or any(p["agent"] == "encyclopedie" for p in public)
+            if whole:                                  # relu en entier : compté comme une étude, et compris de nouveau
+                cursus.note(state, topic.key, now, len(dossier.sources))
+            else:                                      # complété seulement : il sera relu à sa date
+                course["at"] = (before or course)["at"]
+            eid = self._file(course)
+            if whole:
+                st["docs"].pop(eid, None)
+            self.note(st, f"question à Rachelle : {cours.said(course)}")
+            return "cours", course
 
     def _file(self, course: cours.Record) -> str:
         """Range un cours, et rend son identifiant dans la bibliothèque."""
@@ -890,7 +927,7 @@ def mw_key(question: str) -> str:
 
 
 def _get(url: str) -> bytes:
-    return mw.http_get(url, TIMEOUT)
+    return mw.http_get(url, TIMEOUT, spare=SPARE)
 
 
 def running() -> bool:

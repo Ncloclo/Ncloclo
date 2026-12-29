@@ -62,7 +62,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/security"): ("ANALYZE", "centre de sécurité"), ("GET", "/api/report"): ("READ", "rapport"),
     ("GET", "/api/log"): ("READ", "journal du bot"), ("GET", "/api/interface"): ("READ", "commandes et état global"),
     ("POST", "/api/assistant"): ("RECOMMEND", "question à Rachelle (elle explique, n'agit pas)"),
-    ("POST", "/api/assistant/talk"): ("RECOMMEND", "arrêter, effacer ou préparer la conversation avec le modèle local"),
+    ("POST", "/api/assistant/talk"): ("RECOMMEND", "effacer la conversation ; arrêter ou préparer le modèle local"),
     ("POST", "/api/bot/start"): ("MODIFY", "démarrer le bot"), ("POST", "/api/bot/stop"): ("MODIFY", "arrêter le bot"),
     ("POST", "/api/selection"): ("MODIFY", "choisir les cryptos"),
     ("POST", "/api/sections"): ("MODIFY", "choisir vos sections et leur capital (argent fictif)"),

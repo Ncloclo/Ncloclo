@@ -9,7 +9,8 @@ Un pas : une étude de vos fichiers (etude.py) ou un cycle d'apprentissage
 (assimilation.py), chacun son tour, car le modèle local ne répond qu'à une
 demande à la fois. Une question à Rachelle passe toujours d'abord
 (modele_local.py), et le modèle local dont les lectures n'aboutissent plus se
-repose : la mémoire du PC est pleine, insister le ralentirait pour rien.
+repose : la mémoire du PC est pleine, insister le ralentirait pour rien. Ce
+modèle garde aussi ses demandes passées : `lighten` les vide.
 
 Le fil tourne avec le panneau ; `atelier continu` fait de même dans un
 terminal.
@@ -22,16 +23,17 @@ import time
 from datetime import datetime
 from typing import Any, Callable, Dict, Mapping, Optional, Tuple
 
-from . import documents, systeme
+from . import documents, ollama, systeme
 from . import market_watch as mw
 from .assimilation import Learner, running
-from .modele_local import unasked
+from .modele_local import engaged, reads, unasked
 
 FIRST_DELAY = 120.0            # secondes après l'ouverture du panneau
 AWAY = 300.0                   # sans un geste au clavier ou à la souris, personne ne se sert du PC
 ALONE = 60.0                   # repos entre deux pas quand personne ne se sert du PC
 BESIDE = 300.0                 # repos au moins quand quelqu'un travaille
 BATTERY = 1200.0               # repos sur batterie
+READS = 10                     # lectures du modèle local entre deux vidages de sa mémoire (environ 2 Go)
 
 Pace = Tuple[float, str]       # secondes de repos, et pourquoi
 
@@ -53,6 +55,18 @@ def measured(spent: float) -> Pace:
     return pace(spent, systeme.power_source(), systeme.idle_seconds())
 
 
+def lighten(since: int) -> int:
+    """Rend au PC la mémoire que le modèle local occupe pour rien. Ollama garde
+    chaque demande passée, environ 200 Mo, jusqu'à 8 Go : le 29/12/2026, le
+    modèle tenait ainsi 15 Go sur un PC qui en a 13,7 (docs/MODELES.md). Toutes
+    les READS lectures, il est retiré de la mémoire, et se recharge à la
+    suivante (13 à 21 secondes) ; jamais pendant une conversation, dont il garde
+    le fil. `since` : le compte des lectures au dernier vidage ; rend le
+    nouveau."""
+    count = reads()
+    return count if count - since >= READS and not engaged() and ollama.unload() else since
+
+
 class Runner:
     """Le fil qui fait apprendre le bot tant que le panneau est ouvert.
     `studies` : le bureau des études (etude.Analyzer) ; `rest(durée)` : la
@@ -65,6 +79,7 @@ class Runner:
         self.why = ""                                  # la cadence du moment, en mots
         self.studied = False                           # le dernier pas a lancé une étude
         self.failure = ""                              # la dernière panne écrite (une fois, pas à chaque pas)
+        self.emptied = reads()                         # lectures du modèle local au dernier vidage de sa mémoire
         self.stop = threading.Event()
         self.thread: Optional[threading.Thread] = None
 
@@ -92,6 +107,7 @@ class Runner:
             try:
                 with unasked():                             # une conversation en cours garde le modèle local
                     self.step()
+                self.emptied = lighten(self.emptied)
                 self.failure = ""
             except Exception as x:                          # le panneau ne s'arrête jamais pour ça
                 self.tell(x)
@@ -162,6 +178,7 @@ def learn_main(lib: Any, action: str, say: Callable[[str], None] = print) -> Non
     if action == "progres":
         show(learner.status(), say)
         return
+    emptied = reads()
     try:
         while True:
             lib.start()
@@ -171,6 +188,7 @@ def learn_main(lib: Any, action: str, say: Callable[[str], None] = print) -> Non
                 say(f"✓ {msg}")
             if action != "continu":
                 break
+            emptied = lighten(emptied)
             rest, why = measured(time.monotonic() - began)
             say(f"Prochain cycle dans {max(1, round(rest / 60))} minute(s), {why} (Ctrl+C pour arrêter).")
             time.sleep(rest)

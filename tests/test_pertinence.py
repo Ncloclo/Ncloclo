@@ -196,3 +196,32 @@ def test_a_library_passage_must_be_about_the_question():
     assert not kept("menu", "The menu options return an index; use this signal in order to support the stop position.")
     assert not kept("Pourquoi le bot attend ?", "Le processus attend un signal ; le marché attend la banque.")
     assert not kept("Il est où mon argent ?", "L'argent est un métal : son cours suit celui de l'or et du dollar.")
+
+
+def test_a_name_has_the_sense_the_encyclopedia_gives_it():
+    """Le « staking » d'un atelier de rivetage, celui d'un pari sportif et
+    celui des blockchains portent le même nom."""
+    page = ("Staking locks tokens in a wallet so that they validate the transactions of a blockchain; the network pays a reward, a yield that "
+            "depends on the market price of the cryptocurrency.")
+    known, core = rp.around("staking", page), rp.around("staking", page.split(";")[0])
+    assert {"token", "blockchain", "reward"} <= known and "staking" not in known and "stake" not in rp.around("staking", "They stake tokens.")
+    assert rp.same_sense("staking", "Staking rewards fall when the price of the tokens falls on the market.", known, core)
+    assert not rp.same_sense("staking", "Staking is a joining process in which a punch presses a metal stud into a sheet.", known, core)
+    assert not rp.same_sense("staking", "The staking plan of a punter sets the price of each reward in a horse race market.", known, core)     # la finance, pas la chose
+
+
+@pytest.mark.parametrize("name, sentence, says", [
+    ("Indice boursier", "Un indice boursier est une mesure de la valeur d'un groupe d'actions.", True),
+    ("Stock market index", "Beating a stock market index is a zero-sum game for the traders who try.", False),            # une action, pas la chose
+    ("Obligation (finance)", "Acheter une obligation est un prêt fait à un État ou à une entreprise.", False),
+    ("Trading", "Trading in small lots is a way to learn.", True),                                                       # elle-même
+    ("Carry trade", "The term carry trade, without further modification, refers to currency carry trade.", True),        # une incise
+    ("Fonds négocié en bourse", "Apple a présenté en 2016 un iPhone dont le nom est un clin d'œil au premier.", False),
+])
+def test_what_defines_a_thing_speaks_of_the_thing(name, sentence, says):
+    assert rp.defines(name, sentence) is says
+
+
+def test_silver_is_not_money():
+    assert rp.SPELT["argent"].search("Le cours de l'argent suit celui de l'or.") and rp.SPELT["argent"].search("L'argent-métal recule.")
+    assert not rp.SPELT["argent"].search("Comment gagner de l'argent avec la bourse ?")

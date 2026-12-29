@@ -21,6 +21,8 @@ BOLD = re.compile(r"\*\*[^*]+\*\*\s*:?")                                 # une l
 LISTED = re.compile(r"\s*(?:[-*•]|\d+[.)])\s")
 LEANS = re.compile(r"(?:ils?|elles?|cel(?:a|ui|les?)|ce(?:t|tte|s|ux)?|c['’]|it|its|they|this|these|those|he|she)(?:\b|(?<=['’]))",
                    re.I)                                                 # une phrase qui renvoie à celle d'avant
+LINKED = re.compile(r"^(?:de plus|en outre|par ailleurs|également|de même|enfin|d['’]autre part|moreover|furthermore|in addition|also|besides|"
+                    r"finally)\s*,\s*", re.I)
 GIST = 400                     # caractères de « L'essentiel », au plus
 LONG_ANSWER = 600              # une réponse plus courte n'a pas besoin de lui
 
@@ -111,6 +113,13 @@ def definition(question: str, text: str) -> str:
     return next((s.text for s in _read(text) if defines(question, s.text)), "")
 
 
+def opened(text: str) -> str:
+    """Un texte qui ouvre une partie, sans le mot de liaison (« De plus, »)
+    qui le rattachait à la phrase d'avant."""
+    rest = LINKED.sub("", text)
+    return text if rest == text else rest[:1].upper() + rest[1:]
+
+
 def gist(answer: str) -> Tuple[str, str]:
     """L'essentiel d'une longue réponse (ses deux premières phrases) et la
     réponse sans elles : rien n'est dit deux fois. ("", réponse) si elle est
@@ -123,7 +132,7 @@ def gist(answer: str) -> Tuple[str, str]:
     lead = next((said[:k] for k in (2, 1) if len(" ".join(said[:k])) <= GIST), [])
     if not lead:
         return "", answer.strip()
-    lines[at] = " ".join(said[len(lead):])
+    lines[at] = opened(" ".join(said[len(lead):]))
     if not lines[at]:                                                    # le paragraphe entier est parti : son titre aussi
         after = next((x.strip() for x in lines[at + 1:] if x.strip()), "**")
         del lines[at - 1 if at and BOLD.fullmatch(lines[at - 1].strip()) and after.startswith("**") else at:at + 1]

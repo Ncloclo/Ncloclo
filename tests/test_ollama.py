@@ -57,17 +57,21 @@ def test_only_the_ollama_of_this_pc_is_opened_by_the_bot(monkeypatch):
 def test_a_closed_ollama_is_opened_without_a_window(monkeypatch):
     opened, open_since = [], [None]
     monkeypatch.setattr(ollama, "program", lambda: "C:/Ollama/ollama app.exe")
-    monkeypatch.setattr(systeme, "open_apart", lambda cmd: bool(opened.append(cmd) or True))
+    monkeypatch.setattr(systeme, "open_apart", lambda cmd, **extra: bool(opened.append((cmd, extra)) or True))
     monkeypatch.setattr(modele_local, "_listens", lambda url: open_since[0] is not None and open_since[0] >= 2)
 
     def sleep(_seconds):
         open_since[0] = (open_since[0] or 0) + 1
-    assert ollama.open_app(HERE, sleep) and opened == [["C:/Ollama/ollama app.exe", "--hide", "--fast-startup"]]
+    command = ["C:/Ollama/ollama app.exe", "--hide", "--fast-startup"]
+    monkeypatch.delenv(ollama.RESERVE, raising=False)
+    assert ollama.open_app(HERE, sleep) and opened == [(command, {ollama.RESERVE: ollama.ROOM})]
     assert ollama.open_app(HERE, sleep) and len(opened) == 1                         # déjà ouvert : rien à lancer
 
     monkeypatch.setattr(modele_local, "_listens", lambda url: False)
+    monkeypatch.setenv(ollama.RESERVE, "256")
     assert not ollama.open_app(HERE, lambda s: None) and len(opened) == 2            # lancé, mais muet
-    monkeypatch.setattr(systeme, "open_apart", lambda cmd: False)
+    assert opened[-1] == (command, {ollama.RESERVE: "256"})                          # la limite choisie par la personne
+    monkeypatch.setattr(systeme, "open_apart", lambda cmd, **extra: False)
     assert not ollama.open_app(HERE, lambda s: pytest.fail("rien à attendre"))
 
 
@@ -79,6 +83,16 @@ def test_the_model_is_loaded_and_kept_for_the_conversation(daemon):
     for name in ("essai/modele", "essai/modele:latest"):
         seen["models"] = ["autre:latest", name]
         assert ollama.loaded(env) is True
+
+
+def test_the_model_gives_its_memory_back(daemon, monkeypatch):
+    """Retiré de la mémoire du PC, avec les demandes passées qu'il y gardait ;
+    un Ollama fermé, ou un autre serveur, n'est pas pris pour vidé."""
+    env, seen = daemon
+    assert ollama.unload(env) and seen["asked"] == [("/api/generate", {"model": "essai/modele", "keep_alive": 0})]
+    seen["status"] = 500
+    assert not ollama.unload(env)
+    assert not ollama.unload({}) and len(seen["asked"]) == 2
 
 
 @pytest.mark.parametrize("status, said, why", [

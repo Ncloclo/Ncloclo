@@ -74,16 +74,17 @@ def test_a_topic_left_without_source_comes_back_first_and_soon():
     assert waits == [1, 2, 4, 8, 16, 32, 64, 90, 90]
     cursus.note(old, "x", 0.0, 2)
     cursus.note(old, "x", 0.0, 0)
-    assert old["done"]["x"] == {"v": 2, "at": 0.0, "found": 2, "tries": 1}        # un cours déjà fait est gardé
+    assert old["done"]["x"] == {"v": cursus.VERSION, "at": 0.0, "found": 2, "tries": 1}      # un cours déjà fait est gardé
 
 
 def test_a_course_written_the_old_way_is_done_again_and_a_recent_one_is_not():
     every = [t.key for t in cursus.topics({})]
-    state = {"done": {k: {"at": NOW - DAY, "found": 3, "v": 2} for k in every}}
+    state = {"done": {k: {"at": NOW - DAY, "found": 3, "v": cursus.VERSION} for k in every}}
     assert cursus.next_topic(state, NOW) is None                                 # tout est étudié et récent
-    del state["done"][every[40]]["v"]                                            # d'avant l'enquête
-    assert cursus.next_topic(state, NOW).key == every[40]
-    state["done"][every[40]] = {"at": NOW - 30 * DAY, "found": 3, "v": 2}
+    for before in (None, cursus.VERSION - 1):                                    # d'avant l'enquête ; d'avant ses phrases bien rangées
+        state["done"][every[40]]["v"] = before
+        assert cursus.next_topic(state, NOW).key == every[40]
+    state["done"][every[40]] = {"at": NOW - 30 * DAY, "found": 3, "v": cursus.VERSION}
     assert cursus.next_topic(state, NOW) is None
     assert cursus.next_topic(state, NOW + 61 * DAY).key == every[40]             # quatre-vingt-dix jours : relu
 
@@ -117,6 +118,20 @@ def test_every_other_turn_goes_to_what_your_contents_name():
     assert state["wanted"] == []
 
 
+def test_gold_is_named_by_its_article_only():
+    """« Or, le marché baisse » faisait de l'or un sujet de la moitié des
+    textes ; « actions » a un autre sens tous les jours."""
+    assert cursus.subjects_in("L'or monte quand le dollar baisse. L'or protège de l'inflation.")[0] == ("Matières premières", "Or")
+    for text in ("Or, le marché baisse depuis lundi.", "Buy or sell the market.", "Ses actions parlent pour lui.", "Il monte, mais le blé baisse."):
+        assert not {name for _matter, name in cursus.subjects_in(text)} & {"Or", "Action (finance)", "Maïs"}, text
+    assert ("Matières premières", "Maïs") in cursus.subjects_in("Le maïs monte, mais le blé baisse ; le maïs manque de pluie.")
+
+
+def test_every_name_of_a_subject_is_known():
+    assert cursus.names(cursus.called("RSI")) >= {"rsi", "relative strength index"}
+    assert "loi de l offre et de la demande" in cursus.names(cursus.called("offre et demande"))
+
+
 def test_a_subject_it_discovered_can_enter_the_programme():
     state = {}
     cursus.extend(state, ["Prime de risque obligataire"], "Obligations", level="Doctorat")
@@ -140,14 +155,57 @@ def test_the_progress_is_counted_by_matter_and_level():
     assert cryptos["levels"][-1] == {"level": "Spécialités", "studied": 0, "total": 1}
 
 
-def test_a_question_names_a_notion_of_the_programme():
-    assert cursus.named("C'est quoi l'arbitrage statistique ?") == ("Arbitrage statistique", "Statistical arbitrage")
-    assert cursus.named("Comment marchent les contrats à terme ?")[1] == "Futures contract"
-    assert cursus.named("What is mean reversion?")[1] == "Mean reversion (finance)"
-    assert cursus.named("Comment fonctionne un market maker ?")[0] == "Animateur de marché"      # la page vérifiée
-    assert cursus.named("Comment fonctionne un market maker ?", pages=False) == ("Teneur de marché", "Market maker")
-    assert cursus.named("C'est quoi un stop suiveur ?") is None                     # aucune page à lui : les mots suffisent
-    assert cursus.named("Qu'est-ce que le staking ?")[0] == "Preuve d'enjeu"        # rangé sous un autre nom
-    assert cursus.named("Comment investir à la BRVM ?")[0] == "Bourse régionale des valeurs mobilières"
-    assert set(cursus.USUAL) == {cursus._bare(name) for name in cursus.USUAL}       # écrits comme on les cherche
-    assert cursus.named("Pourquoi le bot attend ?") is None and cursus.named("") is None
+def named(question):
+    return [t.fr for t in cursus.topics_named(question, valeurs.unread())]
+
+
+def test_a_question_names_subjects_of_the_programme_in_its_order():
+    assert named("C'est quoi l'arbitrage statistique ?") == ["Arbitrage statistique"]                # et pas « arbitrage » en plus
+    assert named("Comment marchent les contrats à terme ?") == ["Contrat à terme"]
+    assert named("What is mean reversion?") == ["Retour à la moyenne (finance)"]
+    assert named("Comment fonctionne un market maker ?") == ["Teneur de marché"]
+    assert named("Quelle est la différence entre le RSI et le MACD ?") == ["Relative strength index", "MACD"]
+    assert named("Comment utiliser le RSI sur les actions ?") == ["Relative strength index", "Action (finance)"]
+    assert named("c'est quoi un etf") == ["Fonds négocié en bourse"]                # un sigle, même en minuscules
+    assert named("Le CDO a-t-il causé la crise ?") == ["Collateralized debt obligation"]        # « Carnet d'ordres », par ses initiales
+    assert named("le pib des usa") == ["Produit intérieur brut"]
+    assert named("how much per day") == [] == named("il est à sec")                # un mot, pas un sigle
+    assert named("c'est quoi le per ?") == ["Price earning ratio"] == named("Le PER du CAC 40 est-il élevé ?")
+    assert named("Pourquoi le bot attend ?") == [] == named("")
+    # Une valeur suivie n'est pas une notion : « or » et « argent » ont un autre sens tous les jours.
+    assert named("Faut-il acheter de l'or ?") == [] == named("Comment gagner de l'argent ?")
+
+
+def test_everyday_words_have_their_subject():
+    """Les mots que le programme ne nomme pas : sous un autre nom, ou avec
+    leur page vérifiée."""
+    assert named("Qu'est-ce que le staking ?") == ["Staking"] and cursus.called("staking").pages[0] == "~Preuve d'enjeu"
+    assert named("Comment investir à la BRVM ?") == ["Bourse régionale des valeurs mobilières"]
+    assert named("C'est quoi un breakout ?") == ["Cassure"] == named("Une cassure, c'est quoi ?")
+    assert named("Le slippage, c'est quoi ?") == ["Glissement (finance)"]
+    assert named("Que fait la BCEAO ?") == ["Banque centrale des États de l'Afrique de l'Ouest"]
+    assert named("C'est quoi le mobile money ?") == ["Paiement mobile"] and named("Où ouvrir un livret A ?") == ["Livret A"]
+    assert named("Comment diversifier son portefeuille ?") == ["Diversification (finance)"]
+    assert cursus.called("ETF").fr == "Fonds négocié en bourse" and cursus.called("mot inconnu") is None
+    for name, topic in cursus._usual().items():
+        assert name == cursus._bare(name) and topic.fr and topic.en and topic.matter in MATTERS, name      # écrits comme on les cherche
+
+
+def test_a_followed_value_has_its_subject():
+    rows = {r["key"]: r for r in valeurs.unread()}
+    gold = cursus.value_topic(rows["or"])
+    assert (gold.fr, gold.nature, gold.matter) == ("Or", "valeur", "Matières premières") and gold.level != cursus.SPECIAL   # au programme
+    assert cursus.value_topic(ALGO).fr == "Algorand (cryptomonnaie)" and cursus.value_topic(ALGO).level == cursus.SPECIAL
+    pair = cursus.value_topic(rows["eurgbp"])                                      # deux monnaies : un nom à elles, une page commune
+    assert (pair.fr, pair.pages[0], pair.level) == ("EUR/GBP", "~Marché des changes", cursus.SPECIAL)
+    assert all(t.key and t.nature == "valeur" for t in map(cursus.value_topic, valeurs.unread()))
+    # Elle emporte ce qui la fait reconnaître dans un texte, et sa section : ses phrases parlent de son marché.
+    assert dict(gold.value)["section"] == "commodities" and gold.theme().values == (gold.value,) and cursus.called("RSI").value == ()
+
+
+def test_what_to_see_next():
+    rsi = cursus.called("RSI")
+    near = cursus.related(rsi, "On le combine à une moyenne mobile et à la volatilité ; la moyenne mobile lisse les cours.")
+    assert near[0].fr == "Moyenne mobile" and len(near) == 4 and rsi not in near and len(set(near)) == 4
+    assert {t.matter for t in cursus.related(rsi, "")} == {rsi.matter}               # rien de nommé : ses voisins du programme
+    assert cursus.related(None, "") == []

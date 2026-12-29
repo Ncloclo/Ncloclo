@@ -8,12 +8,13 @@ import time
 import urllib.request
 
 import pytest
-from test_assistant import ctx
-from test_orchestre import _ledger, demo_server  # noqa: F401
+from commun_rachelle import approved, ctx, demo_server  # noqa: F401
 
 from panel import assistant as asst
 from panel import dialogue as dlg
 from panel import rachelle_sujets
+from panel.bureau import Desk
+from panel.consultation import AIHelper
 from trendguard import modele_local, ollama
 
 ENV = {"TG_LLM_LOCAL_URL": "http://127.0.0.1:11434", "TG_LLM_LOCAL_MODEL": "essai"}
@@ -56,11 +57,11 @@ def make(tmp_path, monkeypatch):
     monkeypatch.setattr(ollama, "load", lambda env=None: "")
 
     def build(*said, **kw):
-        path = _ledger(tmp_path, ("local", "essai"))
+        path = approved(tmp_path, ("local", "essai"))
         model = Model(*said)
-        ai = asst.AIHelper(dict(ENV), post=model, ledger_path=path)
+        ai = AIHelper(dict(ENV), post=model, ledger_path=path)
         d = dlg.Dialogue(ai, dict(ENV), sync=True, **kw)
-        return asst.Assistant(ai, None, None, d), d, model
+        return asst.Assistant(Desk(ai, dialogue=d)), d, model
     return build
 
 

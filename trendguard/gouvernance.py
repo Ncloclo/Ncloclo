@@ -96,8 +96,8 @@ RACI: Tuple[Tuple[str, str, str, Tuple[str, ...], Tuple[str, ...], Tuple[str, ..
      ("trendguard/apprentissage.py", "trendguard/evolution.py", "trendguard/learning.py"), ("trendguard/jumeau.py",), (OWNER,)),
     ("J", "Cybersécurité", "trendguard/cyber.py", ("trendguard/cyber.py", "trendguard/report_security.py"),
      ("trendguard/controle.py",), (OWNER,)),
-    ("K", "Interface humaine", "panel/interface.py", ("panel/server.py", "panel/assistant.py", "panel/orchestre.py", "panel/interface.py"),
-     (), (OWNER,)),
+    ("K", "Interface humaine", "panel/interface.py",
+     ("panel/server.py", "panel/assistant.py", "panel/bureau.py", "panel/orchestre.py", "panel/interface.py"), (), (OWNER,)),
     ("K", "Armer le réel, changer le risque, lever le mode sûr", OWNER, (OWNER,), ("trendguard/autorisation.py",), ()),
 )
 

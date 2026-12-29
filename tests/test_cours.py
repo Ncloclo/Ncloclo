@@ -10,6 +10,7 @@ from panel import rachelle_passages
 from trendguard import assimilation as asm
 from trendguard import cours, cursus
 from trendguard import documents as doc
+from trendguard.enquete import inquire, piece
 
 FIRST = "Ordre stop"
 RSI = ["Relative strength index", "Moyenne mobile exponentielle"]
@@ -26,6 +27,53 @@ def test_the_name_of_the_subject_is_hidden_in_an_exam_sentence():
     assert cours.askable(long.replace("Le relative strength index", "Il"), RSI[:1]) == ""       # il ne le nomme pas
     assert cours.askable("Le relative strength index monte.", RSI[:1]) == ""       # trop court
     assert cours.askable(long.replace("la force", "la strength relative index force"), RSI[:1]) == ""      # la réponse y reste
+
+
+def test_a_course_becomes_a_dossier_again(tmp_path):
+    """Une question sur un sujet étudié a tout de suite sa réponse ; les
+    phrases gardées pour l'examen n'y sont pas."""
+    lr, _ = pupil(tmp_path)
+    lr.study(lr.state())
+    c = cours.load(lr.lib.root, cursus.key(FIRST))
+    d = cours.recall(c)
+    assert (d.theme.fr, d.theme.nature) == (FIRST, "notion") and d.sources and all(s["agent"] == "ecole" for s in d.sources)
+    said = [e.text for p in d.parts for e in p.extracts]
+    assert said == [e["t"] for p in c["parts"] for e in p["extracts"]] and all(e["k"] > 0 for p in c["parts"] for e in p["extracts"])
+    assert c["exam"] and not {x["t"] for x in c["exam"]} & set(said)
+    assert {e.score for p in cours.recall(course("Ordre stop", ["Un ordre stop vend au marché dès que le cours touche son seuil."])).parts for e in p.extracts} == {cours.KNOWN}      # un cours d'avant
+
+
+def test_a_course_keeps_what_its_sentences_need():
+    """La phrase à qui une autre renvoie, sa place, sa section, et si sa source
+    parle du sujet d'un bout à l'autre : l'enquête en rejuge comme le premier
+    jour."""
+    first = "Le relative strength index est un indicateur de marché qui va de 0 à 100."
+    second = "Il se calcule en divisant la moyenne des hausses par la moyenne des baisses de quatorze séances."
+    topic = cursus.called("RSI")
+    page = piece("wikipedia", "encyclopedie", "Wikipédia (fr) : RSI", f"{first} {second}", "https://fr.wikipedia.org/wiki/RSI", own=True)
+    wide = piece("wikipedia", "encyclopedie", "Wikipédia (en) : Technical analysis", "Technical analysis studies past prices. The relative strength "
+                 "index is used by traders to spot an overbought market.", "https://en.wikipedia.org/wiki/x", wide=True)
+    c = cours.record(topic, inquire(topic.theme(), [page, wide]), NOW)
+    kept = {e["t"]: e for p in c["parts"] for e in p["extracts"]}
+    assert kept[second]["c"] == first and kept[second]["at"] == 1 and "c" not in kept[first] and kept[first]["h"] == ""
+    assert {(s["own"], s["wide"]) for s in c["sources"]} == {(True, False), (False, True)}
+    d = cours.recall(c)
+    back = {e.text: e for p in d.parts for e in p.extracts}
+    assert back[second].whole() == f"{first} {second}" and back[second].source["own"]
+    # Relu par la règle d'aujourd'hui : le même dossier.
+    again = inquire(topic.theme(), [], known=d)
+    assert {e.text for p in again.parts for e in p.extracts} == set(back)
+
+
+def test_an_old_course_only_gives_the_sentences_that_still_answer():
+    """Rangées par la règle d'avant, des phrases ne répondaient à rien : elles
+    restent dans le cours jusqu'à ce qu'il soit refait, pas dans une réponse."""
+    good = "Le halving divise par deux la récompense des mineurs de bitcoin, une monnaie du marché des cryptos."
+    old = course("Halving", [good, "Cette page a été consultée par des milliers de lecteurs.", "Peu de gens le savent."])
+    for s in old["sources"]:
+        del s["own"], s["wide"]                                                     # d'avant le 29/12/2026
+    topic = cursus.called("Halving")
+    assert [e.text for p in inquire(topic.theme(), [], known=cours.recall(old)).parts for e in p.extracts] == [good]
 
 
 def test_with_no_document_the_bot_goes_to_school(tmp_path):

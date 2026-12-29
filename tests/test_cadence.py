@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from commun_ecole import pupil
 
-from trendguard import cadence, systeme
+from trendguard import cadence, modele_local, ollama, systeme
 
 
 def test_the_pace_follows_the_pc():
@@ -34,6 +34,37 @@ def test_studies_and_learning_take_turns():
     studies.busy = "a"
     assert r.step() == "étude en cours" and done.count("cycle") == 3 and done.count("lecture") == 6
     assert cadence.Runner(learner).step() == "cycle"                               # sans agents d'étude
+
+
+def test_the_local_model_does_not_fill_the_memory(monkeypatch):
+    """Toutes les dix lectures, sa mémoire est vidée ; jamais pendant une
+    conversation ; refusé, le vidage est retenté au pas suivant."""
+    asked, answers = [], [True, False, True]
+    monkeypatch.setattr(ollama, "unload", lambda: bool(asked.append(1) or answers.pop(0)))
+    monkeypatch.setattr(modele_local, "_READS", [100])
+    monkeypatch.setattr(modele_local, "_SPOKE", [0.0])
+    assert cadence.lighten(100) == 100 and cadence.lighten(91) == 91 and not asked           # neuf lectures : rien
+    assert cadence.lighten(90) == 100 and len(asked) == 1
+    modele_local.engage()
+    assert cadence.lighten(50) == 50 and len(asked) == 1                             # quelqu'un parle au modèle
+    modele_local.disengage()
+    assert cadence.lighten(50) == 50 and cadence.lighten(50) == 100 and len(asked) == 3      # refusé, puis fait
+
+
+def test_the_thread_empties_the_memory_between_two_steps(tmp_path, monkeypatch):
+    lr, _c = pupil(tmp_path)
+    monkeypatch.setattr(modele_local, "_READS", [3])
+    r, done = cadence.Runner(lr, first=0, rest=lambda spent: (0, "essai")), []
+
+    def step():
+        modele_local._READS[0] += 6
+        done.append("pas")
+        if done.count("pas") == 4:
+            r.stop.set()
+    monkeypatch.setattr(r, "step", step)
+    monkeypatch.setattr(ollama, "unload", lambda: bool(done.append("vidé") or True))
+    r._loop()
+    assert done == ["pas", "pas", "vidé", "pas", "pas", "vidé"] and r.emptied == 27
 
 
 def test_a_learning_thread_that_fails_says_so_once(tmp_path, monkeypatch):

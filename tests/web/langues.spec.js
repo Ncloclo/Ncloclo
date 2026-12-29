@@ -3,6 +3,7 @@
 // langue, position) donne la langue officielle du panneau et de Rachelle,
 // et les moyens de paiement du pays.
 import { test, expect } from "@playwright/test";
+import { openRachelle } from "./rachelle.js";
 
 const BASE = "http://127.0.0.1:8799";
 
@@ -60,7 +61,7 @@ test.describe("appareil au Nigeria", () => {
     await expect(sec.locator(".pay-where")).toContainText("Nigeria");
     await expect(sec.locator(".pay-method", { hasText: "Paystack" })).toBeVisible();
     await expect(sec.locator(".pay-method", { hasText: "Paystack" })).toContainText("online payment gateway");
-    await page.locator("#chat-fab").click();
+    await openRachelle(page);
     await expect(page.locator("#chat-log .msg.bot").first()).toContainText("I'm Rachelle");
     await expect(page.locator("#chat-input")).toHaveAttribute("placeholder", "Write your message to Rachelle…");
     await page.locator("#chat-input").fill("How do I pay in my country?");

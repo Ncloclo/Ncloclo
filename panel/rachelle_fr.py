@@ -75,7 +75,7 @@ DATA_NAMES = {
     "analyste": "analyste des matières premières", "sections": "vos sections", "valeurs": "cours de toutes les valeurs",
     "courtiers": "courtiers", "reasoning": "raisonnement du jour",
     "positions": "positions", "anticipation": "anticipation", "security": "centre de sécurité",
-    "report": "rapport quotidien", "expert": "diagnostic expert", "modeles": "modèles d'IA", "rachelle": "mes agents",
+    "report": "rapport quotidien", "expert": "diagnostic expert", "modeles": "modèles d'IA", "rachelle": "les agents du bot",
     "chantiers": "feuille de route", "acceptation": "acceptation du paper", "deploiement": "paliers du réel"}
 WELCOME = (f"Je suis {NAME}, ravie de vous accueillir. Comment puis-je vous aider "
            f"aujourd'hui ?")
@@ -992,14 +992,18 @@ def a_sante(ctx: Dict[str, Any]) -> str:
 
 
 def a_rachelle(ctx: Dict[str, Any]) -> str:
-    """Rachelle parle d'elle : comment elle répond, quelles IA elle consulte
-    (état mesuré), comment en ajouter."""
+    """Rachelle parle d'elle : elle ne s'adresse qu'au bot ; qui il interroge
+    pour elle (état mesuré), et comment ajouter une IA."""
     r = ctx.get("rachelle") or {}
-    lines = ["**Comment je réponds** : d'abord tout de suite, sur ce PC, avec mes règles écrites et les données du "
-             "bot ; puis, pour une question qui le mérite, mon orchestre d'agents approfondit en parallèle et la "
-             "réponse s'enrichit dans le chat, avec l'itinéraire de chaque agent :",
-             "- collecte : faits du bot, cerveau du bot (ses analyses proches de la question), vos documents et ce "
-             "qu'il a appris, actualités, web (Wikipédia, arXiv), vidéos (YouTube), pièces jointes ;"]
+    lines = ["**Comment je réponds** : tout de suite, avec mes règles écrites et les données du bot. Pour le reste, je ne "
+             "parle qu'au bot : quand une question le mérite, il interroge tous ses agents en même temps, et la réponse "
+             "s'écrit sous vos yeux, avec l'itinéraire de chacun :",
+             "- ce qu'il a déjà : ses chiffres, ses analyses, le cours de son École sur le sujet, votre bibliothèque, les "
+             "actualités, vos pièces jointes ;",
+             "- ce qu'il va chercher : encyclopédie (Wikipédia), travaux de recherche (arXiv, OpenAlex), forums (Stack "
+             "Exchange, Hacker News), réseaux sociaux (Mastodon), pages du web, Google Actualités, vidéos (YouTube) ; il se "
+             "pose ses propres questions (ce que c'est, comment ça marche, les limites, ce que disent les études…) et "
+             "relance une recherche pour celles restées sans réponse ;"]
     if r.get("demo"):
         lines.append("- en démonstration, les agents sont simulés : aucune IA ni lecture du web.")
     else:
@@ -1015,9 +1019,11 @@ def a_rachelle(ctx: Dict[str, Any]) -> str:
                      "watch set-key claude (saisie masquée, banc d'évaluation lancé tout seul) ;")
         if r.get("ai_enabled") is False:
             lines.append("- PANEL_ASSISTANT_IA=false : aucune IA n'est consultée.")
-    lines.append("- enfin un vérificateur (montants, pourcentages et liens absents des sources, promesses de gain, "
-                 "conseil personnalisé), un correcteur, la fusion et un auditeur qui note la solidité de la réponse ; "
-                 "une réponse solide sur une notion entre dans ma mémoire (Atelier) : j'apprends.")
+    lines.append("- puis un vérificateur (montants, pourcentages et liens absents des sources, promesses de gain, "
+                 "conseil personnalisé), un correcteur, l'harmonisation en une seule réponse et un auditeur qui note sa "
+                 "solidité ;")
+    lines.append("- la réponse part en même temps vers vous, vers le cours du bot sur ce sujet et vers le modèle local : "
+                 "chaque question que vous posez leur apprend quelque chose.")
     lines.append("Si une réponse vous semble fausse, dites-moi laquelle : « Pourquoi ? » montre d'où elle vient, et "
                  "vous pouvez m'apprendre la bonne réponse dans l'Atelier (leçon).")
     return "\n".join(lines)
@@ -1137,7 +1143,7 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                   "reponses erronees", "reponse erronee", "reponses fausses", "tu te trompes", "pourquoi rachelle",
                   "communiquer avec les llm", "llm", "llms", "ia locale", "modele local", "ollama", "ia en ligne",
                   "ia connectees", "agents de rachelle", "orchestre", "comment tu reponds", "comment reponds tu",
-                  "tes sources", "tes agents"), a_rachelle, [{"label": "Veille", "href": "#watch"}]),
+                  "tes sources", "tes agents", "agents du bot"), a_rachelle, [{"label": "Veille", "href": "#watch"}]),
     ("capacites", ("lire une image", "lire une video", "lire un document", "lire un fichier", "~image", "~images",
                    "~photo", "~photos", "~video", "~videos", "~audio", "vocal", "fichier", "fichiers", "pdf",
                    "multimedia", "pieces jointes", "piece jointe", "joindre", "envoyer un fichier",

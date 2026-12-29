@@ -91,12 +91,21 @@ def tag(terms: Terms) -> str:
 # Lire chaque source
 # ══════════════════════════════════════════════════════════════════════
 
+def prose(text: str) -> str:
+    """Un texte de plusieurs lignes sur une seule, un point au bout de chacune :
+    sinon un titre se colle à la phrase suivante (« … votre épargne Le Livret A
+    reste utile »)."""
+    lines = [re.sub(r"\s+", " ", x).strip() for x in text.split("\n")]
+    return " ".join(x if x[-1] in ".!?…:;,»)\"" else x + "." for x in lines if x)
+
+
 def find(title: Any, text: Any, url: Any, who: Any = "", at: Any = "") -> Find:
     """Une trouvaille propre : texte sans balises, lien web seulement."""
     flat = lambda x, n: re.sub(r"\s+", " ", html_text(str(x or ""))).strip()[:n]  # noqa: E731
     link = str(url or "").strip()
-    return {"title": flat(title, TITLE), "text": flat(text, TEXT), "who": flat(who, 80), "at": str(at or "")[:10],
-            "url": link if re.match(r"https?://[^\s<>\"]+$", link) else ""}
+    whole = html_text(str(text or ""))
+    return {"title": flat(title, TITLE), "text": (prose(whole) if "\n" in whole else flat(text, TEXT))[:TEXT],
+            "who": flat(who, 80), "at": str(at or "")[:10], "url": link if re.match(r"https?://[^\s<>\"]+$", link) else ""}
 
 
 def _day(ts: Any) -> str:

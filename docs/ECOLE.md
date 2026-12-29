@@ -55,6 +55,11 @@ essai vain.
 Pourquoi ce changement : avec l'ancien programme (71 sujets), 44 des 100
 premiers cours portaient sur le risque et 5 sur les cryptos.
 
+Un cours écrit avec une règle d'avant est refait à son tour. Depuis le
+29/12/2026, une phrase doit répondre à la question, et non plus seulement en
+reprendre les mots ; en attendant, un ancien cours ne sert que par ses phrases
+qui répondent encore.
+
 ## Un cours
 
 1. **Enquête** (`docs/RECHERCHE_APPROFONDIE.md`) : ce que c'est, comment ça
@@ -185,7 +190,8 @@ ne se trompe jamais.
 ```
 
 Code : `trendguard/programme.py` (les sujets), `cursus.py` (l'ordre),
-`enquete.py` et `enquete_sources.py` (la recherche), `cours.py`, `examens.py`,
-`cadence.py` (le rythme), `identification.py`, `recoupement.py` (le contrôle),
-`parcours.py`, et `assimilation.py`, qui les enchaîne. Panneau :
-`static/js/ecole.js` et `contenus.js`.
+`enquete.py`, `enquete_questions.py`, `enquete_lecture.py` et
+`enquete_sources.py` (la recherche), `cours.py`, `examens.py`, `cadence.py` (le
+rythme), `identification.py`, `recoupement.py` (le contrôle), `parcours.py`, et
+`assimilation.py`, qui les enchaîne. Panneau : `static/js/ecole.js` et
+`contenus.js`.

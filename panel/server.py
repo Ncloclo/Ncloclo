@@ -66,9 +66,11 @@ from trendguard.systeme import UnreadableState, known_state
 from trendguard.texte import fr
 
 from . import interface, presse
-from .assistant import AIHelper, Assistant
+from .assistant import Assistant
 from .atelier import AtelierRoutes, drop_received
+from .bureau import Desk
 from .conseiller import Advisor
+from .consultation import AIHelper
 from .control import BotControl
 from .data import BotData, _ts
 from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
@@ -149,7 +151,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         self.g = gcfg
         self.data, self.market, self.control, self.hub = data, market, control, hub
         self.news, self.press = news, presse.Reader()
-        self.assistant = assistant or Assistant(None)
+        self.assistant = assistant or Assistant()
         self.library, self.editor = library, editor          # Atelier (absent en démonstration)
         self.runner = runner                                  # apprentissage continu, lancé par main()
         self.advisor = advisor                                # conseiller de l'Atelier
@@ -368,14 +370,14 @@ class PanelApp(SecurityCenter, AtelierRoutes):
 
     def assistant_context(self) -> Dict[str, Any]:
         """Données PUBLIQUES transmises à l'assistant : aucune clé, aucun
-        mot de passe, rien du fichier .env. `rachelle` : les IA que son
-        orchestre peut consulter, avec leur état mesuré. Une donnée qui ne se
+        mot de passe, rien du fichier .env. `rachelle` : les IA que le bot
+        peut consulter pour elle, avec leur état mesuré. Une donnée qui ne se
         lit pas manque seule, avec sa cause (`illisible` ; « state » : l'état
         du bot, dont FROM_STATE dépend) ; elle rendait Rachelle muette sur
         tout (23/12/2026)."""
         known, lost = known_state(self.data.state)
         st, unread = known or {}, {"state": lost.told} if lost else {}
-        orchestra = getattr(self.assistant, "orchestra", None)
+        desk = getattr(self.assistant, "desk", None)
         out: Dict[str, Any] = {k: st.get(k) or {} for k in self.TOLD_AS_IS}
         out["porte"] = {k: v for k, v in (st.get("porte") or {}).items() if k != "keys"}
         if known is not None:
@@ -391,7 +393,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "anticipation": self.anticipation_view, "security": self.security_view, "report": self.report_view,
             "expert": lambda: autonomy.read_json(expert.path_for(self.g)) if expert.path_for(self.g) else {},
             "modeles": lambda: modeles.status(path=modeles.ledger_path(getattr(self.g, "watch_db", ""))),
-            "rachelle": lambda: orchestra.describe(out.get("modeles") or []) if orchestra is not None else {},
+            "rachelle": lambda: desk.describe(out.get("modeles") or []) if desk is not None else {},
             "chantiers": lambda: chantiers.summary(self.g, st),
             "acceptation": lambda: acceptation.evaluate(self.g, st),
             "deploiement": lambda: {"text": deploiement.describe(self.g), "stage": deploiement.current(self.g),
@@ -1018,7 +1020,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
         market = DemoMarket()
         return PanelApp(gcfg, DemoData(market), market, DemoControl(), None, True,
                         password, loopback, lan_urls, news=DemoNews(),
-                        assistant=Assistant(None, None, Orchestra(demo=True), Dialogue(demo=True)))
+                        assistant=Assistant(Desk(orchestra=Orchestra(demo=True), dialogue=Dialogue(demo=True))))
     from trendguard import alerts
     market = Market(quote=gcfg.quote)
     library = documents.Library()
@@ -1032,7 +1034,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
     return PanelApp(gcfg, data, market, BotControl(gcfg),
                     alerts.build_notifier(), False, password, loopback, lan_urls,
                     news=NewsHub(universe=followed),
-                    assistant=Assistant(ai, library, Orchestra(ai, library), Dialogue(ai)),
+                    assistant=Assistant(Desk(ai, library, Orchestra(ai, library, learner), Dialogue(ai))),
                     library=library, editor=editor, runner=cadence.Runner(learner, studies=studies),
                     advisor=advisor, studies=studies)
 

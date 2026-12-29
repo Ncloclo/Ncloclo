@@ -78,6 +78,9 @@ def test_the_gist_moves_out_of_the_answer_instead_of_being_repeated():
     lead, body = rx.gist(answer)
     assert lead == "Le marché est baissier. La tendance descend."
     assert body.startswith("**Contexte**\nLe bitcoin recule.\n\n**Suite**") and "baissier" not in body
+    # La suite ouvre maintenant sa partie : « De plus » n'y relie plus rien.
+    lead, body = rx.gist(f"**La réponse**\nLe marché est baissier. La tendance descend. De plus, le bitcoin recule.\n\n**Suite**\n{rest}")
+    assert body.startswith("**La réponse**\nLe bitcoin recule.") and rx.opened("Le prix baisse. De plus, il pleut.").endswith("De plus, il pleut.")
     # Un paragraphe parti tout entier emporte son titre.
     lead, body = rx.gist(f"**Contexte**\nLe marché est baissier. La tendance descend.\n\n**Suite**\n{rest}")
     assert lead.startswith("Le marché est baissier.") and body.startswith("**Suite**")

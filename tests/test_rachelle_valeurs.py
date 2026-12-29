@@ -4,7 +4,7 @@ trendguard/valeurs.py), sans prendre un autre sujet pour une valeur."""
 
 import pytest
 
-from panel import orchestre, rachelle_commun, rachelle_en, rachelle_fr, rachelle_sujets
+from panel import rachelle_commun, rachelle_en, rachelle_fr, rachelle_sujets, repartiteur
 from tests.commun_valeurs import book, everything, row
 from trendguard import catalogue, valeurs, valeurs_noms, verificateur
 
@@ -108,7 +108,7 @@ def test_the_goal_is_not_only_about_cryptos(ctx, lang, question, equal, values):
 
 def test_a_named_value_is_deepened_and_a_section_is_a_fact(ctx):
     def w(question):
-        return orchestre.wanted(question, answer(ctx, question))
+        return repartiteur.wanted(question, answer(ctx, question))
     assert w("Que penses-tu de Toyota ?") == (True, "w_asset") and w("Prix de SHIB") == (True, "w_asset")
     assert w("Quels sont les signaux du jour ?") == (False, "") and w("Comment vont les devises ?") == (False, "")
 

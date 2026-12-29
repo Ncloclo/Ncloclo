@@ -32,7 +32,7 @@ def from_documents(local: Dict[str, Any], found: List[Dict[str, Any]], lang: str
     """Quand Rachelle ne connaissait pas le sujet, les passages de la
     bibliothèque de l'Atelier (vos documents et ce que le bot a appris, lus
     sur ce PC) qui répondent vraiment à la question. Une réponse intégrée
-    reste telle quelle : la mémoire passe alors par l'orchestre."""
+    reste telle quelle : le bot cherche alors dans sa mémoire (bureau.py)."""
     good = [] if local.get("topics") else best_passages(question, found)
     if not good:
         return local

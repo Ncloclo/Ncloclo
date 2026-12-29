@@ -10,8 +10,20 @@ import re
 import unicodedata
 from typing import Tuple
 
-FR_WORDS = frozenset("le la les des est et une pour que qui dans sur pas vous du au avec ce cette sont".split())
-EN_WORDS = frozenset("the and is are of to for that with this you not it on be".split())
+# Des petits mots propres à chaque langue : ni « on », ni « a », ni « or », ni « an », qui sont des deux.
+FR_WORDS = frozenset("le la les des est et une pour que qui dans sur pas vous du au avec ce cette sont en par il elle ils son sa ses aux ou "
+                     "ces leur je nous mais où donc été être sans entre comme quand".split())
+EN_WORDS = frozenset("the and is are of to for that with this you not it be in by from as was were has have their they which when but can "
+                     "at we my before after how would should will than then its into".split())
+
+
+# Ceux d'autres langues (allemand, espagnol, italien, portugais), qui ne sont ni français ni anglais.
+OTHER_WORDS = frozenset("der das und ist nicht eine einen einem einer ein von mit auf dem auch wird werden sich für zum "
+                        "el los las una por como más pero está cuando también muy según della delle dei degli che gli sono più nel nella questo "
+                        "questa não uma dos das pela pelo são também".split())
+
+LONG_ENOUGH = 14               # mots à partir desquels un texte sans nos petits mots est d'une autre langue
+OURS = 0.06                    # leur part, en dessous de laquelle il l'est
 
 
 def en(x: float, spec: str = ".2f") -> str:
@@ -32,6 +44,21 @@ def fr(x: float, spec: str = ".2f") -> str:
     return en(x, spec).replace(",", " ").replace(".", ",")
 
 
+def accorde(text: str, lang: str = "fr") -> str:
+    """« 3 source(s) réunie(s) » → « 3 sources réunies », « 1 source(s) » →
+    « 1 source » : le nombre écrit avant décide. En français, zéro et un sont
+    au singulier ; en anglais, seul un l'est."""
+    many = True
+
+    def one(m: "re.Match[str]") -> str:
+        nonlocal many
+        if m.group(1):
+            many = int(m.group(1)) != 1 if lang == "en" else int(m.group(1)) > 1
+            return m.group(1)
+        return "s" if many else ""
+    return re.sub(r"(\d+)|(?<=\w\w)\(s\)", one, text)
+
+
 def a_plat(text: object) -> str:
     """Un texte réduit à ses mots, pour les comparer : minuscules, sans accent
     ni ponctuation. « L'or, 2 matières premières » → « l or 2 matieres
@@ -39,6 +66,12 @@ def a_plat(text: object) -> str:
     plain = str(text or "").lower().replace("œ", "oe").replace("æ", "ae").replace("ß", "ss")
     kept = "".join(c for c in unicodedata.normalize("NFKD", plain) if unicodedata.category(c) != "Mn")
     return re.sub(r"[^a-z0-9]+", " ", kept).strip()
+
+
+def a_plat_ponctue(text: str) -> str:
+    """En minuscules, sans accents, avec sa ponctuation : de la même longueur,
+    pour y chercher un renvoi, un verbe ou ce qui suit un nom."""
+    return "".join(unicodedata.normalize("NFD", c)[0] for c in str(text or "")).lower().replace("’", "'")
 
 
 def norm(text: str) -> str:
@@ -65,6 +98,15 @@ def langue(text: str) -> str:
     s'il est trop court, ou écrit dans une autre."""
     f, e = _said(text)
     return "fr" if f >= 3 and f > 2 * e else "en" if e >= 3 and e > 2 * f else ""
+
+
+def etrangere(text: str) -> bool:
+    """Ce texte est-il écrit dans une langue que le bot ne lit pas ? Par ses
+    petits mots, sinon parce qu'il n'en a presque aucun des nôtres : une étude
+    autrichienne était citée en allemand, une autre en turc (29/12/2026)."""
+    toks = re.findall(r"[^\W\d_]+", str(text or "").lower())
+    others, ours = sum(t in OTHER_WORDS for t in toks), _said(text)
+    return (others >= 3 and others > max(ours)) or (len(toks) >= LONG_ENOUGH and sum(ours) < OURS * len(toks))
 
 
 def autre_langue(text: str, speak: str) -> bool:
