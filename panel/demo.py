@@ -211,6 +211,26 @@ class DemoData:
                                            "win_rate": 0.45, "eligible": True}
                                           for k, (a, r, n) in enumerate(DEMO_RANK)]}}
 
+    def demo_state(self) -> Dict[str, Any]:
+        """Le compte Démo d'exemple, comme l'état du bot le garde : la valeur du
+        tableau de bord, dont 60 % en positions ; un essai terminé avant lui."""
+        now, st, held = datetime.now(timezone.utc), self.state(), self.positions()["positions"]
+        value = self.equity(days=2)[-1]["v"]
+        sized = [(p, value * 0.6 / len(held) / p["price"]) for p in held]
+        return {**st, "started_at": (now - timedelta(days=74)).isoformat(),
+                "capital_basis": {"paper_capital": st["start_equity"], "max_capital": 0.0},
+                "realized_pnl_total": sum(t["pnl"] for t in st["trades"]),
+                "paper": {"cash": value * 0.4, "holdings": {
+                    p["asset"]: {"qty": qty, "entry": p["entry"], "stop": p["stop"], "disaster": p["disaster"],
+                                 "risk_quote": (p["entry"] - p["stop"]) * qty, "cost": p["entry"] * qty,
+                                 "entry_date": p["entry_date"]} for p, qty in sized}},
+                "paper_archive": [{"capital": 150.0, "started_at": (now - timedelta(days=90)).isoformat(),
+                                   "ended_at": (now - timedelta(days=74)).isoformat(), "trades": st["trades"][-2:],
+                                   "realized_pnl_total": -1.3}]}
+
+    def sections_capital(self) -> float:
+        return float(sections.current(self._chosen)["capital"])
+
     def _basis(self) -> Dict[str, Any]:
         """Niveaux d'exemple de la prochaine décision."""
         day = (datetime.now(timezone.utc) - timedelta(days=1)).date()
@@ -753,7 +773,7 @@ def demo_report() -> Dict[str, Any]:
             report.chk("Secrets dans les journaux", ok, "aucun secret dans les journaux"),
             report.chk("Secrets dans l'historique des commandes", ok,
                        "aucun secret dans les commandes tapées (PowerShell, terminal, Python)"),
-            report.chk("Clé API Binance", info, "absente (normal en paper)"),
+            report.chk("Clé API Binance", info, "absente (normal en Démo)"),
             report.chk("Chiffrement du disque", ok, "C: actif (exemple)"),
             report.chk("Sauvegarde de la base", ok, "faite (812 Ko, intégrité vérifiée), 14 jours gardés",
                        action="base sauvegardée (exemple)"),

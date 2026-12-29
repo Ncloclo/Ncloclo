@@ -103,11 +103,13 @@ def test_yes_no_and_numbers_are_read_the_same_way_everywhere(monkeypatch):
 
 def test_a_money_limit_is_never_guessed(monkeypatch):
     _clean(monkeypatch, TG_RISK_PCT="0,005", TG_MAX_TOTAL_RISK="0,03", TG_KILL_DRAWDOWN="0,25", TG_MAX_CAPITAL="1 000",
-           TG_SAVOIR="oui", TG_RAPPORT="non")
+           TG_PAPER_MAX_CAPITAL="2 000", TG_SAVOIR="oui", TG_RAPPORT="non")
     g = config.load_guard_config_from_env()
-    assert (g.params.risk_pct, g.params.max_total_risk, g.kill_drawdown, g.max_capital) == (0.005, 0.03, 0.25, 1000.0)
+    assert (g.params.risk_pct, g.params.max_total_risk, g.kill_drawdown) == (0.005, 0.03, 0.25)
+    assert (g.max_capital, g.live_capital) == (2000.0, 1000.0)         # un capital du bot par compte
     assert g.savoir and not g.daily_report
-    for name, value in (("TG_MAX_CAPITAL", "500 USDT"), ("TG_RISK_PCT", "1 %"), ("TG_RISK_MAX_PCT", "deux"),
+    for name, value in (("TG_MAX_CAPITAL", "500 USDT"), ("TG_PAPER_MAX_CAPITAL", "500 USDT"), ("TG_RISK_PCT", "1 %"),
+                        ("TG_RISK_MAX_PCT", "deux"),
                         ("TG_MAX_POSITIONS", "quatre"), ("TG_MAX_POSITIONS", "4.5"), ("TG_KILL_RESUME_DAYS", "x"),
                         ("TG_MAX_TOTAL_RISK", "6%"), ("TG_KILL_DRAWDOWN", "abc")):
         _clean(monkeypatch, **{name: value})
@@ -118,6 +120,7 @@ def test_a_money_limit_is_never_guessed(monkeypatch):
     for name, value in (("TG_MAX_TOTAL_RISK", "6"), ("TG_MAX_TOTAL_RISK", "0.005"), ("TG_RISK_PCT", "1"),
                         ("TG_RISK_PCT", "0"), ("TG_RISK_MAX_PCT", "0.03"), ("TG_MAX_POSITIONS", "0"),
                         ("TG_KILL_DRAWDOWN", "25"), ("TG_KILL_RESUME_DAYS", "-1"), ("TG_MAX_CAPITAL", "-1"),
+                        ("TG_PAPER_MAX_CAPITAL", "-1"),
                         ("TG_PAPER_CAPITAL", "0"), ("TG_DD_THROTTLE", "10:0.5"), ("TG_DD_THROTTLE", "0,10:0,5")):
         _clean(monkeypatch, **{name: value})
         with pytest.raises(config.BadSettings, match=name):

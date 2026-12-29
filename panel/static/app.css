@@ -205,6 +205,11 @@ button.chip:hover { transform: translateY(-1px); background: var(--surface-3); }
 .seg button:active { transform: scale(.97); }
 .seg button:focus-visible { outline-offset: -2px; }
 .seg .n { margin-inline-start: 6px; font-size: 11.5px; font-variant-numeric: tabular-nums; opacity: .72; }
+/* Le compte en service, en haut de chaque page : Démo ou Live. Un clic ouvre la page « Comptes ». */
+.mode-seg { min-height: 0; padding: 2px; border-radius: 999px; }
+.mode-seg button { min-height: 26px; padding: 2px 13px; border-radius: 999px; font-size: 12.5px; }
+.mode-seg button[aria-current="true"] { background: var(--accent); color: #fff; }
+.mode-seg button[data-account="live"][aria-current="true"] { background: var(--down); }
 /* Barre d'outils : des groupes étiquetés, la recherche prend la place restante. */
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
 .tool-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; max-width: 100%; }
@@ -1060,3 +1065,27 @@ td.muted { color: var(--muted); }
 .vid-moments { margin: 8px 0 0; padding: 0; list-style: none; }
 .vid-moments li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; }
 .vid-moments li .btn { margin-left: auto; }
+
+/* ---------- Vos comptes : Démo, Live et capital du bot (pages/comptes.js) ---------- */
+.ac-three { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 16px; }
+.ac-wallet .big { font-size: 30px; }
+#ac-news:empty { display: none; }
+.accounts-page .card { scroll-margin-top: 110px; transition: box-shadow .4s var(--ease); }
+.accounts-page .card.aimed { box-shadow: 0 0 0 2px var(--accent); }
+.ac-pair { align-items: start; }
+.ac-line { margin-top: 12px; gap: 8px 10px; }
+.ac-sum, .ac-phrase { height: var(--ctl-h); min-width: 0; padding: 0 12px; font: 14px var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--ctl-r); }
+.ac-sum { width: 130px; font-variant-numeric: tabular-nums; }
+.ac-phrase { width: 200px; }
+.ac-body > .sub { margin: 8px 0 0; }
+.ac-body > .btn, .ac-body > .vs-fold { margin-top: 10px; }
+.ac-sections, .ac-wait { margin: 14px 0 0; font-size: 13.5px; }
+.ac-wait { padding: 9px 12px; border-radius: var(--ctl-r); border-left: 3px solid var(--warn); background: var(--surface-2); }
+.btn.asking { background: var(--warn-wash); color: var(--warn); border-color: var(--warn); }
+.ac-steps { margin: 14px 0 0; padding: 0 0 0 22px; display: grid; gap: 14px; }
+.ac-steps > li { min-width: 0; }
+.ac-steps .hint { margin-top: 6px; font-size: 13.5px; }
+.ac-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.ac-copy { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; margin-top: 8px; }
+.ac-copy pre { flex: 1 1 260px; min-width: 0; margin: 0; padding: 9px 12px; overflow-x: auto; font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--ctl-r); }
+.ac-gate { padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13.5px; }

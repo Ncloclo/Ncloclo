@@ -36,7 +36,7 @@ NEEDS: Dict[str, Tuple[str, ...]] = {
     "performance": ("state", "status", "trades"), "anticipation": ("state", "anticipation"),
     "news": ("news",), "crypto_market": ("news",), "finance": ("news",), "report": ("report",),
     "bourses": ("bourses",), "courtiers": ("courtiers",), "analyste": ("analyste",),
-    "sections": ("sections",), "valeurs": ("valeurs",)}
+    "sections": ("sections",), "valeurs": ("valeurs",), "comptes": ("comptes",)}
 # Les réponses générales sur les marchés : la fiche d'une valeur nommée (Toyota,
 # la couronne suédoise, SHIB…) répond mieux, et passe devant elles.
 GENERAL = frozenset({"asset", "universe", "crypto_market", "finance", "bourses", "analyse", "regle", "trend", "breakout",

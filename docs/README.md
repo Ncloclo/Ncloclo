@@ -11,6 +11,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | comment le code est rangé, qui dépend de qui, règles communes |
 | [`APPRENTISSAGE.md`](APPRENTISSAGE.md) | ce que le bot apprend librement (carnets, ruse, prévisions) |
 | [`BIBLIOTHEQUE.md`](BIBLIOTHEQUE.md) | la recherche en finance (arXiv) que le bot lit chaque jour, et ce qu'il en fait |
+| [`COMPTES.md`](COMPTES.md) | vos comptes : Démo (argent fictif), Live (votre compte Binance), capital du bot ; les cinq étapes avant l'argent réel |
 | [`EVOLUTION.md`](EVOLUTION.md) | les réglages que le bot peut changer seul, sous épreuves |
 | [`RAPPORT.md`](RAPPORT.md) | le rapport quotidien de 00:30 UTC : sécurité, diagnostic, envoi |
 | [`BOT_TRADING_4H.md`](BOT_TRADING_4H.md) | l'ancien bot en 4 h (bot-trading), réuni dans TrendGuard : ses résultats, ses leçons, son historique |

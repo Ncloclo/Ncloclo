@@ -22,12 +22,24 @@ import ccxt
 
 import v29
 
-from . import alerts, autonomy, chantiers, devise, evolution, porte, reglages, sauvegarde, suivi
+from . import (
+    alerts,
+    autonomy,
+    chantiers,
+    comptes,
+    devise,
+    evolution,
+    porte,
+    reglages,
+    sauvegarde,
+    suivi,
+)
 from . import bot as _bot
 from . import diagnostics as dg
 from . import trend_strategy as ts
 from .bot import TrendGuardBot
 from .bot_types import DecisionDeferred, last_closed_day
+from .compte_binance import MIN_LIVE_CAPITAL, auth_hint, check_api_keys, forbid_orders
 from .config import (
     ENV_FILE,
     LIVE_UNIVERSE_DEFAULT,
@@ -143,38 +155,6 @@ def cmd_set_panel_password(env_path: str = ENV_FILE,
     return 0
 
 
-def _auth_hint(msg: str) -> str:
-    """Traduit un refus d'authentification Binance."""
-    ip = re.search(r"request ip:\s*([0-9A-Fa-f.:]+)", msg)
-    if "-2015" in msg:
-        return ("clé inconnue sur ce compte, adresse IP non autorisée"
-                + (f" (votre adresse IP vue par Binance : {ip.group(1)})" if ip else "")
-                + " ou lecture du compte non autorisée")
-    if "-1022" in msg:
-        return "API Key reconnue mais Secret Key incorrecte"
-    if "-2014" in msg:
-        return "format d'API Key refusé"
-    return msg[:160]
-
-
-def check_api_keys(key: str, secret: str, testnet: bool,
-                   factory: Callable[..., Any] = v29.make_binance
-                   ) -> Tuple[bool, str, bool]:
-    """Lecture du compte (aucun ordre). Retourne (acceptées, raison,
-    refus d'authentification) ; une panne réseau n'est pas un refus."""
-    ex = factory(key, secret, testnet)
-    try:
-        v29.sync_exchange_clock(ex, samples=3)
-        ex.fetch_balance()
-        return True, "", False
-    except ccxt.AuthenticationError as e:
-        return False, _auth_hint(str(e)), True
-    except ccxt.NetworkError as e:
-        return False, f"Binance injoignable ({type(e).__name__})", False
-    except Exception as e:
-        return False, f"{type(e).__name__}: {str(e)[:160]}", False
-
-
 def cmd_set_keys(env_path: str = ENV_FILE, ask: Optional[Callable[[str], str]] = None,
                  read: Optional[Callable[[str], str]] = None,
                  factory: Callable[..., Any] = v29.make_binance, out=None) -> int:
@@ -272,24 +252,6 @@ def cmd_set_keys(env_path: str = ENV_FILE, ask: Optional[Callable[[str], str]] =
     return 1
 
 
-MIN_LIVE_CAPITAL = 100.0     # USDT : en dessous, la plupart des ordres < minimum
-
-
-_ORDER_METHODS = ("create_order", "cancel_order", "privatePostOrderListOco",
-                  "private_post_orderlist_oco", "privateDeleteOrderList",
-                  "private_delete_orderlist")
-
-
-def _forbid_orders(exchange: Any) -> None:
-    """Garde-fou de `verify` : toute tentative d'ordre lève une erreur."""
-    def forbidden(name):
-        def _raise(*a, **k):
-            raise RuntimeError(f"ordre interdit pendant la vérification ({name})")
-        return _raise
-    for name in _ORDER_METHODS:
-        setattr(exchange, name, forbidden(name))
-
-
 def _verify_rights(exchange: Any, say: Callable[..., None]
                    ) -> Tuple[Optional[Dict[str, Any]], Optional[bool]]:
     """Droits de la clé. Retourne (droits lus ou None, conforme) ; conforme
@@ -298,7 +260,7 @@ def _verify_rights(exchange: Any, say: Callable[..., None]
     try:
         r = exchange.sapi_get_account_apirestrictions()
     except ccxt.AuthenticationError as e:
-        say(f"  ❌ Clé refusée par Binance : {_auth_hint(str(e))}")
+        say(f"  ❌ Clé refusée par Binance : {auth_hint(str(e))}")
         say("     → python trendguard_bot.py set-keys vérifie les clés auprès de "
             "Binance et corrige les clés inversées ou du mauvais compte.")
         return None, None
@@ -342,8 +304,8 @@ def _verify_decision(gcfg: GuardConfig, exchange: Any, rights: Optional[Dict[str
     """Démarrage du bot en réel sur la clé (order/test, aucun ordre) et
     décision du jour simulée. None si le démarrage échoue."""
     say("\n── 3. Validation des ordres + 4. décision du jour (simulation)")
-    live = dataclasses.replace(gcfg, run_mode="live", enable_live_trading=True,
-                               live_confirmation="I_UNDERSTAND_RISK",
+    live = dataclasses.replace(gcfg, run_mode="live", max_capital=gcfg.live_capital,
+                               enable_live_trading=True, live_confirmation="I_UNDERSTAND_RISK",
                                db_file=":memory:", log_file=os.devnull,
                                lock_file=os.devnull)
     quiet = silent_logger("trendguard.verify", out)
@@ -422,7 +384,7 @@ def cmd_verify(gcfg: GuardConfig, exchange: Any = None,
                 "enregistrer : python trendguard_bot.py set-keys).\n")
             return cmd_verify_public(gcfg, now=now, out=out)
         exchange = v29.make_binance(key, secret, gcfg.binance_testnet)
-    _forbid_orders(exchange)
+    forbid_orders(exchange)
     say(f"Vérification {'TESTNET' if gcfg.binance_testnet else 'BINANCE RÉEL'} "
         f"— aucun ordre ne sera passé")
     rights, ok = _verify_rights(exchange, say)
@@ -455,7 +417,7 @@ def cmd_verify_public(gcfg: GuardConfig, exchange: Any = None,
     out = out or sys.stdout
     say = lambda msg="": print(msg, file=out)       # noqa: E731
     exchange = exchange or v29.make_binance(testnet=gcfg.binance_testnet)
-    _forbid_orders(exchange)
+    forbid_orders(exchange)
     say(f"Vérification {'TESTNET' if gcfg.binance_testnet else 'BINANCE RÉEL'} "
         f"— mode public, aucun ordre")
 
@@ -468,8 +430,8 @@ def cmd_verify_public(gcfg: GuardConfig, exchange: Any = None,
         say(f"  Binance joignable ✓ (latence {clock.latency_ms:.0f} ms)")
         say(f"  Heure : {v29.describe_clock(clock.offset_ms, clock.uncertainty_ms)}"
             f" → le bot utilise l'heure de Binance")
-    capital = gcfg.max_capital or gcfg.paper_capital
-    sim = dataclasses.replace(gcfg, run_mode="paper", paper_capital=capital,
+    capital = gcfg.live_capital or gcfg.paper_capital
+    sim = dataclasses.replace(gcfg, run_mode="paper", paper_capital=capital, max_capital=0.0,
                               db_file=":memory:", log_file=os.devnull,
                               lock_file=os.devnull, auto_diagnose_days=0,
                               heartbeat_min=0)
@@ -637,7 +599,7 @@ def diagnose_findings(gcfg: GuardConfig, exchange: Any = None, now: Optional[dat
         # Historique public (data-api.binance.vision) : sans la liste des
         # marchés (4,7 Mo) et accessible depuis n'importe quel serveur.
         exchange = v29.PublicKlines()
-    _forbid_orders(exchange)
+    forbid_orders(exchange)
     if now is None:
         v29.sync_exchange_clock(exchange, samples=3)     # heure de Binance
         now = v29._utcnow()
@@ -648,18 +610,10 @@ def diagnose_findings(gcfg: GuardConfig, exchange: Any = None, now: Optional[dat
         with own_base(), contextlib.closing(v29.Store(gcfg.db_file, quiet)) as store:
             state = store.get_kv(TrendGuardBot.STATE_KEY) or {}
             if gcfg.run_mode == "live":
-                for base in gcfg.universe:
-                    ctx = store.load_context(key=f"ctx:{base}/{gcfg.quote}")
-                    if ctx and ctx.position.in_position:
-                        p = ctx.position
-                        holdings.append({"asset": base.lower(), "qty": p.amount_held,
-                                         "entry": p.buy_price,
-                                         "stop": p.soft_stop or p.sl_price,
-                                         "risk_quote": p.risk_quote_initial})
-    if gcfg.run_mode == "paper" and "paper" in state:
-        holdings = [{"asset": a, "qty": h["qty"], "entry": h["entry"],
-                     "stop": h["stop"], "risk_quote": h["risk_quote"]}
-                    for a, h in state["paper"]["holdings"].items()]
+                holdings = comptes.real_rows(gcfg.db_file, gcfg.universe, gcfg.quote)
+    if gcfg.run_mode == "paper":
+        holdings = comptes.demo_rows(state)
+    holdings = [dict(h, risk_quote=h["risk"]) for h in holdings]
     running: Optional[bool] = None
     probe = v29.ProcessLock(gcfg.lock_file)
     try:
@@ -681,6 +635,8 @@ def diagnose_findings(gcfg: GuardConfig, exchange: Any = None, now: Optional[dat
 # Outils du bot, lancés par la même commande (leurs propres options suivent) :
 #   python trendguard_bot.py alerts configurer
 TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
+         "comptes": ("comptes", "vos comptes, Démo (argent fictif) et Live (Binance), et le capital du bot : [etat] | "
+                                "demo <somme> [--recommencer] | capital <somme> | live | retour"),
          "watch": ("market_watch", "veille : [report] | check | set-key <ia> [--no-ai]"),
          "strategy": ("rapport_recherche", "stratégie : download | research | backtest"),
          "lab": ("strategy_lab", "laboratoire des stratégies (--cache data_binance)"),

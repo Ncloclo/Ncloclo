@@ -98,8 +98,10 @@ Internet, échoue (`tests/conftest.py`).
 | `multi_actifs.py` | tous les marchés hors cryptos (Yahoo) : règle sur les séances réelles de chaque marché, suivi quotidien après la clôture de New York, portefeuille en argent fictif, indicateurs de marché (VIX, dollar, taux), indices et devises des pays, données des pages du panneau |
 | `acces.py` | où s'achète chaque marché des six sections (cryptos, devises, matières premières, indices, actions, obligations) : jeton de Binance, fonds coté, lot de change ou titre entier, frais et plus petit ordre (`docs/SECTIONS.md`) |
 | `capital_minimum.py` | la somme minimale d'un marché, d'une section et d'un choix : l'inverse exact de la taille calculée par le bot, une poche égale par section, stops du jour et jours agités |
-| `sections.py` | votre choix de sections, de marchés et de capital fictif, daté, à côté du verrou du bot ; jamais l'essai du bot |
+| `sections.py` | votre choix de sections, de marchés et de capital fictif, daté, à côté du verrou du bot ; jamais le capital du bot |
 | `sections_rejeu.py` | la règle du bot rejouée sur toutes les sections (sa boucle, par crochets) : partages du capital, poches séparées et égales |
+| `comptes.py` | vos comptes (`docs/COMPTES.md`) : compte Démo, compte Live, capital du bot ; les cinq étapes avant le Live, la somme de chacun, le changement de compte ; commande `comptes` |
+| `compte_binance.py` | votre compte Binance, lu avec votre clé sans jamais pouvoir passer un ordre : soldes en USDT, droits de la clé, essai d'une clé neuve |
 | `sections_suivi.py` | suivi quotidien des sections : bougies des cryptos complétées (`data_sections/`), une ligne par marché, portefeuille fictif rejoué |
 | `sections_texte.py` | vos sections en phrases, en français et en anglais : lire une question (nombres, marchés, montant), y répondre |
 | `sections_vue.py` | vos sections montrées : page du panneau et commande `sections` |
@@ -251,6 +253,7 @@ Internet, échoue (`tests/conftest.py`).
 | `security.py` | centre de sécurité : état des protections en direct ; alimentation, disque et mémoire repris du rapport quotidien |
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
+| `comptes.py` | la page « Comptes » : ce qu'elle montre et transmet ; les règles sont dans `trendguard/comptes.py` ; jamais une clé ni un verrou du réel, et rien de votre compte Binance pour Rachelle |
 | `interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
 | `assistant.py` | Rachelle : la conversation (garde-fou, réponse immédiate, leçons) ; tout le reste, elle le demande au bot (`bureau.py`) |
 | `rachelle_sujets.py` | de quoi parle une question, et la réponse intégrée qui en découle, dans la langue demandée |
@@ -261,6 +264,7 @@ Internet, échoue (`tests/conftest.py`).
 | `news.py` | actualités (18 flux, au moins un par section) et cours des marchés du panneau |
 | `presse.py` | de quelles valeurs parle chaque article, et lesquels sont « à vous » |
 | `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
+| `rachelle_comptes.py` | vos comptes dits par Rachelle, en français et en anglais ; jamais un montant de votre compte Binance |
 | `bureau.py` | le bureau du bot : la seule porte par laquelle Rachelle lui parle (question à approfondir, conversation, leçons, passages) ; ce qui manque ou tombe en panne laisse sa réponse intégrée |
 | `orchestre.py` | l'orchestre du bot (`docs/RACHELLE.md`) : qui travaille, dans quel ordre, et la réponse qui s'écrit pendant ce temps |
 | `repartiteur.py` | une question mérite-t-elle une enquête, et sur quoi : un sujet, une valeur, une question qui met deux sujets en rapport, des mots libres |
@@ -281,6 +285,7 @@ Internet, échoue (`tests/conftest.py`).
 | `atelier.py`, `editeur.py` | page Atelier : l'École, vos contenus et leur parcours, votre mot sur leur nature, l'envoi par morceaux ; éditeur de code protégé (sur ce PC seulement, fichiers du réel en lecture seule, contrôles, commit annulable) |
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt), ce que propose l'École, et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |
+| `demo_comptes.py` | les trois comptes en démonstration : les vraies règles, tout en mémoire |
 | `static/app.js` | point d'entrée : thème, achat en temps réel, clavier, démarrage |
 | `static/js/core.js` | outils communs : formats, DOM, tableaux, temps de chargement, API, notifications |
 | `static/js/charts.js` | graphiques communs : options, flèches d'achats et de ventes, stops, courbes animées |
@@ -296,7 +301,7 @@ Internet, échoue (`tests/conftest.py`).
 | `static/js/liste.js` | les valeurs d'une section ou de toutes, en cartes ou en liste : filtres, tri, recherche, courbes chargées à la vue |
 | `static/js/six.js` | les six cartes de section, identiques, et les achats possibles de chacune |
 | `static/js/recherche.js` | le champ « Chercher une valeur » du tableau de bord et des graphiques |
-| `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
+| `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `comptes.js` : vos comptes, Démo, Live et capital du bot ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, réponse qui s'écrit, bouton « Approfondir », questions à poser ensuite, pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
 | `static/js/ecole.js` | l'École du bot : bulletin des huit matières, cadence, journal ; le parcours d'un contenu devant les cinq agents |

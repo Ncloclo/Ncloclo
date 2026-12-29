@@ -31,25 +31,25 @@ test("onglets rangés par usage, nombre de positions sur l'onglet", async ({ pag
     "Bourses et courtiers", "Réglages et outils"]);
   // Le bot, les six sections côte à côte (la crypto n'est qu'une d'elles), la
   // veille, les bourses et courtiers, puis Réglages, Paiement juste en dessous.
-  await expect(page.locator(".tab")).toHaveText(["Tableau de bord", "Vos sections", "Toutes les valeurs", /^Positions/, "Graphiques", "Journal",
+  await expect(page.locator(".tab")).toHaveText(["Tableau de bord", "Comptes", "Vos sections", "Toutes les valeurs", /^Positions/, "Graphiques", "Journal",
     "Cryptos", "Devises", "Matières premières", "Indices", "Actions", "Obligations",
     "Actualités", "Veille", "Analyste", "Vidéos",
     "Pays du monde", "Bourses du monde", "BRVM", "Courtiers",
     "Réglages", "Paiement", "Atelier"]);
   await expect(page.locator("#page-sub")).toHaveText("Les six sections au même titre, vos deux portefeuilles et ce que le bot prépare");
-  const { trial } = await (await page.request.get(BASE + "/api/overview")).json();       // vos sections, et les 6 de l'essai du bot
+  const { trial } = await (await page.request.get(BASE + "/api/overview")).json();       // vos sections, et les 6 du capital du bot
   await expect(page.locator('.tab[data-tab="positions"] .tab-badge')).toHaveText(String(trial.positions.length + 6));
   await page.locator('.tab[data-tab="positions"]').click();
   await expect(page.locator('.tab[data-tab="positions"]')).toHaveAttribute("aria-current", "page");
   await expect(page.locator("#page-title")).toHaveText("Positions et trades");
-  await expect(page.locator("#page-sub")).toHaveText("Positions et trades de vos sections, puis de l'essai du bot, avec leur analyse");
+  await expect(page.locator("#page-sub")).toHaveText("Positions et trades de vos sections, puis du capital du bot, avec leur analyse");
   expect(errors).toEqual([]);
 });
 
 test("cartes de graphiques vivantes : moyennes, volume, direct, lecture rapide", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#charts");
-  const position = chart(page, /essai du bot · /).first(), capital = chart(page, "Capital du bot"), regime = chart(page, "Régime BTC");
+  const position = chart(page, /capital du bot · /).first(), capital = chart(page, /^Capital du bot$/), regime = chart(page, "Régime BTC");
   await expect(position.locator(".legend")).toContainText("MM 20");
   await expect(position.locator(".legend")).toContainText("MM 50");
   await expect(position.locator(".legend")).toContainText("Volume");
@@ -86,7 +86,7 @@ test("zoom des cartes et période de la page, qui glisse avec le temps", async (
   const errors = watchErrors(page);
   await page.goto(BASE + "/#charts");
   const cards = page.locator("#chart-grid .chart-card");
-  const first = chart(page, "Capital du bot"), range = first.locator(".zoom-range");
+  const first = chart(page, /^Capital du bot$/), range = first.locator(".zoom-range");
   await expect(range).toBeVisible();
   await expect(page.locator("#chart-grid .zoom-bar")).toHaveCount(await cards.count());
   await expect(range).toContainText("→");
@@ -99,7 +99,7 @@ test("zoom des cartes et période de la page, qui glisse avec le temps", async (
   await page.locator('#charts-windows [data-cwin="7d"]').click();
   await expect(page.locator('#charts-windows [data-cwin="7d"]')).toHaveAttribute("aria-pressed", "true");
   await expect(range).toContainText("· 7 j");
-  await expect(chart(page, /essai du bot · /).first().locator("h2")).toContainText("· 1 h");   // unité de la période
+  await expect(chart(page, /capital du bot · /).first().locator("h2")).toContainText("· 1 h");   // unité de la période
   expect(errors).toEqual([]);
 });
 
@@ -114,7 +114,7 @@ test("une période changée pendant la lecture des courbes : aucune erreur, la n
   await page.goto(BASE + "/#charts");
   await expect.poll(() => late).toBeGreaterThan(0);                                  // les premières lectures sont parties
   await page.locator('#charts-windows [data-cwin="7d"]').click();
-  await expect(chart(page, /essai du bot · /).first().locator(".zoom-range")).toContainText("→", { timeout: 15_000 });
+  await expect(chart(page, /capital du bot · /).first().locator(".zoom-range")).toContainText("→", { timeout: 15_000 });
   await page.waitForTimeout(400);                                                    // le temps d'un dessin en retard
   expect(errors).toEqual([]);
 });
@@ -122,7 +122,7 @@ test("une période changée pendant la lecture des courbes : aucune erreur, la n
 test("détail d'une crypto : la période choisit l'unité de temps, le zoom à la main se recadre", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#charts");
-  await chart(page, /essai du bot · /).first().click();
+  await chart(page, /capital du bot · /).first().click();
   await expect(page.locator("#detail-windows button")).toHaveText(["24 h", "7 j", "1 mois", "3 mois", "1 an", "Tout"]);
   await expect(page.locator('#detail-windows [data-win="all"]')).toHaveAttribute("aria-pressed", "true");
   // 24 h en bougies d'une heure : l'unité choisie convient, elle reste.

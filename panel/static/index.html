@@ -48,6 +48,7 @@
   <symbol id="i-candle" viewBox="0 0 24 24"><path d="M7 2h2v3h1.5v11H9v6H7v-6H5.5V5H7zm8 4h2v3h1.5v8H17v5h-2v-5h-1.5V9H15z"/></symbol>
   <symbol id="i-clock" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm0 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16zm-1 3h2v4.6l3.4 2-1 1.7-4.4-2.6z"/></symbol>
   <symbol id="i-card" viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v2H2V6a2 2 0 0 1 2-2zM2 11h20v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zm3 4v2h6v-2z"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 4h14v3H5a1 1 0 0 0 0 2h15a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm13 8.7a1.8 1.8 0 1 0 0 3.6 1.8 1.8 0 0 0 0-3.6z"/></symbol>
   <symbol id="i-plug" viewBox="0 0 24 24"><path d="M8 2h2v5h4V2h2v5h1.5a1 1 0 0 1 1 1v3.5a5.5 5.5 0 0 1-4.5 5.4V22h-4v-5.1a5.5 5.5 0 0 1-4.5-5.4V8a1 1 0 0 1 1-1H8z"/></symbol>
   <symbol id="i-tools" viewBox="0 0 24 24"><path d="M21.7 18.6 13.3 10.2a5.5 5.5 0 0 0-7.1-6.9l3.4 3.4-2.5 2.5-3.5-3.4a5.5 5.5 0 0 0 7 7.1l8.4 8.4a1 1 0 0 0 1.4 0l1.3-1.3a1 1 0 0 0 0-1.4"/></symbol>
   <symbol id="i-video" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h16V6zm6 2.5 6 3.5-6 3.5z"/></symbol>
@@ -61,8 +62,8 @@
       <img src="icon.svg" alt="" width="30" height="30">
       <div><strong>TrendGuard</strong><span id="brand-mode">Panneau de contrôle</span></div>
     </div>
-    <!-- Menu rangé par usage, en cinq groupes titrés : le bot (vos sections, toutes
-         les valeurs, vos positions), les six sections au même titre (une page
+    <!-- Menu rangé par usage, en cinq groupes titrés : le bot (vos comptes, vos sections,
+         toutes les valeurs, vos positions), les six sections au même titre (une page
          chacune, sur le même modèle), la veille et les analyses, les pays, les
          bourses et les courtiers, les réglages et outils (Paiement juste sous
          Réglages). L'info-bulle d'un onglet dit ce que contient sa page : elle
@@ -70,9 +71,10 @@
     <div class="tabs" id="tabs">
       <p class="tab-group" aria-hidden="true">Mon bot</p>
       <a class="tab" href="#dash" data-tab="dash" title="Les six sections au même titre, vos deux portefeuilles et ce que le bot prépare"><svg><use href="#i-dash"/></svg><span>Tableau de bord</span></a>
+      <a class="tab" href="#accounts" data-tab="accounts" title="Démo pour s'entraîner sans risque, Live relié à votre compte Binance, et la somme que vous confiez au bot"><svg><use href="#i-wallet"/></svg><span>Comptes</span></a>
       <a class="tab" href="#sections" data-tab="sections" title="Quelles sections ouvrir, combien de valeurs dans chacune, et la somme minimale qu'il faut"><svg><use href="#i-sections"/></svg><span>Vos sections</span></a>
       <a class="tab" href="#values" data-tab="values" title="Chaque crypto, devise, matière première, indice, action et obligation : cours, tendance, règle du bot, somme minimale"><svg><use href="#i-list"/></svg><span>Toutes les valeurs</span></a>
-      <a class="tab" href="#positions" data-tab="positions" title="Positions et trades de vos sections, puis de l'essai du bot, avec leur analyse"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" id="tab-pos" data-badge="pos" hidden></span></a>
+      <a class="tab" href="#positions" data-tab="positions" title="Positions et trades de vos sections, puis du capital du bot, avec leur analyse"><svg><use href="#i-pos"/></svg><span>Positions</span><span class="tab-badge" id="tab-pos" data-badge="pos" hidden></span></a>
       <a class="tab" href="#charts" data-tab="charts" title="Vos deux portefeuilles et une grande valeur de chaque section, en courbes et en bougies"><svg><use href="#i-charts"/></svg><span>Graphiques</span></a>
       <a class="tab" href="#log" data-tab="log" title="Ce que fait le bot, ligne par ligne, en direct"><svg><use href="#i-log"/></svg><span>Journal</span></a>
       <p class="tab-group" aria-hidden="true">Les six sections</p>
@@ -115,7 +117,11 @@
         <p class="page-sub" id="page-sub">Les six sections au même titre, vos deux portefeuilles et ce que le bot prépare</p>
         <div class="top-meta">
           <span class="pill" id="st-pill"><i></i><span>Connexion…</span></span>
-          <span class="badge" id="mode-badge">—</span>
+          <div class="seg mode-seg" id="mode-seg" role="group" aria-label="Compte en service">
+            <button type="button" data-account="paper" title="Compte Démo : argent fictif">Démo</button>
+            <button type="button" data-account="live" title="Compte Live : votre argent, chez Binance">Live</button>
+          </div>
+          <span class="badge" id="mode-badge" hidden></span>
           <span class="updated" id="updated" aria-live="polite"></span>
         </div>
       </div>
@@ -153,7 +159,7 @@
             <dl class="dl" id="d-trial-facts"></dl>
           </div>
           <div class="card wallet" id="d-essai">
-            <div class="card-head"><h2>Essai du bot, sur ses cryptos</h2><a class="link" href="#assets">Ses cryptos</a></div>
+            <div class="card-head"><h2>Capital du bot <span class="badge paper" id="d-account">DÉMO</span></h2><a class="link" href="#accounts">Vos comptes</a></div>
             <strong class="big num" id="d-equity">—</strong>
             <span class="sub" id="d-equity-sub"></span>
             <span class="sub" id="d-equity-local" hidden></span>
@@ -161,6 +167,7 @@
               <div class="hero-chart" id="d-equity-chart" role="img" aria-label="Évolution du capital"></div>
             </div>
             <dl class="dl">
+              <dt>Achète parmi</dt><dd><a class="link" href="#assets" id="d-universe">—</a></dd>
               <dt>Positions</dt><dd id="d-slots">—</dd>
               <dt>Marché des cryptos</dt><dd><strong id="d-regime">—</strong> <span class="sub" id="d-regime-sub"></span></dd>
               <dt>Baisse depuis le plus haut</dt><dd><strong class="num" id="d-dd">—</strong> <span class="sub" id="d-dd-sub"></span></dd>
@@ -291,7 +298,7 @@
       <!-- Cryptos -->
       <section class="page" id="page-assets" data-title="Cryptos">
         <!-- Toutes les cryptos : ajoutées au-dessus par marches.js, comme les cinq
-             autres sections ; ici, celles que l'essai du bot peut acheter. -->
+             autres sections ; ici, celles que le bot peut acheter. -->
         <div class="page-part" id="bot-cryptos" hidden>
         <div class="card sel-card" id="sel-card">
           <div class="card-head"><h2>Cryptos que le bot peut acheter</h2><strong class="sel-count" id="sel-count">—</strong></div>
@@ -354,7 +361,7 @@
         </div>
         </div>
         <div class="page-part">
-        <h2 class="page-section">Essai du bot, sur ses cryptos</h2>
+        <h2 class="page-section">Capital du bot, sur ses cryptos</h2>
         <div class="card">
           <div class="card-head"><h2>Positions ouvertes</h2><span class="sub" id="p-sub"></span></div>
           <div class="scroll-x" tabindex="0"><table id="p-table" class="two-lines"></table></div>
@@ -663,11 +670,11 @@
 </dialog>
 
 <dialog id="confirm" aria-labelledby="confirm-title">
-  <h2 id="confirm-title">Démarrer en mode RÉEL ?</h2>
+  <h2 id="confirm-title">Démarrer sur le compte Live ?</h2>
   <p id="confirm-text">Le bot passera de vrais ordres sur Binance avec votre argent.</p>
   <div class="row-end">
     <button class="btn ghost" type="button" value="no" id="confirm-no">Annuler</button>
-    <button class="btn danger" type="button" value="yes" id="confirm-yes">Démarrer en réel</button>
+    <button class="btn danger" type="button" value="yes" id="confirm-yes">Démarrer en Live</button>
   </div>
 </dialog>
 

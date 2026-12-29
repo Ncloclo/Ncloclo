@@ -72,6 +72,15 @@ SURE_SEC = 60                        # un verrou revérifié pris est cru sur un
 _SURE_UNTIL: Dict[str, float] = {}
 
 
+def of_mode(path: str, mode: str) -> str:
+    """Le même fichier du bot (base, verrou, journal) dans l'autre mode :
+    « trendguard_live.db » → « trendguard_paper.db ». Un nom qui ne dit pas son
+    mode (essais, TG_DB_FILE) reste tel quel."""
+    head, tail = os.path.split(path or "")
+    other = "_live" if mode == "paper" else "_paper"
+    return os.path.join(head, tail.replace(other, f"_{mode}")) if other in tail else path
+
+
 def _is_free(path: str) -> bool:
     """Le verrou se laisse-t-il prendre ? (il est rendu aussitôt)"""
     probe = v29.ProcessLock(path)

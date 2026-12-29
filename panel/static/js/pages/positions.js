@@ -1,6 +1,6 @@
 // Panneau TrendGuard, page « Positions » : les positions ouvertes et les trades
 // clos de vos deux portefeuilles, celui de vos sections (fictif, toutes les
-// valeurs au même titre) et l'essai du bot sur ses cryptos, avec son analyse.
+// valeurs au même titre) et le capital du bot sur ses cryptos, avec son analyse.
 
 import { $, api, el, fdate, fpct, fpx, fR, nf, REASON, sign, table, up } from "../core.js";
 import { S } from "../etat.js";
@@ -28,7 +28,7 @@ function renderSections({ trial, sections }) {
       cls: { 7: tone(t.pnl), 8: tone(t.pnl_pct), 9: tone(t.r) } })), show, "Aucun trade clos pour l'instant.", false, [1, 2, 4, 5, 6, 8, 9]);
 }
 
-// ---------- Essai du bot ----------
+// ---------- Capital du bot ----------
 async function renderPositions() {
   readOverview().then(renderSections).catch(() => { /* réessai au prochain rafraîchissement */ });
   const [pos, tr, an] = await Promise.all([api("/api/positions"), api("/api/trades"), api("/api/analyse").catch(() => null)]);

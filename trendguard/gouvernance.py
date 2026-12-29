@@ -75,7 +75,7 @@ RACI: Tuple[Tuple[str, str, str, Tuple[str, ...], Tuple[str, ...], Tuple[str, ..
      ("trendguard/moteur_backtest.py", "trendguard/replay.py", "trendguard/strategy_lab.py"), (), ()),
     ("F", "Allocation du portefeuille", "trendguard/moteur_portefeuille.py",
      ("trendguard/moteur_portefeuille.py", "trendguard/selection.py"), ("trendguard/moteur_risque.py",), ()),
-    ("F", "Essai paper et son acceptation", "trendguard/acceptation.py", ("trendguard/bot.py", "trendguard/acceptation.py"),
+    ("F", "Essai Démo et son acceptation", "trendguard/acceptation.py", ("trendguard/bot.py", "trendguard/acceptation.py"),
      (), (OWNER,)),
     ("G", "Risque", "trendguard/moteur_risque.py", ("trendguard/moteur_risque.py", "trendguard/garde.py"),
      ("trendguard/moteur_portefeuille.py",), (OWNER,)),

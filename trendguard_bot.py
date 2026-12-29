@@ -64,13 +64,8 @@ if __name__ == "__main__":
 
 from trendguard.bot import DecisionDeferred, Slot, TrendGuardBot, _sleep, _stop, last_closed_day
 from trendguard.cli import (
-    _ORDER_METHODS,
-    MIN_LIVE_CAPITAL,
     TOOLS,
-    _auth_hint,
     _build,
-    _forbid_orders,
-    check_api_keys,
     clean_api_secret,
     cmd_diagnose,
     cmd_set_keys,
@@ -81,6 +76,13 @@ from trendguard.cli import (
     health_check,
     main,
     panel_password_problem,
+)
+from trendguard.compte_binance import (
+    MIN_LIVE_CAPITAL,
+    ORDER_METHODS,
+    auth_hint,
+    check_api_keys,
+    forbid_orders,
 )
 from trendguard.config import (
     DAY_MS,

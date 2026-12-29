@@ -455,16 +455,10 @@ def gate_status(gate: Tuple[str, str, Tuple[str, ...]]) -> Dict[str, Any]:
 
 # ---------- Porte du réel (porte 8), mesurée sur l'état du bot ----------
 
-def _paper_sibling(path: str) -> str:
-    """Le fichier du paper correspondant à un fichier du réel (base, verrou)."""
-    head, tail = os.path.split(path or "")
-    return os.path.join(head, tail.replace("_live", "_paper")) if "_live" in tail else path
-
-
 def verification_path(gcfg: Any) -> str:
     """Résultat de la dernière vérification sans ordre (`verify`), à côté du
     verrou du paper (commun au paper et au réel)."""
-    return autonomy.sidecar(_paper_sibling(getattr(gcfg, "lock_file", "")), ".verification.json")
+    return autonomy.sidecar(autonomy.of_mode(getattr(gcfg, "lock_file", ""), "paper"), ".verification.json")
 
 
 def note_verification(gcfg: Any, ok: bool, testnet: bool) -> None:
@@ -501,12 +495,12 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     items.append(("Portes 1 à 7", not closed, "franchies" if not closed else
                   "fermées : " + ", ".join(f"{g[0]} ({g[1]})" for g in closed)))
     st = state if state is not None else read_state(gcfg.db_file)
-    paper = read_state(_paper_sibling(gcfg.db_file)) if live else st
+    paper = read_state(autonomy.of_mode(gcfg.db_file, "paper")) if live else st
     days = _age_days(paper.get("started_at"), now)
-    items.append(("Essai paper : durée", days is not None and days >= PAPER_DAYS_MIN,
+    items.append(("Essai Démo : durée", days is not None and days >= PAPER_DAYS_MIN,
                   f"{fr(days or 0, '.0f')} jour(s) sur {PAPER_DAYS_MIN} au moins"))
     n = len(paper.get("trades") or [])
-    items.append(("Essai paper : trades clos", n >= PAPER_TRADES_MIN, f"{n} sur {PAPER_TRADES_MIN} au moins"))
+    items.append(("Essai Démo : trades clos", n >= PAPER_TRADES_MIN, f"{n} sur {PAPER_TRADES_MIN} au moins"))
     # Un bot arrêté la moitié du temps décide en retard et ne surveille rien :
     # la durée de l'essai compte des jours de calendrier, pas de marche.
     # En réel, l'essai paper est terminé : mesuré à son dernier cycle, sinon la
@@ -514,7 +508,7 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     last = float(paper.get("last_cycle_ts") or 0)
     ref = min(now.timestamp(), last) if live and last else now.timestamp()
     week = uptime.summary(paper.get("uptime"), last or None, paper.get("stopped_at"), ref)["week_pct"]
-    items.append(("Essai paper : disponibilité", week is not None and week >= UPTIME_MIN_PCT,
+    items.append(("Essai Démo : disponibilité", week is not None and week >= UPTIME_MIN_PCT,
                   "non mesurée" if week is None else
                   f"{fr(week, '.0f')} % du temps sur 7 jours ({fr(UPTIME_MIN_PCT, '.0f')} % au moins)"))
     ev = evolution.summary(gcfg)
@@ -543,7 +537,7 @@ def live_gate(gcfg: Any, state: Optional[Dict[str, Any]] = None, now: Optional[d
     items.append(("Alertes configurées", reachable, "au moins un canal" if reachable else
                   "aucun canal : python trendguard_bot.py alerts configurer"))
     rep = {}
-    for lock in (gcfg.lock_file, _paper_sibling(gcfg.lock_file)):
+    for lock in (gcfg.lock_file, autonomy.of_mode(gcfg.lock_file, "paper")):
         r = autonomy.read_json(autonomy.sidecar(lock, ".rapport.json")) if lock else {}
         if r and str(r.get("day", "")) > str(rep.get("day", "")):
             rep = r

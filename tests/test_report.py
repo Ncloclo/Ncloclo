@@ -677,7 +677,7 @@ def test_binance_key_rights_least_privilege_age_and_current_address(monkeypatch)
     assert "connexion à la maison" in c["reco"]
     paper = rps.binance_key_check(env, ip_lookup=lambda: "203.0.113.7", live=False)
     assert paper["ok"] is None and paper["reco"] == c["reco"]        # en paper : une information
-    assert rps.binance_key_check({})["detail"] == "absente (normal en paper)"
+    assert rps.binance_key_check({})["detail"] == "absente (normal en Démo)"
 
 
 def test_report_says_why_scores_security_and_lists_changes(tmp_path):
@@ -707,7 +707,7 @@ def test_report_says_why_scores_security_and_lists_changes(tmp_path):
     # Dates à la française partout où l'utilisateur les lit (texte, résumé, e-mail).
     assert "rapport du 01/10/2026 :" in short
     text = rpr.render_text(r)
-    assert text.startswith("RAPPORT QUOTIDIEN TRENDGUARD — 01/10/2026 (01/10/2026 à 09:00 UTC, mode paper)")
+    assert text.startswith("RAPPORT QUOTIDIEN TRENDGUARD — 01/10/2026 (01/10/2026 à 09:00 UTC, compte Démo)")
     assert "Pourquoi ce rapport : après une compétence acquise" in text and "DEPUIS LE DERNIER RAPPORT" in text
     assert "Sécurité : 12 contrôle(s) conforme(s) sur 13 vérifié(s), 1 à corriger." in text
     html = rpr.render_html(r)

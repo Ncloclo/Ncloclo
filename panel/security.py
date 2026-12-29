@@ -74,7 +74,7 @@ class SecurityCenter:
         if has_keys:
             keys = "enregistrées dans le fichier privé .env"
         else:
-            keys = "absentes : le mode réel ne peut pas démarrer" if live else "absentes (normal en paper)"
+            keys = "absentes : le compte Live ne peut pas démarrer" if live else "absentes (normal en Démo)"
         try:
             gi = os.path.join(v29.APP_DIR, ".gitignore")
             env_ok = ".env" in open(gi, encoding="utf-8").read().split()

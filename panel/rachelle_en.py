@@ -33,6 +33,7 @@ from .rachelle_commun import (
     universe_size,
     wallet_line,
 )
+from .rachelle_comptes import accounts_text, mode_said
 from .rachelle_presse import headlines, news_text, values_text
 
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
@@ -52,7 +53,7 @@ LOST = ("I can't tell you right now: part of my data cannot be read ({what}), an
 DATA_NAMES = {
     "state": "bot state", "status": "bot state", "news": "news and markets", "bourses": "world stock exchanges",
     "assets": "crypto prices", "trades": "closed trades", "btc_since": "bitcoin price", "analyste": "commodities analyst",
-    "sections": "your sections", "valeurs": "prices of all assets",
+    "sections": "your sections", "comptes": "your accounts", "valeurs": "prices of all assets",
     "courtiers": "brokers", "reasoning": "reasoning of the day", "positions": "positions", "anticipation": "anticipation",
     "security": "security centre", "report": "daily report", "expert": "expert diagnosis", "modeles": "AI models",
     "rachelle": "the bot's agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
@@ -117,8 +118,9 @@ GLOSSARY = {
     "drawdown": ("**Drawdown (drop from the high)**: the gap between the current capital and its record. Beyond "
                  "−40%, the emergency stop blocks purchases; it lifts by itself after 60 days if the market has "
                  "turned bullish again (once a year), with the risk halved for 90 days."),
-    "paper": ("**Paper mode**: the bot follows Binance's real prices but with fictitious money. Real mode requires "
-              "keys, a double confirmation in the .env file, and a confirmation in the panel."),
+    "paper": ("**Demo (paper mode)**: the bot follows Binance's real prices, but with fictional money. In Live, it is "
+              "your money: it takes a Binance key without the right to withdraw, a set capital, a successful Demo "
+              "trial, two locks written by your own hand, then a phrase copied out."),
     "spread": ("**Bid/ask spread and order book**: if the spread exceeds 0.5% or too few offers exist near the "
                "price, the bot postpones the purchase and retries every 5 minutes for 6 hours, so as not to buy at "
                "a bad price."),
@@ -182,7 +184,7 @@ GLOSSARY = {
                  "price."),
     "ordre": ("**Orders**: a market order executes at once at the best available price; a limit order waits for a "
               "given price; a stop order triggers at a threshold. The bot decides once a day, after the 00:00 UTC "
-              "close, and places its catastrophe stop on Binance. In paper mode, no real order is sent."),
+              "close, and places its catastrophe stop on Binance. In Demo, no real order is sent."),
     "sharpe": ("**Sharpe ratio**: the return above the risk-free rate divided by the volatility of returns; the "
                "higher it is, the steadier the gain. The bot rather judges its studies by the Calmar ratio (annual "
                "return divided by the worst drop): 1.62 over 2018-2022 and 0.95 since 2023 for the current rule "
@@ -218,7 +220,6 @@ def a_bye(ctx: Dict[str, Any]) -> str:
 
 def a_objectives(ctx: Dict[str, Any]) -> str:
     st = ctx.get("status") or {}
-    mode = "real" if st.get("mode") == "live" else "paper (fictitious money, real prices)"
     r = rules(ctx)
     return (
         "**Goal**: capture the big trends of every market while limiting each loss: cryptos, currencies, commodities, "
@@ -227,8 +228,8 @@ def a_objectives(ctx: Dict[str, Any]) -> str:
            "amount (“All assets” page).\n" if every_value(ctx) else "")
         + "- Your sections: a portfolio of fictional money, one equal pocket per open section, the same rule everywhere "
         "(« Sections » page).\n"
-        f"- The main trial, the only road to real money: {universe_size(ctx)} cryptos quoted in USDT on Binance Spot, "
-        f"current mode: {mode}. Its rule:\n"
+        f"- The bot capital, the only road to real money: {universe_size(ctx)} cryptos quoted in USDT on Binance Spot "
+        f"({mode_said(st.get('mode'), 'en')}). Its rule:\n"
         f"- Purchase when a crypto breaks its high of the last {r['breakout_n']} days and its underlying trend "
         "(90 days) is positive, only if bitcoin is above its "
         f"{r['regime_sma']}-day average (bull market).\n"
@@ -275,7 +276,7 @@ def a_status(ctx: Dict[str, Any]) -> str:
     st = ctx.get("status") or {}
     state = {"running": "running", "stopped": "stopped", "starting": "starting", "stopping": "stopping",
              "restarting": "restarting automatically"}.get(st.get("state"), st.get("state") or "unknown")
-    lines = [f"The bot is **{state}** (mode {'real' if st.get('mode') == 'live' else 'paper'})."]
+    lines = [f"The bot is **{state}** ({mode_said(st.get('mode'), 'en')})."]
     if st.get("equity") is not None:
         ch = ""
         if st.get("start_equity"):
@@ -335,8 +336,8 @@ def a_finance(ctx: Dict[str, Any]) -> str:
     if len(lines) == 1:
         lines.append("- Prices loading: try again in a minute.")
     lines.append("The bot follows currencies, commodities, indices, stocks and bonds on an equal footing with cryptos: ask "
-                 "me “Toyota price”, “currencies” or “buy signals”, or open the “All assets” page. Its main trial only "
-                 "buys cryptos; your sections buy the rest with fictional money.")
+                 "me “Toyota price”, “currencies” or “buy signals”, or open the “All assets” page. With its capital, "
+                 "the bot only buys cryptos; your sections buy the rest with fictional money.")
     return "\n".join(lines)
 
 
@@ -377,12 +378,13 @@ def a_phone_setup(ctx: Dict[str, Any]) -> str:
 def a_interface(ctx: Dict[str, Any]) -> str:
     return (
         "**Using the panel**:\n"
-        "- AUTO (top right) starts the automation; STOP stops it cleanly, with no restart. In real mode, a "
+        "- AUTO (top right) starts the automation; STOP stops it cleanly, with no restart. In Live, a "
         "confirmation is asked.\n"
+        "- « Demo » and « Live », next to it, open the « Accounts » page: they show, they change nothing.\n"
         "- The menu sorts the pages into five groups; under each page's title, what it holds.\n"
         "- My bot: dashboard (the six sections, your two portfolios, « What the bot thinks », news ticker that pauses under "
-        "the mouse), your sections, all assets (search, sorting, signals of the day), positions and sales, charts (a click "
-        "opens the detail: candles, purchases, sales, stops, zoom), log.\n"
+        "the mouse), accounts (Demo, Live, bot capital), your sections, all assets (search, sorting, signals of the day), "
+        "positions and sales, charts (a click opens the detail: candles, purchases, sales, stops, zoom), log.\n"
         "- The six sections: cryptos, currencies, commodities, indices, stocks, bonds, each with the same information; the "
         f"Cryptos page also shows why the bot keeps or drops its {universe_size(ctx)} cryptos.\n"
         "- Watch and analysis: news (crypto and financial markets, filterable articles), watch, "
@@ -794,7 +796,7 @@ def a_universe(ctx: Dict[str, Any]) -> str:
                          else f"Manual selection: {len(sel.get('active') or [])} can be bought")
                  + "; the bot only buys one on its signal, in a bull market.")
     if n > 21:
-        lines.append("- The original 21, plus those added by TG_UNIVERSE (research.univers_crypto study, in paper "
+        lines.append("- The original 21, plus those added by TG_UNIVERSE (research.univers_crypto study, in Demo "
                      "only).")
     every = followed_cryptos(ctx)
     if every > n:
@@ -808,7 +810,7 @@ def a_sante(ctx: Dict[str, Any]) -> str:
     """Is the bot well? State, report, incidents, reliability."""
     st = ctx.get("status") or {}
     state = BOT_STATES.get(st.get("state"), st.get("state") or "unknown")
-    lines = [f"**The bot's health**: it is {state} ({'real' if st.get('mode') == 'live' else 'paper'} mode)."]
+    lines = [f"**The bot's health**: it is {state} ({mode_said(st.get('mode'), 'en')})."]
     r = ctx.get("report") or {}
     if r.get("ready"):
         ok, n = report_render.judged(r.get("score"))
@@ -959,13 +961,17 @@ def a_meteo(ctx: Dict[str, Any]) -> str:
     return "I don't check the weather: it is not my field. " + SCOPE
 
 
+def a_comptes(ctx: Dict[str, Any]) -> str:
+    return accounts_text(ctx, "en")
+
+
 EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "hello": a_hello, "who": a_who, "thanks": a_thanks, "bye": a_bye, "objectives": a_objectives,
     "anticipation": a_anticipation, "status": a_status, "crypto_market": a_crypto_market, "finance": a_finance,
     "news": a_news, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
     "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection,
-    "sections": a_sections, "valeurs": a_valeurs, "watch": a_watch,
+    "sections": a_sections, "comptes": a_comptes, "valeurs": a_valeurs, "watch": a_watch,
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
     "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,
@@ -991,6 +997,11 @@ KEYS: Dict[str, Tuple[str, ...]] = {
               "buying conditions", "conditions to buy", "entry conditions", "rule of the bot", "bot s rule"),
     "status": ("status", "state", "bot state", "state of the bot", "balance", "capital", "how much", "profit",
                "loss", "result", "running", "is the bot running", "portfolio value", "how is the bot"),
+    "comptes": ("my accounts", "accounts", "demo account", "live account", "real account", "binance account", "binance balance",
+                "real money", "bot capital", "the bot capital", "bot s capital", "capital of the bot", "entrust", "entrusted to the bot", "demo button",
+                "live button", "demo mode", "live mode", "real mode", "in real mode", "paper mode", "in paper mode", "go live",
+                "going live", "switch to live", "back to demo", "switch accounts", "restart the trial", "restart the demo",
+                "new trial"),
     "positions": ("positions", "open positions", "my positions", "what does the bot hold", "holdings",
                   "what is held", "stops"),
     "trades": ("trades", "closed trades", "trade history", "last trades", "why did the bot sell", "why sold",
@@ -1017,7 +1028,7 @@ KEYS: Dict[str, Tuple[str, ...]] = {
     "finance": ("stock market", "stocks", "shares", "interest rates", "fed", "inflation", "wall street"),
     "bourses": ("stock exchange", "stock exchanges", "world exchanges", "regulator", "invest from",
                 "invest in stocks", "buy shares", "nyse", "london", "johannesburg", "lagos", "nairobi", "tokyo"),
-    "courtiers": ("broker", "brokers", "demo account", "metatrader", "mt5", "alpaca", "paper account", "testnet",
+    "courtiers": ("broker", "brokers", "~demo account", "metatrader", "mt5", "alpaca", "paper account", "testnet",
                   "testnets"),
     "news": ("news", "headlines", "latest news"),
     "phone": ("phone", "smartphone", "mobile phone", "remote", "remotely", "wifi", "wi fi", "connect", "vpn",
@@ -1053,7 +1064,7 @@ KEYS: Dict[str, Tuple[str, ...]] = {
              "most i can lose"),
     "r": ("r multiple", "what does r mean", "in r"),
     "drawdown": ("drawdown", "emergency stop", "kill switch"),
-    "paper": ("paper", "paper trading", "fake money", "real money", "live", "real mode"),
+    "paper": ("paper", "paper trading", "fake money"),
     "spread": ("spread", "order book"),
     "fees": ("fees", "fee", "commission"),
     "trend": ("trend following", "trend"),

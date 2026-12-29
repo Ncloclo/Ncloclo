@@ -1,6 +1,6 @@
 // Panneau TrendGuard, page « Tableau de bord » : les six sections au même titre
 // (six.js), vos deux portefeuilles côte à côte (celui de vos sections, fictif, et
-// l'essai du bot sur ses cryptos ; période et zoom de sa courbe : zoom.js), les
+// le capital du bot sur ses cryptos ; période et zoom de sa courbe : zoom.js), les
 // chiffres clés, l'anticipation de la prochaine clôture pour toutes les valeurs,
 // ce que pense le bot, les positions des deux portefeuilles et les alertes.
 
@@ -91,7 +91,7 @@ function renderValues(o) {
   $("#d-signals").className = "num " + (signals.length ? "up" : "");
   $("#d-signals-sub").replaceChildren(...(signals.length ? names(signals) : [document.createTextNode(o.day ? "aucun aujourd'hui" : NOT_YET)]));
   countUp($("#d-pos"), held.length + bot, (v) => String(Math.round(v)));
-  $("#d-pos-sub").textContent = `${held.length} dans vos sections · ${bot} dans l'essai du bot`;
+  $("#d-pos-sub").textContent = `${held.length} dans vos sections · ${bot} dans le capital du bot`;
   renderFictional(o);
 }
 $("#d-signals-card").addEventListener("click", () => showValues("signal"));
@@ -117,6 +117,10 @@ async function renderDash() {
   renderLocalMoney(S.devise);
   if (!dashChart && LWC) mountDashChart();
   drawDashEquity(eq);
+  const account = $("#d-account");
+  account.textContent = S.mode === "live" ? "LIVE" : "DÉMO";
+  account.className = "badge " + (S.mode === "live" ? "live" : "paper");
+  $("#d-universe").textContent = `${S.universe.length} cryptos`;
   $("#d-slots").textContent = `${S.positions} / ${S.max_positions} au plus, ${fmax2.format(S.risk_now_pct ?? S.risk_pct)} % du capital risqué par achat`;
   const reg = $("#d-regime");
   reg.textContent = S.regime_bull == null ? "—" : S.regime_bull ? "Haussier" : "Baissier";
@@ -189,7 +193,7 @@ function heldRow({ r, pnl, whose }) {
 }
 function renderHeld(o, bot) {
   const rows = [...((o.trial || {}).positions || []).map((p) => ({ r: p, pnl: p.pnl_pct, whose: sectionOf(p.section).name })),
-    ...bot.map((p) => ({ r: coin(p.asset), pnl: p.pnl_pct, whose: "essai du bot" }))].sort((a, b) => (b.pnl || 0) - (a.pnl || 0));
+    ...bot.map((p) => ({ r: coin(p.asset), pnl: p.pnl_pct, whose: "capital du bot" }))].sort((a, b) => (b.pnl || 0) - (a.pnl || 0));
   $("#d-positions").replaceChildren(...(rows.length ? rows.slice(0, SHOWN).map(heldRow) : [el("p", "empty", "Aucune position : tout est en USDT.")]));
   if (rows.length > SHOWN) $("#d-positions").append(el("p", "sub", `et ${rows.length - SHOWN} de plus dans la page Positions`));
 }
@@ -214,14 +218,14 @@ function probRow(cls, r, text, prob, chips, blocked = false) {
   return li;
 }
 const locked = (v) => (v == null ? [] : [`${v >= 0 ? "gain verrouillé" : "perte verrouillée"} ${fpct(v, 1)}`]);
-// Les ventes possibles : positions de vos sections et de l'essai du bot, la plus menacée d'abord.
+// Les ventes possibles : positions de vos sections et du capital du bot, la plus menacée d'abord.
 function sales(f, o) {
   return [...o.stake.map((p) => ({ r: p, stop: p.stop, left: p.left, prob: p.chance, chips: [sectionOf(p.section).name, ...locked(p.locked)] })),
-    ...(f.ready ? f.sells : []).map((s) => ({ r: coin(s.asset), stop: s.stop, left: s.dist_pct, prob: s.prob, chips: ["essai du bot", ...locked(s.locked_pct)] }))]
+    ...(f.ready ? f.sells : []).map((s) => ({ r: coin(s.asset), stop: s.stop, left: s.dist_pct, prob: s.prob, chips: ["capital du bot", ...locked(s.locked_pct)] }))]
     .sort((a, b) => (b.prob || 0) - (a.prob || 0)).slice(0, LISTED);
 }
 // Les achats possibles : la valeur la plus proche de chaque section ; pour les
-// cryptos, celle que suit l'essai du bot, au cours du moment.
+// cryptos, celle que suit le bot, au cours du moment.
 function purchases(f, o) {
   const out = [], none = [];
   o.sections.forEach((s) => {
@@ -240,7 +244,7 @@ function renderAnticipation(f, o) {
   // Places : la limite de risque (budget / risque par achat) peut en laisser
   // moins que le plafond de positions ; on montre les deux, sans contradiction.
   const r = f.risk, g = f.ready ? f.regime : null;
-  $("#a-risk").textContent = !f.ready ? "" : `Essai du bot : risque engagé ${nf(1).format(r.open_risk_pct || 0)} % / ${fmax2.format(r.budget_pct)} % · budget pour ${r.slots} position${r.slots > 1 ? "s" : ""} de plus (${r.max_positions} au plus)`;
+  $("#a-risk").textContent = !f.ready ? "" : `Capital du bot : risque engagé ${nf(1).format(r.open_risk_pct || 0)} % / ${fmax2.format(r.budget_pct)} % · budget pour ${r.slots} position${r.slots > 1 ? "s" : ""} de plus (${r.max_positions} au plus)`;
   $("#a-regime").textContent = !g ? "" : g.bull_now
     ? `Cryptos, marché haussier : plus aucun achat si le bitcoin clôturait sous ${fpx(g.threshold)} $ (${fpct(g.dist_pct, 1)}, probabilité ${pctRound(g.prob_bear)}).`
     : `Cryptos, marché baissier : aucun achat tant que le bitcoin reste sous ${fpx(g.threshold)} $ (${fpct(g.dist_pct, 1)}).`;

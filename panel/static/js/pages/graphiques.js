@@ -218,9 +218,9 @@ function listed(reg, o, pos, sold) {
     { id: "regime", kind: "regime", title: `Régime BTC · moyenne ${reg.sma} jours`, legend: [[c.ink, "BTC (clôture)"], [c.sma, `Moyenne ${reg.sma} j`]] },
     ...keys.map((key) => value(key, of.get(key), true)),
     ...held.filter((p) => !keys.includes(p.key)).slice(0, MOST_HELD).map((p) => value(p.key, p, false)),
-    ...pos.map((p) => ({ id: "asset:" + p.asset, kind: "asset", r: coin(p.asset), note: `essai du bot · ${cardInterval(p.entry_date)[2]}`, bot: p,
+    ...pos.map((p) => ({ id: "asset:" + p.asset, kind: "asset", r: coin(p.asset), note: `capital du bot · ${cardInterval(p.entry_date)[2]}`, bot: p,
       legend: [...candles, [c.up, "▲ Achats du bot"], ...levels, [c.down, "Stop catastrophe", true]] })),
-    ...sold.map((x) => ({ id: "sold:" + x.asset, kind: "asset", r: coin(x.asset), note: `essai du bot, vendue · ${cardInterval(x.entry_date)[2]}`, sold: x,
+    ...sold.map((x) => ({ id: "sold:" + x.asset, kind: "asset", r: coin(x.asset), note: `capital du bot, vendue · ${cardInterval(x.entry_date)[2]}`, sold: x,
       legend: [...candles, [c.up, "▲ Achat du bot"], [c.down, "▼ Vente du bot"]] })),
   ];
 }

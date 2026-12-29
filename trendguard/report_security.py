@@ -277,7 +277,7 @@ def binance_key_check(env: Dict[str, str], testnet: bool = False,
     label = "Clé API Binance"
     key, sec = env.get("BINANCE_API_KEY", "").strip(), env.get("BINANCE_API_SECRET", "").strip()
     if not key or not sec:
-        return chk(label, None, "absente (normal en paper)")
+        return chk(label, None, "absente (normal en Démo)")
     try:
         r = v29.make_binance(key, sec, testnet).sapi_get_account_apirestrictions()
     except ccxt.AuthenticationError:

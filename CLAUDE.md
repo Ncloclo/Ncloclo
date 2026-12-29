@@ -547,10 +547,10 @@ Demande de l'utilisateur : réorganiser le menu « de façon logique, bien
 distinguée », ainsi que toutes les pages.
 
 - Menu en cinq groupes titrés, chacun détaché par un trait : Mon bot
-  (tableau de bord, vos sections, toutes les valeurs, positions, graphiques,
-  journal) ; Les six sections (cryptos, devises, matières premières, indices,
-  actions, obligations) ; Veille et analyses (actualités, veille, analyste,
-  vidéos) ; Bourses et courtiers (pays du monde, bourses du monde, BRVM,
+  (tableau de bord, comptes, vos sections, toutes les valeurs, positions,
+  graphiques, journal) ; Les six sections (cryptos, devises, matières premières,
+  indices, actions, obligations) ; Veille et analyses (actualités, veille,
+  analyste, vidéos) ; Bourses et courtiers (pays du monde, bourses du monde, BRVM,
   courtiers) ; Réglages et outils (Réglages, Paiement juste dessous comme
   demandé le 25/11, Atelier). Au téléphone, quatre raccourcis : tableau,
   valeurs, sections, positions.
@@ -592,8 +592,8 @@ exception » (`docs/VALEURS.md`).
   chiffres. Ne pas recompter ailleurs.
 - Un seul modèle de page, de carte, de fiche et de mots pour les six sections
   (`marches.js`, `liste.js`, `six.js`, `valeurs.js`). Ne plus rien écrire qui ne
-  vaille que pour les cryptos, sauf ce qui leur est propre : l'essai du bot, le
-  régime du bitcoin.
+  vaille que pour les cryptos, sauf ce qui leur est propre : le capital du bot,
+  le régime du bitcoin.
 - Mots : « valeur » en français, « asset » en anglais ; « achat possible »,
   « proche d'un achat ». Noms : `valeurs_noms` (français, anglais, surnoms, faux
   amis). Toute valeur ajoutée a son nom anglais, et une devise ou un indice sa
@@ -610,7 +610,8 @@ exception » (`docs/VALEURS.md`).
   depuis 2023 (baisse max −48 %) ; les 30 plus échangées : +496 % puis +110 % ;
   BTC conservé : +24 % puis +183 %. Élargir ne sert que les devises et les
   matières premières. Le bot garde sa liste ; « Toutes » se choisit en argent
-  fictif. Ne pas élargir l'essai du bot à toutes les cryptos sans nouvelle étude.
+  fictif. Ne pas ouvrir le capital du bot à toutes les cryptos sans nouvelle
+  étude.
 - Actualités : 18 flux, au moins un par section ; chaque article est relié aux
   valeurs qu'il nomme (`panel/presse.py`). Requêtes Google Actualités en
   `intitle:` : en plein texte, elles ramenaient du hors sujet.
@@ -621,14 +622,14 @@ Demande de l'utilisateur : ne plus se limiter au bitcoin ; cryptos, devises,
 matières premières, indices, actions et obligations « au même titre », choix des
 sections, somme minimale selon le nombre de valeurs (`docs/SECTIONS.md`).
 
-- L'essai principal ne change pas (cryptos seules, seul chemin vers le réel). À
+- Le capital du bot ne change pas (cryptos seules, seul chemin vers le réel). À
   côté, un portefeuille fictif : une poche séparée et égale par section ouverte,
   la règle gelée du bot, rejouée chaque jour par sa propre boucle.
 - `python -m research.sections --cache data_multi --binance data_binance`
   (`docs/SECTIONS_ETUDE.md`), sans les actions : Calmar 1,12 puis 1,03 pour les
   poches, contre 1,62 puis 0,95 pour les cryptos seules. Pas mieux sur les deux
   périodes, mais pire baisse −14,5 % puis −10,4 % (contre −25,4 % et −33,6 %).
-  Devises perdantes sur les deux périodes. Ne pas en faire l'essai principal
+  Devises perdantes sur les deux périodes. Ne pas y engager le capital du bot
   sans nouvelle étude.
 - Dans une section : « Étudiées » (au départ : les valeurs de l'étude, dont 46
   cryptos), « Toutes » ou « Je choisis » (`sections.AUTO`, `ALL`, ou une liste).
@@ -647,6 +648,35 @@ sections, somme minimale selon le nombre de valeurs (`docs/SECTIONS.md`).
 - Yahoo rend parfois une réponse d'une seule séance, ou vide une clôture récente
   (coton et dix indices, 23/12/2026) : `multi_actifs.completed` garde
   l'historique et fait relire.
+
+### Vos comptes : Démo, Live, capital du bot (29/12/2026)
+
+Demande de l'utilisateur : « un bouton demo pour le mode paper avec un compte
+demo de 10000 US et un autre live pour le mode réel lié à un compte réel
+Binance et un compte pour bot mentionné bot capital » (`docs/COMPTES.md`).
+
+- **Mots montrés** : compte Démo, compte Live, capital du bot, tenus à un seul
+  endroit (`config.ACCOUNT_NAMES`). « paper » et « réel » restent dans le code,
+  les réglages et les documents techniques ; plus d'« essai du bot » dans le
+  panneau.
+- **Règles** dans `trendguard/comptes.py`, page dans `panel/comptes.py`. Les
+  boutons du haut ouvrent la page, ils ne changent jamais rien.
+- **Passer en Live** : cinq étapes (`comptes.steps`), une phrase recopiée, tout
+  vérifié deux fois ; le bot attend ensuite le clic sur AUTO. Une étape non
+  vérifiable n'est pas faite. Le panneau n'écrit jamais les deux verrous
+  (`config.BY_HAND`) ni une clé ; la porte du réel reste exigée, même sur le
+  testnet. Ne rien assouplir ici sans demande expresse.
+- **Revenir en Démo** : jamais tant que le bot tient une position réelle.
+- **Capital du bot** : `TG_MAX_CAPITAL` en Live, `TG_PAPER_MAX_CAPITAL` en Démo.
+  En Live et en service, le panneau ne sait que le baisser.
+- **Changer une somme en Démo ouvre un nouvel essai** : l'ancien est archivé, et
+  les 60 jours exigés avant le réel repartent de zéro. C'est dit avant.
+- **Argent réel réglé sur l'ordinateur du bot seulement** (`SET_LIVE_CAPITAL`,
+  `SWITCH_ACCOUNT` : condition `loopback`) ; le téléphone les voit, et règle
+  la Démo.
+- **Compte Binance** lu par `compte_binance.read`, toute fonction d'ordre
+  remplacée par une erreur. Rachelle n'en connaît jamais le contenu
+  (`Accounts.told`) : sa réponse peut passer par une IA en ligne.
 
 ### Profil prudent (20/12/2026)
 

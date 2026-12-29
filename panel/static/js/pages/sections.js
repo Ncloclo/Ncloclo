@@ -3,7 +3,7 @@
 // somme minimale selon le nombre de valeurs (somme.js), votre choix (sections
 // ouvertes, valeurs étudiées, toutes ou à la carte, capital fictif), le
 // portefeuille fictif qui le suit, et ce qu'il faut savoir avant d'acheter.
-// L'essai du bot n'est jamais touché ici.
+// Le capital du bot n'est jamais touché ici.
 
 import { $, $$, api, button, card, el, fdate, flocal, fpct, fpx, fR, fusd, icon, nf, segGroup, table, toast, withLoader } from "../core.js";
 import { trialChart } from "../charts.js";
@@ -100,7 +100,7 @@ function choiceCard() {
   acts.append(button("Appliquer", "btn", apply), button("Annuler", "btn ghost", () => { draft = null; drawChoice(); }));
   bar.append(acts, line("sx-effect"));
   return card("Quelles sections, et quoi dedans ?",
-    el("p", "hint", "Chaque section ouverte reçoit la même poche et suit la même règle. Dans chacune, prenez les valeurs étudiées, toutes, ou cochez les vôtres. Argent fictif : l'essai du bot continue sur ses cryptos, à part."),
+    el("p", "hint", "Chaque section ouverte reçoit la même poche et suit la même règle. Dans chacune, prenez les valeurs étudiées, toutes, ou cochez les vôtres. Argent fictif : le capital du bot, lui, reste sur ses cryptos."),
     tools, listed("sx-warnings", "alert-list"), grid, bar);
 }
 
