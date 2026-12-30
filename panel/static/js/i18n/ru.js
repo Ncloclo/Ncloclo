@@ -216,6 +216,7 @@ export default {
   "capital du bot": "капитал бота",
   "Trading": "Торговля",
   "Trading manuel": "Ручная торговля",
+  "Trading auto": "Автоматическая торговля",
   "Trader": "Торговать",
   "Bilan": "Итоги",
   "Rejeu": "Повтор",
@@ -244,5 +245,6 @@ export default {
   "Gérer": "Управлять",
   "Ouvrir le trading manuel": "Открыть ручную торговлю",
   "Trading manuel : vous choisissez la valeur, la somme, le stop et l'objectif": "Ручная торговля: вы выбираете актив, сумму, стоп и цель",
+  "Trading auto : une équipe d'agents décide chaque jour, en argent fictif": "Автоматическая торговля: команда агентов принимает решения каждый день на вымышленные деньги",
   "Choisir une valeur, poser un ordre, suivre vos positions, filtrer les marchés, s'exercer sur le passé : en argent fictif": "Выбрать актив, разместить ордер, следить за позициями, отбирать рынки, тренироваться на прошлом: на виртуальные деньги",
 };

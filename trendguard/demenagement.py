@@ -41,7 +41,7 @@ from typing import IO, Any, Dict, Iterator, List, Mapping, Optional, Sequence, T
 
 import v29
 
-from . import autonomy, manuel, modeles, registre, reglages, reperes, sauvegarde
+from . import autonomy, equipe, manuel, modeles, registre, reglages, reperes, sauvegarde
 from .config import (
     GuardConfig,
     change_settings,
@@ -58,7 +58,7 @@ BASE = "trendguard_paper.db"
 # Les fichiers de l'essai Démo, posés à côté du verrou du bot (autonomy.sidecar).
 BESIDE = (".selection.json", ".sections.json", ".evolution.json", ".registre.json", ".modesur.json", ".expert.json",
           ".monde.json", ".incidents.json", ".sre.json", ".rapport.json", ".verification.json", ".audit.jsonl",
-          manuel.EXT, reperes.EXT)
+          manuel.EXT, reperes.EXT, equipe.EXT, equipe.PURSE_EXT)
 MARKETS = ("data_analyste", "data_binance", "data_bourses", "data_brvm", "data_evolution", "data_multi", "data_sections",
            "data_univers")
 LEARNT, REPORTS = "data_atelier", "rapports"

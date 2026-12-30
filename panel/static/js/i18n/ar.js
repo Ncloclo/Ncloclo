@@ -216,6 +216,7 @@ export default {
   "capital du bot": "رأس مال الروبوت",
   "Trading": "التداول",
   "Trading manuel": "التداول اليدوي",
+  "Trading auto": "التداول الآلي",
   "Trader": "تداول",
   "Bilan": "الحصيلة",
   "Rejeu": "الإعادة",
@@ -244,5 +245,6 @@ export default {
   "Gérer": "إدارة",
   "Ouvrir le trading manuel": "افتح التداول اليدوي",
   "Trading manuel : vous choisissez la valeur, la somme, le stop et l'objectif": "التداول اليدوي: أنت تختار الأصل والمبلغ ووقف الخسارة والهدف",
+  "Trading auto : une équipe d'agents décide chaque jour, en argent fictif": "التداول الآلي: فريق من الوكلاء يقرر كل يوم، بأموال افتراضية",
   "Choisir une valeur, poser un ordre, suivre vos positions, filtrer les marchés, s'exercer sur le passé : en argent fictif": "اختيار أصل، إرسال أمر، متابعة مراكزك، تصفية الأسواق، التدرب على الماضي: بأموال افتراضية",
 };

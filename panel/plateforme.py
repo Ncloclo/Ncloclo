@@ -88,18 +88,18 @@ class Platform:
             raise ValueError("Aucun cours pour cette valeur en ce moment : réessayez dans un instant.")
         return quote
 
-    def _said(self, key: str) -> Dict[str, Any]:
+    def said(self, key: str) -> Dict[str, Any]:
         """De quoi nommer une valeur dans la page, même si elle n'est plus suivie."""
         row = self._catalogue()[0].get(key)
         if row is None:
             return {"key": key, "code": key, "section": "", "name": key.split("/")[0].upper(), "en": key.split("/")[0].upper()}
         return {"key": key, "code": row["code"], "section": row["section"], **catalogue.names(row)}
 
-    def _costs(self, keys: Iterable[str]) -> Dict[str, mm.Costs]:
+    def costs_of(self, keys: Iterable[str]) -> Dict[str, mm.Costs]:
         known = self.known()
         return {k: known[k].costs for k in set(keys) if k in known}
 
-    def _now(self, key: str) -> Dict[str, Any]:
+    def now_of(self, key: str) -> Dict[str, Any]:
         """Le cours du moment d'une valeur, tel que la page doit le dire."""
         q = self.prices.last(key)
         if q is None:
@@ -116,24 +116,24 @@ class Platform:
 
     def _account(self) -> Dict[str, Any]:
         coin, b = self.prices.last(BITCOIN), self.purse.book
-        return mb.summary(b, self._last_prices(), self._costs(p.key for p in b.positions), coin.price if coin else None)
+        return mb.summary(b, self._last_prices(), self.costs_of(p.key for p in b.positions), coin.price if coin else None)
 
     def _orders(self) -> List[Dict[str, Any]]:
         out = []
         for o in self.purse.book.orders:
-            now, level = self._now(o.key), o.limit if o.kind == "limite" else o.trigger
+            now, level = self.now_of(o.key), o.limit if o.kind == "limite" else o.trigger
             gap = (level / now["price"] - 1) * 100 if level and now["price"] else None
-            out.append({**asdict(o), **self._said(o.key), **now, "gap_pct": gap})
+            out.append({**asdict(o), **self.said(o.key), **now, "gap_pct": gap})
         return out
 
     def view(self) -> Dict[str, Any]:
         """Ce que la page relit toutes les quelques secondes."""
         with self.purse.lock:
-            b, costs = self.purse.book, self._costs(p.key for p in self.purse.book.positions)
-            lines = [mb.line(p, self._now(p.key)["price"], costs.get(p.key, mm.Costs(0.0, 0.0))) for p in b.positions]
+            b, costs = self.purse.book, self.costs_of(p.key for p in self.purse.book.positions)
+            lines = [mb.line(p, self.now_of(p.key)["price"], costs.get(p.key, mm.Costs(0.0, 0.0))) for p in b.positions]
             return {"mode": self.app.g.run_mode, "example": self.EXAMPLE, "now": self.clock(), "account": self._account(),
-                    "positions": [{**line, **self._said(line["key"]), **self._now(line["key"])} for line in lines],
-                    "orders": self._orders(), "log": [{**e._asdict(), **self._said(e.key)} for e in b.log[-LOG_SHOWN:]],
+                    "positions": [{**line, **self.said(line["key"]), **self.now_of(line["key"])} for line in lines],
+                    "orders": self._orders(), "log": [{**e._asdict(), **self.said(e.key)} for e in b.log[-LOG_SHOWN:]],
                     "marks": self._marks(), "pulse": self.pulse.told(), "channels": bool(self.app.hub and self.app.hub.enabled),
                     "limits": {"start": manuel.START, "least": manuel.LEAST, "most": manuel.MOST}, "trades": len(b.trades)}
 
@@ -142,10 +142,10 @@ class Platform:
         vos étiquettes ni vos notes (sa réponse peut passer par une IA en
         ligne)."""
         with self.purse.lock:
-            b, costs, seen = self.purse.book, self._costs(p.key for p in self.purse.book.positions), self._account()
+            b, costs, seen = self.purse.book, self.costs_of(p.key for p in self.purse.book.positions), self._account()
             held = []
             for p in b.positions:
-                said, line = self._said(p.key), mb.line(p, self._now(p.key)["price"], costs.get(p.key, mm.Costs(0.0, 0.0)))
+                said, line = self.said(p.key), mb.line(p, self.now_of(p.key)["price"], costs.get(p.key, mm.Costs(0.0, 0.0)))
                 held.append({"name": said["name"], "en": said["en"], "gain_pct": line["gain_pct"]})
             of = mb.stats(b.trades)
             return {"account": {**{k: seen[k] for k in ("value", "gain_pct", "capital", "bitcoin_pct")},
@@ -155,8 +155,8 @@ class Platform:
 
     def _marks(self) -> Dict[str, Any]:
         seen = self.marks.view()
-        return {**seen, "alerts": [{**a, **self._said(a["key"]), **self._now(a["key"])} for a in seen["alerts"]],
-                "fired": [{**f, **self._said(f["key"])} for f in seen["fired"]]}
+        return {**seen, "alerts": [{**a, **self.said(a["key"]), **self.now_of(a["key"])} for a in seen["alerts"]],
+                "fired": [{**f, **self.said(f["key"])} for f in seen["fired"]]}
 
     def value(self, key: str) -> Dict[str, Any]:
         """Une valeur : ce que coûte un ordre, son cours et sa séance, l'avis de
@@ -166,7 +166,7 @@ class Platform:
             _quote, stale = self.prices.quote(ins)
         except (OSError, ValueError):                      # source muette : la page le dit et garde le reste
             stale = True
-        return {**self._said(key), **self._now(key), "stale": stale, "source": ins.source, "least": ins.least, "lot": ins.lot,
+        return {**self.said(key), **self.now_of(key), "stale": stale, "source": ins.source, "least": ins.least, "lot": ins.lot,
                 "cost_pct": (ins.costs.fee + ins.costs.slip) * 100, "fee_pct": ins.costs.fee * 100, "known": ins.known, "pegged": ins.pegged,
                 "access": self._where(ins), "drawn": self.marks.of(key), "row": row, "free": self.purse.book.free}
 
@@ -202,7 +202,7 @@ class Platform:
         les niveaux de la règle du bot en plus."""
         ins = self._instrument(key)
         shown = self.prices.candles(ins, interval, limit)
-        return {"key": key, "interval": interval, "candles": shown.rows, "stale": shown.stale, "closes": shown.closes, **self._now(key),
+        return {"key": key, "interval": interval, "candles": shown.rows, "stale": shown.stale, "closes": shown.closes, **self.now_of(key),
                 "markers": self._markers(key), "strategy": self._rule(ins) if rule else None}
 
     def depth(self, key: str) -> Dict[str, Any]:
@@ -220,14 +220,14 @@ class Platform:
             section = lambda t: rows[t.key]["section"] if t.key in rows else ""           # noqa: E731
             by: Dict[str, Callable[[mm.Trade], str]] = {"section": section, "rule": lambda t: t.rule, "kind": lambda t: t.kind,
                                                         "why": lambda t: t.why, "tag": lambda t: t.tag}
-            return {"trades": [{**asdict(t), **self._said(t.key)} for t in reversed(b.trades)], "stats": mb.stats(b.trades),
+            return {"trades": [{**asdict(t), **self.said(t.key)} for t in reversed(b.trades)], "stats": mb.stats(b.trades),
                     "by": {name: mb.split(b.trades, of) for name, of in by.items()}, "spread": mb.spread(b.trades), "enough": mb.ENOUGH,
                     "curve": [list(p) for p in b.curve], "past": self.purse.past, "account": self._account()}
 
     def export(self) -> Dict[str, str]:
         """Vos trades clos dans un fichier pour tableur."""
         def named(key: str) -> Sequence[str]:
-            said = self._said(key)
+            said = self.said(key)
             return said["name"], acces.SECTION_NAME.get(said["section"], said["section"])
         day = datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%d")
         return {"name": f"trading-manuel-{day}.csv", "csv": trades_csv(self.purse.book.trades, named)}
@@ -238,7 +238,7 @@ class Platform:
         """Les bougies d'un rejeu qui commence à cette heure."""
         ins = self._instrument(key)
         rows = self.prices.around(ins, interval, at)
-        return {**self._said(key), "interval": interval, "candles": rows, "start": sum(r[0] < at for r in rows), "closes": ins.source == instruments.BRVM}
+        return {**self.said(key), "interval": interval, "candles": rows, "start": sum(r[0] < at for r in rows), "closes": ins.source == instruments.BRVM}
 
     def rehearse(self, body: Mapping[str, Any]) -> Dict[str, Any]:
         """Vos décisions rejouées sur ces bougies (manuel_rejeu.py). Rien n'est
@@ -262,14 +262,14 @@ class Platform:
         return {"entry": r.entry, "amount": r.amount, "figures": r.figures, "refused": r.refused, "warned": r.warned}
 
     def _around(self) -> Tuple[Dict[str, float], Dict[str, mm.Costs]]:
-        return self._last_prices(), self._costs(p.key for p in self.purse.book.positions)
+        return self._last_prices(), self.costs_of(p.key for p in self.purse.book.positions)
 
     def check(self, body: Mapping[str, Any]) -> Dict[str, Any]:
         """L'ordre vu d'avance : somme, risque, frais, refus et avertissements."""
         ins = self._instrument(body.get("key"))
         quote = self._quote(ins)
         seen = self.purse.review(mc.draft(body), ins, quote, *self._around())
-        return {**self._seen(seen), **self._now(ins.key), "free": self.purse.book.free, "value": self.purse.book.value(self._last_prices())}
+        return {**self._seen(seen), **self.now_of(ins.key), "free": self.purse.book.free, "value": self.purse.book.value(self._last_prices())}
 
     def order(self, body: Mapping[str, Any]) -> Dict[str, Any]:
         """Poser, déplacer ou annuler un ordre fictif (`do`)."""
@@ -349,7 +349,7 @@ class Platform:
     # ---------- Prévenir ----------
 
     def _events(self, events: Sequence[mm.Event]) -> List[Dict[str, Any]]:
-        return [{**e._asdict(), **self._said(e.key)} for e in events]
+        return [{**e._asdict(), **self.said(e.key)} for e in events]
 
     def _tell(self, events: List[mm.Event], fired: List[rp.Fired]) -> None:
         """Les messages que vous avez demandés, sur vos canaux d'alerte."""
@@ -357,9 +357,9 @@ class Platform:
         if hub is None:
             return
         for e in events if self.marks.fills else []:
-            said = manuel_texte.event(e, self._said(e.key)["name"])
+            said = manuel_texte.event(e, self.said(e.key)["name"])
             if said:
                 hub(said, dedup_key=f"manuel-{e.id}-{e.what}-{e.at:.0f}", asked=True)
         for f in fired:
             if f.send:
-                hub(manuel_texte.alert(f, self._said(f.key)["name"]), dedup_key=f"alerte-{f.key}-{f.kind}-{f.level}-{f.at:.0f}", asked=True)
+                hub(manuel_texte.alert(f, self.said(f.key)["name"]), dedup_key=f"alerte-{f.key}-{f.kind}-{f.level}-{f.at:.0f}", asked=True)

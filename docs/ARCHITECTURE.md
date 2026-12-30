@@ -114,6 +114,15 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `manuel_bilan.py` | ce que vaut la bourse fictive, ce que disent les trades clos et s'ils suffisent pour conclure |
 | `manuel_rejeu.py` | le rejeu bougie par bougie : vos décisions rejouées par le même moteur, avec les mêmes coûts |
 | `manuel_export.py`, `manuel_texte.py` | vos trades dans un fichier pour tableur ; ce que le trading manuel écrit sur vos canaux d'alerte |
+| `equipe.py` | l'équipe du trading auto (`docs/TRADING_AUTO.md`) : sa mémoire, sa réunion du jour, le gestionnaire du risque, les ordres fictifs, les rivales auxquelles elle est comparée |
+| `equipe_specialiste.py` | le spécialiste d'une section : ses valeurs, ses positions jugées séance par séance, ses idées d'achat, par le banc du laboratoire |
+| `equipe_avis.py` | les conseillers : le contradicteur, le modèle de ce PC, les IA en ligne ; leur invite, et ce qu'elles lisent |
+| `equipe_notes.py` | l'auditeur : chaque avis noté vingt séances plus tard, les voix prouvées, la santé des techniques suivies |
+| `equipe_choix.py`, `techniques_etude.json` | la technique de chaque section et ses chiffres, écrits par l'étude `research/techniques.py`, par rien d'autre |
+| `labo_moteur.py` | le banc d'essai des techniques : une section, sa poche, ses décisions à la clôture et ses ordres à l'ouverture suivante |
+| `techniques.py` | dix-huit façons d'acheter et sept de vendre, avec les nombres de leurs sources |
+| `labo_epreuves.py` | les neuf épreuves d'une technique, écrites avant toute mesure, et son verdict |
+| `labo_donnees.py` | l'historique du laboratoire : marchés depuis 1999, cryptos depuis 2017, coût d'un ordre, clôtures fausses écartées |
 | `instruments.py` | une valeur vue par un ordre : source de ses cours, coûts, plus petit ordre, lot |
 | `bougies.py` | les bougies de toute valeur hors cryptos (Yahoo), de la minute à la semaine, et les heures de sa séance |
 | `reperes.py` | vos alertes de cours, vos listes de valeurs et vos dessins sur les graphiques |
@@ -279,6 +288,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `plateforme.py` | la page « Trading manuel » : ce qu'elle montre et transmet ; les règles sont dans `trendguard/manuel*.py` |
 | `plateforme_cours.py` | les cours de toute valeur : bougies, cours du moment, séance, retard de la source |
 | `plateforme_moteur.py` | son battement : les cours que vos ordres, vos positions et vos alertes attendent, et les bougies manquées relues au retour |
+| `equipe.py` | la page « Trading auto » : ce qu'elle montre et transmet, et le fil qui réunit l'équipe une fois par jour ; les règles sont dans `trendguard/equipe*.py` |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
 | `comptes.py` | la page « Comptes » : ce qu'elle montre et transmet ; les règles sont dans `trendguard/comptes.py` ; jamais une clé ni un verrou du réel, et rien de votre compte Binance pour Rachelle |
 | `interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
@@ -294,6 +304,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `rachelle_pourquoi.py` | pourquoi un marché bouge, dit par Rachelle en français et en anglais : la raison que le bot connaît, ou l'aveu qu'il n'en connaît aucune |
 | `rachelle_comptes.py` | vos comptes dits par Rachelle, en français et en anglais ; jamais un montant de votre compte Binance |
 | `rachelle_trading.py` | votre trading manuel dit par Rachelle, en français et en anglais ; jamais vos étiquettes ni vos notes |
+| `rachelle_auto.py` | le trading auto dit par Rachelle, en français et en anglais : la bourse de l'équipe, la technique de chaque section, la dernière réunion |
 | `rachelle_serveur.py` | le bot sur un serveur, dit par Rachelle en français et en anglais : l'héberger, ouvrir son panneau, ce qui change quand il y est |
 | `bureau.py` | le bureau du bot : la seule porte par laquelle Rachelle lui parle (question à approfondir, conversation, leçons, passages) ; ce qui manque ou tombe en panne laisse sa réponse intégrée |
 | `orchestre.py` | l'orchestre du bot (`docs/RACHELLE.md`) : qui travaille, dans quel ordre, et la réponse qui s'écrit pendant ce temps |
@@ -317,6 +328,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `demo.py` | données fictives pour `--demo` et les tests |
 | `demo_comptes.py` | les trois comptes en démonstration : les vraies règles, tout en mémoire |
 | `demo_plateforme.py` | le trading manuel en démonstration : cours d'exemple pour toute valeur, bourse déjà remplie |
+| `demo_equipe.py` | le trading auto en démonstration : la vraie équipe sur des cours d'exemple, quelques réunions déjà tenues |
 | `static/app.js` | point d'entrée : thème, achat en temps réel, clavier, démarrage |
 | `static/js/core.js` | outils communs : formats, DOM, tableaux, temps de chargement, API, notifications |
 | `static/js/charts.js` | graphiques communs : options, flèches d'achats et de ventes, stops, courbes animées |
@@ -334,6 +346,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `static/js/recherche.js` | le champ « Chercher une valeur » du tableau de bord et des graphiques |
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `comptes.js` : vos comptes, Démo, Live et capital du bot ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
 | `static/js/trading/*.js` | la page « Trading manuel » (`pages/trading.js` l'assemble), une partie par fichier. `bureau.js` : la valeur choisie, les actions, et les événements qui relient les autres ; `ticket.js` : l'ordre ; `tableaux.js` : positions, ordres, journal ; `graphiques.js`, `cadre.js`, `gestes.js`, `traits.js`, `seuils.js`, `place.js` : les graphiques, leurs dessins et leurs niveaux à déplacer ; `carnet.js`, `reperes.js`, `marche.js`, `bilan.js`, `rejeu.js` : une vue chacun ; `mots.js` : les codes du serveur en clair ; `pieces.js` : les pièces de formulaire |
+| `static/js/auto/*.js` | la page « Trading auto » (`pages/auto.js` l'assemble) : `suivi.js`, la bourse, sa courbe et ses positions ; `reunion.js`, les comptes rendus et les notes des conseillers ; `techniques.js`, ce que suit chaque section et ses chiffres ; `mots.js`, les codes du serveur en clair |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, réponse qui s'écrit, bouton « Approfondir », questions à poser ensuite, pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
 | `static/js/ecole.js` | l'École du bot : bulletin des huit matières, cadence, journal ; le parcours d'un contenu devant les cinq agents |
@@ -413,6 +426,7 @@ lecture seule. Une étude mesure ; elle ne change jamais une règle.
 | `multi_actifs.py`, `marches_ajoutes.py`, `pays.py` | la règle hors des cryptos (`MULTI_ACTIFS.md`, `MARCHES_AJOUTES.md`, `PAYS.md`) |
 | `sections.py` | toutes les sections au même titre : quel partage du capital, et avec quelle somme ? (`SECTIONS_ETUDE.md`) |
 | `toutes_valeurs.py` | jusqu'où élargir ? les marchés étudiés contre toutes les valeurs, section par section (`TOUTES_LES_VALEURS.md`) |
+| `techniques.py` | quelles techniques d'achat et de vente gagnent, section par section ? Écrit aussi ce que suit l'équipe du trading auto (`TECHNIQUES.md`) |
 | `commun.py` | leurs données, leurs options et l'écriture du rapport, une fois pour toutes |
 | `diagnostic_code.py` | mesures de la structure du code (`DIAGNOSTIC_CODE.md`) |
 | `villes.py` | refait la table des villes du panneau (GeoNames) |

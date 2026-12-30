@@ -14,6 +14,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`COMPTES.md`](COMPTES.md) | vos comptes : Démo (argent fictif), Live (votre compte Binance), capital du bot ; les cinq étapes avant l'argent réel |
 | [`SERVEUR.md`](SERVEUR.md) | le bot sur un serveur distant : le louer, l'installer, ouvrir son panneau depuis votre PC ou votre téléphone, y envoyer votre essai, mises à jour et copies |
 | [`TRADING_MANUEL.md`](TRADING_MANUEL.md) | vos propres ordres, en argent fictif, sur toutes les valeurs des six sections : ordres, graphiques, alertes, filtre des marchés, bilan, exercice sur le passé ; ce que la page ne fait pas, et ce que demandera l'argent réel |
+| [`TRADING_AUTO.md`](TRADING_AUTO.md) | l'équipe d'agents qui fait vivre seule une bourse fictive sur les six sections : qui fait quoi, ses règles de risque, comment elle s'améliore |
 | [`EVOLUTION.md`](EVOLUTION.md) | les réglages que le bot peut changer seul, sous épreuves |
 | [`RAPPORT.md`](RAPPORT.md) | le rapport quotidien de 00:30 UTC : sécurité, diagnostic, envoi |
 | [`BOT_TRADING_4H.md`](BOT_TRADING_4H.md) | l'ancien bot en 4 h (bot-trading), réuni dans TrendGuard : ses résultats, ses leçons, son historique |
@@ -23,6 +24,7 @@ du bot (installation, commandes, panneau) est dans le
 | Document | Question posée |
 | --- | --- |
 | [`TRENDGUARD_REPORT.md`](TRENDGUARD_REPORT.md) | la stratégie est-elle rentable hors échantillon ? |
+| [`TECHNIQUES.md`](TECHNIQUES.md) | quelles techniques d'achat et de vente gagnent, section par section ? (son [protocole](TECHNIQUES_PROTOCOLE.md), écrit avant la mesure) |
 | [`ROBUSTESSE.md`](ROBUSTESSE.md) | les résultats tiennent-ils quand tout se dégrade ? |
 | [`EXAMEN.md`](EXAMEN.md) | le bot est-il intelligent et rusé ? |
 | [`SELECTION.md`](SELECTION.md) | quelles cryptos trader, et quand vendre ? |

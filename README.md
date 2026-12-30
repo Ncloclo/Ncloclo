@@ -247,6 +247,13 @@ panneau de contrôle ») :
   déplacer ses niveaux, alertes, filtre des marchés, bilan comparé au bitcoin,
   exercice sur le passé. Aucun ordre réel ne part de cette page
   ([`docs/TRADING_MANUEL.md`](docs/TRADING_MANUEL.md)) ;
+- **Trading auto** (menu Trading, ou le bouton en haut) : une équipe d'agents
+  fait vivre seule une bourse fictive sur les six sections, une réunion par
+  jour. Chaque section suit la technique qu'une étude lui a trouvée, ou reste en
+  dehors si rien n'y gagne ; les IA conseillent et sont notées, un gestionnaire
+  du risque tranche. En pause tant que vous ne l'avez pas mise en service
+  ([`docs/TRADING_AUTO.md`](docs/TRADING_AUTO.md),
+  [`docs/TECHNIQUES.md`](docs/TECHNIQUES.md)) ;
 - **Pays du monde** : les 87 pays classés par MSCI (revue de juin 2026 :
   développé, émergent, frontière, autonome), rangés par région, chacun avec son
   principal indice (49 pays ; sinon le fonds coté à New York qui suit son

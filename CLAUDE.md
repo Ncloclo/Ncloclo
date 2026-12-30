@@ -568,12 +568,13 @@ distinguée », ainsi que toutes les pages.
 
 - Menu en six groupes titrés, chacun détaché par un trait : Mon bot (tableau de
   bord, comptes, vos sections, toutes les valeurs, positions, graphiques,
-  journal) ; Trading (trading manuel, 30/12/2026) ; Les six sections (cryptos,
-  devises, matières premières, indices, actions, obligations) ; Veille et
-  analyses (actualités, veille, analyste, vidéos) ; Bourses et courtiers (pays
-  du monde, bourses du monde, BRVM, courtiers) ; Réglages et outils (Réglages,
-  Paiement juste dessous comme demandé le 25/11, Atelier). Au téléphone, quatre
-  raccourcis : tableau, valeurs, sections, positions.
+  journal) ; Trading (trading manuel, trading auto, 30/12/2026) ; Les six
+  sections (cryptos, devises, matières premières, indices, actions,
+  obligations) ; Veille et analyses (actualités, veille, analyste, vidéos) ;
+  Bourses et courtiers (pays du monde, bourses du monde, BRVM, courtiers) ;
+  Réglages et outils (Réglages, Paiement juste dessous comme demandé le 25/11,
+  Atelier). Au téléphone, quatre raccourcis : tableau, valeurs, sections,
+  positions.
 - Sous le titre de chaque page : ce qu'elle contient, l'info-bulle de son onglet
   (`i18n.source`, traduite comme tout texte ; cachée au téléphone).
 - Veille en trois parties (le marché aujourd'hui ; avis et sources ; études du
@@ -703,8 +704,9 @@ Binance et un compte pour bot mentionné bot capital » (`docs/COMPTES.md`).
 Demande de l'utilisateur : « ajoute 2 autres boutons un pour le trading manuel
 […] en demo comme en live puis un autre bouton pour le trading auto […] puis une
 plateforme de tradinh expert […] prenant en compte toutes les sections toutes
-les valeurs » (`docs/TRADING_MANUEL.md`). Livré : le trading manuel en Démo et
-la plateforme. À venir : le trading auto, puis le trading manuel en Live.
+les valeurs » (`docs/TRADING_MANUEL.md`). Livré : le trading manuel en Démo, la
+plateforme, et le trading auto (section suivante). À venir : le trading manuel
+en Live.
 
 - **Une bourse fictive à part** (`trendguard/manuel*.py`, 10 000 USDT) : jamais
   dans l'essai du bot, dont les 60 jours doivent rester ceux de sa seule règle.
@@ -726,6 +728,48 @@ la plateforme. À venir : le trading auto, puis le trading manuel en Live.
   Binance vend, et l'exécution par le bot lui-même. Ne rien assouplir.
 - Cours : Binance, Yahoo (en retard de 10 à 15 minutes sur certaines places, dit
   à côté du cours), pages de la BRVM. Jamais TradingView.
+
+### Trading auto et techniques (30/12/2026)
+
+Demandes de l'utilisateur : « ameliore egalement les strategies et technique de
+vente et achats de toutes la sections […] qu'ils les ameliorent au fur à mesure
+avant tous les test possibles », puis un bouton « pour le trading auto qui
+permet au bot et aux model ia locaux et aux model ia cloud de s'oranisé […] à
+travers plusieurs agent ia expert » (`docs/TRADING_AUTO.md`,
+`docs/TECHNIQUES.md`).
+
+- **L'étude d'abord** (`python -m research.techniques`) : 18 façons d'acheter et
+  7 de vendre, avec les nombres de leurs sources, depuis 2000 ; choix sur une
+  époque, vérification une seule fois sur deux autres, neuf épreuves. Le
+  protocole (`docs/TECHNIQUES_PROTOCOLE.md`) a été écrit avant la mesure : ne
+  pas l'assouplir après coup.
+- **Résultat** : la règle gelée tient sur les cryptos (les 30 plus échangées),
+  les matières premières et les indices. Actions : force relative, vendue sous
+  la moyenne de 50 séances, à l'essai (+9,7 % puis +43,3 % par an ; tout
+  garder : +14,4 % puis +28,5 %, biais du survivant). Devises et obligations :
+  rien ne gagne, la section reste en dehors. Aucune technique ne passe les neuf
+  épreuves. Ne pas reproposer ces techniques pour le capital du bot sans
+  nouvelles données.
+- **Une technique par section**, lue dans `trendguard/techniques_etude.json`,
+  que seule l'étude écrit. Une matière première se mesure sur le fonds que l'on
+  achète : le contrat affiché cache 25 % de perte par an sur le gaz, 10 % sur le
+  blé.
+- **L'équipe** (`trendguard/equipe*.py`) : veilleur, six spécialistes,
+  contradicteur, modèles d'IA, gestionnaire du risque, exécutant, auditeur ; une
+  réunion par jour à 00:20 UTC. Sa bourse fictive est à part (10 000 USDT), en
+  pause tant que l'utilisateur ne l'a pas mise en service.
+- **Les IA conseillent** : chaque avis est noté 20 séances plus tard ; une voix
+  ne compte qu'après 30 « contre » nettement meilleurs que le hasard, et ne sait
+  que réduire un achat. Elles ne reçoivent que des chiffres publics et des
+  titres de presse. Changer l'invite : nouvelle version de `equipe.avis`.
+- **Le même calcul partout** : la poche d'une section (`labo_moteur.Till`)
+  décide pareil dans l'étude et à la réunion. Y toucher : faire passer
+  `tests/test_labo.py` et `tests/test_equipe.py`, qui rejoue l'équipe jour après
+  jour contre le banc.
+- **Jamais la règle du bot** : 90 jours de suivi fictif, une étude dédiée et
+  l'accord de l'utilisateur avant toute proposition. Ne jamais promettre un
+  profit : la page montre l'équipe à côté de la technique seule, de la règle du
+  bot et du bitcoin.
 
 ### Sur un serveur distant (29/12/2026)
 

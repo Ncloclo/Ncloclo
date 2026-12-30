@@ -1294,3 +1294,51 @@ td.muted { color: var(--muted); }
   .tr-drop-box, .tr-drop-box.tr-wide { position: fixed; left: 8px; right: 8px; top: 72px; width: auto; max-height: calc(100dvh - 170px); }
   .tr-bars li { grid-template-columns: minmax(0, 1fr) auto; }
 }
+
+/* ---------- Trading auto : l'équipe, ses réunions, ses techniques (pages/auto.js, js/auto/) ---------- */
+#pages:has(#page-auto.active) { max-width: none; }
+.au-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.au-words { display: grid; gap: 4px; min-width: 0; flex: 1 1 320px; }
+.au-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; font-size: 17px; }
+.au-head .sub { margin: 0; }
+.au-state .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.au-state .dot.on { background: var(--up); }
+.au-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.au-col { display: grid; gap: 14px; min-width: 0; }
+.au-which select { height: var(--ctl-h-sm); padding: 0 8px; font-size: 13px; }
+.au-report .card-head { justify-content: space-between; }
+.au-talk { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.au-line { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 4px 14px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.au-line:first-child { border-top: 0; }
+.au-who { font-weight: 600; }
+.au-said { margin: 0; }
+.au-ideas { display: grid; gap: 10px; margin: 10px 0; }
+.au-idea { padding: 10px 14px; border: 1px solid var(--border); border-left: 3px solid var(--border-2); border-radius: var(--ctl-r); }
+.au-idea.yes { border-left-color: var(--up); }
+.au-idea header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.au-idea header strong { font-size: 15px; }
+.au-opinions { margin: 8px 0; padding: 0; list-style: none; display: grid; gap: 5px; font-size: 13.5px; }
+.au-opinion { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+.au-why { color: var(--ink-2); }
+.au-decision { margin: 0; font-size: 14px; }
+.au-techs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 12px; margin: 10px 0; }
+.au-tech { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--ctl-r); }
+.au-tech header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.au-tech p { margin: 0; font-size: 14px; }
+.au-tick { font-size: 15px; font-weight: 600; color: var(--ink); }
+.au-name { display: grid; gap: 1px; }
+.au-tech .vs-table { font-size: 12.5px; }
+.au-tech .vs-table td, .au-tech .vs-table th { padding: 4px 8px; }
+.au-agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.au-agents article { padding: 10px 14px; background: var(--surface-2); border-radius: var(--ctl-r); }
+.au-agents p { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.chart.au-curve { height: 260px; }
+.auto-page .tr-below { grid-template-columns: minmax(0, 1fr); }
+.auto-page .warn { color: var(--warn); }
+@media (max-width: 1180px) {
+  .au-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .au-line { grid-template-columns: minmax(0, 1fr); }
+  .au-head .btn { width: 100%; }
+}

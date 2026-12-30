@@ -22,13 +22,14 @@ python trendguard_bot.py autorisation verifier rachelle ARM_LIVE
 | Identité | Type | Droits |
 | --- | --- | --- |
 | vous | personne | tout ce qui engage : armer le réel (deux réglages explicites), plafonds de risque, mode sûr, reprise après l'arrêt d'urgence, clés et mots de passe (outils masqués), réglages, cryptos, fusion du code |
-| le panneau | session ouverte par votre mot de passe | démarrer ou arrêter le bot, choisir les cryptos, choisir vos sections (argent fictif), régler le compte Démo, passer vos ordres fictifs et poser vos repères (trading manuel), lancer le rapport, tester les alertes ; sur l'ordinateur du bot seulement : modifier le code, fixer le capital du bot en Live, changer de compte ; chaque action vérifiée, une action sans droit déclaré est refusée |
+| le panneau | session ouverte par votre mot de passe | démarrer ou arrêter le bot, choisir les cryptos, choisir vos sections (argent fictif), régler le compte Démo, passer vos ordres fictifs et poser vos repères (trading manuel), mettre en service l'équipe du trading auto, lancer le rapport, tester les alertes ; sur l'ordinateur du bot seulement : modifier le code, fixer le capital du bot en Live, changer de compte ; chaque action vérifiée, une action sans droit déclaré est refusée |
 | la règle | système | proposer un achat |
 | la porte d'exécution | système | autoriser un achat, si le contrôle du risque est approuvé |
 | le bot | service d'exécution | acheter (paper : contrôle approuvé et autorisation valable ; réel : en plus, réel armé par vous, porte du réel ouverte, évaluation du risque du jour valide), vendre, déclencher l'arrêt d'urgence, poser le mode sûr |
 | l'évolution encadrée | automatisme | changer un réglage permis à son niveau, après ses épreuves (jamais les plafonds de risque, les positions, l'arrêt d'urgence ni le réel ; le risque par achat seulement jusqu'au plafond que vous avez fixé, `TG_RISK_MAX_PCT`) ; gelée en réel contrôlé (étape 19) |
 | le noyau de savoir | automatisme | reporter un achat sur une annonce de Binance |
 | le bot libre | automatisme | acheter dans son propre portefeuille fictif |
+| l'équipe du trading auto | automatisme | acheter dans sa propre bourse fictive ; ses IA donnent un avis, aucune n'achète |
 | la maintenance | automatisme | installer une mise à jour fusionnée par vous, contrôles au vert, en avance rapide, jamais en réel |
 | le superviseur | automatisme | relancer le bot après un plantage, poser le mode sûr (étape 18) ; rien d'autre |
 | Rachelle, les IA de la veille, le comité | agents et IA | lire, analyser, recommander |
