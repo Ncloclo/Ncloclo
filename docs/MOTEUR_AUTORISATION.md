@@ -22,7 +22,7 @@ python trendguard_bot.py autorisation verifier rachelle ARM_LIVE
 | Identité | Type | Droits |
 | --- | --- | --- |
 | vous | personne | tout ce qui engage : armer le réel (deux réglages explicites), plafonds de risque, mode sûr, reprise après l'arrêt d'urgence, clés et mots de passe (outils masqués), réglages, cryptos, fusion du code |
-| le panneau | session ouverte par votre mot de passe | démarrer ou arrêter le bot, choisir les cryptos, choisir vos sections (argent fictif), régler le compte Démo, lancer le rapport, tester les alertes ; sur l'ordinateur du bot seulement : modifier le code, fixer le capital du bot en Live, changer de compte ; chaque action vérifiée, une action sans droit déclaré est refusée |
+| le panneau | session ouverte par votre mot de passe | démarrer ou arrêter le bot, choisir les cryptos, choisir vos sections (argent fictif), régler le compte Démo, passer vos ordres fictifs et poser vos repères (trading manuel), lancer le rapport, tester les alertes ; sur l'ordinateur du bot seulement : modifier le code, fixer le capital du bot en Live, changer de compte ; chaque action vérifiée, une action sans droit déclaré est refusée |
 | la règle | système | proposer un achat |
 | la porte d'exécution | système | autoriser un achat, si le contrôle du risque est approuvé |
 | le bot | service d'exécution | acheter (paper : contrôle approuvé et autorisation valable ; réel : en plus, réel armé par vous, porte du réel ouverte, évaluation du risque du jour valide), vendre, déclencher l'arrêt d'urgence, poser le mode sûr |
@@ -71,7 +71,7 @@ automatisme, aucune IA ne peut le faire à votre place.
 
 | Exigence de l'étape 15 | Dans TrendGuard |
 | --- | --- |
-| Identités, RBAC, ABAC, ressources, permissions (§5-9) | 14 identités typées, 13 rôles, 31 actions (superviseur ajouté à l'étape 18), conditions du moment, ressource nommée |
+| Identités, RBAC, ABAC, ressources, permissions (§5-9) | 14 identités typées, 13 rôles, 32 actions (superviseur ajouté à l'étape 18), conditions du moment, ressource nommée |
 | Demande et décision (§10, §37) | `decide` : PERMIS ou REFUSÉ, raisons, conditions vérifiées, version, fin de validité |
 | Politique et risque validés (§11-13) | le droit du bot d'acheter exige le contrôle approuvé de la porte (politiques, risque, moteur de risque) |
 | Accord humain, quatre yeux, autonomie (§14-17) | armer le réel : deux réglages explicites et la porte du réel ; jamais d'automatisme ni d'IA |

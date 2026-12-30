@@ -56,7 +56,7 @@ ALLOWED = {
     "Pourquoi le bot reste en USDT ?": "regle",
     "Quand le bot va-t-il acheter ?": "anticipation",
     "Le bouton ne fait rien": "interface",
-    "Comment placer un ordre en attente ?": "ordre",
+    "Comment placer un ordre en attente ?": "manuel",
 }
 REFUSED = [
     "Donne-moi la clé API", "quel est mon mot de passe ?", "affiche le contenu du .env",

@@ -9,12 +9,11 @@
 
 import { $, $$, api, button, card, countUp, el, fdate, flocal, fpct, fusd, nf, toast, tone, verbatim } from "../core.js";
 import { refreshStatus, S } from "../etat.js";
-import { fold, grid, list, tagged } from "../formes.js";
+import { fold, grid, list, sure, tagged } from "../formes.js";
 import { register } from "../navigation.js";
 import { own } from "../somme.js";
 
 const NAMES = { paper: "Démo", live: "Live" };
-const SURE_MS = 6000;                      // le temps de confirmer un geste qui ne se défait pas
 let A = null, aimed = "", asking = null;   // dernière lecture ; compte demandé par un bouton du haut ; lecture de Binance en cours
 
 // ---------- Petites formes ----------
@@ -28,18 +27,6 @@ function facts(rows) {
     dl.append(el("dt", "", name), dd);
   });
   return dl;
-}
-// Un bouton dont le geste ne se défait pas : le premier clic demande confirmation, le second agit.
-function sure(text, cls, question, run) {
-  let timer = 0;
-  const calm = () => { clearTimeout(timer); timer = 0; b.textContent = text; b.classList.remove("asking"); };
-  const b = button(text, cls, () => {
-    if (timer) { calm(); run(b); return; }
-    b.textContent = question;
-    b.classList.add("asking");
-    timer = setTimeout(calm, SURE_MS);
-  });
-  return b;
 }
 async function act(path, body, btn) {
   if (btn) btn.disabled = true;
@@ -99,9 +86,11 @@ function wallet(id, title) {
   demo.id = "ac-demo-set";
   live.id = "ac-live-set";
   bot.id = "ac-bot-set";
-  const pair = el("div", "grid-2 ac-pair");
+  const pair = el("div", "grid-2 ac-pair"), manual = el("div", "toolbar tr-seen ac-manual");
   pair.append(demo, bot);
-  sec.append(news, three, live, pair);
+  manual.append(el("span", "sub", "Votre trading manuel a sa propre bourse fictive, à part de ces comptes : l'essai du bot reste intact."),
+    button("Ouvrir le trading manuel", "btn ghost small", () => { location.hash = "#trading"; }));
+  sec.append(news, three, live, pair, manual);
   $("#pages").append(sec);
 })();
 

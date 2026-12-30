@@ -49,3 +49,10 @@ def test_a_text_without_accents_keeps_its_places():
     endroit."""
     said = "Élevé, l’intérêt d’un prêt pèse."
     assert texte.a_plat_ponctue(said) == "eleve, l'interet d'un pret pese." and len(texte.a_plat_ponctue(said)) == len(said)
+
+
+@pytest.mark.parametrize("value, digits, said", [(-1234.5, 2, "-1234,5"), (0.0000046, 8, "0,0000046"), (1_234_567.891, 2, "1234567,89"),
+                                                 (10.0, 8, "10"), (-0.004, 2, "0")])
+def test_a_spreadsheet_can_add_up_our_numbers(value, digits, said):
+    """Ni espace, ni « − » : un tableur français y lirait un texte."""
+    assert texte.tableur(value, digits) == said

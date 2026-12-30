@@ -18,6 +18,11 @@
 //   somme.js       somme minimale selon le nombre de valeurs (page Vos sections)
 //   i18n.js        langue du panneau (dictionnaires i18n/*.js, traduction de
 //                  l'appareil) ; geo.js : pays de l'appareil ; langue.js : choix
+//   trading/*.js   les parties du trading manuel : bureau.js (ce que la page sait),
+//                  graphiques.js, cadre.js, gestes.js, traits.js, seuils.js et
+//                  place.js (graphiques, dessins, niveaux que l'on déplace),
+//                  ticket.js, tableaux.js, reperes.js, carnet.js, marche.js,
+//                  bilan.js, rejeu.js ; mots.js et pieces.js : phrases et formes
 //   pages/*.js     une page par onglet, qui s'enregistre elle-même ; marches.js :
 //                  une page par section, la même pour les six
 
@@ -31,6 +36,7 @@ import { showLogin } from "./js/connexion.js";
 import { readOverview } from "./js/valeurs.js";
 import "./js/pages/tableau.js";
 import "./js/pages/comptes.js";
+import { restyleTrading } from "./js/pages/trading.js";
 import "./js/pages/sections.js";
 import "./js/pages/valeurs.js";
 import "./js/pages/actualites.js";
@@ -60,15 +66,19 @@ function applyTheme(mode) {
   prefs.set("theme", mode);
   $$("[data-theme-set]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themeSet === mode)));
   $('meta[name="theme-color"]').setAttribute("content", cssVar("--bg"));
+  restyle();
+}
+function restyle() {                       // les graphiques relisent les couleurs du thème
   restyleCharts();
   restyleDetail();
+  restyleTrading();
 }
 $("#theme-btn").addEventListener("click", () => {
   const dark = cssVar("color-scheme") !== "light";
   applyTheme(dark ? "light" : "dark");
 });
 $$("[data-theme-set]").forEach((b) => b.addEventListener("click", () => applyTheme(b.dataset.themeSet)));
-matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { restyleCharts(); restyleDetail(); });
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", restyle);
 
 // ---------- Achat en temps réel ----------
 // Annoncé par etat.js : les pages qui le montrent se redessinent, la carte

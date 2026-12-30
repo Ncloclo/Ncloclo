@@ -1,8 +1,9 @@
-// Panneau TrendGuard : les petites formes que partagent les cartes de l'Atelier
-// (etudes.js, ecole.js) : un volet qui reste ouvert d'un rafraîchissement à
-// l'autre, une étiquette, les mots d'une source, une liste, un tableau.
+// Panneau TrendGuard : les petites formes que partagent plusieurs pages (Atelier,
+// comptes, trading manuel) : un volet qui reste ouvert d'un rafraîchissement à
+// l'autre, une étiquette, les mots d'une source, une liste, un tableau, un bouton
+// qui demande confirmation.
 
-import { el, verbatim } from "./core.js";
+import { button, el, verbatim } from "./core.js";
 
 const OPENED = new Set();                  // volets ouverts, par leur clé
 
@@ -36,6 +37,19 @@ export function grid(head, lines) {                      // lines : [[première 
   t.append(thead, body);
   wrap.append(t);
   return wrap;
+}
+// Un bouton dont le geste ne se défait pas : le premier clic demande confirmation, le second agit.
+const SURE_MS = 6000;
+export function sure(text, cls, question, run) {
+  let timer = 0;
+  const calm = () => { clearTimeout(timer); timer = 0; b.textContent = text; b.classList.remove("asking"); };
+  const b = button(text, cls, () => {
+    if (timer) { calm(); run(b); return; }
+    b.textContent = question;
+    b.classList.add("asking");
+    timer = setTimeout(calm, SURE_MS);
+  });
+  return b;
 }
 export function link(url, text = "↗") {                  // une adresse d'Internet, dans un autre onglet
   const a = verbatim("a", "", text);

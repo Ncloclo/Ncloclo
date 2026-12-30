@@ -54,7 +54,7 @@ test.describe("appareil au Nigeria", () => {
     await expect(tab(page, "payments")).toHaveText("Payment");
     await expect(page.locator("#page-title")).toHaveText("Dashboard");
     await expect(page.locator("#page-sub")).toHaveText("The six sections on an equal footing, your two portfolios and what the bot is preparing");
-    await expect(page.locator(".tab-group")).toHaveText(["My bot", "The six sections", "Watch and analysis", "Exchanges and brokers", "Settings and tools"]);
+    await expect(page.locator(".tab-group")).toHaveText(["My bot", "Trading", "The six sections", "Watch and analysis", "Exchanges and brokers", "Settings and tools"]);
     await tab(page, "payments").click();
     const sec = page.locator("#page-payments");
     await expect(sec.locator("h2").first()).toHaveText("Pay in your country");

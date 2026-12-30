@@ -67,6 +67,7 @@ from .rachelle_fr_moteurs import (
 from .rachelle_pourquoi import why_text
 from .rachelle_presse import headlines, news_text, values_text
 from .rachelle_serveur import machine, on_server, phone_text, said, server_text
+from .rachelle_trading import trading_text
 
 UNREAD = "⚠️ Une partie de mes données ne se lit pas pour l'instant ({what}) : ma réponse peut être incomplète."
 LOST = ("Je ne peux pas vous le dire pour l'instant : une de mes données ne se lit pas ({what}), et je préfère vous "
@@ -76,6 +77,7 @@ DATA_NAMES = {
     "state": "état du bot", "status": "état du bot", "news": "actualités et marchés", "bourses": "bourses du monde",
     "assets": "cours des cryptos", "trades": "trades clos", "btc_since": "cours du bitcoin",
     "analyste": "analyste des matières premières", "sections": "vos sections", "comptes": "vos comptes",
+    "manuel": "votre trading manuel",
     "valeurs": "cours de toutes les valeurs",
     "courtiers": "courtiers", "reasoning": "raisonnement du jour",
     "positions": "positions", "anticipation": "anticipation", "security": "centre de sécurité",
@@ -99,6 +101,7 @@ SUGGESTIONS = ["Quel est l'objectif du bot ?", "Que va faire le bot ce soir ?",
                "Quels sont les signaux du jour ?", "Prix de l'or et de Toyota",
                "Pourquoi l'or monte quand les taux baissent ?",
                "Quelle somme minimale pour 5 cryptos et 2 devises ?",
+               "Comment trader moi-même ?",
                "Comment payer dans mon pays ?", "Et la bourse ?", "Connecter mon téléphone",
                "Héberger le bot sur un serveur",
                "Configurer mon téléphone",
@@ -279,13 +282,16 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "**Utiliser le panneau** :\n"
         "- AUTO (en haut à droite) démarre l'automatisation ; ARRÊTER l'arrête proprement, "
         "sans relance. En Live, une confirmation est demandée.\n"
-        "- « Démo » et « Live », à côté, ouvrent la page « Comptes » : ils montrent, ils ne changent rien.\n"
-        "- Le menu range les pages en cinq groupes ; sous le titre de chaque page "
+        "- « Démo » et « Live », à côté, ouvrent la page « Comptes » : ils montrent, ils ne changent rien. "
+        "« Trading manuel » ouvre la page où vous passez vos propres ordres, en argent fictif.\n"
+        "- Le menu range les pages en six groupes ; sous le titre de chaque page "
         "s'écrit ce qu'elle contient.\n"
         "- Mon bot : tableau de bord (les six sections, vos deux portefeuilles, « Ce que pense le bot », bandeau "
         "d'actualités qui s'arrête sous la souris), comptes (Démo, Live, capital du bot), vos sections, toutes les valeurs "
         "(recherche, tri, signaux du jour), positions et ventes, graphiques (un clic ouvre le détail : bougies, achats, "
         "ventes, stops, zoom), journal.\n"
+        "- Trading : trading manuel (graphiques, ordres, alertes, filtre des marchés, bilan et exercice sur le passé, pour "
+        "toutes les valeurs).\n"
         "- Les six sections : cryptos, devises, matières premières, indices, actions, obligations, chacune avec les mêmes "
         f"informations ; la page Cryptos montre aussi pourquoi le bot retient ou non ses {universe_size(ctx)} cryptos.\n"
         "- Veille et analyses : actualités (marchés crypto et financiers, articles "
@@ -1113,6 +1119,10 @@ def a_comptes(ctx: Dict[str, Any]) -> str:
     return accounts_text(ctx, "fr")
 
 
+def a_manuel(ctx: Dict[str, Any]) -> str:
+    return trading_text(ctx, "fr")
+
+
 def a_meteo(ctx: Dict[str, Any]) -> str:
     return "Je ne consulte pas la météo : ce n'est pas dans mon domaine. " + SCOPE
 
@@ -1146,6 +1156,14 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                 "tourne", "solde", "portefeuille du bot", "comment va le bot", "le bot va bien", "ou en est le bot",
                 "combien ai je", "combien j ai"), a_status,
      [{"label": "Tableau de bord", "href": "#dash"}, {"label": "Positions", "href": "#positions"}]),
+    ("manuel", ("trading manuel", "~manuel", "manuellement", "trader manuellement", "acheter manuellement", "vendre manuellement",
+                "ordre manuel", "ordres manuels", "mode manuel", "moi meme", "trader moi meme", "acheter moi meme", "vendre moi meme",
+                "passer mes ordres", "passer mes propres ordres", "mes propres ordres", "mes ordres", "mon ordre", "passer un ordre", "poser un ordre",
+                "placer un ordre", "annuler un ordre", "annuler mon ordre", "ordre en attente", "ordres en attente", "bourse fictive",
+                "ma bourse fictive", "plateforme de trading", "carte de chaleur", "filtre de marche", "filtrer les marches",
+                "dessiner sur le graphique", "tracer une ligne", "mon bilan", "bilan de mes trades", "mes trades manuels", "m exercer",
+                "m entrainer", "m exercer sur le passe", "rejouer le passe", "bouton trading manuel"), a_manuel,
+     [{"label": "Trading manuel", "href": "#trading"}]),
     ("comptes", ("mes comptes", "vos comptes", "les comptes", "compte demo", "comptes demo", "compte live", "compte reel",
                  "compte fictif", "compte binance", "mon compte binance", "mon compte demo", "mon compte live", "solde binance", "argent reel", "capital du bot", "bot capital",
                  "somme confiee", "argent confie", "confie au bot", "confier au bot", "confier de l argent au bot",
@@ -1399,7 +1417,7 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
     ("liquidite", ("liquidite", "liquidity"), _gloss("liquidite"), []),
     ("slippage", ("slippage", "glissement"), _gloss("slippage"), []),
     ("ordre", ("~ordre", "~ordres", "ordre au marche", "ordre limite", "ordre a cours limite", "types d ordres",
-               "passer un ordre", "ordre stop"), _gloss("ordre"), []),
+               "ordre stop"), _gloss("ordre"), []),
     ("sharpe", ("sharpe", "ratio de sharpe", "calmar", "sortino"), _gloss("sharpe"), []),
     ("backtest", ("backtest", "backtests", "test historique", "resultats passes", "historique de la strategie"),
      _gloss("backtest"), []),

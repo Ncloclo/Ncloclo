@@ -57,7 +57,7 @@ trouvent chez TradingView, construit ici avec les données du bot :
 | rejeu de la règle, jour après jour | déjà là (`replay`) |
 | backtest, comparé au bitcoin conservé | déjà là |
 | calendrier économique, actualités par valeur | déjà là (Veille, Actualités) |
-| listes de suivi, alertes de prix, filtres de marché, ordres depuis le graphique, plusieurs graphiques, statistiques de vos trades | plateforme de trading |
+| listes de suivi, alertes de prix, filtres de marché, carte de chaleur, ordres depuis le graphique, plusieurs graphiques, dessins, rejeu bougie par bougie, statistiques de vos trades | fait le 30/12/2026 : page [« Trading manuel »](TRADING_MANUEL.md) |
 
 ## Ce que vous pouvez faire de votre côté
 

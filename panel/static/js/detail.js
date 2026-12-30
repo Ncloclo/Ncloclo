@@ -11,6 +11,7 @@ import { buyMarkersOn, candleData, COLORS, legend, uniq } from "./charts.js";
 import { AssetChart, DEFAULT_IDS, EquityChart, MAX_COLORS, MAX_PANES, PRESETS, RegimeChart, renderIndicatorMenu, technicalReading } from "./analyse.js";
 import { S } from "./etat.js";
 import { money } from "./somme.js";
+import { trade } from "./trading/bureau.js";
 import { isCrypto, isRegional, missing, precise, RULE, short, why } from "./valeurs.js";
 import { daysFor, intervalFor, IV_NAME, labelOf, limitFor, TimeZoom } from "./zoom.js";
 
@@ -55,6 +56,9 @@ $("#detail-full").addEventListener("click", (e) => {
   e.currentTarget.setAttribute("aria-pressed", String(on));
   e.currentTarget.title = on ? "Quitter le plein écran" : "Plein écran";
 });
+// Cette valeur dans le trading manuel ; le capital et le régime ne s'achètent pas.
+const keyOf = (spec) => spec.key || (spec.kind === "asset" ? `${spec.asset.toLowerCase()}/usdt` : "");
+$("#detail-trade").addEventListener("click", () => { const key = keyOf(D.spec); closeDetail(); trade(key); });
 $("#detail-fit").addEventListener("click", () => { if (D && D.zoom) D.zoom.reset(); });
 $("#detail-zoom-in").addEventListener("click", () => { if (D && D.zoom) D.zoom.zoomIn(); });
 $("#detail-zoom-out").addEventListener("click", () => { if (D && D.zoom) D.zoom.zoomOut(); });
@@ -218,6 +222,7 @@ export function openDetail(spec) {
   D = { spec, interval: prefs.get("interval", "1h") };
   $("#detail-title").textContent = asset ? `${up(spec.asset)}/USDT` : spec.title;
   $$("#detail .asset-only").forEach((n) => { n.hidden = !asset; });
+  $("#detail-trade").hidden = !keyOf(spec);
   pressed("#detail-types", "ctype", prefs.get("ctype", "candles"));
   pressed("#detail-scales", "scale", prefs.get("scale", "normal"));
   $("#detail-tech").hidden = true;
@@ -231,8 +236,8 @@ export function openDetail(spec) {
 // n'a pas encore d'historique à dessiner : sa page la montre.
 export function openValue(r) {
   if (isRegional(r)) { location.hash = "#brvm"; return; }
-  openDetail(isCrypto(r) ? { kind: "asset", asset: r.code }
-    : { kind: "market", code: r.code, title: [short(r), precise(r)].filter(Boolean).join(" · "), label: short(r) });
+  openDetail(isCrypto(r) ? { kind: "asset", asset: r.code, key: r.key }
+    : { kind: "market", code: r.code, key: r.key, title: [short(r), precise(r)].filter(Boolean).join(" · "), label: short(r) });
 }
 export function restyleDetail() {
   if (!D || !D.view) return;

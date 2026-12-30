@@ -18,12 +18,12 @@ GitHub (Playwright).
 
 | Classe | Commandes |
 | --- | --- |
-| lire | état, comptes (le vôtre chez Binance compris, sans ordre), capital, positions, trades, cryptos, bougies, veille, actualités, rapport, journal |
-| analyser | analyse du portefeuille, lecture du marché, raisonnement, centre de sécurité |
-| simuler (sans effet) | prochaine clôture (probabilités) |
+| lire | état, comptes (le vôtre chez Binance compris, sans ordre), capital, positions, trades, cryptos, bougies, veille, actualités, rapport, journal ; votre trading manuel : bourse fictive, cours de toute valeur, carnet d'ordres |
+| analyser | vos trades manuels et ce qu'ils disent, analyse du portefeuille, lecture du marché, raisonnement, centre de sécurité |
+| simuler (sans effet) | prochaine clôture (probabilités), un ordre fictif vu d'avance, vos décisions rejouées sur le passé |
 | recommander | une question à Rachelle (elle explique, n'agit pas) |
-| modifier (contrôlé) | démarrer ou arrêter le bot, régler le compte Démo, choisir les cryptos, choisir vos sections et leur capital fictif, démarrage avec l'ordinateur, tester les alertes, lancer ou envoyer le rapport, session ; sur l'ordinateur du bot seulement : fixer le capital du bot en Live, changer de compte |
-| exécuter (action réelle) | **aucune** : le panneau ne passe jamais un ordre |
+| modifier (contrôlé) | démarrer ou arrêter le bot, régler le compte Démo, choisir les cryptos, choisir vos sections et leur capital fictif, passer vos ordres fictifs, poser vos alertes, vos listes et vos dessins, démarrage avec l'ordinateur, tester les alertes, lancer ou envoyer le rapport, session ; sur l'ordinateur du bot seulement : fixer le capital du bot en Live, changer de compte |
+| exécuter (action réelle) | **aucune** : le panneau ne passe jamais un ordre réel |
 
 Chaque commande « modifier » passe par le moteur d'autorisation (étape 15) ;
 une commande inconnue est traitée comme la plus sensible et refusée. Le panneau

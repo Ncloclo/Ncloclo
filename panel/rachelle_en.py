@@ -37,6 +37,7 @@ from .rachelle_comptes import accounts_text, mode_said
 from .rachelle_pourquoi import why_text
 from .rachelle_presse import headlines, news_text, values_text
 from .rachelle_serveur import machine, on_server, phone_text, said, server_text
+from .rachelle_trading import trading_text
 
 WELCOME = f"I'm {NAME}, delighted to welcome you. How can I help you today?"
 REFUSED = "🔒 I'm sorry, I can't answer this request: it concerns your security."
@@ -55,7 +56,7 @@ LOST = ("I can't tell you right now: part of my data cannot be read ({what}), an
 DATA_NAMES = {
     "state": "bot state", "status": "bot state", "news": "news and markets", "bourses": "world stock exchanges",
     "assets": "crypto prices", "trades": "closed trades", "btc_since": "bitcoin price", "analyste": "commodities analyst",
-    "sections": "your sections", "comptes": "your accounts", "valeurs": "prices of all assets",
+    "sections": "your sections", "comptes": "your accounts", "manuel": "your manual trading", "valeurs": "prices of all assets",
     "courtiers": "brokers", "reasoning": "reasoning of the day", "positions": "positions", "anticipation": "anticipation",
     "security": "security centre", "report": "daily report", "expert": "expert diagnosis", "modeles": "AI models",
     "rachelle": "the bot's agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
@@ -67,6 +68,7 @@ SUGGESTIONS = ["What is the bot's goal?", "What will the bot do tonight?", "How 
                "Am I safe?", "What are the buy signals of the day?", "Price of gold and Toyota",
                "Why does gold rise when interest rates fall?",
                "What is the minimum amount for 5 cryptos and 2 currencies?",
+               "How do I trade by myself?",
                "How do I pay in my country?", "What about the stock market?", "Connect my phone",
                "Host the bot on a server",
                "How do I use the panel?", "Create my access (password)", "What is a stop?"]
@@ -393,11 +395,13 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "**Using the panel**:\n"
         "- AUTO (top right) starts the automation; STOP stops it cleanly, with no restart. In Live, a "
         "confirmation is asked.\n"
-        "- « Demo » and « Live », next to it, open the « Accounts » page: they show, they change nothing.\n"
-        "- The menu sorts the pages into five groups; under each page's title, what it holds.\n"
+        "- « Demo » and « Live », next to it, open the « Accounts » page: they show, they change nothing. « Manual trading » "
+        "opens the page where you place your own orders, with fictitious money.\n"
+        "- The menu sorts the pages into six groups; under each page's title, what it holds.\n"
         "- My bot: dashboard (the six sections, your two portfolios, « What the bot thinks », news ticker that pauses under "
         "the mouse), accounts (Demo, Live, bot capital), your sections, all assets (search, sorting, signals of the day), "
         "positions and sales, charts (a click opens the detail: candles, purchases, sales, stops, zoom), log.\n"
+        "- Trading: manual trading (charts, orders, alerts, market filter, review and practice on the past, for every asset).\n"
         "- The six sections: cryptos, currencies, commodities, indices, stocks, bonds, each with the same information; the "
         f"Cryptos page also shows why the bot keeps or drops its {universe_size(ctx)} cryptos.\n"
         "- Watch and analysis: news (crypto and financial markets, filterable articles), watch, "
@@ -984,13 +988,17 @@ def a_comptes(ctx: Dict[str, Any]) -> str:
     return accounts_text(ctx, "en")
 
 
+def a_manuel(ctx: Dict[str, Any]) -> str:
+    return trading_text(ctx, "en")
+
+
 EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "hello": a_hello, "who": a_who, "thanks": a_thanks, "bye": a_bye, "objectives": a_objectives,
     "anticipation": a_anticipation, "status": a_status, "crypto_market": a_crypto_market, "finance": a_finance,
     "news": a_news, "serveur": a_serveur, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
     "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection,
-    "sections": a_sections, "comptes": a_comptes, "valeurs": a_valeurs, "pourquoi": a_pourquoi, "watch": a_watch,
+    "sections": a_sections, "comptes": a_comptes, "manuel": a_manuel, "valeurs": a_valeurs, "pourquoi": a_pourquoi, "watch": a_watch,
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
     "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,
@@ -1016,6 +1024,12 @@ KEYS: Dict[str, Tuple[str, ...]] = {
               "buying conditions", "conditions to buy", "entry conditions", "rule of the bot", "bot s rule"),
     "status": ("status", "state", "bot state", "state of the bot", "balance", "capital", "how much", "profit",
                "loss", "result", "running", "is the bot running", "portfolio value", "how is the bot"),
+    "manuel": ("manual trading", "~manual", "manually", "trade manually", "buy manually", "sell manually", "myself", "by myself",
+               "trade myself", "trade by myself", "buy myself", "sell myself", "my own orders", "place my own orders", "my orders", "my order",
+               "place an order", "place orders", "cancel an order", "cancel my order", "pending order", "pending orders", "waiting orders",
+               "trading platform", "heat map", "heatmap", "market filter", "market screener", "screener", "draw on the chart",
+               "draw a line", "trend line", "my review", "review of my trades", "practise trading", "practice trading",
+               "practise on the past", "practice on the past", "manual trading button"),
     "comptes": ("my accounts", "accounts", "demo account", "live account", "real account", "binance account", "binance balance",
                 "real money", "bot capital", "the bot capital", "bot s capital", "capital of the bot", "entrust", "entrusted to the bot", "demo button",
                 "live button", "demo mode", "live mode", "real mode", "in real mode", "paper mode", "in paper mode", "go live",

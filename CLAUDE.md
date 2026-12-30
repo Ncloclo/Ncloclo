@@ -566,18 +566,18 @@ le risque ou les verrous du réel.
 Demande de l'utilisateur : réorganiser le menu « de façon logique, bien
 distinguée », ainsi que toutes les pages.
 
-- Menu en cinq groupes titrés, chacun détaché par un trait : Mon bot
-  (tableau de bord, comptes, vos sections, toutes les valeurs, positions,
-  graphiques, journal) ; Les six sections (cryptos, devises, matières premières,
-  indices, actions, obligations) ; Veille et analyses (actualités, veille,
-  analyste, vidéos) ; Bourses et courtiers (pays du monde, bourses du monde, BRVM,
-  courtiers) ; Réglages et outils (Réglages, Paiement juste dessous comme
-  demandé le 25/11, Atelier). Au téléphone, quatre raccourcis : tableau,
-  valeurs, sections, positions.
-- Sous le titre de chaque page : ce qu'elle contient, l'info-bulle de son
-  onglet (`i18n.source`, traduite comme tout texte ; cachée au téléphone).
-- Veille en trois parties (le marché aujourd'hui ; avis et sources ; études
-  du bot), Réglages en deux (santé du bot ; préférences) : `.page-part` et
+- Menu en six groupes titrés, chacun détaché par un trait : Mon bot (tableau de
+  bord, comptes, vos sections, toutes les valeurs, positions, graphiques,
+  journal) ; Trading (trading manuel, 30/12/2026) ; Les six sections (cryptos,
+  devises, matières premières, indices, actions, obligations) ; Veille et
+  analyses (actualités, veille, analyste, vidéos) ; Bourses et courtiers (pays
+  du monde, bourses du monde, BRVM, courtiers) ; Réglages et outils (Réglages,
+  Paiement juste dessous comme demandé le 25/11, Atelier). Au téléphone, quatre
+  raccourcis : tableau, valeurs, sections, positions.
+- Sous le titre de chaque page : ce qu'elle contient, l'info-bulle de son onglet
+  (`i18n.source`, traduite comme tout texte ; cachée au téléphone).
+- Veille en trois parties (le marché aujourd'hui ; avis et sources ; études du
+  bot), Réglages en deux (santé du bot ; préférences) : `.page-part` et
   `.page-section` ; une partie sans carte affichée disparaît avec son titre.
   Paiement : les moyens de payer d'abord, la langue en dernier.
 
@@ -697,6 +697,35 @@ Binance et un compte pour bot mentionné bot capital » (`docs/COMPTES.md`).
 - **Compte Binance** lu par `compte_binance.read`, toute fonction d'ordre
   remplacée par une erreur. Rachelle n'en connaît jamais le contenu
   (`Accounts.told`) : sa réponse peut passer par une IA en ligne.
+
+### Trading manuel (30/12/2026)
+
+Demande de l'utilisateur : « ajoute 2 autres boutons un pour le trading manuel
+[…] en demo comme en live puis un autre bouton pour le trading auto […] puis une
+plateforme de tradinh expert […] prenant en compte toutes les sections toutes
+les valeurs » (`docs/TRADING_MANUEL.md`). Livré : le trading manuel en Démo et
+la plateforme. À venir : le trading auto, puis le trading manuel en Live.
+
+- **Une bourse fictive à part** (`trendguard/manuel*.py`, 10 000 USDT) : jamais
+  dans l'essai du bot, dont les 60 jours doivent rester ceux de sa seule règle.
+- **Toutes les valeurs au même titre** : même ticket, mêmes graphiques, même
+  bilan ; coûts et lots de `acces.py`. Ne rien écrire qui ne vaille que pour les
+  cryptos, sauf le carnet d'ordres (public chez Binance seulement).
+- **Le pire est retenu** quand une bougie est ambiguë (stop avant objectif,
+  vente à l'ouverture sous le stop). Toucher au moteur : faire passer
+  `tests/test_manuel_moteur.py`.
+- **Avertir, ne pas interdire** : seule une impossibilité refuse un ordre. Un
+  stop ne se retire pas d'un geste sur le graphique.
+- **Un seul verdict** sur les trades clos (`manuel_bilan.verdict`), pour la page
+  et pour Rachelle : rien n'est conclu sous 30 trades avec un stop. L'avis de la
+  règle du bot est gardé avec chaque achat, pour comparer.
+- **Rachelle** lit la bourse (`Platform.told`), jamais les étiquettes ni les
+  notes ; elle ne passe aucun ordre.
+- **Le Live n'y est pas ouvert** : il demandera le compte Live en service et ses
+  cinq étapes, l'ordinateur du bot, une confirmation par ordre, une valeur que
+  Binance vend, et l'exécution par le bot lui-même. Ne rien assouplir.
+- Cours : Binance, Yahoo (en retard de 10 à 15 minutes sur certaines places, dit
+  à côté du cours), pages de la BRVM. Jamais TradingView.
 
 ### Sur un serveur distant (29/12/2026)
 

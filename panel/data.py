@@ -364,6 +364,11 @@ class BotData:
         read = {c: self._closes(c) for c in codes}
         return multi_actifs.together({c: s for c, s in read.items() if len(s)})
 
+    def closes(self, key: str) -> pd.Series:
+        """Les clôtures gardées d'une valeur : tout ce que l'on connaît d'une
+        action de la BRVM (page « Trading manuel »)."""
+        return self._closes(key)
+
     def _closes(self, key: str) -> pd.Series:
         """Les clôtures gardées d'une valeur : une crypto (« btc/usdt »), une
         action de la BRVM (« brvm_snts ») ou un autre marché (« or ») ; un

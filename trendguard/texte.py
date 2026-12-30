@@ -125,6 +125,12 @@ def fr_plain(x: float, digits: int = 8) -> str:
     return "0" if out == "−0" else out
 
 
+def tableur(v: float, digits: int = 8) -> str:
+    """Un nombre pour un tableur français : virgule décimale, signe « - » du
+    clavier (« − » en ferait un texte), ni espace des milliers ni zéro inutile."""
+    return fr_plain(v, digits).replace(" ", "").replace("−", "-")
+
+
 def decimales_prix(v: float) -> int:
     """Décimales d'un cours, environ quatre chiffres significatifs, comme fpx
     dans le panneau : aucune dès 1 000, une dès 100, trois dès 1, quatre dès

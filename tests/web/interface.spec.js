@@ -27,11 +27,13 @@ async function botCryptos(page) {                                // la page Cryp
 test("onglets rangés par usage, nombre de positions sur l'onglet", async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto(BASE + "/#dash");
-  await expect(page.locator(".tab-group")).toHaveText(["Mon bot", "Les six sections", "Veille et analyses",
+  await expect(page.locator(".tab-group")).toHaveText(["Mon bot", "Trading", "Les six sections", "Veille et analyses",
     "Bourses et courtiers", "Réglages et outils"]);
-  // Le bot, les six sections côte à côte (la crypto n'est qu'une d'elles), la
-  // veille, les bourses et courtiers, puis Réglages, Paiement juste en dessous.
+  // Le bot, vos propres ordres, les six sections côte à côte (la crypto n'est
+  // qu'une d'elles), la veille, les bourses et courtiers, puis Réglages, Paiement
+  // juste en dessous.
   await expect(page.locator(".tab")).toHaveText(["Tableau de bord", "Comptes", "Vos sections", "Toutes les valeurs", /^Positions/, "Graphiques", "Journal",
+    "Trading manuel",
     "Cryptos", "Devises", "Matières premières", "Indices", "Actions", "Obligations",
     "Actualités", "Veille", "Analyste", "Vidéos",
     "Pays du monde", "Bourses du monde", "BRVM", "Courtiers",
