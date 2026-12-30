@@ -2,8 +2,8 @@
 // symbole ou son pays (tableau de bord, graphiques). Une ligne par valeur
 // trouvée : sa section, son cours, sa variation et ce que la règle en ferait.
 
-import { el, fpct, fpx, icon, verbatim } from "./core.js";
-import { named, precise, readValues, ruleTag, search, sectionOf, tone } from "./valeurs.js";
+import { el, fpct, fpx, icon, tone, verbatim } from "./core.js";
+import { named, precise, readValues, ruleTag, search, sectionOf } from "./valeurs.js";
 
 const FOUND = 8;                           // valeurs proposées, au plus
 

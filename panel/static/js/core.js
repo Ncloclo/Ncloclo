@@ -96,6 +96,10 @@ export const fusd = (v) => (v == null || !isFinite(v) ? "–" : nf(2).format(v) 
 // Un montant dans votre monnaie ; `d` : la monnaie du profil (trendguard/devise.py).
 export const flocal = (d, v) => nf(d.decimals ?? (d.code === "FCFA" ? 0 : 2)).format(v) + " " + (d.label || d.code);
 export const fpct = (v, d = 2) => (v == null || !isFinite(v) ? "–" : signed(v, d) + " %");
+// La couleur suit le nombre affiché : « 0,00 % » n'est ni un gain ni une perte. `d` : ses décimales.
+export const tone = (v, d = 2) => (!(Math.abs(v) >= 0.5 * 10 ** -d) ? "" : v > 0 ? "up" : "down");
+// Une variation et sa flèche ; sans flèche quand rien n'a bougé.
+export const move = (v) => (v == null ? "–" : `${{ up: "▲ ", down: "▼ " }[tone(v)] || ""}${fpct(v)}`);
 export const fR = (v) => (v == null || !isFinite(v) ? "–" : signed(v, 2) + " R");
 export const fvol = (v) => (v == null ? "–" : v >= 1e9 ? nf(2).format(v / 1e9) + (lang() === "fr" ? " Md$" : " B$") : nf(1).format(v / 1e6) + " M$");
 export const up = (s) => (s || "").toUpperCase();

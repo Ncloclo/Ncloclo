@@ -22,6 +22,7 @@ from trendguard import acces, documents, valeurs
 from trendguard import assimilation as asm
 from trendguard.enquete import Piece, piece
 from trendguard.extraits import excerpt, extract
+from trendguard.mecanismes import related
 from trendguard.pertinence import closeness, subject
 from trendguard.texte import jour_heure
 
@@ -31,6 +32,7 @@ from .dossier import Gathered, shortened, written
 from .orchestre_textes import listed
 from .rachelle_commun import assets_named, values_named
 from .rachelle_passages import PUBLIC_KINDS, best_passages
+from .rachelle_pourquoi import told as told_why
 from .rachelle_sujets import SOCIAL, match, topic_text
 from .repartiteur import touches
 
@@ -48,13 +50,15 @@ class Got(NamedTuple):
 def facts(job: Job, g: Gathered) -> Got:
     """Les faits du bot : la réponse immédiate et la fiche des valeurs citées,
     qui se montrent (`g.facts`) ; d'une question sur une valeur elle-même
-    (« Que penses-tu du café ? »), sa fiche ouvre la réponse (`g.card`) ;
-    l'état du bot, pour les IA (`g.state`)."""
+    (« Que penses-tu du café ? »), sa fiche ouvre la réponse (`g.card`) ; d'un
+    « pourquoi », la raison que le bot connaît (`g.reason`) ; l'état du bot,
+    pour les IA (`g.state`)."""
     ctx = dict(job.ctx, message=job.question)
     topics = list(job.local.get("topics") or [])
     named, others = assets_named(job.question, ctx), values_named(job.question, ctx)
     told = list(job.local.get("shown") or topics[:1])
-    mine = [tid for tid in told if touches(job.question, tid, job.plan)]
+    g.reason = told_why(job.question, ctx, job.speak)
+    mine = [tid for tid in told if touches(job.question, tid, job.plan) and tid != "pourquoi"]
     shown = [written(job.local)] if topics and mine == told else [topic_text(tid, ctx, job.speak) for tid in mine]
     for tid, asked in (("asset", named), ("valeurs", others)):
         card = topic_text(tid, ctx, job.speak) if asked else ""
@@ -97,13 +101,17 @@ def brain(job: Job, g: Gathered) -> Got:
 def passages(job: Job, g: Gathered, library: Any) -> Got:
     """Vos documents (`g.own`) et ce que le bot a appris du web ou d'une IA
     (`g.known`) : seulement les passages qui répondent vraiment à la question.
-    Les cours de ses sujets sont repris entiers, ailleurs (enqueteur.py)."""
+    Les cours de ses sujets sont repris entiers, ailleurs (enqueteur.py). D'un
+    « pourquoi », ceux qui rapprochent la cause et l'effet : « l'or monte quand
+    les taux baissent » ramenait une vidéo de scalping (29/12/2026)."""
     if library is None:
         return Got([], "saute", job.say("no_library"))
     courses = {f"Cours : {t.fr}"[:160] for t in job.plan.topics}
     found = [p for p in library.nearest(job.message, 8, also=job.hint)
              if p.get("id") not in job.files and str(p.get("name") or "").removeprefix("Synthèse : ") not in courses]
     good = best_passages(job.question, found, 4)
+    if job.plan.reason is not None:
+        good = [p for p in good if related(job.plan.reason, str(p.get("text") or ""))]
     if not good:
         return Got([], "vide", job.say("mem_none", n=len(found)))
     for p in good:

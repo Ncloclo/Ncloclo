@@ -3,11 +3,11 @@
 // des courbes. Les courbes (/api/sparks) arrivent par paquets, quand leurs
 // cartes apparaissent.
 
-import { $$, api, el, fdate, flashValue, fpct, fpx, icon, locale, prefs, segGroup, verbatim, withLoader } from "./core.js";
+import { $$, api, el, fdate, flashValue, fpct, fpx, icon, locale, move, prefs, segGroup, tone, verbatim, withLoader } from "./core.js";
 import { fillSpark } from "./charts.js";
 import { openValue } from "./detail.js";
 import { money } from "./somme.js";
-import { matches, named, precise, ruleTag, SECTIONS, sectionOf, short, tone, why } from "./valeurs.js";
+import { matches, named, precise, ruleTag, SECTIONS, sectionOf, short, why } from "./valeurs.js";
 
 const FILTERS = [
   ["all", "Toutes", () => true],
@@ -75,8 +75,8 @@ const clickable = (node, r, open) => {
   return node;
 };
 const change = (node, v) => {
-  node.textContent = v == null ? "–" : `${v >= 0 ? "▲" : "▼"} ${fpct(v)}`;
-  node.className = "chg " + (v == null ? "" : v >= 0 ? "up" : "down");
+  node.textContent = move(v);
+  node.className = "chg " + tone(v);
 };
 export const curve = () => {                 // une courbe de carte, encore vide
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");

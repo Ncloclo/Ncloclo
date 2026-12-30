@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
-from typing import Any, Dict, List, Sequence, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 from trendguard.cours import voice
 from trendguard.enquete import Dossier, Extract, Part, Piece, asked, said_once, told_in
@@ -23,6 +23,7 @@ from trendguard.enquete_lecture import SHORT
 from trendguard.enquete_questions import FACETS, NOTION
 from trendguard.extraits import excerpt
 from trendguard.garde_fou import guard
+from trendguard.mecanismes_texte import Told
 from trendguard.verificateur import CONSULTED
 
 from .demande import Job
@@ -79,6 +80,7 @@ def recent(history: Any) -> List[Dict[str, str]]:
 class Gathered:
     """Ce que les agents ont réuni pour une question."""
     card: str = ""                                   # la fiche de la valeur demandée : elle ouvre la réponse
+    reason: Optional[Told] = None                    # la raison que le bot connaît : elle l'ouvre aussi
     facts: str = ""                                  # la réponse immédiate et les fiches des valeurs citées
     state: str = ""                                  # l'état du bot, pour les IA seulement
     brain: List[Piece] = field(default_factory=list)        # ses autres analyses
@@ -93,9 +95,17 @@ class Gathered:
         """Vos documents servent-ils la réponse ? Elle reste alors sur ce PC."""
         return bool(self.own or self.files)
 
+    @property
+    def explained(self) -> bool:
+        """Le bot connaît-il déjà la raison demandée ? Personne ne la réécrit
+        alors : les sources la vérifient."""
+        return self.reason is not None and self.reason.known
+
     def exact(self) -> str:
-        """Les faits du bot pour une IA : sa réponse, son état, ses analyses."""
-        return "\n\n".join(t for t in (self.card, self.facts, self.state, *(p["text"] for p in self.brain)) if t).replace("**", "")
+        """Les faits du bot pour une IA : sa réponse, la raison qu'il connaît,
+        son état, ses analyses."""
+        return "\n\n".join(t for t in (self.card, self.reason.text(check=False) if self.reason else "", self.facts, self.state,
+                                       *(p["text"] for p in self.brain)) if t).replace("**", "")
 
 
 @dataclass

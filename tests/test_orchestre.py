@@ -229,8 +229,9 @@ def test_a_news_item_keeps_its_link_and_does_not_send_online_ais_away(tmp_path):
         "summary": "Le bitcoin baisse : les fonds cotés américains perdent deux milliards.", "url": NEWS}])
     assert ai.read("ligne") and not any("news.google" in read for _w, read, _p in ai.asked)
     a = snap["answer"]
-    assert f"[lire]({NEWS})" in a and "•••" not in a and snap["sources"][0]["url"] == NEWS
-    assert "américains [1]. Les acheteurs" in a and not any(x in a for x in ("[FAITS]", "[dossier]", "[77]", "[source"))
+    assert f"[lire]({NEWS})" in a and "•••" not in a and NEWS in [s["url"] for s in snap["sources"]]
+    assert re.search(r"américains \[\d+\]\. Les acheteurs", a)       # les raisons connues d'une baisse sont citées avant
+    assert not any(x in a for x in ("[FAITS]", "[dossier]", "[77]", "[source"))
     assert {steps(snap)[x]["detail"] for x in SEEKERS} == {L["web_off"][0]}
 
 

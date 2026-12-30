@@ -11,7 +11,9 @@ pendant qu'ils travaillent encore, puis une fois pour toutes.
 
 Une partie que personne n'a rédigée cite ses sources mot pour mot, votre langue
 d'abord. L'essentiel est alors la fiche de la valeur demandée, ou la phrase
-d'une source sûre qui répond ; quand aucune ne répond, il le dit.
+d'une source sûre qui répond ; quand aucune ne répond, il le dit. D'un
+« pourquoi » dont le bot connaît la raison (mecanismes.py), c'est elle, mot pour
+mot, quoi qu'en écrive une IA : les sources la vérifient.
 """
 
 from __future__ import annotations
@@ -21,10 +23,12 @@ from typing import Any, Dict, List, Sequence, Tuple
 
 from trendguard import cursus
 from trendguard.assimilation import agreement
-from trendguard.enquete import Extract, Piece
+from trendguard.enquete import Extract, Piece, piece
 from trendguard.enquete_questions import ANSWER, NEWS, VOICES
 from trendguard.extraits import excerpt, gist
 from trendguard.garde_fou import redact
+from trendguard.mecanismes import related, said_in
+from trendguard.mecanismes_preuves import Proof
 from trendguard.texte import fr, langue
 from trendguard.verificateur import CONSULTED, reproach
 
@@ -36,6 +40,7 @@ from .relecture import Author, Reviewed
 
 QUOTES = 4                     # phrases citées pour une partie que personne n'a rédigée, au plus
 FOREIGN = 2                    # … dans l'autre langue, quand la vôtre en a déjà
+PROVEN = 10.0                  # la note d'une phrase relue à la main : devant toutes celles d'une enquête
 UNSURE = frozenset(NEWS) | (frozenset(VOICES) - {"forum"})       # une vidéo, un titre, un message n'ouvrent jamais une réponse
 NEXT = 4                       # sujets proposés ensuite
 CUT = "\x1e"                   # sépare deux morceaux de la réponse le temps de renuméroter ses sources
@@ -58,6 +63,8 @@ def lay_out(job: Job, g: Gathered) -> Page:
     enquêtes ; une question sur le bot n'en a qu'une, que ses faits
     nourrissent."""
     shown = blocks(g.dossiers, job.speak)
+    if g.explained:
+        shown = _checking(job, g, shown)
     if g.files:
         room = PART_BRIEF // len(g.files)
         shown.insert(0, Block("pieces", job.say("atts"), job.message, [
@@ -65,6 +72,30 @@ def lay_out(job: Job, g: Gathered) -> Page:
     own = [dict(p) for p in g.own]
     return Page(job, g, shown or [Block(ANSWER.id, ANSWER.title[1 if job.speak == "en" else 0], job.message, [])], own,
                 number(shown, own))
+
+
+def _proof(job: Job, x: Proof) -> Extract:
+    """La phrase d'une source sûre, relue à la main, dans votre langue ; sa
+    traduction est dite."""
+    wiki, english = "wikipedia.org" in x.url, job.speak == "en"
+    source = piece("wikipedia" if wiki else "etude", "encyclopedie" if wiki else "recherche", x.title, x.said[1], x.url)
+    return Extract(x.said[1 if english else 0], dict(source, translated=not english), job.speak, PROVEN, 0)
+
+
+def _checking(job: Job, g: Gathered, shown: Sequence[Block]) -> List[Block]:
+    """Les parties d'une réponse dont le bot connaît la raison. La première dit
+    où la vérifier : les phrases relues à la main (mecanismes_preuves.py), puis
+    celles de l'enquête qui disent la même chose. Sans aucune phrase relue :
+    celles qui mettent la cause et l'effet en rapport. Une étude qui nomme l'or
+    et les taux sans les relier ne vérifie rien."""
+    asked, by = job.plan.reason, {b.id: b for b in shown}
+    mine = [_proof(job, x) for x in g.reason.proofs] if g.reason else []
+    told = {(e.source["url"], e.source["text"]) for e in mine}
+    read = [e for e in by[ANSWER.id].extracts if (e.source["url"], e.text) not in told] if ANSWER.id in by else []
+    same = [e for e in read if asked and any(said_in(r, e.whole()) == 1 for r in asked.reasons)]
+    first = Block(ANSWER.id, job.say("sources_say"), job.message,
+                  mine + (same if mine or same else [e for e in read if asked and related(asked, e.whole())]))
+    return [b for b in (first, *(b for b in shown if b.id != ANSWER.id)) if b.extracts]
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -82,6 +113,7 @@ def _quote(job: Job, e: Extract, shown: str = "") -> str:
     text = e.text if e.lead.rstrip(" …,;:.") in shown else e.whole()
     said = f"“{text}”" if job.speak == "en" else f"« {text} »"
     other = "" if e.lang == job.speak or e.lang not in ("fr", "en") else job.say("in_" + e.lang)
+    other = job.say("translated") if e.source.get("translated") else other
     return f"{said}{other} [{e.source['n']}]"
 
 
@@ -123,12 +155,13 @@ def _opening(page: Page) -> Tuple[str, List[Extract]]:
 def _body(page: Page) -> List[str]:
     """L'essentiel, puis le détail : une partie par question, ou la longue
     réponse d'une IA en ligne ; courte, elle ouvre ces parties sans les
-    remplacer. Rien n'est dit deux fois."""
-    job = page.job
+    remplacer. Rien n'est dit deux fois. La raison que le bot connaît passe
+    devant tout."""
+    job, reason = page.job, page.g.reason.text(check=not page.g.reason.proofs) if page.g.reason else ""       # ses preuves suivent, citées
     said, sep, tail = page.main.partition(CONSULTED)
-    lead = said.strip()
+    lead = "\n\n".join(t for t in (reason, said.strip()) if t)
     if len(said) >= WHOLE:
-        lead, text = gist(said)
+        lead, text = (reason, said.strip()) if reason else gist(said)
         text = text if text.startswith("**") else f"**{job.say('detail')}**\n{text}"
     else:
         quoted: List[Extract] = []

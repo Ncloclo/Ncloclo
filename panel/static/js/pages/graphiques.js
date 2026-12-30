@@ -6,14 +6,14 @@
 // Période de la page (Auto, 24 h… 1 an) qui glisse avec le temps, zoom de chaque
 // carte (zoom.js). Un clic ouvre l'analyse complète (detail.js).
 
-import { $, $$, api, cssVar, el, fdate, flashValue, fpct, fpx, fR, fusd, icon, prefs, toast, withLoader } from "../core.js";
+import { $, $$, api, cssVar, el, fdate, flashValue, fpct, fpx, fR, fusd, icon, prefs, toast, tone, withLoader } from "../core.js";
 import { addPositionLines, baseline, buyMarkersOn, candleData, charts, COLORS, DASHED, dropChart, gridInterval, legend, LIVE, makeChart, tradeMarkers, uniq } from "../charts.js";
 import { candleRows, quickReading } from "../analyse.js";
 import { sma } from "../indicateurs.js";
 import { refreshTab, register } from "../navigation.js";
 import { openDetail, openValue } from "../detail.js";
 import { finder } from "../recherche.js";
-import { coin, isRegional, named, read, readOverview, RULE, sectionOf, short, tone, why } from "../valeurs.js";
+import { coin, isRegional, named, read, readOverview, RULE, sectionOf, short, why } from "../valeurs.js";
 import { daysFor, IV_NAME, IV_SEC, labelOf, preferredInterval, spanOf, TimeZoom, zoomBar } from "../zoom.js";
 
 const WARMUP = 60;                  // bougies de plus, pour les moyennes 20 et 50
@@ -272,10 +272,10 @@ async function draw(s, { eq, reg, trial }) {
     if (!d) return;
     const last = d.candles[d.candles.length - 1];
     if (s.sold) setVal(g, `${fR(p.r)} · ${fdate(p.date)}`, tone(p.r));
-    else if (s.bot) { setLines(g, d.position); setVal(g, `${fpx(p.price)} · ${fpct(p.pnl_pct, 1)}`, (p.pnl_pct || 0) >= 0 ? "up" : "down", p.price); }
+    else if (s.bot) { setLines(g, d.position); setVal(g, `${fpx(p.price)} · ${fpct(p.pnl_pct, 1)}`, tone(p.pnl_pct, 1), p.price); }
     else {
       setLines(g, s.held);
-      setVal(g, s.held ? `${fpx(last[4])} · ${fpct((last[4] / s.held.entry - 1) * 100, 1)}` : fpx(last && last[4]), s.held ? tone(last[4] - s.held.entry) : "", last && last[4]);
+      setVal(g, s.held ? `${fpx(last[4])} · ${fpct((last[4] / s.held.entry - 1) * 100, 1)}` : fpx(last && last[4]), s.held ? tone((last[4] / s.held.entry - 1) * 100, 1) : "", last && last[4]);
     }
   }
 }

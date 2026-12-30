@@ -125,7 +125,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `documents.py` | bibliothèque du propriétaire (Atelier) : fichiers, textes et leçons lus sur ce PC sans IA en ligne (Office, PDF, images par RapidOCR et vision locale, audio et vidéo par Whisper et FFmpeg), passages et recherche ; jamais la règle de trading ; commande `atelier` |
 | `assimilation.py` | apprentissage continu (`docs/ECOLE.md`), un cycle après l'autre : identifier vos contenus, les comprendre (modèle local seul), chercher des cas semblables (sujets et mots-clés seulement), contrôler, s'exercer (boîtes de Leitner), aller à l'École, passer ses examens ; IA en ligne sur les seuls sujets, 1 $ par jour ; commandes `atelier apprendre/continu/progres` |
 | `cursus.py` | l'ordre des études : huit matières au même titre, la moins avancée d'abord, valeurs suivies et notions découvertes comprises ; un cours relu tous les 90 jours, un sujet sans source repris dès le lendemain |
-| `programme.py` | le programme d'études : 285 sujets, huit matières, trois niveaux, et où Wikipédia range chacun ; des données, et l'ajout d'un sujet que vous validez |
+| `programme.py` | le programme d'études : 343 sujets, huit matières, trois niveaux, et où Wikipédia range chacun ; des données, et l'ajout d'un sujet que vous validez |
 | `cadence.py` | quand le bot apprend : sans arrêt si personne ne se sert du PC, au ralenti sinon, peu sur batterie ; un cycle ou une étude, chacun son tour |
 | `cours.py` | un cours : les phrases qui répondent à chaque question, avec leur source ; celles mises de côté pour l'examen ; exercices et corrections (data_atelier/cours/) |
 | `examens.py` | l'examen de chaque matière, chaque semaine : le bot, le modèle local seul, le modèle avec les notes du bot ; bulletin et niveaux validés |
@@ -186,6 +186,12 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `markdown.py` | rapports en Markdown : mise en forme du dépôt, fins de ligne LF, affichage |
 | `texte.py` | nombres écrits à la française (`fr`, `fr_plain` ; jamais de « −0 »), dates (`jour` : « 24/11/2026 ») et décimales d'un prix (`decimales_prix` : PEPE garde ses chiffres utiles) pour le bot, le panneau, les rapports et les études ; `panel/static/js/core.js` applique les mêmes règles côté panneau |
 | `pertinence.py` | le sujet d'une question et ce qui en parle : une seule règle pour tout ce que Rachelle cite (bibliothèque, actualités, web, vidéos) |
+| `mecanismes.py` | « pourquoi l'or monte quand les taux baissent ? » : la cause et l'effet que nomme une question, leur sens, et la raison qui les relie ([MECANISMES.md](MECANISMES.md)) |
+| `mecanismes_liens.py`, `mecanismes_mots.py` | les raisons connues, relues une à une, avec ce qui les rompt ; les mots qui nomment chaque chose, en français et en anglais (des données) |
+| `mecanismes_valeurs.py` | les valeurs suivies que nomme un « pourquoi », et comment les dire dans une phrase |
+| `mecanismes_mesure.py` | ce que les cours gardés disent d'une raison : ensemble, en sens contraire ou sans lien, et les six dernières semaines |
+| `mecanismes_preuves.py` | pour chaque raison, la phrase exacte d'une source sûre et sa traduction (des données) |
+| `mecanismes_texte.py` | une raison, écrite : ce qui répond, pourquoi, quand cela ne tient pas, ce que disent les cours, où le vérifier |
 | `extraits.py` | ce qu'elle cite d'un texte : sans marques de mise en page, en commençant par la phrase qui répond ; l'essentiel d'une longue réponse |
 | `garde_fou.py` | son garde-fou, passé avant toute réponse : secret collé masqué, demande dangereuse refusée |
 | `verificateur.py` | le vérificateur : ce qu'aucune IA n'a le droit de dire (montant, pourcentage ou lien absent des sources, promesse, conseil), phrase par phrase |
@@ -271,6 +277,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `news.py` | actualités (18 flux, au moins un par section) et cours des marchés du panneau |
 | `presse.py` | de quelles valeurs parle chaque article, et lesquels sont « à vous » |
 | `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
+| `rachelle_pourquoi.py` | pourquoi un marché bouge, dit par Rachelle en français et en anglais : la raison que le bot connaît, ou l'aveu qu'il n'en connaît aucune |
 | `rachelle_comptes.py` | vos comptes dits par Rachelle, en français et en anglais ; jamais un montant de votre compte Binance |
 | `rachelle_serveur.py` | le bot sur un serveur, dit par Rachelle en français et en anglais : l'héberger, ouvrir son panneau, ce qui change quand il y est |
 | `bureau.py` | le bureau du bot : la seule porte par laquelle Rachelle lui parle (question à approfondir, conversation, leçons, passages) ; ce qui manque ou tombe en panne laisse sa réponse intégrée |

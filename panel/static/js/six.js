@@ -3,10 +3,10 @@
 // possibles ou valeur la plus proche, meilleure et pire séance, votre poche), la
 // recherche parmi toutes les valeurs, et ce que le bot pense de chaque section.
 
-import { $, el, fpct, fusd, icon } from "./core.js";
+import { $, el, fpct, fusd, icon, tone } from "./core.js";
 import { openValue } from "./detail.js";
 import { finder } from "./recherche.js";
-import { named, names, NOT_YET, SECTIONS, sectionOf, tone } from "./valeurs.js";
+import { named, names, NOT_YET, SECTIONS, sectionOf } from "./valeurs.js";
 
 const raw = (text) => document.createTextNode(text);
 const closed = (s) => s.id === "crypto" && !s.open;      // le bitcoin sous sa moyenne ferme les achats de cryptos
@@ -44,7 +44,7 @@ function drawCard(s) {
   const p = s.pocket, pocket = box.querySelector(".six-pocket");
   box.classList.toggle("off", !s.on);
   if (!s.on) pocket.textContent = "Section fermée";
-  else if (p) pocket.replaceChildren(el("span", "", "Votre poche :"), raw(" "), el("strong", "num " + tone(p.return_pct), `${fusd(p.equity)} (${fpct(p.return_pct, 1)})`));
+  else if (p) pocket.replaceChildren(el("span", "", "Votre poche :"), raw(" "), el("strong", "num " + tone(p.return_pct, 1), `${fusd(p.equity)} (${fpct(p.return_pct, 1)})`));
   else pocket.textContent = "Votre poche s'ouvre à la prochaine lecture";
 }
 export function drawSix(o) {

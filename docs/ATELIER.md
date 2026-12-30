@@ -155,7 +155,7 @@ vidéo n'est téléchargée : seulement les fichiers que vous chargez. Détails 
 Demande du propriétaire : un « cerveau » d'expert en finance et en trading, qui
 a soif de connaissance et apprend seul (20/12/2026) ; puis, le 24/12/2026, un
 apprentissage « constant et continu », au même titre dans les six sections. Sans
-attendre vos documents, le bot suit un programme de 285 sujets en huit matières,
+attendre vos documents, le bot suit un programme de 343 sujets en huit matières,
 écrit un cours par sujet à partir de toutes ses sources publiques, s'exerce, et
 passe chaque semaine un examen par matière. Tout est dans [ECOLE.md](ECOLE.md) ;
 la façon de chercher, dans [RECHERCHE_APPROFONDIE.md](RECHERCHE_APPROFONDIE.md).

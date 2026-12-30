@@ -1,0 +1,190 @@
+# Des questions telles qu'on les écrit, et ce que le bot doit y lire (tests/test_mecanismes.py, docs/MECANISMES.md) :
+# question | sorte de réponse (« - » : pas une question « pourquoi ») | première raison : cause et effet, + monte, - baisse
+Pourquoi le prix de l'or monte quand les taux d'intérêt baissent ? | lien | taux- or+
+Pourquoi l'or monte quand les taux baissent ? | lien | taux- or+
+Pourquoi l'or baisse quand les taux montent ? | lien | taux+ or-
+Pourquoi l'or baisse quand les taux baissent ? | contraire | taux- or+
+Pourquoi une baisse des taux fait monter l'or ? | lien | taux- or+
+Pourquoi la hausse des taux fait baisser les obligations ? | lien | taux+ obligations-
+Pourquoi les obligations baissent quand les taux montent ? | lien | taux+ obligations-
+Pourquoi le pétrole monte quand il y a une guerre ? | lien | guerre+ petrole+
+Pourquoi la guerre fait monter le pétrole ? | lien | guerre+ petrole+
+Pourquoi le dollar monte quand les taux américains montent ? | lien | taux+ dollar+
+Pourquoi l'or baisse quand le dollar monte ? | lien | dollar+ or-
+Pourquoi le dollar monte quand l'or baisse ? | lien | dollar+ or-
+Pourquoi les actions technologiques baissent quand les taux montent ? | lien | taux+ nasdaq-
+Pourquoi le bitcoin baisse quand les taux montent ? | lien | taux+ bitcoin-
+Pourquoi les altcoins baissent quand le bitcoin baisse ? | lien | bitcoin- altcoins-
+Quel est l'effet d'une hausse des taux sur les actions ? | lien | taux+ actions-
+Quel est l'effet des taux d'intérêt sur l'or ? | lien | taux- or+
+Si les taux montent, que devient l'or ? | lien | taux+ or-
+Pourquoi l'or monte ? | causes | taux- or+
+Qu'est-ce qui fait bouger le pétrole ? | causes | offre_petrole- petrole+
+Qu'est-ce qui fait monter le café ? | causes | gel_bresil+ cafe+
+Quels sont les effets d'une hausse du dollar ? | effets | dollar+ or-
+Que se passe-t-il quand la Fed baisse ses taux ? | effets | taux- or+
+Pourquoi le yen monte quand les marchés paniquent ? | lien | peur+ yen+
+Pourquoi l'or et l'argent montent ensemble ? | lien | or+ argent+
+Pourquoi le cuivre baisse quand la Chine ralentit ? | lien | chine- cuivre-
+Pourquoi le café monte quand il gèle au Brésil ? | lien | gel_bresil+ cafe+
+Pourquoi le gaz monte en hiver ? | lien | froid+ gaz+
+Pourquoi le halving fait monter le bitcoin ? | lien | halving+ bitcoin+
+Pourquoi la courbe des taux s'inverse avant une récession ? | lien | courbe_inversee+ recession+
+Pourquoi le dollar canadien suit le pétrole ? | lien | petrole+ monnaies_petrole+
+Pourquoi l'essence augmente quand le pétrole augmente ? | lien | petrole+ essence+
+Pourquoi le franc CFA ne bouge pas contre l'euro ? | - |
+Pourquoi le bot attend ? | - |
+Pourquoi le bot n'achète pas d'or ? | - |
+C'est quoi l'or ? | - |
+Quel est le prix de l'or ? | - |
+Pourquoi investir dans l'or ? | - |
+Pourquoi diversifier son portefeuille ? | - |
+Pourquoi l'action Nvidia baisse quand les taux montent ? | lien | taux+ actions-
+Pourquoi les marchés émergents souffrent quand le dollar est fort ? | lien | dollar+ emergents-
+Pourquoi un dollar fort fait baisser les matières premières ? | lien | dollar+ matieres-
+Pourquoi les droits de douane font baisser la bourse ? | lien | droits_douane+ actions-
+Pourquoi le Nikkei monte quand le yen baisse ? | lien | yen- indice_exportateur+
+Pourquoi les banques gagnent plus quand les taux montent ? | lien | taux+ banques+
+Pourquoi l'action baisse après le versement du dividende ? | lien | dividende+ actions-
+Pourquoi le chômage fait monter l'or ? | etape | chomage+ taux-
+Pourquoi l'inflation fait monter l'or ? | lien | inflation+ or+
+Pourquoi l'inflation fait monter les taux ? | lien | inflation+ taux+
+Pourquoi le cacao monte quand le bitcoin monte ? | rien |
+Pourquoi l'ethereum suit le bitcoin ? | lien | bitcoin- altcoins-
+Why does gold rise when interest rates fall? | lien | taux- or+
+Why does gold go up when rates go down? | lien | taux- or+
+Why do rate cuts push gold higher? | lien | taux- or+
+Why do bonds fall when rates rise? | lien | taux+ obligations-
+What happens to gold when the dollar rises? | lien | dollar+ or-
+Why is oil rising? | causes | offre_petrole- petrole+
+What drives the price of gold? | causes | taux- or+
+What is the effect of a strong dollar on emerging markets? | lien | dollar+ emergents-
+Why do tech stocks fall when rates go up? | lien | taux+ nasdaq-
+How do interest rates affect the dollar? | lien | taux+ dollar+
+What is gold? | - |
+Comment les taux influencent-ils l'or ? | lien | taux- or+
+Quel lien entre le pétrole et l'inflation ? | lien | petrole+ inflation+
+Explique-moi pourquoi l'or grimpe lorsque la Fed coupe ses taux | lien | taux- or+
+La Fed baisse ses taux : pourquoi l'or monte ? | lien | taux- or+
+Pourquoi l'euro monte quand le dollar baisse ? | lien | dollar- euro+
+Pourquoi le bitcoin monte quand les ETF reçoivent de l'argent ? | lien | flux_etf+ bitcoin+
+Pourquoi l'or monte alors que les taux montent aussi ? | contraire | taux+ or-
+pk l'or monte quand les taux baisse | lien | taux- or+
+pourquoi or monte | causes | taux- or+
+pourquoi le prix du petrole augmente t il avec la guerre | lien | guerre+ petrole+
+l'or monte pourquoi | causes | taux- or+
+quelle est la cause de la baisse du bitcoin | causes | taux+ bitcoin-
+raisons de la hausse du cacao | causes | secheresse+ cacao+
+comment expliquer la chute du bitcoin | causes | taux+ bitcoin-
+pourquoi le dollar est fort | causes | peur+ dollar+
+qu'est ce qui fait baisser le dollar | causes | peur- dollar-
+pourquoi l'or est cher en ce moment | causes | taux- or+
+quelles sont les conséquences d'une guerre sur le pétrole | lien | guerre+ petrole+
+impact de l'inflation sur les obligations | lien | inflation+ obligations-
+quel impact a la hausse du pétrole sur l'inflation ? | lien | petrole+ inflation+
+pourquoi les taux montent quand l'inflation augmente | lien | inflation+ taux+
+pourquoi une récession fait baisser les actions | lien | recession+ actions-
+pourquoi le pétrole baisse en cas de récession ? | lien | recession+ petrole-
+pourquoi les investisseurs achètent de l'or quand ils ont peur ? | lien | peur+ or+
+pourquoi les cryptos chutent toutes ensemble ? | causes | levier+ cryptos-
+pourquoi tout baisse aujourd'hui ? | - |
+pourquoi le bitcoin a baissé ? | causes | taux+ bitcoin-
+pourquoi le bitcoin chute après une hausse des taux de la Fed ? | lien | taux+ bitcoin-
+pourquoi le blé monte pendant la guerre en Ukraine ? | lien | guerre+ cereales+
+pourquoi le maïs monte quand il y a une sécheresse ? | lien | secheresse+ cereales+
+pourquoi une action monte quand l'entreprise rachète ses actions ? | lien | rachats+ actions+
+pourquoi le naira perd de la valeur ? | causes | taux- devise-
+pourquoi la livre turque baisse ? | causes | taux- devise-
+pourquoi l'euro baisse quand la BCE baisse ses taux ? | lien | taux- euro-
+pourquoi les banques centrales achètent de l'or ? | - |
+pourquoi les achats d'or des banques centrales font monter le prix ? | lien | banques_centrales+ or+
+pourquoi l'opep réduit sa production pour faire monter le pétrole ? | lien | offre_petrole- petrole+
+pourquoi le prix de l'essence ne baisse pas quand le pétrole baisse ? | contraire | petrole- essence-
+quel est le lien entre le dollar et l'or ? | lien | dollar- or+
+quelle relation entre le bitcoin et le nasdaq | lien | nasdaq- bitcoin-
+why does the yen fall when us rates rise | lien | taux+ yen-
+why did gold drop | causes | taux+ or-
+explain why oil goes up during a war | lien | guerre+ petrole+
+effect of inflation on gold | lien | inflation+ or+
+how does a recession affect oil prices? | lien | recession+ petrole-
+why do cocoa prices rise | causes | secheresse+ cacao+
+pourquoi le café est si cher ? | causes | gel_bresil+ cafe+
+pourquoi mon portefeuille baisse ? | - |
+pourquoi la règle attend que le bitcoin monte ? | - |
+pourquoi ton analyse dit que l'or monte ? | - |
+pourquoi il pleut ? | - |
+pourquoi le stop est à 3 fois la volatilité ? | - |
+pourquoi apprendre la bourse ? | - |
+pourquoi les actions américaines montent plus que les autres ? | causes | taux- actions+
+pourquoi les taux baissent ? | causes | inflation- taux-
+pourquoi la fed baisse les taux ? | causes | inflation- taux-
+pourquoi la hausse des prix pousse la Fed à relever ses taux | lien | inflation+ taux+
+comment la sécheresse influence le cacao | lien | secheresse+ cacao+
+qu'est-ce qui influence le prix du cuivre ? | causes | croissance+ cuivre+
+de quoi dépend le prix du pétrole ? | causes | offre_petrole- petrole+
+C'est quoi l'effet de levier ? | - |
+Comment fonctionne l'effet de levier ? | - |
+Qu'est-ce qu'un halving ? | - |
+Explique-moi l'effet de levier | - |
+What is leverage? | - |
+Quel est l'effet du halving ? | effets | halving+ bitcoin+
+Pourquoi diversifier ? | - |
+Pourquoi utiliser un stop ? | - |
+Pourquoi l'or est-il une valeur refuge ? | lien | peur+ or+
+Pourquoi acheter des obligations ? | - |
+Pourquoi l'action Apple est chère ? | causes | benefices+ actions+
+Quelle est la différence entre l'or et l'argent ? | - |
+Quelle est la relation entre l'or et l'argent ? | lien | or+ argent+
+Compare le bitcoin et l'or | - |
+Pourquoi TradingView affiche un autre prix ? | - |
+Or : que se passe-t-il en ce moment ? | - |
+Pourquoi le yen baisse face au dollar ? | causes | peur- yen-
+Pourquoi l'euro monte contre le dollar ? | causes | dollar- euro+
+Why is the pound falling against the dollar? | causes | taux- devise-
+Pourquoi l'or monte en euros ? | causes | taux- or+
+Comment les taux d'intérêt influencent les marchés ? | effets | taux+ or-
+Quels facteurs influencent le prix de l'or ? | causes | taux- or+
+Qu'est-ce qui influence le pétrole ? | causes | offre_petrole- petrole+
+Quel est l'impact d'un krach obligataire sur les banques régionales ? | lien | obligations- banques-
+Que se passe-t-il si les taux montent ? | effets | taux+ or-
+Que se passe-t-il quand le dollar baisse ? | effets | dollar- or+
+Et si le dollar monte ? | - |
+Pourquoi le prix de l'or est différent chez mon bijoutier ? | - |
+Pourquoi la bourse est fermée le dimanche ? | - |
+Pourquoi les actions rapportent plus que les obligations ? | - |
+Pourquoi le café est si cher en ce moment ? | causes | gel_bresil+ cafe+
+Le bitcoin protège-t-il de l'inflation ? | lien | inflation+ bitcoin+
+L'or protège-t-il de l'inflation ? | lien | inflation+ or+
+Is gold a hedge against inflation? | lien | inflation+ or+
+Pourquoi le chocolat coûte plus cher ? | causes | secheresse+ cacao+
+Pourquoi l'essence augmente quand le pétrole monte ? | lien | petrole+ essence+
+Pourquoi la Fed baisse ses taux ? | causes | inflation- taux-
+Pourquoi la BCE relève ses taux quand l'inflation monte ? | lien | inflation+ taux+
+Combien vaut l'or ? | - |
+Pourquoi le franc CFA suit l'euro ? | lien | euro+ fcfa+
+Pourquoi le naira baisse ? | causes | taux- devise-
+Pourquoi le cedi perd de la valeur ? | causes | taux- devise-
+Pourquoi la BRVM monte ? | - |
+Dois-je acheter de l'or quand les taux baissent ? | - |
+Pourquoi acheter du bitcoin ? | - |
+Pourquoi vendre quand ça monte ? | - |
+Pourquoi les stops sautent quand la volatilité monte ? | - |
+Pourquoi l'ethereum baisse plus que le bitcoin ? | lien | bitcoin- altcoins-
+Pourquoi Solana chute ? | causes | bitcoin- altcoins-
+Pourquoi le blé monte avec la guerre en Ukraine ? | lien | guerre+ cereales+
+Why do bond prices fall when yields rise? | lien | taux+ obligations-
+Why does the stock market fall when the Fed raises rates? | lien | taux+ actions-
+What happens to gold if the dollar rises? | lien | dollar+ or-
+How do interest rates affect gold? | lien | taux- or+
+How does a war affect oil prices? | lien | guerre+ petrole+
+Does a strong dollar hurt emerging markets? | lien | dollar+ emergents-
+Pourquoi l'argent monte plus que l'or ? | lien | or+ argent+
+Pourquoi l'or et le dollar montent ensemble ? | contraire | dollar+ or-
+Quel lien entre le bitcoin et le Nasdaq ? | lien | nasdaq- bitcoin-
+Pourquoi les banques montent quand les taux montent ? | lien | taux+ banques+
+Pourquoi Tesla baisse aujourd'hui ? | causes | benefices- actions-
+pourquoi l'or est une valeur refuge | lien | peur+ or+
+est-ce que l'or monte quand la bourse baisse ? | commune | peur+ or+
+l'or monte-t-il quand les taux baissent ? | lien | taux- or+
+why is bitcoin falling when stocks fall | commune | peur+ bitcoin-
+Comment réagit l'or quand la bourse chute ? | commune | peur+ or+

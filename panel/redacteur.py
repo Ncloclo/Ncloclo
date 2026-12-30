@@ -138,8 +138,14 @@ def parts(job: Job, ai: Any, by: Author, g: Gathered, shown: Sequence[Block], so
     """Le modèle local rédige les parties de la réponse, l'une après l'autre ;
     `refresh()` montre chacune dès qu'elle est relue. `enough()` : une IA en
     ligne a répondu entre-temps, il s'arrête après la partie en cours. Une
-    partie écartée garde les phrases de ses sources."""
+    partie écartée garde les phrases de ses sources. Une raison que le bot
+    connaît ne se réécrit pas : ses sources suivent, citées. Rédiger à côté ce
+    que sont l'or et les taux prenait 200 secondes de plus et la brouillait
+    (30/12/2026)."""
     reach = REACH[by.provider]
+    if g.explained:
+        job.step(by.sid, "saute", job.say("local_known"))
+        return []
     todo = to_write(shown, job.speak, reach.parts)
     if not todo:
         job.step(by.sid, "saute", job.say("local_none"))

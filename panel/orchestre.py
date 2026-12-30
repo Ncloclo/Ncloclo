@@ -233,7 +233,7 @@ class Orchestra:
         lu sur le web."""
         g = Gathered()
         self._agent(job, "faits", lambda: facts(job, g))
-        job.facts = g.facts
+        job.facts = "\n\n".join(t for t in (g.reason.text() if g.reason else "", g.facts) if t)
         self._agent(job, "cerveau", lambda: brain(job, g))
         self._agent(job, "memoire", lambda: passages(job, g, self.library))
         self._agent(job, "actualites", lambda: news(job, g))
@@ -266,7 +266,7 @@ class Orchestra:
         means = Means(self.reads.reader(), self.web, self.videos, "rachelle", job.speak, translator(self.ai, private=g.private))
 
         def advance(dossiers: List[Dossier]) -> None:
-            job.write(*draft(lay_out(job, Gathered(own=g.own, dossiers=dossiers))))
+            job.write(*draft(lay_out(job, Gathered(reason=g.reason, own=g.own, dossiers=dossiers))))
         return enquire(job, means, [*g.news, *g.known, *g.own], getattr(self.library, "root", ""), web, advance)
 
     def _web_on(self) -> bool:

@@ -31,12 +31,14 @@ from typing import (
 
 from trendguard import acces, anglais, cursus, documents, valeurs, valeurs_noms
 from trendguard.enquete import Theme, bare
+from trendguard.mecanismes import Answer
 from trendguard.pertinence import BOT, YOURS, asks_what, content, to_search
 from trendguard.texte import plain
 
 from .dialogue_calculs import calculs
 from .rachelle_commun import assets_named, values_named
 from .rachelle_fr import GLOSSARY, TOPICS
+from .rachelle_pourquoi import asked
 from .rachelle_sujets import SOCIAL
 
 # Mots (sans accents) d'une question qui demande une explication…
@@ -61,7 +63,8 @@ OF_TRADING = ("positions", "trades", "performance", "universe", "selection", "se
 HOW = ("comment", "how", "calculer", "calcul", "calculate")
 PROTECTION = ("security", "cyber")
 # Ce que Rachelle sait du monde, et non du bot ni de son panneau.
-WORLD = frozenset(GLOSSARY) | {"asset", "valeurs", "advice", "sell", "analyste", "paiements", "courtiers", "bourses", "news", "conversion"}
+WORLD = frozenset(GLOSSARY) | {"asset", "valeurs", "advice", "sell", "analyste", "paiements", "courtiers", "bourses", "news", "conversion",
+                               "pourquoi"}
 # Le nom entier d'un sujet du bot (« moteur de risque », « comité d'agents ») ; jamais un tour de phrase (« que penses-tu de »).
 NAMES: Dict[str, Tuple[str, ...]] = {tid: tuple(k for k in keys if " " in k and not k.startswith(("que pens", "avis", "analyse de", "comment")))
                                      for tid, keys, _fn, _acts in TOPICS}
@@ -129,10 +132,12 @@ class Plan(NamedTuple):
     """L'enquête d'une question : ses thèmes, le principal d'abord, et les
     sujets du programme ou les valeurs dont il parle ([] : des mots libres),
     pour repartir de leurs cours et les enrichir. `guessed` : la question ne
-    nomme pas son sujet, ses cours l'ont fait reconnaître."""
+    nomme pas son sujet, ses cours l'ont fait reconnaître. `reason` : la raison
+    qu'elle demande, quand le bot en a une à dire (mecanismes.answer)."""
     themes: List[Theme]
     topics: List[cursus.Topic]
     guessed: bool = False
+    reason: Optional[Answer] = None
 
     def poses(self) -> bool:
         """Demande-t-elle autre chose que ce qu'est son sujet ?"""
@@ -290,7 +295,14 @@ def _words(left: Sequence[str], english: bool = False) -> Tuple[str, str]:
 
 def plan(question: str, ctx: Mapping[str, Any], local: Mapping[str, Any], hint: str = "",
          guess: Optional[Callable[[str], Optional[cursus.Topic]]] = None) -> Plan:
-    """Ce que le bot va chercher pour cette question. Rien pour « Pourquoi le
+    """Ce que le bot va chercher pour cette question (`_sought`), et la raison
+    qu'il connaît déjà si elle en demande une."""
+    return _sought(question, ctx, local, hint, guess)._replace(reason=asked(question, ctx))
+
+
+def _sought(question: str, ctx: Mapping[str, Any], local: Mapping[str, Any], hint: str,
+            guess: Optional[Callable[[str], Optional[cursus.Topic]]]) -> Plan:
+    """Les thèmes et les sujets d'une question. Rien pour « Pourquoi le
     bot attend ? » ; un sujet entier pour « C'est quoi le RSI ? » ; sinon la
     question elle-même, puis l'essentiel de chaque sujet qu'elle met en
     rapport. `hint` : la question en anglais, quand l'appareil la donne.
