@@ -34,8 +34,10 @@ export class Gestures {
   }
 
   // ---------- Où est le pointeur ----------
+  // Au pixel, comme la bibliothèque, qui choisit le curseur : avec des positions à
+  // virgule, un appui au bord d'une étiquette ratait ce que le curseur annonçait.
   at(e) {
-    const r = this.box.getBoundingClientRect(), s = this.view.chart.paneSize(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const r = this.box.getBoundingClientRect(), s = this.view.chart.paneSize(), x = Math.floor(e.clientX) - r.left, y = Math.floor(e.clientY) - r.top;
     return { x: Math.max(0, Math.min(s.width, x)), y: Math.max(0, Math.min(s.height, y)), inside: x >= 0 && y >= 0 && x <= s.width && y <= s.height };
   }
   spot({ x, y }, free = false) {                         // [heure d'une bougie, cours], ou null (graphique vide)

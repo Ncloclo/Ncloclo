@@ -242,8 +242,8 @@ test("un dessin reste après un rechargement ; la touche Suppr l'efface", async 
   expect(errors).toEqual([]);
 });
 
-test("clic droit : un ordre, un stop ou une alerte à ce cours ; un stop se déplace sur le graphique", async ({ page }) => {
-  const errors = watchErrors(page), gold = before.positions.find((p) => p.key === "or");
+test("clic droit : un ordre, un stop ou une alerte à ce cours", async ({ page }) => {
+  const errors = watchErrors(page);
   await open(page, "or");
   const box = await area(page);
   await page.mouse.click(...at(box, 0.4, 0.62), { button: "right" });
@@ -257,20 +257,46 @@ test("clic droit : un ordre, un stop ou une alerte à ce cours ; un stop se dép
   await menu.nth(2).click();
   await announced(page, "Alerte posée.");
   expect((await purse(page)).marks.alerts).toHaveLength(before.marks.alerts.length + 1);
-  // Le stop de la position en or, saisi à la souris et descendu.
-  const { x, y, width, height } = await area(page), column = x + width * 0.35;
-  let level = 0;
-  for (let k = height - 40; k > 40 && !level; k -= 3) {
-    await page.mouse.move(column, y + k);
-    if (await page.evaluate(([a, b]) => getComputedStyle(document.elementFromPoint(a, b)).cursor, [column, y + k]) === "ns-resize") level = y + k;
-  }
-  expect(level).toBeGreaterThan(0);
-  await page.mouse.down();
-  await page.mouse.move(column, level + 10, { steps: 3 });
-  await page.mouse.move(column, level + 22, { steps: 3 });
-  await page.mouse.up();
+  expect(errors).toEqual([]);
+});
+
+test("un stop se déplace sur le graphique : par sa ligne, et par le bord même de son étiquette", async ({ page }) => {
+  const errors = watchErrors(page), gold = before.positions.find((p) => p.key === "or");
+  await open(page, "or");
+  const { x, y, width, height } = await area(page);
+  // Le curseur annonce-t-il un déplacement ici ? Il change à l'image suivante.
+  const grip = async (a, b) => {
+    await page.mouse.move(a, b);
+    return page.evaluate(([u, v]) => new Promise((done) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => done(getComputedStyle(document.elementFromPoint(u, v)).cursor === "ns-resize")));
+    }), [a, b]);
+  };
+  const lowest = async (a) => {                                                   // la plus basse des lignes que l'on déplace : le stop
+    for (let b = y + height - 40; b > y + 40; b -= 4) if (await grip(a, b)) return b;
+    return 0;
+  };
+  const pull = async (a, b, by) => {
+    await page.mouse.move(a, b);
+    await page.mouse.down();
+    await page.mouse.move(a, b + by / 2, { steps: 3 });
+    await page.mouse.move(a, b + by, { steps: 3 });
+    await page.mouse.up();
+  };
   const stop = async () => (await purse(page)).positions.find((p) => p.id === gold.id).own_stop;
+  // Par sa ligne, loin des étiquettes : descendu.
+  const left = x + width * 0.06, line = await lowest(left);
+  expect(line).toBeGreaterThan(0);
+  await pull(left, line, 22);
   await expect.poll(stop).toBeLessThan(gold.own_stop);
+  const low = await stop();
+  // Par le dernier demi-pixel où le curseur l'annonce encore, au bas de l'étiquette : remonté.
+  const now = await lowest(left);
+  let label = 0, edge = now + 5;                                                  // la ligne se saisit à 5 pixels, l'étiquette à 11
+  for (let part = 0.2; part < 0.86 && !label; part += 0.04) if (await grip(x + width * part, edge)) label = x + width * part;
+  expect(label).toBeGreaterThan(0);
+  for (let b = edge; b < edge + 8; b += 0.5) if (await grip(label, b)) edge = b; else break;
+  await pull(label, edge, -14);
+  await expect.poll(stop).toBeGreaterThan(low);
   await post(page, "position", { do: "change", id: gold.id, stop: gold.own_stop });
   expect(await stop()).toBeCloseTo(gold.own_stop, 4);
   expect(errors).toEqual([]);
