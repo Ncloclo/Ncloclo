@@ -3,11 +3,11 @@
 // sur « vos valeurs ». Chaque article dit de quelles valeurs il parle, quelle que
 // soit leur section (panel/presse.py).
 
-import { $, $$, api, countUp, el, fpct, nf, reduceMotion, up, verbatim, withLoader } from "../core.js";
+import { $, $$, api, countUp, el, fpct, nf, reduceMotion, tone, up, verbatim, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
 import { currentTab, refreshTab, register } from "../navigation.js";
 import { openValue } from "../detail.js";
-import { named, readOverview, sectionOf, tone } from "../valeurs.js";
+import { named, readOverview, sectionOf } from "../valeurs.js";
 
 let NEWS = null, newsAt = 0, tickerKey = "", listKey = "", newsFilter = "all", pendingNews = null;
 const NEWS_PAGE = 30;                   // articles affichés d'un coup
@@ -73,7 +73,7 @@ async function renderNews() {
   countUp($("#n-cap"), c ? c.market_cap_usd : null, fbig);
   const capSub = $("#n-cap-sub");
   capSub.textContent = c ? `${fpct(c.market_cap_change_24h_pct)} en 24 h` : "CoinGecko indisponible";
-  capSub.className = "sub " + (c && c.market_cap_change_24h_pct >= 0 ? "up" : c ? "down" : "");
+  capSub.className = "sub " + tone(c && c.market_cap_change_24h_pct);
   countUp($("#n-dom"), c ? c.btc_dominance_pct : null, (v) => fpct(v, 1).replace("+", ""));
   $("#n-dom-sub").textContent = c ? `ether ${nf(1).format(c.eth_dominance_pct)} % du marché` : "";
   const fng = $("#n-fng");
@@ -92,7 +92,7 @@ async function renderNews() {
     card.style.animationDelay = k * 40 + "ms";
     const a = Math.abs(q.price || 0), d = q.unit === "%" || (a >= 10 && a < 1000) ? 2 : a >= 1000 ? 0 : 4;
     const head = el("div", "row");
-    head.append(el("span", "q-name", q.name), el("span", "chg " + ((q.change_pct || 0) >= 0 ? "up" : "down"), q.change_pct == null ? "–" : fpct(q.change_pct)));
+    head.append(el("span", "q-name", q.name), el("span", "chg " + tone(q.change_pct), q.change_pct == null ? "–" : fpct(q.change_pct)));
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "spark");
     svg.setAttribute("viewBox", "0 0 200 42");

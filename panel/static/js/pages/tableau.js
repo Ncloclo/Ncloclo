@@ -4,14 +4,14 @@
 // chiffres clés, l'anticipation de la prochaine clôture pour toutes les valeurs,
 // ce que pense le bot, les positions des deux portefeuilles et les alertes.
 
-import { $, api, countUp, el, fage, fdate, fdur, flocal, fmax2, fpct, fpx, ftime, fusd, LWC, nf, prefs, up } from "../core.js";
+import { $, api, countUp, el, fage, fdate, fdur, flocal, fmax2, fpct, fpx, ftime, fusd, LWC, nf, prefs, tone, up } from "../core.js";
 import { buyMarkersOn, COLORS, LIVE, makeChart, trialChart, uniq } from "../charts.js";
 import { refreshStatus, S } from "../etat.js";
 import { register } from "../navigation.js";
 import { openValue } from "../detail.js";
 import { drawSix, thought } from "../six.js";
 import { money, own } from "../somme.js";
-import { coin, mixed, named, names, NOT_YET, readOverview, sectionOf, tone, UNREAD } from "../valeurs.js";
+import { coin, mixed, named, names, NOT_YET, readOverview, sectionOf, UNREAD } from "../valeurs.js";
 import { loadNews, renderTicker } from "./actualites.js";
 import { showValues } from "./valeurs.js";
 import { daysFor, TimeZoom, zoomBar } from "../zoom.js";
@@ -56,7 +56,7 @@ function renderLocalMoney(d) {
   node.textContent = `≈ ${money(d.equity)} · retrait complet : ${money(d.withdraw_net)} nets `
     + `(${fpct(d.gain_net_pct, 1)}, frais de change ${nf(1).format(d.change_cost * 100)} %, `
     + `impôt ${nf(0).format(d.tax_rate * 100)} %)`;
-  node.className = "sub " + (d.gain_net_pct >= 0 ? "up" : "down");
+  node.className = "sub " + tone(d.gain_net_pct, 1);
   node.hidden = false;
 }
 
@@ -112,7 +112,7 @@ async function renderDash() {
   if (S.equity && S.start_equity) {
     const ch = (S.equity / S.start_equity - 1) * 100;
     sub.textContent = `${fpct(ch)} depuis le départ (${fusd(S.start_equity)})`;
-    sub.className = "sub " + (ch >= 0 ? "up" : "down");
+    sub.className = "sub " + tone(ch);
   } else sub.textContent = "Aucune décision encore prise";
   renderLocalMoney(S.devise);
   if (!dashChart && LWC) mountDashChart();
@@ -185,7 +185,7 @@ function heldRow({ r, pnl, whose }) {
   Object.assign(b.style, { left: k >= 0 ? "50%" : (50 + k * 50) + "%", width: Math.abs(k) * 50 + "%", background: k >= 0 ? "var(--up)" : "var(--down)" });
   bar.append(b);
   name.append(named(r), el("span", "sub", whose));
-  node.append(name, bar, el("span", "num " + ((pnl || 0) >= 0 ? "up" : "down"), fpct(pnl, 1)));
+  node.append(name, bar, el("span", "num " + tone(pnl, 1), fpct(pnl, 1)));
   const open = () => openValue(r);
   node.addEventListener("click", open);
   node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });

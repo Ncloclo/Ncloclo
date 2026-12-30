@@ -83,7 +83,6 @@ export function why(r) {
   return left > 0 ? `Au-dessus de sa moyenne de 150 séances : achat si la clôture dépasse ${level} (${fpct(left, 1)}).`
     : `Au-dessus de ${level} en ce moment : c'est la clôture qui décide.`;
 }
-export const tone = (v) => (v > 0 ? "up" : v < 0 ? "down" : "");
 
 // ---------- Lecture ----------
 // Rien n'est encore lu (premier démarrage, nouvelle version) : dit partout, jamais remplacé par des zéros.

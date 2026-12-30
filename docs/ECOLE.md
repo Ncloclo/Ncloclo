@@ -39,7 +39,7 @@ meilleures notes.
 
 ## Le programme
 
-`trendguard/programme.py` tient 285 sujets, relus un à un, répartis en huit
+`trendguard/programme.py` tient 343 sujets, relus un à un, répartis en huit
 matières et trois niveaux (Licence, Master, Doctorat). S'y ajoutent :
 
 - **Spécialités** : un sujet par valeur suivie (une crypto, une devise, une

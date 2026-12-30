@@ -7,7 +7,7 @@
 // fait, puis une phrase recopiée. Les clés et les verrous de l'argent réel
 // s'écrivent dans un terminal ou dans .env, jamais ici.
 
-import { $, $$, api, button, card, countUp, el, fdate, flocal, fpct, fusd, nf, toast, verbatim } from "../core.js";
+import { $, $$, api, button, card, countUp, el, fdate, flocal, fpct, fusd, nf, toast, tone, verbatim } from "../core.js";
 import { refreshStatus, S } from "../etat.js";
 import { fold, grid, list, tagged } from "../formes.js";
 import { register } from "../navigation.js";
@@ -121,11 +121,10 @@ function fill(id, { badge, value, said, tone = "", local, rows }) {
 }
 const serving = (mode) => (A.mode === mode ? tagged(mode === "live" ? "down" : "held", "●", "en service") : null);
 const gained = (x) => (x.gain == null ? "" : `${fpct(x.gain_pct)} depuis le départ (${sum(x.capital ?? x.entrusted)})`);
-const toneOf = (v) => (v == null || Math.abs(v) < 0.005 ? "" : v > 0 ? "up" : "down");
 
 function drawDemo(d) {
   if (d.unread) { fill("ac-demo", { badge: serving("paper"), said: d.unread, tone: "down", rows: [] }); return; }
-  fill("ac-demo", { badge: serving("paper"), value: d.value, said: gained(d), tone: toneOf(d.gain), local: d.value, rows: [
+  fill("ac-demo", { badge: serving("paper"), value: d.value, said: gained(d), tone: tone(d.gain), local: d.value, rows: [
     ["Départ", d.since ? `${sum(d.capital)}, le ${fdate(d.since)}` : sum(d.capital)],
     ["Libre", fusd(d.free)], ["Investi", `${fusd(d.invested)} · ${d.positions} position(s)`], ["Trades clos", String(d.trades)],
     ["Argent", "fictif : rien n'est acheté pour de vrai"]] });
@@ -145,7 +144,7 @@ function drawLive(l) {
 function drawBot() {
   const inLive = A.mode === "live", b = inLive ? A.live.bot : A.demo.bot, badge = tagged(inLive ? "down" : "held", "●", inLive ? "en Live" : "en Démo");
   if (!b) { fill("ac-bot", { badge, said: inLive ? "Connu dès que votre compte Binance est lu" : "", rows: [] }); return; }
-  fill("ac-bot", { badge, value: b.value, said: gained(b), tone: toneOf(b.gain), local: b.value, rows: [
+  fill("ac-bot", { badge, value: b.value, said: gained(b), tone: tone(b.gain), local: b.value, rows: [
     ["Vous lui confiez", b.whole ? "tout le compte" : sum(b.cap)], ["Libre pour acheter", fusd(b.free)], ["Investi", fusd(b.invested)],
     ["Hors de sa portée", b.whole ? "rien" : fusd(b.outside)]] });
 }
@@ -166,7 +165,7 @@ function demoSettings(d) {
   if (d.past && d.past.length) {
     out.push(fold("ac:past", `Essais terminés (${d.past.length})`, grid(["Du", "Au", "Départ", "Trades", "Gains encaissés"], d.past.map((t) => [
       el("strong", "", fdate(t.start)), el("span", "", fdate(t.end)), el("span", "", sum(t.capital)), el("span", "", String(t.trades)),
-      el("span", toneOf(t.realized), fusd(t.realized))]))));
+      el("span", tone(t.realized), fusd(t.realized))]))));
   }
   return out;
 }

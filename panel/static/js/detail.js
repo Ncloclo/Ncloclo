@@ -6,12 +6,12 @@
 // une crypto, l'unité de temps suit la période. Réglages gardés d'une ouverture
 // à l'autre.
 
-import { $, $$, api, el, fdate, fpct, fpx, fR, fusd, nf, prefs, toast, up, withLoader } from "./core.js";
+import { $, $$, api, el, fdate, fpct, fpx, fR, fusd, nf, prefs, toast, tone, up, withLoader } from "./core.js";
 import { buyMarkersOn, candleData, COLORS, legend, uniq } from "./charts.js";
 import { AssetChart, DEFAULT_IDS, EquityChart, MAX_COLORS, MAX_PANES, PRESETS, RegimeChart, renderIndicatorMenu, technicalReading } from "./analyse.js";
 import { S } from "./etat.js";
 import { money } from "./somme.js";
-import { isCrypto, isRegional, missing, precise, RULE, short, tone, why } from "./valeurs.js";
+import { isCrypto, isRegional, missing, precise, RULE, short, why } from "./valeurs.js";
 import { daysFor, intervalFor, IV_NAME, labelOf, limitFor, TimeZoom } from "./zoom.js";
 
 // Une crypto : graphique d'analyse (js/analyse.js : prix, indicateurs,

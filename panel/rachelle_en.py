@@ -34,6 +34,7 @@ from .rachelle_commun import (
     wallet_line,
 )
 from .rachelle_comptes import accounts_text, mode_said
+from .rachelle_pourquoi import why_text
 from .rachelle_presse import headlines, news_text, values_text
 from .rachelle_serveur import machine, on_server, phone_text, said, server_text
 
@@ -64,6 +65,7 @@ CLOSERS = ("Don't hesitate if you have another question.", "I remain at your dis
            "Can I help you with anything else?")
 SUGGESTIONS = ["What is the bot's goal?", "What will the bot do tonight?", "How is the crypto market doing?",
                "Am I safe?", "What are the buy signals of the day?", "Price of gold and Toyota",
+               "Why does gold rise when interest rates fall?",
                "What is the minimum amount for 5 cryptos and 2 currencies?",
                "How do I pay in my country?", "What about the stock market?", "Connect my phone",
                "Host the bot on a server",
@@ -345,6 +347,10 @@ def a_finance(ctx: Dict[str, Any]) -> str:
 
 def a_news(ctx: Dict[str, Any]) -> str:
     return news_text(ctx, "en")
+
+
+def a_pourquoi(ctx: Dict[str, Any]) -> str:
+    return why_text(ctx, "en")
 
 
 def a_serveur(ctx: Dict[str, Any]) -> str:
@@ -984,7 +990,7 @@ EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "news": a_news, "serveur": a_serveur, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
     "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection,
-    "sections": a_sections, "comptes": a_comptes, "valeurs": a_valeurs, "watch": a_watch,
+    "sections": a_sections, "comptes": a_comptes, "valeurs": a_valeurs, "pourquoi": a_pourquoi, "watch": a_watch,
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
     "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,

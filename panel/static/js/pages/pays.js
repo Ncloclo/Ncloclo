@@ -4,7 +4,7 @@
 // indicateurs de la Banque mondiale (trendguard/pays.py). Information
 // seulement : aucun ordre réel, aucune décision du bot n'en dépend.
 
-import { $, $$, api, el, fdate, fpct, fpx, nf, prefs, segGroup, withLoader } from "../core.js";
+import { $, $$, api, el, fdate, fpct, fpx, move, nf, prefs, segGroup, tone, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
 import { register } from "../navigation.js";
 import { openDetail } from "../detail.js";
@@ -142,8 +142,8 @@ async function render() {
     const px = card.querySelector(".px"), chg = card.querySelector(".chg"), svg = card.querySelector(".spark");
     const ix = r.index;
     px.textContent = ix ? fpx(ix.close) : "";
-    chg.textContent = ix && ix.change != null ? `${ix.change >= 0 ? "▲" : "▼"} ${fpct(ix.change)}` : "";
-    chg.className = "chg " + (ix && (ix.change || 0) >= 0 ? "up" : "down");
+    chg.textContent = ix && ix.change != null ? move(ix.change) : "";
+    chg.className = "chg " + tone(ix && ix.change);
     px.parentElement.hidden = !ix;                     // sans indice : ni cours, ni variation…
     svg.style.display = ix ? "" : "none";              // … ni courbe (un SVG ignore « hidden »)
     if (ix) {

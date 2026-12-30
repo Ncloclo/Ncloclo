@@ -2,6 +2,7 @@
 envoi : sens des dépendances, modules et fonctions longues documentés."""
 import ast
 import pathlib
+import re
 import shutil
 
 import pytest
@@ -225,6 +226,33 @@ def test_a_swallowed_failure_says_why():
     assert not silent, silent
 
 
+def _exported(text):
+    """Les noms que ce script donne aux autres."""
+    names = set(re.findall(r"^export (?:async )?(?:function\*?|const|let|class) ([\w$]+)", text, re.M))
+    for line in re.findall(r"^export (?:const|let) (.*)$", text, re.M):                  # « export let a = 1, b = 2 »
+        names |= set(re.findall(r"(?:^|, )([\w$]+) = ", line))
+    for group in re.findall(r"^export (?:const |let )?\{([^}]*)\}", text, re.M):
+        names |= {part.split(" as ")[-1].split(":")[-1].strip() for part in group.split(",") if part.strip()}
+    return names
+
+
+def test_every_name_a_script_asks_for_is_given_by_the_other():
+    """Un nom que l'autre fichier ne donne plus arrête tout le panneau : une page
+    vide, sans message. ESLint ne le voit pas ; Chrome, si, mais bien plus tard
+    (une fonction déplacée de valeurs.js à core.js, 30/12/2026)."""
+    root = ROOT / "panel" / "static" / "js"
+    given = {p.resolve(): _exported(p.read_text(encoding="utf-8")) for p in root.rglob("*.js")}
+    asked, wrong = 0, []
+    for path in given:
+        for names, source in re.findall(r"^import \{([^}]*)\} from \"(\.[^\"]+)\"", path.read_text(encoding="utf-8"), re.M):
+            other = (path.parent / source).resolve()
+            for name in (n.split(" as ")[0].strip() for n in names.split(",") if n.strip()):
+                asked += 1
+                if name not in given.get(other, set()):
+                    wrong.append(f"{path.relative_to(root.resolve()).as_posix()} demande {name} à {source}")
+    assert asked > 500 and wrong == []
+
+
 def test_code_diagnostic_finds_repeats_unused_names_and_imports(tmp_path):
     block = "\n".join(f"    total_{i} = compute_something(first_argument, second_argument, {i})"
                       for i in range(6))
@@ -270,7 +298,6 @@ def test_no_real_internet_address_is_published():
     privées, locales et d'exemple (192.0.2.x, 198.51.100.x, 203.0.113.x)
     sont permises."""
     import ipaddress
-    import re
     import shutil
     import subprocess
     if not shutil.which("git") or not (ROOT / ".git").exists():

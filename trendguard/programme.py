@@ -10,7 +10,8 @@ Les deux dernières colonnes disent où Wikipédia range le sujet quand ce n'est
 pas sous son nom : « = » sous son nom ; « ~Ordre de bourse » dans une page plus
 large, dont seules comptent les phrases qui le nomment ; « - » nulle part dans
 cette langue (le sujet s'étudie alors dans l'autre, et dans les autres sources).
-Titres vérifiés un à un le 25/12/2026.
+Titres vérifiés un à un le 25/12/2026, et le 30/12/2026 pour les outils des
+plateformes de trading (docs/TRADINGVIEW.md).
 """
 
 from __future__ import annotations
@@ -37,6 +38,26 @@ Bandes de Bollinger | Bollinger Bands
 Effet de levier | Leverage (finance)
 Ordre de bourse | Stock market order | = | Order (exchange)
 Day trading | Day trading | Spéculation sur séance
+Swing trading | Swing trading
+Stratégie de trading | Trading strategy | -
+Trading simulé | Stock market simulator | -
+Volume (finances) | Volume (finance)
+Calendrier économique | Economic calendar | -
+Figures chartistes | Chart pattern
+Tête et épaules | Head and shoulders (chart pattern)
+Double sommet et double creux | Double top and double bottom | -
+Drapeau et fanion (finance) | Flag and pennant patterns | -
+Tasse avec anse | Cup and handle | -
+Figures en chandeliers | Candlestick pattern | -
+Ligne de tendance (analyse technique) | Trend line (technical analysis) | -
+Cassure | Breakout (technical analysis) | -
+Point pivot | Pivot point (technical analysis) | -
+Retracement de Fibonacci | Fibonacci retracement | -
+Graphique OHLC | Open-high-low-close chart | -
+Heikin Ashi | Heikin-Ashi chart
+Graphique Renko | Renko chart
+Graphique Kagi | Kagi chart
+Points et figures | Point and figure chart | -
 ## Master
 Suivi de tendance | Trend following | -
 Momentum (finance) | Momentum investing | -
@@ -53,6 +74,28 @@ Coût de transaction | Transaction cost
 Arbitrage | Arbitrage | Arbitrage (finance)
 Stop suiveur | Trailing stop | ~Ordre de bourse | ~Order (exchange)
 Tendance de marché | Market trend | Tendance (économie)
+Théorie de Dow | Dow theory
+Théorie des vagues d'Elliott | Elliott wave principle
+Indicateur technique | Technical indicator | -
+Stochastique (analyse technique) | Stochastic oscillator
+Ichimoku kinkō hyō | Ichimoku Kinkō Hyō
+SAR parabolique | Parabolic SAR | -
+Directional Movement Index | Average directional movement index
+On-balance volume | On-balance volume | -
+Commodity channel index | Commodity channel index | -
+Money flow index | Money flow index | -
+Williams %R | Williams %R
+Prix moyen pondéré par les volumes | Volume-weighted average price | Prix moyen pondéré en fonction du volume
+Canal de Donchian | Donchian channel | -
+Canal de Keltner | Keltner channel | -
+Profil de marché | Market profile | -
+Intérêt ouvert | Open interest | -
+Volatilité implicite | Implied volatility | -
+Saisonnalité | Seasonality | -
+Ratio rendement-risque | Risk return ratio | -
+Ratio de Calmar | Calmar ratio | -
+Copy trading | Copy trading
+Plateforme électronique de trading | Electronic trading platform
 ## Doctorat
 Trading algorithmique | Algorithmic trading
 Trading à haute fréquence | High-frequency trading | Transactions à haute fréquence
@@ -68,6 +111,19 @@ Test sur données historiques | Backtesting | Backtesting
 Manipulation de marché | Market manipulation | Manipulation boursière
 Futures gérés | Managed futures | Managed Futures | Managed futures account
 Biais du survivant | Survivorship bias | Biais des survivants
+Trading de flux d'ordres | Order flow trading
+Dark pool | Dark pool
+Pas de cotation | Tick size | -
+Prix moyen pondéré dans le temps | Time-weighted average price | -
+Accès direct au marché | Direct market access | Direct market access
+Risque de ruine | Risk of ruin
+Optimisation glissante | Walk forward optimization | -
+Comparaisons multiples | Multiple comparisons problem | -
+Taux de fausses découvertes | False discovery rate | -
+Bootstrap (statistiques) | Bootstrapping (statistics)
+Apprentissage par renforcement | Reinforcement learning
+Apprentissage ensembliste | Ensemble learning
+Forêt d'arbres décisionnels | Random forest
 # Finance
 ## Licence
 Marché financier | Financial market
@@ -250,6 +306,7 @@ Indice pondéré par les prix | Price-weighted index | -
 Indice de volatilité | VIX | VIX (finance)
 Contrat à terme sur indice | Stock market index future | -
 Coefficient bêta | Beta (finance)
+Ligne avances-déclins | Advance–decline line | -
 Alpha (finance) | Alpha (finance)
 Marchés émergents | Emerging market | Pays émergent
 ## Doctorat
@@ -275,6 +332,7 @@ Price earning ratio | Price–earnings ratio | Price-earnings ratio
 Division d'actions | Stock split | Fractionnement d'actions
 Rachat d'actions | Share repurchase | Rachat d'actions par l'entreprise
 Courtier | Stockbroker | -
+Séances prolongées | Extended-hours trading | -
 ## Master
 Analyse financière | Fundamental analysis
 Investissement dans la valeur | Value investing | ~Action dépréciée
@@ -287,6 +345,7 @@ Coût moyen pondéré du capital | Weighted average cost of capital
 Fusion-acquisition | Mergers and acquisitions
 Gouvernance d'entreprise | Corporate governance | Gouvernement d'entreprise
 Rendement du dividende | Dividend yield | -
+Rotation sectorielle | Sector rotation | -
 ## Doctorat
 Théorème de Modigliani-Miller | Modigliani–Miller theorem
 Modèle de Gordon et Shapiro | Gordon growth model | - | Dividend discount model

@@ -70,6 +70,8 @@ d'elles (dernière en date : `PETIT_CAPITAL.md`, minimum d'achat, 24/11/2026).
 | [`ATELIER.md`](ATELIER.md) | Atelier : charger fichiers, vidéos, images et textes, apprentissage continu, modifier le code (protégé) ; ce qui change et ce qui ne change pas |
 | [`ETUDE.md`](ETUDE.md) | études : treize agents lisent vos vidéos, audios, images et documents de trading, vérifient chaque règle, rejouent la stratégie et greffent chaque idée sur la règle du bot ; ce que le bot en apprend, ce qu'il n'en fait jamais seul |
 | [`RACHELLE.md`](RACHELLE.md) | Rachelle : elle ne parle qu'au bot. Réponse immédiate, puis les agents du bot (ce qu'il sait déjà, sept familles de sources, pièces jointes, IA locale et en ligne) réunissent, vérifient, harmonisent et notent une réponse détaillée ; ce que le bot en apprend, ce qu'elle ne fait pas |
+| [`MECANISMES.md`](MECANISMES.md) | pourquoi un marché bouge : les 78 raisons que le bot connaît, ce que les cours en montrent, la source de chacune |
+| [`TRADINGVIEW.md`](TRADINGVIEW.md) | TradingView : ce que ses conditions permettent, les 58 sujets que sa liste d'outils a ajoutés à l'École, le modèle de la plateforme |
 | [`CONSEILLER.md`](CONSEILLER.md) | Conseiller : réponses approfondies (mémoire, web, autres IA, harmonisation), questions du bot, auto-diagnostic et propositions validées par vous |
 | [`FORMATEUR_SECURITE.md`](FORMATEUR_SECURITE.md) | cours de sécurité défensif (éducatif) : comprendre une attaque pour s'en défendre, relié aux protections du bot |
 | [`SAVOIR.md`](SAVOIR.md) | noyau de savoir : ce que le bot lit sur Internet, demande aux IA, et ce qu'il en fait (ou pas) |

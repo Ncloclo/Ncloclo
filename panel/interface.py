@@ -118,6 +118,7 @@ TOPIC_SOURCES = {
     "sections": "vos sections et leur somme minimale (trendguard/sections_suivi.py)",
     "comptes": "vos comptes (trendguard/comptes.py)", "serveur": "mode d'emploi du serveur (docs/SERVEUR.md)",
     "valeurs": "toutes les valeurs suivies (trendguard/catalogue.py)",
+    "pourquoi": "raisons relues une à une, et cours du bot (trendguard/mecanismes.py)",
 }
 
 

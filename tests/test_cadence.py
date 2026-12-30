@@ -99,4 +99,4 @@ def test_the_terminal_shows_the_school(tmp_path):
     lines = []
     cadence.show(cadence.Runner(lr).status(), lines.append)
     text = "\n".join(lines)
-    assert "École : 1 cours sur 285 sujets" in text and "Obligations" in text and "pas encore d'examen" in text
+    assert "École : 1 cours sur 343 sujets" in text and "Obligations" in text and "pas encore d'examen" in text

@@ -271,7 +271,7 @@ validation et de conseil étudient chaque vidéo, vocal, image ou document ; cod
 modifié « après ma validation » (`docs/ECOLE.md`,
 `docs/RECHERCHE_APPROFONDIE.md`).
 
-- **Huit matières au même titre** : `trendguard/programme.py` (285 sujets relus
+- **Huit matières au même titre** : `trendguard/programme.py` (343 sujets relus
   un à un, trois niveaux), plus un sujet par valeur suivie et les notions
   découvertes (1 000 au plus). La matière la moins avancée passe d'abord
   (`cursus.py`) : avant, 44 des 100 premiers cours portaient sur le risque et 5
@@ -404,6 +404,26 @@ local apprennent (`docs/RACHELLE.md`).
   lecture perdue ; les lectures de fond attendent qu'il rouvre.
 - Une panne n'est pas « rien trouvé » : web injoignable ou plafond du jour,
   c'est dit, et la recherche ou le sujet du programme revient le lendemain.
+
+### Pourquoi un marché bouge (30/12/2026)
+
+« Pourquoi l'or monte quand les taux baissent ? » recevait des phrases sur l'or
+et sur les taux, jamais la raison (`docs/MECANISMES.md`).
+
+- **78 raisons relues une à une** (`trendguard/mecanismes_liens.py`), en
+  français et en anglais : la raison, et ce qui la rompt. 70 ont leur phrase
+  exacte d'une source sûre (`mecanismes_preuves.py`, traduction dite). Sans
+  source assez claire, la réponse le dit ; ne pas en mettre une qui nomme la
+  cause et l'effet sans les relier.
+- **Ce que les cours en montrent** est dit à côté (`mecanismes_mesure.py`) : 9
+  raisons nettement, 5 un peu, 10 presque pas, les autres sans cours. Une raison
+  que les cours ne montrent pas commence par « En théorie ». Jamais une
+  prévision, jamais la règle de trading.
+- **Personne ne réécrit une raison connue** : le modèle local prenait 221
+  secondes au lieu de 13, et la brouillait. Une IA en ligne s'ajoute, sans la
+  remplacer.
+- Toucher aux mots ou aux liens : faire passer `tests/test_mecanismes.py` (188
+  questions types) et `tests/test_rachelle_pourquoi.py`.
 
 ### Études : treize agents (22 et 23/12/2026)
 
@@ -822,6 +842,20 @@ offensif, AC-055).
 - `python -m research.pays --cache data_multi` (`docs/PAYS.md`) : la règle bat
   l'achat-conservation seulement sur les frontières (4 indices : trop peu pour
   conclure) ; information seulement.
+
+### TradingView : ses outils, jamais ses données (30/12/2026)
+
+Demande de l'utilisateur : lire l'offre de TradingView et s'en servir « pour
+enrichir le fond du bot » (`docs/TRADINGVIEW.md`).
+
+- Ses conditions interdisent la lecture par un programme, l'entraînement d'une
+  IA et tout ordre décidé par un programme à partir de ses données (alertes et
+  webhooks compris). Aucun compte créé, aucun essai lancé.
+- Sa liste d'outils a servi de liste de contrôle : 58 sujets ajoutés à
+  `programme.py`, chacun étudié dans sa page libre de Wikipédia. Elle sert aussi
+  de modèle à la plateforme de trading du panneau.
+- Les graphiques du panneau sont les siens, libres (Lightweight Charts, Apache
+  2.0) : garder la mention et le lien.
 
 ### Synthèse des marchés de TradingView (24/11/2026)
 

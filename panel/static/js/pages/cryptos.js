@@ -3,7 +3,7 @@
 // 7 jours ou un mois, au choix), pourquoi le bot les retient ou non, et le choix
 // de celles qu'il peut acheter. Toutes les autres : marches.js.
 
-import { $, $$, api, CANDIDATE, el, fpct, fpx, fR, flashValue, fvol, prefs, STATUS, toast, up, withLoader } from "../core.js";
+import { $, $$, api, CANDIDATE, el, flashValue, fpx, fR, fvol, move, prefs, STATUS, toast, tone, up, withLoader } from "../core.js";
 import { fillSpark } from "../charts.js";
 import { openDetail } from "../detail.js";
 
@@ -202,8 +202,8 @@ export async function renderAssets() {
     flashValue(px, Number(px.dataset.v), r.price);
     px.dataset.v = r.price;
     const chg = card.querySelector(".chg");
-    chg.textContent = r.change_pct == null ? "–" : `${r.change_pct >= 0 ? "▲" : "▼"} ${fpct(r.change_pct)}`;
-    chg.className = "chg " + ((r.change_pct || 0) >= 0 ? "up" : "down");
+    chg.textContent = move(r.change_pct);
+    chg.className = "chg " + tone(r.change_pct);
     const tags = card.querySelector(".tags");
     const st = STATUS[r.status];
     tags.replaceChildren(...[r.held && el("span", "tag held", "Détenue"), r.vetoed && el("span", "tag vetoed", "Achats bloqués"),

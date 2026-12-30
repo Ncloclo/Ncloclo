@@ -51,7 +51,8 @@ une IA, le web, votre bibliothèque ou un agent. Un test le vérifie dans le cod
 
 Tests : `tests/test_orchestre.py`, `test_rachelle_bureau.py`,
 `test_repartiteur.py`, `test_dossier.py`, `test_redaction.py`,
-`test_rachelle_memoire.py`, `test_dialogue.py`, et `tests/web/panel.spec.js`.
+`test_rachelle_memoire.py`, `test_rachelle_pourquoi.py`, `test_dialogue.py`, et
+`tests/web/panel.spec.js`.
 
 ## Ce qui n'allait pas (mesuré le 22/12/2026)
 
@@ -79,8 +80,11 @@ Le diagnostic a utilisé 40 questions types, posées au panneau en marche.
    marchés, un marché ou un montant (`docs/SECTIONS.md`), et 19 notions de
    trading. À « Pourquoi le bot attend ? »
    (ou « il n'achète rien », « il ne fait rien »…), elle dit d'abord ce qui le
-   retient (bot arrêté, marché baissier, places prises), puis la règle. Un
-   passage de la bibliothèque n'est cité que s'il parle du sujet de la question
+   retient (bot arrêté, marché baissier, places prises), puis la règle. À
+   « Pourquoi l'or monte quand les taux baissent ? », elle donne la raison, ce
+   que les cours en montrent et où la vérifier ([MECANISMES.md](MECANISMES.md)).
+   Un passage de la bibliothèque n'est cité que s'il parle du sujet de la
+   question
    (voir plus bas).
 2. **La réponse approfondie.** Quand la question le mérite, les agents du bot
    travaillent tous en même temps. Leur itinéraire s'affiche sous la réponse ;
@@ -227,6 +231,20 @@ trouvent un passage, dont 43 une définition :
 | --- | --- | --- |
 | la première citation définit la chose | 5 | 42 |
 | une citation montre des marques de mise en page | 176 | 0 |
+
+### Quand vous demandez « pourquoi » (30/12/2026)
+
+« Pourquoi l'or monte quand les taux baissent ? » recevait des phrases sur l'or
+et des phrases sur les taux, jamais la raison. Le bot en connaît désormais 78,
+relues une à une ([MECANISMES.md](MECANISMES.md)) :
+
+- la réponse s'ouvre sur la raison, mot pour mot, quoi qu'en écrive une IA ;
+- « Ce qu'en disent les sources » montre la phrase qui la vérifie, puis celles
+  de l'enquête qui disent la même chose. Une étude qui nomme l'or et les taux
+  sans les relier n'y est pas ;
+- le modèle local ne la réécrit pas : 13 secondes au lieu de 221 ;
+- un autre « pourquoi », dont le bot ne connaît pas la raison, reste de solidité
+  « moyenne » au plus : des phrases qui se recoupent ne font pas une raison.
 
 ### Ce que le vérificateur retire
 

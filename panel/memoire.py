@@ -93,10 +93,11 @@ def catch_up(learner: Any, lesson: Callable[[], Any]) -> None:
 def _keep(page: Page, texts: Sequence[Reviewed], grade: str, library: Any) -> bool:
     """La réponse solide à une question générale entre dans la bibliothèque,
     avec le nom des IA qui l'ont écrite et la nature de ses sources. Jamais ce
-    qui parle d'une valeur : vrai aujourd'hui, faux demain."""
+    qui parle d'une valeur : vrai aujourd'hui, faux demain ; ni une raison que
+    le bot connaît déjà."""
     job = page.job
     text = page.main or "\n\n".join(f"{b.title} : {b.text}" for b in page.shown if b.text)
-    if (library is None or grade != "high" or not text or job.files or not job.plan.themes
+    if (library is None or grade != "high" or not text or job.files or not job.plan.themes or page.g.explained
             or any(t.nature == "valeur" for t in job.plan.topics)):
         return False
     for secret in _secrets(library, job):

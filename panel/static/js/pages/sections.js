@@ -5,12 +5,12 @@
 // portefeuille fictif qui le suit, et ce qu'il faut savoir avant d'acheter.
 // Le capital du bot n'est jamais touché ici.
 
-import { $, $$, api, button, card, el, fdate, flocal, fpct, fpx, fR, fusd, icon, nf, segGroup, table, toast, withLoader } from "../core.js";
+import { $, $$, api, button, card, el, fdate, flocal, fpct, fpx, fR, fusd, icon, nf, segGroup, table, toast, tone, withLoader } from "../core.js";
 import { trialChart } from "../charts.js";
 import { register } from "../navigation.js";
 import { openValue } from "../detail.js";
 import { buildSum, drawSum, estimate, held, money, other, own, usable } from "../somme.js";
-import { forget, matches, named, sectionOf, short, tone } from "../valeurs.js";
+import { forget, matches, named, sectionOf, short } from "../valeurs.js";
 
 let D = null, draft = null;                // dernière lecture ; choix modifié, pas encore enregistré
 let shown = "", drawCurve = null;          // valeurs des cartes ; courbe du portefeuille fictif

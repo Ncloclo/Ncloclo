@@ -64,6 +64,7 @@ from .rachelle_fr_moteurs import (
     a_sre,
     a_validation,
 )
+from .rachelle_pourquoi import why_text
 from .rachelle_presse import headlines, news_text, values_text
 from .rachelle_serveur import machine, on_server, phone_text, said, server_text
 
@@ -96,6 +97,7 @@ CLOSERS = ("N'hésitez pas si vous avez une autre question.",
 SUGGESTIONS = ["Quel est l'objectif du bot ?", "Que va faire le bot ce soir ?",
                "Comment va le marché crypto ?", "Suis-je en sécurité ?",
                "Quels sont les signaux du jour ?", "Prix de l'or et de Toyota",
+               "Pourquoi l'or monte quand les taux baissent ?",
                "Quelle somme minimale pour 5 cryptos et 2 devises ?",
                "Comment payer dans mon pays ?", "Et la bourse ?", "Connecter mon téléphone",
                "Héberger le bot sur un serveur",
@@ -227,6 +229,10 @@ def a_finance(ctx: Dict[str, Any]) -> str:
 
 def a_news(ctx: Dict[str, Any]) -> str:
     return news_text(ctx, "fr")
+
+
+def a_pourquoi(ctx: Dict[str, Any]) -> str:
+    return why_text(ctx, "fr")
 
 
 def a_serveur(ctx: Dict[str, Any]) -> str:
@@ -1162,6 +1168,7 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                      "rendement du bot", "rentabilite", "depuis le depart", "btc conserve",
                      "bitcoin conserve"), a_performance, [{"label": "Tableau de bord", "href": "#dash"}]),
     ("asset", (), a_asset, [{"label": "Graphiques", "href": "#charts"}, {"label": "Cryptos", "href": "#assets"}]),
+    ("pourquoi", (), a_pourquoi, [{"label": "Toutes les valeurs", "href": "#values"}]),           # reconnu par sa raison (match)
     ("valeurs", ("toutes les valeurs", "valeurs suivies", "quelles valeurs", "signaux", "signaux du jour", "signaux d achat",
                  "signal d achat", "plus fortes hausses", "plus fortes baisses", "plus forte hausse", "plus forte baisse",
                  "devises", "les devises", "quelle devise", "quelles devises", "les actions", "quelle action", "quelles actions",

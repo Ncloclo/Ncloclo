@@ -12,7 +12,9 @@ confrontée à ce qu'elle a lu avant de vous être montrée.
              demande que ce que vous demandez soit recoupé par des sources
              indépendantes, dont une sûre, et qu'aucune phrase ne soit retirée ;
              à une question précise, des citations que personne n'a relues ne
-             suffisent pas
+             suffisent pas. À un « pourquoi » : que le bot en connaisse la
+             raison, qu'une source sûre la dise aussi, et que les cours ne la
+             démentent pas
 """
 
 from __future__ import annotations
@@ -21,6 +23,8 @@ import re
 from typing import Any, Dict, List, NamedTuple, Sequence, Tuple
 
 from trendguard.assimilation import agreement
+from trendguard.mecanismes import WHY, said_in
+from trendguard.mecanismes_preuves import PROOFS
 from trendguard.texte import fr, plain
 from trendguard.verificateur import (
     BULLET,
@@ -172,6 +176,8 @@ def audit(job: Job, g: Gathered, shown: Sequence[Block], texts: Sequence[Reviewe
     if demo:
         return "demo", why
     clean = not removed and (agree is None or agree >= AGREE)
+    if g.reason is not None:
+        return _reasoned(job, g, shown, clean, why)
     if asked:
         posed = any(d.theme.question for d in g.dossiers)
         first = next((b for b in shown if b.id == ("reponse" if posed else "quoi")), None)
@@ -180,9 +186,27 @@ def audit(job: Job, g: Gathered, shown: Sequence[Block], texts: Sequence[Reviewe
             why.append(job.say("a_undirect"))
         elif posed and not kept:                         # personne n'a relu ces phrases ensemble : elles sont citées
             why.append(job.say("a_quotes"))
-        high = clean and sure and ok >= ANSWERED and crossed >= CROSSED and bool(kept or not posed)
+        unknown = posed and bool(WHY.search(plain(job.question)))       # des phrases qui se recoupent ne font pas une raison
+        why += [job.say("a_unknown")] if unknown else []
+        high = clean and sure and ok >= ANSWERED and crossed >= CROSSED and bool(kept or not posed) and not unknown
         figures = bool(g.card or g.facts) and any(d.theme.nature == "valeur" for d in g.dossiers)      # ses cours et sa tendance sont exacts
         return ("high" if high else "medium" if ok or figures else "low"), why
     if kept and clean and (g.facts or sources):          # une question sur le bot, ou un fichier : ses faits, exacts, l'appuient
         return "high", why
     return ("medium" if g.facts or sources else "low"), why
+
+
+def _reasoned(job: Job, g: Gathered, shown: Sequence[Block], clean: bool, why: List[str]) -> Tuple[str, List[str]]:
+    """La solidité d'un « pourquoi » dont le bot connaît la raison, ou dit
+    qu'il n'en connaît aucune. Élevée : une source sûre dit la même chose, relue
+    à la main ou trouvée par l'enquête (de plusieurs raisons : la première et une
+    autre au moins), et les cours ne la démentent pas."""
+    got = job.plan.reason
+    if g.reason is None or got is None or not got.reasons:
+        return ("medium" if g.reason and g.reason.prices else "low"), [*why, job.say("a_unlinked")]
+    said = [e.whole() for b in shown for e in b.extracts if e.source["kind"] in SURE]
+    proved = [(r.link.cause, r.link.effect) in PROOFS or any(said_in(r, text) == 1 for text in said) for r in got.reasons]
+    denied = g.reason.seen in ("non", "inverse")
+    why = [*why, job.say("a_reason", n=sum(proved), m=len(got.reasons))]
+    why += [job.say("a_prices_no" if denied else "a_prices_yes")] if g.reason.seen else []
+    return ("high" if clean and not denied and proved[0] and sum(proved) >= min(2, len(proved)) else "medium"), why

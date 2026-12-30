@@ -4,11 +4,11 @@
 // (liste.js) et sa fenêtre de détail. La page Cryptos garde en plus celles du
 // bot : leur choix et son raisonnement (cryptos.js). Aucun ordre ne part d'ici.
 
-import { $, $$, el, fdate, fpct, fusd, icon, prefs, segGroup, toast, withLoader } from "../core.js";
+import { $, $$, el, fdate, fpct, fusd, icon, prefs, segGroup, toast, tone, withLoader } from "../core.js";
 import { browser } from "../liste.js";
 import { register } from "../navigation.js";
 import { money } from "../somme.js";
-import { names, NOT_YET, readValues, SECTIONS, tone, UNREAD } from "../valeurs.js";
+import { names, NOT_YET, readValues, SECTIONS, UNREAD } from "../valeurs.js";
 import { renderAssets } from "./cryptos.js";
 
 // Ce que dit l'en-tête de chaque page : son contenu, puis ce qu'il faut savoir.

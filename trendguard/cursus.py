@@ -3,7 +3,7 @@ L'ordre des études du bot (docs/ECOLE.md) : ce qu'il étudie, et quand.
 
 Huit matières au même titre (programme.py), cinq niveaux chacune :
 
-    Licence, Master, Doctorat    les 285 sujets du programme
+    Licence, Master, Doctorat    les 343 sujets du programme
     Spécialités                  chaque valeur suivie : cryptos, devises,
                                  matières premières, indices, actions
     Approfondissements           les notions que le bot découvre dans ses
@@ -119,12 +119,7 @@ halving | Halving | Bitcoin halving | Cryptos | ~Protocole Bitcoin | ~Bitcoin pr
 airdrop | Airdrop | Airdrop (cryptocurrency) | Cryptos | - | =
 dominance, dominance du bitcoin, bitcoin dominance | Dominance du bitcoin | Bitcoin dominance | Cryptos | - | -
 take profit | Take profit | Take-profit order | Trading | ~Ordre de bourse | ~Order (exchange)
-breakout, cassure | Cassure | Breakout (technical analysis) | Trading | - | =
-volume, volume des echanges, trading volume | Volume des échanges | Trading volume | Trading | - | Volume (finance)
 scalping | Scalping | Scalping (trading) | Trading | - | =
-swing trading | Swing trading | Swing trading | Trading | - | =
-paper trading, trading fictif | Paper trading | Paper trading | Trading | - | Stock market simulator
-ratio risque rendement, risk reward, risk reward ratio | Ratio risque/rendement | Risk–reward ratio | Trading | - | ~Risk–return spectrum
 frais de courtage, frais de trading, trading fee, brokerage fee | Frais de courtage | Trading fees | Trading | - | -
 fear and greed, peur et avidite, indice de peur | Indice de peur et d'avidité | Fear and greed index | Trading | - | -
 fomo, fear of missing out | FOMO | Fear of missing out | Trading | - | =
@@ -150,7 +145,6 @@ epargne, epargner, savings | Épargne | Saving | Finance | = | =
 microcredit, micro credit | Microcrédit | Microcredit | Finance | = | =
 pouvoir d achat, purchasing power | Pouvoir d'achat | Purchasing power | Finance | = | =
 pea, plan d epargne en actions | Plan d'épargne en actions | Plan d'épargne en actions | Actions | = | -
-copy trading | Copy trading | Copy trading | Trading | = | =
 trading social, social trading | Trading social | Social trading | Trading | = | =
 """
 # D'autres noms des sujets du programme.
@@ -161,6 +155,9 @@ ALSO: Dict[str, str] = {
     "short": "Vente à découvert", "levier": "Effet de levier", "p e": "Price earning ratio",
     "un support": "Support et résistance", "une resistance": "Support et résistance", "graphique en chandelier": "Chandeliers japonais",
     "graphique en bougie": "Chandeliers japonais",
+    **dict.fromkeys(("volume de echange", "trading volume"), "Volume (finances)"),
+    **dict.fromkeys(("paper trading", "trading fictif"), "Trading simulé"),
+    **dict.fromkeys(("ratio risque rendement", "risk reward", "risk reward ratio"), "Ratio rendement-risque"),
     **dict.fromkeys(("diversifier", "diversifie", "diversifiee", "diversify", "diversified"), "Diversification (finance)"),
     # au singulier et sans accents, comme `_bare` les écrit
     **dict.fromkeys(("bear market", "bull market", "bull run", "bearish", "bullish", "baissier", "haussier"), "Tendance de marché"),

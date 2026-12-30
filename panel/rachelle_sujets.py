@@ -25,6 +25,7 @@ from .rachelle_fr import (
     TOPICS,
     UNREAD,
 )
+from .rachelle_pourquoi import asked
 
 SOCIAL = {"hello", "who", "thanks", "bye"}      # réponses déjà personnelles
 # Les sujets qui énoncent des faits, et les données sans lesquelles ils
@@ -119,6 +120,8 @@ def match(message: str, lang: str = "fr", ctx: Optional[Dict[str, Any]] = None) 
         scores["asset"] += 1 if "alerts" in other or (other and not opinion) else 4 + (5 if opinion else 0)
     if others:
         _weigh_values(others, opinion, commodity, scores)
+    if asked(message, ctx) is not None:                # « Pourquoi l'or monte quand les taux baissent ? » : la raison d'abord
+        scores["pourquoi"] = 1 + max(scores.values())
     if (named or others or sections_texte.sections_in(message)) and any(f" {w} " in text for w in NEWS):
         scores["news"] = 1 + max(scores.values())     # « actualités de Toyota », « nouvelles de l'or »
     order = {tid: i for i, (tid, *_rest) in enumerate(TOPICS)}
