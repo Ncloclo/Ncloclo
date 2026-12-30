@@ -218,7 +218,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
         """Place libre sur le disque du bot, en Go (None si illisible)."""
         try:
             import shutil
-            return shutil.disk_usage(v29.APP_DIR).free / 2 ** 30
+            return shutil.disk_usage(v29.FILES_DIR).free / 2 ** 30
         except OSError:
             return None
 
@@ -570,7 +570,7 @@ class TrendGuardBot(RoutinesMixin, ExecutionMixin):
             self._restart_flag = restart
             self.logger.info("[MISE À JOUR] nouvelle version installée : redémarrage du bot"
                              if restart else
-                             "[ARRÊT] demandé depuis le panneau de contrôle : arrêt propre")
+                             "[ARRÊT] demandé (bouton ARRÊTER, ou arrêt de la machine) : arrêt propre")
             break
         return self._stop_flag
 

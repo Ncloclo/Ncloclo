@@ -22,6 +22,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Dict, Iterator, List, Mapping, Optional, Sequence, Tuple
 
+import v29
+
 from . import autonomy
 from .markdown import show_report
 
@@ -43,6 +45,24 @@ def chk(label: str, ok: Optional[bool], detail: str, reco: str = "", action: str
     return {"label": label, "ok": ok, "detail": detail, "reco": reco, "action": action}
 
 
+def on_server() -> bool:
+    """Le bot tourne-t-il sur un serveur, sans personne au clavier ?
+    (TG_SERVEUR, posé par l'image Docker, docs/SERVEUR.md)"""
+    return v29._env_b("TG_SERVEUR", False)
+
+
+# Une commande du bot, telle qu'on l'écrit sur un PC ; pas celles qui partent d'un PC vers le serveur (distant.py).
+TYPED = re.compile(r"(?:\.venv[\\/]{1,2}(?:Scripts|bin)[\\/]{1,2})?python3? trendguard_bot\.py "
+                   r"(?!serveur (?:ouvrir|envoyer|sauver)\b)")
+
+
+def typed(text: str) -> str:
+    """Un texte, avec ses commandes comme on les tape sur cette machine : sur un
+    serveur, « trendguard status ». Le code et la documentation n'écrivent que
+    la forme du PC ; le panneau, les alertes et les commandes passent par ici."""
+    return TYPED.sub("trendguard ", text) if on_server() else text
+
+
 def quiet(cmd: List[str], **kw: Any) -> subprocess.CompletedProcess:
     """`subprocess.run` pour tout programme que lance le bot ou le panneau :
     jamais de fenêtre. Le panneau n'a pas de console (pythonw) ; un programme
@@ -62,6 +82,13 @@ def run(cmd: List[str], cwd: Optional[str] = None, env: Optional[Dict[str, str]]
         env = autonomy.powershell_env(env)
     return quiet(cmd, cwd=cwd, env=env, input=input, capture_output=True, text=True, timeout=timeout,
                  encoding="utf-8", errors="replace")
+
+
+def attended(cmd: List[str], **kw: Any) -> int:
+    """Un programme qui parle à la personne dans son terminal (ssh lui demande
+    son mot de passe) : il garde la console, à l'inverse de `quiet`. Son code de
+    sortie."""
+    return subprocess.run(cmd, **kw).returncode
 
 
 def open_apart(cmd: List[str], **extra: str) -> bool:
@@ -202,21 +229,50 @@ def idle_seconds() -> Optional[float]:
     return ((now - got.tick) & 0xFFFFFFFF) / 1000      # ce compteur repart de zéro tous les 49 jours
 
 
+def linux_memory(root: str = "/") -> Dict[str, float]:
+    """La mémoire d'un serveur Linux, en Go : prise, le plus qu'elle puisse
+    l'être (fichier d'échange compris), et vive encore libre. Dans un conteneur,
+    sa propre limite compte si elle est la plus proche. Vide si rien ne se lit."""
+    def read(path: str) -> str:
+        try:
+            with open(os.path.join(root, path), encoding="ascii", errors="replace") as fh:
+                return fh.read()
+        except OSError:
+            return ""
+    kb = {k: int(v) for k, v in re.findall(r"^(\w+):\s+(\d+) kB", read("proc/meminfo"), re.M)}
+    if not kb.get("MemTotal") or "MemAvailable" not in kb:
+        return {}
+    swap, free = kb.get("SwapTotal", 0), kb["MemAvailable"] / 2 ** 20
+    used = (kb["MemTotal"] - kb["MemAvailable"] + swap - kb.get("SwapFree", swap)) / 2 ** 20
+    limit = (kb["MemTotal"] + swap) / 2 ** 20
+    most, now = (read(f"sys/fs/cgroup/memory.{name}").strip() for name in ("max", "current"))
+    if most.isdigit() and int(most) and now.isdigit():
+        # Les fichiers que Linux garde en mémoire se libèrent à la demande : ils ne comptent pas.
+        cache = re.search(r"^inactive_file (\d+)", read("sys/fs/cgroup/memory.stat"), re.M)
+        own, cap = max(0, int(now) - int(cache[1] if cache else 0)) / GB, int(most) / GB
+        free = min(free, max(0.0, cap - own))
+        if own / cap > used / limit:
+            used, limit = own, cap
+    return {"memory_used": used, "memory_limit": limit, "ram_free": free}
+
+
 def pc_resources(deps: Optional[Deps] = None, root: str = "") -> Optional[Dict[str, Any]]:
     """Place sur le disque du bot et mémoire du PC, en Go comme Windows les
     affiche (1 Go = 2^30 octets) : {"disk_free", "disk_total", "memory_used",
     "memory_limit", "ram_free"} ; la mémoire est celle que Windows a réservée
-    aux programmes et le plus qu'il peut leur réserver ; `ram_free`, la
-    mémoire vive encore libre (None ailleurs). None avec des commandes
-    simulées (tests)."""
+    aux programmes et le plus qu'il peut leur réserver (Linux : `linux_memory`) ;
+    `ram_free`, la mémoire vive encore libre ; None pour ce que la machine ne
+    dit pas. None avec des commandes simulées (tests)."""
     if deps is not None:
         if "resources" in deps.extra:
             return deps.extra["resources"]
         if deps.run is not run:
             return None
-    disk = shutil.disk_usage(root or autonomy.ROOT)
+    disk = shutil.disk_usage(root or v29.FILES_DIR)
     out: Dict[str, Any] = {"disk_free": disk.free / GB, "disk_total": disk.total / GB,
                            "memory_used": None, "memory_limit": None, "ram_free": None}
+    if sys.platform.startswith("linux"):
+        out.update(linux_memory())
     if not sys.platform.startswith("win"):
         return out
     try:

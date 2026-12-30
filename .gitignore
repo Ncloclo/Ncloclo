@@ -39,6 +39,10 @@
 # Rapports quotidiens et sauvegardes de la base (report.py)
 rapports/
 sauvegardes/
+# Déménagement (demenagement.py) : l'archive de votre essai, ce qu'elle a remplacé
+demenagement_*.zip
+avant_demenagement_*/
+.demenagement_*
 # Python
 __pycache__/
 .pytest_cache/

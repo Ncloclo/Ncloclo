@@ -53,7 +53,8 @@ from .config import (
 from .journal import silent_logger
 from .replay import replay
 from .report_security import KEY_RENEW_DAYS, key_rights
-from .systeme import UnreadableState, own_base
+from .serveur import LEAST, password_problem
+from .systeme import UnreadableState, on_server, own_base, typed
 from .texte import fr, fr_plain, jour, prix, quantite
 
 
@@ -108,36 +109,26 @@ def cmd_set_secret(env_path: str = ENV_FILE) -> int:
     return 0
 
 
-def panel_password_problem(pw: str) -> Optional[str]:
-    if len(pw) < 10:
-        return "10 caractères minimum"
-    if pw != pw.strip():
-        return "pas d'espace au début ni à la fin"
-    if any(c in pw for c in "'\r\n"):
-        return "l'apostrophe (') n'est pas acceptée"
-    if len(set(pw)) < 5 or pw.lower() in ("motdepasse", "password12", "1234567890", "azertyuiop"):
-        return "mot de passe trop simple"
-    return None
-
-
 def cmd_set_panel_password(env_path: str = ENV_FILE,
                            ask: Optional[Callable[[str], str]] = None) -> int:
     """Accès au panneau depuis un téléphone : mot de passe saisi MASQUÉ, deux
     fois, écrit dans .env ; accès Wi-Fi (PANEL_HOST=0.0.0.0) sur demande."""
     import getpass
     ask = ask or input
-    print("Mot de passe du panneau (accès depuis un téléphone), 10 caractères minimum.")
+    server = on_server()                 # il n'a pas de Wi-Fi : son adresse publique s'ouvre par « trendguard internet »
+    least = LEAST if server else 10
+    print(f"Mot de passe du panneau{'' if server else ' (accès depuis un téléphone)'}, {least} caractères minimum.")
     print("(Rien ne s'affiche pendant la saisie : c'est normal.)")
     try:
         pw = getpass.getpass("Mot de passe : ")
         if getpass.getpass("Confirmez : ") != pw:
             print("❌ Les deux saisies diffèrent. Rien n'a été modifié.")
             return 1
-        problem = panel_password_problem(pw)
+        problem = password_problem(pw, least)
         if problem:
             print(f"❌ Mot de passe refusé : {problem}. Rien n'a été modifié.")
             return 1
-        answer = ask("Autoriser l'accès depuis un téléphone sur le même Wi-Fi ? (o/N) ")
+        answer = "" if server else ask("Autoriser l'accès depuis un téléphone sur le même Wi-Fi ? (o/N) ")
         lan = answer.strip().lower() in ("o", "oui", "y", "yes")
     except (EOFError, KeyboardInterrupt):
         print("\nAnnulé. Rien n'a été modifié.")
@@ -638,6 +629,10 @@ TOOLS = {"alerts": ("alerts", "alertes : configurer | tester"),
          "comptes": ("comptes", "vos comptes, Démo (argent fictif) et Live (Binance), et le capital du bot : [etat] | "
                                 "demo <somme> [--recommencer] | capital <somme> | live | retour"),
          "watch": ("market_watch", "veille : [report] | check | set-key <ia> [--no-ai]"),
+         "serveur": ("serveur", "le bot sur un serveur distant : [etat] | adresse https://… ou non | depuis votre PC : ouvrir, "
+                                "envoyer ou sauver compte@adresse"),
+         "demenager": ("demenagement", "déménager l'essai et ce que le bot a appris, sans aucune clé : [voir] | exporter | "
+                                       "importer <archive> | annuler"),
          "strategy": ("rapport_recherche", "stratégie : download | research | backtest"),
          "lab": ("strategy_lab", "laboratoire des stratégies (--cache data_binance)"),
          "animation": ("replay_animation", "page d'animation du rejeu"),
@@ -891,7 +886,7 @@ def _run(gcfg: GuardConfig, once: bool) -> int:
                 bot.logger.error(f"[ONCE] cycle KO: {e}")
                 return 1
             return 0
-        if gcfg.keep_awake:
+        if gcfg.keep_awake and not on_server():          # un serveur ne dort pas
             awake = autonomy.KeepAwake(bot.logger)
             awake.start()
         bot._touch_alive(force=True)
@@ -931,10 +926,27 @@ def _refuse(text: str, command: str, tag: str, advice: str) -> int:
     return 2
 
 
+class Terminal:
+    """La sortie d'une commande sur un serveur : celles qu'elle conseille s'y
+    écrivent « trendguard … » (systeme.typed)."""
+
+    def __init__(self, out: Any):
+        self.out = out
+
+    def write(self, text: str) -> int:
+        self.out.write(typed(text))
+        return len(text)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self.out, name)
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """Point d'entrée de `python trendguard_bot.py <commande>`."""
     v29.ensure_utf8_stdio()
     argv = sys.argv[1:] if argv is None else list(argv)
+    if on_server() and not isinstance(sys.stdout, Terminal):
+        sys.stdout, sys.stderr, sys.argv[0] = Terminal(sys.stdout), Terminal(sys.stderr), "trendguard"
     command = argv[0] if argv else "run"
     try:
         return _command(argv)

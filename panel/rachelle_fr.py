@@ -65,6 +65,7 @@ from .rachelle_fr_moteurs import (
     a_validation,
 )
 from .rachelle_presse import headlines, news_text, values_text
+from .rachelle_serveur import machine, on_server, phone_text, said, server_text
 
 UNREAD = "⚠️ Une partie de mes données ne se lit pas pour l'instant ({what}) : ma réponse peut être incomplète."
 LOST = ("Je ne peux pas vous le dire pour l'instant : une de mes données ne se lit pas ({what}), et je préfère vous "
@@ -97,6 +98,7 @@ SUGGESTIONS = ["Quel est l'objectif du bot ?", "Que va faire le bot ce soir ?",
                "Quels sont les signaux du jour ?", "Prix de l'or et de Toyota",
                "Quelle somme minimale pour 5 cryptos et 2 devises ?",
                "Comment payer dans mon pays ?", "Et la bourse ?", "Connecter mon téléphone",
+               "Héberger le bot sur un serveur",
                "Configurer mon téléphone",
                "Comment utiliser le panneau ?", "Créer mon accès (mot de passe)",
                "Qu'est-ce qu'un stop ?"]
@@ -227,7 +229,13 @@ def a_news(ctx: Dict[str, Any]) -> str:
     return news_text(ctx, "fr")
 
 
+def a_serveur(ctx: Dict[str, Any]) -> str:
+    return server_text(ctx, "fr")
+
+
 def a_phone(ctx: Dict[str, Any]) -> str:
+    if on_server(ctx):
+        return phone_text(ctx, "fr")
     st = ctx.get("status") or {}
     urls = st.get("lan_urls") or []
     now = (f"Accès Wi-Fi déjà actif : ouvrez {urls[0]} sur le téléphone." if urls else
@@ -243,7 +251,8 @@ def a_phone(ctx: Dict[str, Any]) -> str:
         "téléphone (http://adresse-du-PC:port) et entrez le mot de passe.\n"
         f"{now}\n"
         "Hors de chez vous (4G) : n'ouvrez jamais de port sur votre box ; installez un VPN "
-        "gratuit comme Tailscale sur le PC et le téléphone. Évitez les Wi-Fi publics.")
+        "gratuit comme Tailscale sur le PC et le téléphone, ou mettez le bot sur un serveur (demandez-moi "
+        "« héberger le bot »). Évitez les Wi-Fi publics.")
 
 
 def a_phone_setup(ctx: Dict[str, Any]) -> str:
@@ -254,9 +263,9 @@ def a_phone_setup(ctx: Dict[str, Any]) -> str:
         "- iPhone (Safari) : bouton Partager puis « Sur l'écran d'accueil ».\n"
         "- L'icône TrendGuard s'ouvre alors en plein écran, avec la barre d'onglets en bas.\n"
         "- Alertes sur le téléphone : WhatsApp ou e-mail avec python trendguard_bot.py alerts configurer "
-        "(sur le PC), puis python trendguard_bot.py alerts tester.\n"
-        "Il n'y a pas de fichier APK : il faudrait publier le panneau sur Internet, ce qui "
-        "mettrait le bot en danger.")
+        f"(sur {machine(ctx, 'fr')}), puis python trendguard_bot.py alerts tester.\n"
+        "Il n'y a pas de fichier APK à télécharger, et il n'en faut pas : l'application s'installe depuis le "
+        "panneau lui-même.")
 
 
 def a_interface(ctx: Dict[str, Any]) -> str:
@@ -286,9 +295,11 @@ def a_account(ctx: Dict[str, Any]) -> str:
     st = ctx.get("status") or {}
     active = ("Un mot de passe est déjà défini pour ce panneau." if st.get("password") else
               "Aucun mot de passe n'est défini : le panneau n'est ouvert que sur ce PC.")
-    return (
-        "**Votre accès au panneau** : il n'y a pas d'inscription publique, car le panneau "
-        "commande un bot qui gère de l'argent. L'accès est réservé au propriétaire :\n"
+    head = ("**Votre accès au panneau** : il n'y a pas d'inscription publique, car le panneau "
+            "commande un bot qui gère de l'argent. L'accès est réservé au propriétaire :\n")
+    if on_server(ctx):
+        return head + said("access", "fr") + "Ne tapez jamais ce mot de passe dans cette fenêtre."
+    return head + (
         "- Sur le PC lui-même, pas de mot de passe : seul ce PC y accède.\n"
         "- Pour un téléphone, créez ou changez le mot de passe sur le PC : python "
         "trendguard_bot.py set-panel-password (10 caractères minimum, saisie masquée ; "
@@ -301,11 +312,12 @@ def a_account(ctx: Dict[str, Any]) -> str:
 
 
 def a_keys(ctx: Dict[str, Any]) -> str:
+    ip = said("ip", "fr") if on_server(ctx) else "l'adresse IP de votre connexion si possible"
     return (
         "**Clés Binance, en sécurité** :\n"
         "- Créez la clé sur Binance avec la lecture et le trading Spot, JAMAIS le droit de "
-        "retrait, et limitez-la à l'adresse IP de votre connexion si possible.\n"
-        "- Enregistrez-la sur le PC avec python trendguard_bot.py set-keys : saisie masquée, "
+        f"retrait, et limitez-la à {ip}.\n"
+        f"- Enregistrez-la sur {machine(ctx, 'fr')} avec python trendguard_bot.py set-keys : saisie masquée, "
         "vérifiée auprès de Binance, stockée dans le fichier .env privé.\n"
         "- Ne la collez jamais dans une conversation, un e-mail ou ce panneau. Si c'est "
         "arrivé : supprimez-la sur Binance et créez-en une nouvelle.\n"
@@ -524,6 +536,7 @@ def a_security(ctx: Dict[str, Any]) -> str:
               "- Ne tapez jamais de clé, de mot de passe ni de code dans un message, même ici.",
               "- Clé Binance sans droit de retrait, limitée à votre adresse IP ; double "
               "authentification (2FA) sur le compte.",
+              said("ports", "fr") if on_server(ctx) else
               "- Hors de chez vous, passez par un VPN (Tailscale), jamais par un port ouvert sur "
               "la box.",
               "- Méfiez-vous des messages qui promettent des gains ou demandent vos codes : "
@@ -532,13 +545,15 @@ def a_security(ctx: Dict[str, Any]) -> str:
 
 
 def a_alerts(ctx: Dict[str, Any]) -> str:
-    return ("**Alertes** : Telegram, e-mail et WhatsApp. Sur le PC : python trendguard_bot.py alerts "
+    return (f"**Alertes** : Telegram, e-mail et WhatsApp. Sur {machine(ctx, 'fr')} : python trendguard_bot.py alerts "
             "configurer (saisie masquée), puis python trendguard_bot.py alerts tester, ou le bouton « Tester » "
             "dans Réglages. Par défaut, seules les alertes critiques partent par e-mail et "
             "WhatsApp (ALERT_LEVEL=all pour tout recevoir).")
 
 
 def a_autonomy(ctx: Dict[str, Any]) -> str:
+    if on_server(ctx):
+        return said("autonomy", "fr")
     au = (ctx.get("status") or {}).get("autonomy") or {}
     auto = (f"Le démarrage avec l'ordinateur est {'activé' if au['autostart'] else 'désactivé'} "
             "(Réglages ▸ Autonomie). " if "autostart" in au else "")
@@ -1199,6 +1214,11 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                    "passerelle de paiement", "peage"), a_paiements, [{"label": "Paiement", "href": "#payments"}]),
     ("news", ("actualite", "actualites", "news", "nouvelles", "infos", "information du jour"),
      a_news, [{"label": "Toutes les actualités", "href": "#news"}]),
+    ("serveur", ("serveur", "serveurs", "serveur cloud", "serveur distant", "sur un serveur", "le cloud", "cloud", "vps", "heberger",
+                 "heberge", "hebergee", "hebergement", "hebergeur", "docker", "conteneur", "tunnel ssh", "ssh", "demenager",
+                 "demenagement", "heberger le bot", "heberger a distance", "hebergement a distance",
+                 "tourner jour et nuit", "tourner sans mon pc", "pc eteint", "nom de domaine", "adresse publique"),
+     a_serveur, [{"label": "Réglages ▸ téléphone", "href": "#settings"}]),
     ("phone", ("telephone", "smartphone", "mobile", "portable", "a distance", "distance", "wifi",
                "wi fi", "connecter", "connexion", "4g", "exterieur", "vpn", "android", "iphone"),
      a_phone, [{"label": "Réglages ▸ téléphone", "href": "#settings"}]),

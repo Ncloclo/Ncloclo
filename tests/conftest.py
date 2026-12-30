@@ -22,6 +22,7 @@ for path in (ROOT, HERE):
 # de ses bases. Posé avant d'importer le bot, dont les emplacements par défaut
 # se calculent à l'import.
 os.environ["PYTHON_DOTENV_DISABLED"] = "1"              # le .env du bot n'est pas chargé
+os.environ.pop("TG_DOSSIER", None)                      # ni ses fichiers d'un serveur : lu à l'import
 from trendguard.environnement import limit_math_threads  # noqa: E402
 
 limit_math_threads()                                    # comme le bot : un seul fil de calcul, posé avant numpy
@@ -62,10 +63,19 @@ def outside(event, args):
     return "" if host.startswith(("127.", "0.0.0.0", "::", "localhost")) else host
 
 
+def inside_a_folder():
+    """Sous Linux, effacer un dossier ouvre et efface chacun de ses noms à partir
+    du dossier déjà ouvert : ces noms seuls ne disent pas où ils sont, et le
+    dossier entier a été jugé juste avant (« shutil.rmtree »)."""
+    return sys._getframe(2).f_code.co_name.startswith("_rmtree_safe_fd")
+
+
 def _guard(event, args):
     """Refuse, et retient, l'ouverture d'un fichier du bot par un essai, ou sa
     sortie sur Internet (le site change, tombe ou limite : l'essai aussi)."""
-    if event in ("open", "sqlite3.connect", "os.remove", "os.rename", "os.mkdir", "os.scandir", "os.listdir"):
+    if event in ("open", "sqlite3.connect", "os.remove", "os.rename", "os.mkdir", "os.scandir", "os.listdir", "shutil.rmtree"):
+        if inside_a_folder():
+            return
         for name in filter(None, map(bot_file, args[:2] if event == "os.rename" else args[:1])):
             _refused.append(name)
             raise RuntimeError(f"un essai ouvre un fichier du bot : {name}")

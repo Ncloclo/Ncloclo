@@ -8,7 +8,7 @@
 // s'écrivent dans un terminal ou dans .env, jamais ici.
 
 import { $, $$, api, button, card, countUp, el, fdate, flocal, fpct, fusd, nf, toast, verbatim } from "../core.js";
-import { refreshStatus } from "../etat.js";
+import { refreshStatus, S } from "../etat.js";
 import { fold, grid, list, tagged } from "../formes.js";
 import { register } from "../navigation.js";
 import { own } from "../somme.js";
@@ -188,7 +188,8 @@ function botSettings() {
     : `En Live, ${sum(A.limits.live)} au moins. C'est de l'argent réel : ne confiez que ce que vous pouvez perdre.`));
   return out;
 }
-const away = () => el("p", "ac-wait", "L'argent réel se règle seulement sur l'ordinateur où tourne le bot : d'ici, vous pouvez le voir, pas le changer.");
+const away = () => el("p", "ac-wait", S && S.server ? "L'argent réel se règle seulement par votre tunnel SSH, depuis votre PC : d'ici, vous pouvez le voir, pas le changer."
+  : "L'argent réel se règle seulement sur l'ordinateur où tourne le bot : d'ici, vous pouvez le voir, pas le changer.");
 
 // ---------- Passer en Live ----------
 const DONE = { true: ["up", "✓", "fait"], false: ["warn", "✗", "à faire"], null: ["muted", "…", "pas encore vérifié"] };

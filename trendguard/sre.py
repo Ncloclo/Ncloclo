@@ -272,7 +272,7 @@ def evaluate(gcfg: Any, state: Dict[str, Any], now: Optional[datetime] = None, d
     now = now or datetime.now(timezone.utc)
     deps = deps or systeme.Deps()
     t = time.perf_counter()
-    res = deps.extra.get("resources") if "resources" in deps.extra else systeme.pc_resources(deps, str(controle.ROOT))
+    res = deps.extra.get("resources") if "resources" in deps.extra else systeme.pc_resources(deps)
     dr = controle.recovery(gcfg, now.timestamp(), restore=None)
     h = controle.health(gcfg, state, now, deps, dr)
     smp = sample(gcfg, res)

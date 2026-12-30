@@ -33,6 +33,7 @@ diagnostic du code dans [`docs/DIAGNOSTIC_CODE.md`](docs/DIAGNOSTIC_CODE.md).
 | `tests/` | tests Python et tests dans le navigateur |
 | `docs/` | rapports, études, audit, diagnostic du code, revues hebdomadaires |
 | `templates/` | gabarit de la page d'animation du rejeu |
+| `serveur/` | installer le bot sur un serveur distant, et la commande `trendguard` de ce serveur |
 
 ## TrendGuard
 
@@ -931,34 +932,44 @@ w32tm /resync /force
   `trendguard_paper.log.blocage.txt`), pour savoir où le bot s'est arrêté.
   `diagnose` signale un bot qui tourne sans réussir ses cycles.
 
-## Déploiement (Docker)
+## Sur un serveur distant ([`docs/SERVEUR.md`](docs/SERVEUR.md))
+
+Le bot, son panneau, l'Atelier et l'École tournent jour et nuit sur un serveur
+loué, sans votre PC. Vous ouvrez le panneau depuis votre PC par une liaison
+chiffrée, ou depuis votre téléphone par une adresse protégée. Le mode d'emploi,
+du choix du serveur aux sauvegardes, est dans
+[`docs/SERVEUR.md`](docs/SERVEUR.md).
+
+Sur un serveur neuf (Ubuntu ou Debian, 2 Go de mémoire au moins, dans un pays
+que Binance sert) :
 
 ```bash
-git clone https://github.com/Ncloclo/Ncloclo.git && cd Ncloclo
-git checkout claude/v29-5-hybrid-bot-fz9gvm
-cp .env.example .env              # paper par défaut ; éditer pour le live
-docker compose up -d --build      # construit l'image (tests inclus) et démarre
+sudo git clone https://github.com/Ncloclo/Ncloclo.git /opt/trendguard
+sudo /opt/trendguard/serveur/installer.sh
 ```
 
-| Action | Commande |
-| --- | --- |
-| Suivre le bot (une ligne `[HEARTBEAT]` toutes les 15 min) | `docker compose logs -f` |
-| État du portefeuille | `docker compose exec trendguard python trendguard_bot.py status` |
-| Santé (`healthy` / `unhealthy`) | `docker compose ps` |
-| Mettre à jour | `git pull && docker compose up -d --build` |
-| Arrêter (état conservé) | `docker compose down` |
-| Lever l'arrêt d'urgence | `docker compose stop && docker compose run --rm trendguard resume && docker compose start` |
-| Repartir de zéro (efface le portefeuille paper) | `docker compose down -v` |
+Puis, depuis votre PC :
 
-- L'image ne se construit que si les tests du noyau passent (règle, moteur
-  d'exécution, conditions réelles) ; la suite complète tourne sur GitHub.
-- Le conteneur redémarre tout seul après un crash ou un redémarrage du serveur.
-  L'état (base SQLite, logs) est conservé dans le volume `trendguard-data`.
-- Docker considère le bot en mauvaise santé (`unhealthy`) si aucun cycle n'a
-  réussi depuis 10 minutes, ou si l'arrêt d'urgence est déclenché.
-- Serveur conseillé : un petit VPS allumé en permanence (1 vCPU, 1 Go de RAM ;
-  le bot utilise environ 230 Mo), situé dans un pays où Binance n'est pas
-  restreint. Binance refuse notamment les adresses IP des États-Unis.
+```powershell
+.venv\Scripts\python trendguard_bot.py serveur ouvrir  compte@adresse   # le panneau du serveur
+.venv\Scripts\python trendguard_bot.py serveur envoyer compte@adresse   # votre essai et ce que le bot a appris
+.venv\Scripts\python trendguard_bot.py serveur sauver  compte@adresse   # une copie, gardée sur ce PC
+```
+
+| Sur le serveur | Commande |
+| --- | --- |
+| Ce que le serveur permet, et ce qu'il reste à faire | `trendguard serveur` |
+| L'essai en cours, le journal en direct | `trendguard status`, `trendguard journal` |
+| Ouvrir le panneau à Internet, ou le refermer | `trendguard internet https://…`, `trendguard internet non` |
+| Installer la dernière version, si ses contrôles sont au vert | `trendguard maj` |
+| Un modèle d'IA local (12 Go de mémoire conseillés) | `trendguard ia gemma4:e4b-it-qat` |
+| Arrêter, relancer (l'essai est conservé) | `trendguard arreter`, `trendguard demarrer` |
+
+- Rien n'est ouvert à Internet au départ. Les clés se saisissent sur le serveur
+  et n'en sortent plus ; l'envoi depuis votre PC n'en contient aucune.
+- Le code est en lecture seule, dans une image sans droit d'administration ; les
+  données sont dans le volume `trendguard-donnees`.
+- L'argent réel garde ses verrous, et ne se règle que par la liaison chiffrée.
 
 ## Moteur d'exécution (commun, paquet `v29/`)
 
@@ -1004,8 +1015,8 @@ tests/web/playwright.config.js --project chrome`.
 
 - Un GitHub Codespace s'arrête après une période d'inactivité, et le bot avec
   lui : le rattrapage limite les dégâts, mais les stops ne sont plus surveillés
-  pendant l'arrêt. Pour faire tourner le bot en continu, utilisez Docker sur un
-  serveur allumé en permanence (voir « Déploiement »).
+  pendant l'arrêt. Pour faire tourner le bot en continu, louez un serveur
+  allumé en permanence (voir « Sur un serveur distant »).
 - Les simulateurs reproduisent les mécanismes de risque de Binance Spot :
   soldes bloqués, frais en base, OCO (l'autre jambe expire dès une exécution
   partielle), carnet à profondeur finie, filtres de prix, de quantité et de

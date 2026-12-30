@@ -116,7 +116,7 @@ TOPIC_SOURCES = {
     "capacites": "outils de lecture de ce PC (trendguard/documents.py)",
     "conversion": "monnaie du profil (trendguard/devise.py)",
     "sections": "vos sections et leur somme minimale (trendguard/sections_suivi.py)",
-    "comptes": "vos comptes (trendguard/comptes.py)",
+    "comptes": "vos comptes (trendguard/comptes.py)", "serveur": "mode d'emploi du serveur (docs/SERVEUR.md)",
     "valeurs": "toutes les valeurs suivies (trendguard/catalogue.py)",
 }
 

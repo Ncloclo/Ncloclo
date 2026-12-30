@@ -1,0 +1,34 @@
+# L'adresse publique du panneau, chiffrée (docs/SERVEUR.md). Caddy tient le
+# certificat et le renouvelle seul, puis transmet au second port du panneau, qui
+# exige votre mot de passe. TG_ADRESSE, TG_CERTIFICAT et TG_SNI viennent de la
+# commande « trendguard internet ».
+{
+	admin off
+	persist_config off
+	# Un navigateur qui ouvre une adresse IP n'envoie pas de nom : sans cette
+	# ligne, Caddy ne saurait pas quel certificat montrer.
+	default_sni {$TG_SNI:aucun}
+}
+
+# Un nom de domaine : le certificat habituel.
+(domaine) {
+	tls {
+		issuer acme
+	}
+}
+
+# Une adresse IP, sans nom de domaine : Let's Encrypt la certifie pour six jours.
+(ip) {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+}
+
+{$TG_ADRESSE:localhost} {
+	import {$TG_CERTIFICAT:domaine}
+	encode zstd gzip
+	header -Server
+	reverse_proxy 127.0.0.1:{$TG_PORT:8766}
+}

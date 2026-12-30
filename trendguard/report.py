@@ -91,6 +91,11 @@ def paths(gcfg: Any) -> Dict[str, str]:
             "archive": os.path.join(root, "rapports"), "root": v29.APP_DIR}
 
 
+def files_of(deps: Deps) -> str:
+    """Le dossier des fichiers du bot (celui du code, sauf sur un serveur)."""
+    return deps.extra.get("root") or v29.FILES_DIR
+
+
 def load_latest(gcfg: Any) -> Optional[Dict[str, Any]]:
     return autonomy.read_json(paths(gcfg)["json"]) or None
 
@@ -108,7 +113,7 @@ SECURITY_TITLES = ("Sécurité", "Centre de sécurité du panneau")
 # Lignes du centre de sécurité déjà vérifiées par le rapport lui-même.
 PANEL_DUPLICATES = {"État du bot", "Disponibilité du bot (7 j)", "Relance automatique", "Arrêt d'urgence", "Mode",
                     "Clés API Binance", "Fichier des secrets (.env)", "Rapport quotidien",
-                    "Évolution encadrée", "Alimentation du PC", "Espace disque", "Mémoire du PC",
+                    "Évolution encadrée", "Alimentation du PC", "Espace disque", "Mémoire du PC", "Mémoire du serveur",
                     "Plantages de Windows", "Réglages appliqués"}
 
 
@@ -117,10 +122,12 @@ def security_checks(gcfg: Any, env: Dict[str, str], deps: Deps, root: str, day: 
     """Section « Sécurité » : secrets (GitHub, journaux, historique des
     commandes), dossier hors du nuage, clé Binance, sauvegarde et intégrité
     de la base, Windows (pare-feu, antivirus, chiffrement, mises à jour,
-    veille, alimentation), bibliothèques du bot."""
-    sec = [check_env_published(root, deps), check_env_permissions(root, deps)]
-    sec += check_secret_leaks(root, env, deps)
-    sec.append(check_sync_folder(root, deps.extra.get("environ")))
+    veille, alimentation), bibliothèques du bot. `root` : le code ; les
+    secrets et les journaux sont cherchés avec les fichiers du bot."""
+    files = files_of(deps)
+    sec = [check_env_published(root, deps, files), check_env_permissions(files, deps)]
+    sec += check_secret_leaks(root, env, deps, files)
+    sec.append(check_sync_folder(files, deps.extra.get("environ")))
     key_check = deps.binance or functools.partial(binance_key_check, live=gcfg.run_mode == "live")
     sec.append(key_check(env, bool(gcfg.binance_testnet)))
     if backups:
@@ -183,7 +190,7 @@ def build(gcfg: Any, env: Dict[str, str], deps: Optional[Deps] = None,
                  for c in (security or {}).get("checks", [])
                  if c.get("label") not in PANEL_DUPLICATES]
     prev = load_latest(gcfg) or {}
-    res = pc_resources(deps, root)
+    res = pc_resources(deps, files_of(deps))
     health = state_check(lost) + bot_checks(gcfg, st, status, now) + [settings_check(env), applied_check(st)] + resource_checks(
         deps, root, detail=True, prev_free=(prev.get("resources") or {}).get("disk_free"), r=res) + wifi_check(deps, now) + crash_check(deps, now)
     health.insert(0, chk("Panneau de contrôle", "ms" in pnl,
@@ -277,7 +284,7 @@ def generate(gcfg: Any, env: Dict[str, str], send: bool = True, deps: Optional[D
         deps = deps or Deps()
         root = deps.extra.get("root") or v29.APP_DIR
         port = v29._env_i("PANEL_PORT", 8765, env)
-        applied = maintenance.run_all(gcfg, deps, root, port) if maintain else []
+        applied = maintenance.run_all(gcfg, deps, root, port, files_of(deps)) if maintain else []
         report = build(gcfg, env, deps, applied=applied, motif=motif)
         # Rapport gardé sans envoi : le dernier résultat connu de chaque canal
         # reste visible (centre de sécurité du panneau).

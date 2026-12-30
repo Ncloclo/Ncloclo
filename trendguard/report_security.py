@@ -66,10 +66,13 @@ LIBRARY_RECO = ("Mettez les bibliothèques du bot à jour (README ▸ « Bibliot
                 "ou demandez cette mise à jour.")
 
 
-def check_env_published(root: str, deps: Deps) -> Check:
-    """Le fichier des secrets n'est ni suivi ni publié sur GitHub."""
-    if not os.path.exists(os.path.join(root, ".env")):
+def check_env_published(root: str, deps: Deps, files: str = "") -> Check:
+    """Le fichier des secrets n'est ni suivi ni publié sur GitHub. `files` : le
+    dossier des fichiers du bot, s'il est à part (serveur)."""
+    if not os.path.exists(os.path.join(files or root, ".env")):
         return chk("Secrets hors de GitHub", None, "pas de fichier .env : aucune clé enregistrée")
+    if files and os.path.realpath(files) != os.path.realpath(root):
+        return chk("Secrets hors de GitHub", True, "fichier .env rangé avec vos données, hors du code du bot")
     try:
         ignored = ".env" in open(os.path.join(root, ".gitignore"), encoding="utf-8").read().split()
     except OSError:
@@ -195,11 +198,12 @@ def mask_secrets(paths: List[str], secrets: List[Tuple[str, str]]) -> List[str]:
     return cleaned
 
 
-def check_secret_leaks(root: str, env: Dict[str, str], deps: Deps) -> List[Check]:
+def check_secret_leaks(root: str, env: Dict[str, str], deps: Deps, files: str = "") -> List[Check]:
     """Aucune clé ni aucun mot de passe dans les fichiers publiés sur GitHub,
-    dans les journaux ni dans l'historique des commandes. Un secret trouvé
-    dans un journal ou un historique est masqué seul (même longueur : le
-    fichier peut continuer d'être écrit)."""
+    dans les journaux (rangés dans `files`, si ce n'est pas `root`) ni dans
+    l'historique des commandes. Un secret trouvé dans un journal ou un
+    historique est masqué seul (même longueur : le fichier peut continuer
+    d'être écrit)."""
     secrets = secret_values(env)
     if not secrets:
         return [chk("Secrets dans les fichiers", None, "aucun secret enregistré à rechercher")]
@@ -217,7 +221,7 @@ def check_secret_leaks(root: str, env: Dict[str, str], deps: Deps) -> List[Check
         for name, val in secrets:
             if val.encode() in data:
                 leaks.add((name, rel))
-    cleaned = mask_secrets([p for pattern in LOG_GLOBS for p in glob.glob(os.path.join(root, pattern))],
+    cleaned = mask_secrets([p for pattern in LOG_GLOBS for p in glob.glob(os.path.join(files or root, pattern))],
                            secrets)
     typed = mask_secrets(history_files(deps), secrets)
     repo = (chk("Secrets dans le dépôt GitHub", None, "vérification impossible (git absent)")

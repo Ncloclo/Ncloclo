@@ -2,9 +2,11 @@
 Linux, macOS, sans dépendance).
 
 Sécurité :
-- par défaut, écoute sur 127.0.0.1 : seul ce PC y accède ;
-- accès depuis un téléphone (--host 0.0.0.0) : mot de passe obligatoire
-  (PANEL_PASSWORD), session par cookie HttpOnly ;
+- par défaut, écoute sur 127.0.0.1 : seul ce PC y accède (sur un serveur, votre
+  tunnel SSH) ;
+- accès depuis un téléphone (--host 0.0.0.0) ou par l'adresse publique d'un
+  serveur (PANEL_PUBLIC_URL) : mot de passe obligatoire (PANEL_PASSWORD),
+  session par cookie HttpOnly ; ce que permet chaque entrée : entrees.py ;
 - une page web tierce ne peut rien déclencher : les actions (POST) exigent
   un en-tête propre au panneau et une origine identique ; l'en-tête Host est
   contrôlé (attaque par « DNS rebinding ») ;
@@ -21,6 +23,7 @@ import math
 import mimetypes
 import os
 import secrets
+import signal
 import socket
 import sys
 import threading
@@ -28,11 +31,12 @@ import time
 import webbrowser
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 import pandas as pd
 
+import v29
 from trendguard import (
     acceptation,
     acces,
@@ -56,6 +60,8 @@ from trendguard import (
     objectifs,
     reglages,
     report,
+    serveur,
+    systeme,
     uptime,
 )
 from trendguard import market_watch as mw
@@ -65,7 +71,7 @@ from trendguard.config import BadSettings
 from trendguard.systeme import UnreadableState, known_state
 from trendguard.texte import fr
 
-from . import interface, presse
+from . import entrees, interface, presse
 from .assistant import Assistant
 from .atelier import AtelierRoutes, drop_received
 from .bureau import Desk
@@ -78,6 +84,7 @@ from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
 from .demo_comptes import DemoAccounts
 from .dialogue import Dialogue
 from .editeur import Editor
+from .entrees import LOOPBACK, Door
 from .market import INTERVALS, Market
 from .news import NewsHub
 from .orchestre import Orchestra
@@ -85,7 +92,7 @@ from .security import SecurityCenter
 from .videos import VideoDesk, demo_desk
 
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+CODE = "/api/atelier/file?"           # le contenu d'un fichier du code se montre tel quel
 SESSION_DAYS = 30
 LOGIN_MAX_FAILS = 5         # essais ratés tolérés par adresse…
 LOGIN_WINDOW_SEC = 600      # … sur 10 minutes,
@@ -165,10 +172,20 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         self._login_failed_total: List[float] = []
         self.demo = demo
         self.password = password
-        self.loopback = loopback
+        self.doors: List[Door] = [entrees.HERE if loopback else entrees.NETWORK]
         self.lan_urls = lan_urls or []
         self._sessions: Dict[str, float] = {}
         self._lock = threading.Lock()
+
+    @property
+    def loopback(self) -> bool:
+        """La page est-elle ouverte sur cette machine ? Hors d'une demande : par
+        l'entrée du lancement."""
+        return (entrees.CURRENT.get() or self.doors[0]).here
+
+    @loopback.setter
+    def loopback(self, here: bool) -> None:
+        self.doors[0] = entrees.HERE if here else entrees.NETWORK
 
     # ---------- Sessions ----------
 
@@ -193,16 +210,30 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         """Secondes de blocage restantes pour cette adresse (0 = libre)."""
         now = time.time()
         with self._lock:
-            fails = [t for t in self._login_fails.get(ip, []) if now - t < LOGIN_WINDOW_SEC]
-            self._login_fails[ip] = fails
+            fails = [t for t in self._login_fails.pop(ip, []) if now - t < LOGIN_WINDOW_SEC]
+            if fails:
+                self._login_fails[ip] = fails
             if len(fails) >= LOGIN_MAX_FAILS:
                 return max(0, int(fails[-1] + LOGIN_LOCK_SEC - now) + 1)
         return 0
+
+    def crowd_wait(self) -> int:
+        """Secondes avant que l'adresse publique reprenne de nouvelles connexions,
+        après trop d'essais ratés venus de partout (0 : elle en prend). Les pages
+        déjà ouvertes et le tunnel SSH, eux, marchent toujours."""
+        now = time.time()
+        with self._lock:
+            recent = [t for t in self._login_failed_total if now - t < LOGIN_WINDOW_SEC]
+        if len(recent) < entrees.CROWD_FAILS:
+            return 0
+        return max(1, int(recent[-entrees.CROWD_FAILS] + LOGIN_WINDOW_SEC - now) + 1)
 
     def login_failed(self, ip: str) -> int:
         """Note un essai raté ; renvoie le nombre d'essais restants."""
         now = time.time()
         with self._lock:
+            for old in [k for k, seen in self._login_fails.items() if now - seen[-1] >= LOGIN_WINDOW_SEC]:
+                del self._login_fails[old]           # un visiteur oublié : la mémoire ne grossit pas avec Internet
             fails = self._login_fails.setdefault(ip, [])
             fails.append(now)
             self._login_failed_total = [t for t in self._login_failed_total if now - t < 86400] + [now]
@@ -237,7 +268,8 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "universe": self.cryptos(st),
             # Réglages de la stratégie en vigueur (l'évolution a pu les changer).
             "rules": {k: getattr(in_force, k) for k in evolution.SPACE},
-            "autonomy": self.control.autonomy(), "lan_urls": self.lan_urls, "password": bool(self.password)}
+            "autonomy": self.control.autonomy(), "lan_urls": self.lan_urls, "password": bool(self.password),
+            "server": systeme.on_server(), "public_url": next((d.origin for d in self.doors if d.origin), "")}
 
     def status(self) -> Dict[str, Any]:
         """État du bot pour le panneau (relu toutes les 5 s) : ses réglages,
@@ -829,14 +861,26 @@ UPLOAD = "/api/atelier/upload"     # fichier envoyé à l'Atelier : lu par morce
 class PanelHandler(BaseHTTPRequestHandler):
     """Requêtes HTTP du panneau : en-têtes de sécurité, contrôles d'accès
     (hôte, origine, session), API et fichiers de l'interface. L'application
-    servie (`app`) est fixée par `make_handler`."""
+    servie (`app`) et son entrée (`entry`) sont fixées par `make_handler`."""
 
     app: PanelApp
+    entry: Optional[Door] = None
     server_version = "TrendGuard-panneau"
     sys_version = ""
 
     def log_message(self, fmt: str, *args: Any) -> None:     # journal silencieux
         pass
+
+    @property
+    def door(self) -> Door:
+        """L'entrée par laquelle arrive cette demande."""
+        return self.entry or self.app.doors[0]
+
+    def setup(self) -> None:
+        """Chaque demande a son fil (ThreadingHTTPServer) : tout ce qu'elle fait
+        sait par où elle est entrée."""
+        super().setup()
+        entrees.CURRENT.set(self.door)
 
     # ---------- Réponses ----------
 
@@ -858,12 +902,13 @@ class PanelHandler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=(self), payment=(), usb=()")
-        for k, v in (extra or {}).items():
+        for k, v in {**self.door.extra(), **(extra or {})}.items():
             self.send_header(k, v)
         self.end_headers()
 
     def _json(self, code: int, payload: Dict[str, Any], extra: Optional[Dict[str, str]] = None) -> None:
-        data = json.dumps(strict_json(payload), ensure_ascii=False, allow_nan=False).encode("utf-8")
+        text = json.dumps(strict_json(payload), ensure_ascii=False, allow_nan=False)
+        data = (text if self.path.startswith(CODE) else systeme.typed(text)).encode("utf-8")
         self._headers(code, "application/json; charset=utf-8", len(data), extra)
         if self.command != "HEAD":
             self.wfile.write(data)
@@ -871,23 +916,13 @@ class PanelHandler(BaseHTTPRequestHandler):
     # ---------- Contrôles d'accès ----------
 
     def _host_ok(self) -> bool:
-        if not self.app.loopback:
-            return True
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        return host in LOOPBACK
+        return self.door.admits(self.headers)
 
     def _token(self) -> Optional[str]:
-        for part in (self.headers.get("Cookie") or "").split(";"):
-            k, _, v = part.strip().partition("=")
-            if k == "tg_session":
-                return v
-        return None
+        return self.door.token(self.headers)
 
     def _same_origin(self) -> bool:
-        if self.headers.get("X-TrendGuard") != "1":
-            return False
-        origin = self.headers.get("Origin")
-        return origin is None or origin == f"http://{self.headers.get('Host')}"
+        return self.door.same_origin(self.headers)
 
     # ---------- Méthodes ----------
 
@@ -927,8 +962,7 @@ class PanelHandler(BaseHTTPRequestHandler):
             return self._login(body)
         if path == "/api/logout":
             self.app.drop_session(self._token())
-            return self._json(200, {"ok": True},
-                              {"Set-Cookie": "tg_session=; Max-Age=0; Path=/; SameSite=Strict"})
+            return self._json(200, {"ok": True}, {"Set-Cookie": self.door.cookie(self.headers, "", 0)})
         if not self.app.session_ok(self._token()):
             return self._json(401, {"error": "connexion requise"})
         code, payload = self.app.api("POST", path, {}, body)
@@ -993,18 +1027,18 @@ class PanelHandler(BaseHTTPRequestHandler):
     def _login(self, body: Dict[str, Any]) -> None:
         """Connexion par mot de passe : cookie de session HttpOnly si le mot
         de passe est bon ; après plusieurs essais ratés, l'adresse est
-        bloquée 5 minutes."""
+        bloquée 5 minutes. Par Internet, trop d'essais venus de partout
+        ferment l'adresse publique aux nouvelles connexions."""
         if not self.app.password:
             return self._json(200, {"ok": True})
-        ip = self.client_address[0]
-        wait = self.app.login_blocked(ip)
+        ip = self.door.visitor(self.headers, self.client_address[0])
+        wait = self.app.login_blocked(ip) or (self.app.crowd_wait() if self.door.origin else 0)
         if wait:
             return self._json(429, {"ok": False, "error": (
                 f"trop d'essais ratés : réessayez dans {max(1, round(wait / 60))} min")})
         if hmac.compare_digest(str(body.get("password", "")).encode(), self.app.password.encode()):
             self.app.login_ok(ip)
-            cookie = (f"tg_session={self.app.new_session()}; HttpOnly; SameSite=Strict; Path=/; "
-                      f"Max-Age={SESSION_DAYS * 86400}")
+            cookie = self.door.cookie(self.headers, self.app.new_session(), SESSION_DAYS * 86400)
             return self._json(200, {"ok": True}, {"Set-Cookie": cookie})
         left = self.app.login_failed(ip)
         time.sleep(1.0)                          # freine les essais en rafale
@@ -1021,6 +1055,8 @@ class PanelHandler(BaseHTTPRequestHandler):
         ctype = TYPES.get(ext) or mimetypes.guess_type(full)[0] or "application/octet-stream"
         with open(full, "rb") as fh:
             data = fh.read()
+        if ext in (".js", ".html") and systeme.on_server():      # les textes et leurs traductions, pareillement
+            data = systeme.typed(data.decode("utf-8")).encode("utf-8")
         cache = "no-cache" if ext in (".html", ".js", ".css", ".webmanifest") else "max-age=86400"
         extra = {"Service-Worker-Allowed": "/"} if rel == "sw.js" else None
         self._headers(200, ctype, len(data), extra, cache)
@@ -1028,9 +1064,11 @@ class PanelHandler(BaseHTTPRequestHandler):
             self.wfile.write(data)
 
 
-def make_handler(app: PanelApp) -> type:
-    """Classe de requêtes liée à `app` : une par serveur."""
-    return type("Handler", (PanelHandler,), {"app": app})
+def make_handler(app: PanelApp, door: Optional[Door] = None) -> type:
+    """Classe de requêtes liée à `app` et à une entrée : une par serveur. Un
+    visiteur d'Internet qui n'envoie plus rien est congédié."""
+    return type("Handler", (PanelHandler,), {"app": app, "entry": door,
+                                             "timeout": entrees.PATIENCE if door and door.origin else None})
 
 
 def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool = True,
@@ -1043,7 +1081,7 @@ def build_app(gcfg: Any, demo: bool = False, password: str = "", loopback: bool 
     from trendguard import alerts
     market = Market(quote=gcfg.quote)
     library = documents.Library()
-    editor = Editor()
+    editor = Editor(journal=os.path.join(library.root, "editions"))
     learner = assimilation.Learner(library)
     ai = AIHelper(ledger_path=modeles.ledger_path(gcfg.watch_db))
     advisor = Advisor(learner, editor)
@@ -1068,6 +1106,21 @@ class PanelServer(ThreadingHTTPServer):
     # port sans erreur (requêtes réparties au hasard entre les deux). Port
     # réservé en exclusivité : le second panneau s'arrête en le signalant.
     allow_reuse_address = os.name != "nt"
+    # Places de l'adresse publique : au-delà, une demande est refusée au lieu
+    # de prendre la mémoire du serveur. Ailleurs, pas de limite (None).
+    seats: Optional[threading.BoundedSemaphore] = None
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if self.seats is not None and not self.seats.acquire(blocking=False):
+            return self.shutdown_request(request)
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            if self.seats is not None:
+                self.seats.release()
 
     def server_bind(self) -> None:
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -1081,8 +1134,47 @@ class PanelServer(ThreadingHTTPServer):
             super().handle_error(request, client_address)
 
 
-def serve(app: PanelApp, host: str, port: int) -> ThreadingHTTPServer:
-    return PanelServer((host, port), make_handler(app))
+def serve(app: PanelApp, host: str, port: int, door: Optional[Door] = None) -> PanelServer:
+    """Le panneau à l'écoute d'un port ; `door` : l'adresse publique, qui a ses
+    places comptées."""
+    httpd = PanelServer((host, port), make_handler(app, door))
+    if door is not None and door.origin:
+        httpd.seats = threading.BoundedSemaphore(entrees.SEATS)
+    return httpd
+
+
+def public_door(env: Mapping[str, str]) -> Optional[Door]:
+    """L'adresse publique que vous avez choisie (commande « serveur adresse »),
+    ou None. Jamais sans mot de passe."""
+    url = (env.get("PANEL_PUBLIC_URL") or "").strip()
+    if not url:
+        return None
+    origin = serveur.public_address(url)
+    if not env.get("PANEL_PASSWORD"):
+        raise BadSettings("PANEL_PASSWORD : mot de passe obligatoire pour ouvrir le panneau à Internet "
+                          "(PANEL_PUBLIC_URL) ; commande « serveur adresse ».")
+    return entrees.internet(origin)
+
+
+def open_public(app: PanelApp, door: Door) -> Optional[PanelServer]:
+    """Ouvre l'adresse publique : un second port, sur cette machine seule, que
+    Caddy appelle (chez un hébergeur qui chiffre lui-même, PANEL_PUBLIC_HOST le
+    lui ouvre). S'il est pris, c'est dit, et le reste du panneau s'ouvre."""
+    port = v29._env_i("PANEL_PUBLIC_PORT", 8766)
+    try:
+        httpd = serve(app, os.environ.get("PANEL_PUBLIC_HOST", "").strip() or "127.0.0.1", port, door)
+    except (OSError, OverflowError) as e:
+        print(f"❌ Port {port} indisponible ({e}) : {door.origin} reste fermée (PANEL_PUBLIC_PORT).", file=sys.stderr)
+        return None
+    app.doors.append(door)
+    threading.Thread(target=httpd.serve_forever, daemon=True, name="adresse-publique").start()
+    print(f"Panneau par Internet, avec votre mot de passe : {door.origin}")
+    return httpd
+
+
+def _close(*_signal: Any) -> None:
+    """Le serveur ferme le panneau (SIGTERM) : comme Ctrl+C, proprement."""
+    raise KeyboardInterrupt
 
 
 def keep_warm(app: PanelApp, stop: threading.Event) -> None:
@@ -1103,14 +1195,18 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
          open_browser: bool = True) -> int:
     """Lance le panneau : accès réseau refusé sans mot de passe (BadSettings,
     comme un port impossible), adresses affichées, navigateur ouvert ; Ctrl+C
-    ferme le panneau sans arrêter le bot."""
+    (ou SIGTERM, sur un serveur) ferme le panneau sans arrêter le bot."""
     password = os.environ.get("PANEL_PASSWORD", "")
     loopback = host in LOOPBACK
     if not loopback and not password:
         raise BadSettings("PANEL_PASSWORD : mot de passe obligatoire pour ouvrir le panneau au réseau (--host ou "
                           "PANEL_HOST=0.0.0.0) ; commande set-panel-password.")
+    if not loopback and systeme.on_server():
+        raise BadSettings("PANEL_HOST : sur un serveur, le panneau s'ouvrirait en clair à tout Internet. Retirez ce "
+                          "réglage ; pour l'ouvrir, chiffré : trendguard internet https://votre-adresse.")
     if not 0 <= port < 65536:
         raise BadSettings("PANEL_PORT : un numéro de port va de 1 à 65535 (8765 par défaut).")
+    public = None if demo else public_door(os.environ)
     lan = [f"http://{ip}:{port}" for ip in lan_ips()] if not loopback else []
     app = build_app(gcfg, demo, password, loopback, lan)
     if demo:
@@ -1124,6 +1220,7 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
     print(f"Panneau TrendGuard{' (démonstration)' if demo else ''} : {local}")
     for u in lan:
         print(f"Depuis un téléphone sur le même Wi-Fi : {u}")
+    outside = open_public(app, public) if public is not None else None
     print("Ctrl+C pour fermer le panneau (le bot continue de tourner).")
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(local)).start()
@@ -1135,6 +1232,8 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
             app.runner.start()
         if app.advisor is not None:                  # auto-diagnostic du conseiller, une fois par jour
             app.advisor.auto = True
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, _close)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
@@ -1144,6 +1243,9 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
         if app.runner is not None:
             app.runner.stop.set()
         httpd.server_close()
+        if outside is not None:
+            outside.shutdown()
+            outside.server_close()
         if app.hub is not None:
             app.hub.close()
     return 0

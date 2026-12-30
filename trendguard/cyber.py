@@ -123,6 +123,9 @@ ALLOWLIST: Dict[str, Tuple[str, str]] = {
     "purl.org": ("espace de noms XML des flux d'actualités (aucune connexion)", "aucune"),
     "adresse-du-pc": ("exemple d'adresse dans un texte de Rachelle (aucune connexion)", "aucune"),
     "pc-address": ("le même exemple d'adresse, dans les réponses anglaises de Rachelle (aucune connexion)", "aucune"),
+    "votre-adresse": ("exemple d'adresse d'un serveur, dans un texte (aucune connexion)", "aucune"),
+    "your-address": ("le même exemple d'adresse, en anglais (aucune connexion)", "aucune"),
+    "bot.example.org": ("exemple d'adresse d'un serveur, dans un réglage (aucune connexion)", "aucune"),
     "www.example.com": ("lien d'exemple de la démonstration (aucune connexion)", "aucune"),
     "download.geonames.org": ("villes du monde (GeoNames, CC BY 4.0) pour « Me localiser », lues à la main "
                               "par research/villes.py ; le bot ne s'y connecte jamais", "aucune"),

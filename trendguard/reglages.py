@@ -191,6 +191,16 @@ SETTINGS: Tuple[Tuple[str, Dict[str, Setting]], ...] = (
         "PANEL_HOST": Setting("127.0.0.1", "127.0.0.1 (ce PC) ou 0.0.0.0 (téléphone, mot de passe requis)"),
         "PANEL_PORT": Setting(8765, "Port web"),
         "PANEL_PASSWORD": Setting("", "Mot de passe (obligatoire avec PANEL_HOST=0.0.0.0) ; set-panel-password"),
+        "PANEL_PUBLIC_URL": Setting("", "Serveur : adresse publique du panneau, chiffrée (https://bot.example.org) ; vide = "
+                                    "fermé à Internet ; commande « trendguard internet »"),
+        "PANEL_PUBLIC_PORT": Setting(8766, "Serveur : port, ouvert au serveur seul, où Caddy transmet l'adresse publique"),
+        "PANEL_PUBLIC_HOST": Setting("127.0.0.1", "Hébergeur de conteneurs qui chiffre lui-même : 0.0.0.0 pour qu'il atteigne "
+                                     "ce port ; sinon n'y touchez pas"),
+    }),
+    ("Serveur distant : posés au lancement par l'image Docker, pas dans .env (docs/SERVEUR.md)", {
+        "TG_DOSSIER": Setting("", "Dossier des fichiers du bot (bases, journaux, .env) ; vide = à côté du programme"),
+        "TG_SERVEUR": Setting(False, "true : le bot est sur un serveur, sans personne au clavier"),
+        "TG_VERSION": Setting("", "Version du programme, écrite dans l'image (elle n'a pas de dépôt git)"),
     }),
     ("Fichiers et reprise", {
         "TG_DB_FILE": Setting("", "Base SQLite du bot ; vide, comme les suivantes = à côté du bot"),

@@ -137,7 +137,7 @@ def test_a_bad_copy_never_takes_the_place_of_a_good_one(bot, monkeypatch):
     poussait dehors la plus ancienne, qui était bonne."""
     g, _store = bot
     dest = sauvegarde.folder(g)
-    monkeypatch.setattr(sauvegarde, "_copy", lambda source, target: (open(target, "wb").close(), "page 3 abîmée")[1])
+    monkeypatch.setattr(sauvegarde, "copy_base", lambda source, target: (open(target, "wb").close(), "page 3 abîmée")[1])
     row = sauvegarde.backup_database(g.db_file, dest, "2026-12-23", keep=1)
     assert row["ok"] is False and "la précédente est gardée" in row["detail"] and "page 3 abîmée" in row["detail"]
     assert os.listdir(dest) == ["trendguard_paper-2026-12-22.db"]          # un seul fichier, sans -wal ni -shm

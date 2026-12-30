@@ -23,6 +23,9 @@ Jamais installé : un changement publié sans la validation du propriétaire
 version aux contrôles en échec, une version qui ne prolonge pas celle de ce
 PC, une installation pendant que des fichiers sont modifiés sur ce PC, ni
 une installation automatique en mode réel.
+
+Sur un serveur, le code est dans une image en lecture seule : le bot annonce la
+version suivante, et « trendguard maj » l'installe (docs/SERVEUR.md).
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ from .systeme import (
     ci_status,
     git,
     github_json,
+    on_server,
     power_ac,
     read_state,
     repo_slug,
@@ -229,6 +233,28 @@ def _restart(gcfg: Any) -> None:
     autonomy.restart_panel()
 
 
+def announced(deps: Deps, root: str, gh: Callable[[str], Any], label: str) -> Check:
+    """Sur un serveur : une version plus récente est-elle prête ? Le bot la dit,
+    il ne l'installe pas (commande « trendguard maj »)."""
+    branch, head = ((git(deps, root, "rev-parse", *what) or "").strip() for what in (("--abbrev-ref", "HEAD"), ("HEAD",)))
+    slug = repo_slug(deps, root)
+    if not head or not slug or branch in ("", "HEAD"):
+        return chk(label, None, "à votre demande : commande « trendguard maj » sur le serveur")
+    try:
+        last = str(gh(f"https://api.github.com/repos/{slug}/commits/{branch}")["sha"])
+        if last == head:
+            return chk(label, True, f"version à jour ({head[:7]})")
+        ci_ok, ci_bad = ci_status(gh, slug, last)
+    except Exception as e:                       # sans GitHub, la version d'aujourd'hui continue
+        return chk(label, None, f"GitHub injoignable ({type(e).__name__}) : nouvel essai au prochain rapport")
+    if ci_ok is None:
+        return chk(label, None, f"version {last[:7]} publiée, contrôles GitHub en cours")
+    if not ci_ok:
+        return chk(label, None, f"version {last[:7]} publiée, contrôles GitHub en échec ({', '.join(ci_bad)}) : attendez la suivante")
+    return chk(label, None, f"version {last[:7]} prête, contrôles GitHub au vert (la vôtre : {head[:7]})",
+               "Sur le serveur : trendguard maj. L'ancienne version revient seule si la nouvelle ne démarre pas.")
+
+
 def update(gcfg: Any, deps: Deps, root: str, port: int = 8765,
            gh: Optional[Callable[[str], Any]] = None,
            check: Optional[Callable[[str, Deps], Tuple[bool, str]]] = None,
@@ -240,6 +266,8 @@ def update(gcfg: Any, deps: Deps, root: str, port: int = 8765,
     pas. Retour automatique à la version précédente en cas de problème."""
     label = "Mise à jour du bot"
     gh = gh or deps.http_json or github_json
+    if on_server():
+        return announced(deps, root, gh, label)
     changed = changed_files(deps, root)
     if changed is None:
         return chk(label, None, "git absent : mises à jour manuelles")
@@ -304,9 +332,10 @@ def update(gcfg: Any, deps: Deps, root: str, port: int = 8765,
                action=f"mise à jour installée ({head[:7]} → {new[-1][:7]}) : " + "; ".join(titles[:3]))
 
 
-def run_all(gcfg: Any, deps: Deps, root: str, port: int = 8765) -> List[Check]:
+def run_all(gcfg: Any, deps: Deps, root: str, port: int = 8765, files: str = "") -> List[Check]:
     """Les recommandations appliquées seules, dans l'ordre : corrections sûres,
-    puis mises à jour validées."""
+    puis mises à jour validées. `files` : le dossier des fichiers du bot, s'il
+    n'est pas celui du code (`root`)."""
     out: List[Check] = []
     if getattr(gcfg, "auto_fix", False):
         c = fix_power(gcfg, deps)
@@ -314,7 +343,7 @@ def run_all(gcfg: Any, deps: Deps, root: str, port: int = 8765) -> List[Check]:
             out.append(c)
     if getattr(gcfg, "auto_update", False):
         out.append(update(gcfg, deps, root, port))
-    n = autonomy.sweep_leftovers(root)
+    n = autonomy.sweep_leftovers(files or root)
     if n:
         out.append(chk("Fichiers provisoires", True,
                        f"{n} {'retiré' if n == 1 else 'retirés'} : le reste d'une écriture coupée (panne de "

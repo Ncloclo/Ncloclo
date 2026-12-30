@@ -60,6 +60,7 @@ from .systeme import (
     chk,
     ci_status,
     disk_breakdown,
+    on_server,
     pc_resources,
     repo_slug,
     top_programs,
@@ -71,7 +72,8 @@ _STAMP = re.compile(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
 DISK_MIN_GB = 2                 # en dessous, le bot ne peut plus écrire longtemps
 DISK_MIN_PCT = 10               # en dessous, Windows manque de place pour ses mises à jour
 DISK_RECO = (f"Libérez de la place sur le disque : moins de {DISK_MIN_PCT} % ou de {DISK_MIN_GB} Go sont "
-             "libres (Windows en a besoin pour ses mises à jour, le bot pour sa base et ses journaux).")
+             f"libres ({'le système' if on_server() else 'Windows'} en a besoin pour ses mises à jour, le bot pour sa base et "
+             "ses journaux).")
 NOT_CHECKED = "vérification impossible : l'état du bot ne se lit pas"
 MEMORY_MAX_PCT = 90             # au-dessus, Windows refuse bientôt de la mémoire aux programmes
 
@@ -194,8 +196,9 @@ def running_checks(status: Optional[Dict[str, Any]]) -> List[Check]:
         out.append(chk("Disponibilité (7 jours)", None if week is None else week >= 95,
                        "mesure en cours" if week is None else f"{fr(week, '.0f')} % du temps",
                        "" if week is None or week >= 95 else
-                       f"Laissez le PC allumé et branché en continu : le bot n'a tourné que "
-                       f"{week:.0f} % du temps sur 7 jours."))
+                       ("Le serveur ou le bot s'est arrêté (trendguard journal) : le bot" if on_server() else
+                        "Laissez le PC allumé et branché en continu : le bot") + f" n'a tourné que {week:.0f} % du "
+                       "temps sur 7 jours."))
         au = status.get("autonomy") or {}
         sup = (au.get("supervisor") or {}).get("running")
         out.append(chk("Relance automatique", bool(sup), "active" if sup else "inactive",
@@ -210,10 +213,11 @@ def decision_check(gcfg: Any, now: datetime) -> Check:
     """Décision du jour prise à l'heure (avant 00:10 UTC), d'après le journal."""
     dt_ = decision_time(gcfg.log_file, now)
     late = dt_ is not None and dt_ > "00:10:00"
+    why, advice = (("serveur ou bot arrêté", "Le journal dit pourquoi : trendguard journal.") if on_server() else
+                   ("PC éteint ou en veille", "Laissez le PC allumé la nuit, sur secteur."))
     return chk("Décision du jour", None if dt_ is None else not late,
                "pas encore dans le journal" if dt_ is None else f"prise à {dt_} UTC"
-               + (" (en retard : PC éteint ou en veille à minuit)" if late else ""),
-               "" if not late else "Laissez le PC allumé la nuit, sur secteur.")
+               + (f" (en retard : {why} à minuit)" if late else ""), advice if late else "")
 
 
 def halt_check(gcfg: Any, st: Optional[Dict[str, Any]]) -> Check:
@@ -486,8 +490,8 @@ def wifi_check(deps: Deps, now: datetime) -> List[Check]:
 def resource_checks(deps: Optional[Deps] = None, root: str = "", detail: bool = False,
                     prev_free: Optional[float] = None,
                     r: Optional[Dict[str, Any]] = None) -> List[Check]:
-    """Place sur le disque et mémoire du PC, pour le rapport et le centre de
-    sécurité du panneau : à corriger avant que Windows n'en manque. Avec
+    """Place sur le disque et mémoire du PC ou du serveur, pour le rapport et le
+    centre de sécurité du panneau : à corriger avant d'en manquer. Avec
     `detail` (rapport quotidien) : où part la place, ce qui a été perdu
     depuis le rapport précédent (`prev_free`, en Go), et les programmes qui
     prennent le plus de mémoire."""
@@ -506,14 +510,17 @@ def resource_checks(deps: Optional[Deps] = None, root: str = "", detail: bool = 
         full = share >= MEMORY_MAX_PCT
         text = (f"{fr(share, '.0f')} % réservés aux programmes ({fr(used, '.1f')} Go sur "
                 f"{fr(limit, '.1f')} possibles)")
-        reco = "" if not full else ("Fermez des programmes ou des onglets du navigateur : quand la "
-                                    "mémoire du PC est pleine, Windows peut arrêter le bot.")
+        server = on_server()
+        reco = "" if not full else (
+            "Quand la mémoire d'un serveur est pleine, Linux arrête un programme : retirez le modèle local, ou prenez un "
+            "serveur avec plus de mémoire (docs/SERVEUR.md)." if server else
+            "Fermez des programmes ou des onglets du navigateur : quand la mémoire du PC est pleine, Windows peut arrêter le bot.")
         progs = top_programs(deps) if full and detail else None
         if progs:
             text += " ; plus gros programmes : " + ", ".join(
                 f"{name} {fr(gb, '.1f')} Go ({n} processus)" for name, n, gb in progs)
             reco += f" Le plus gourmand : {progs[0][0]} ({fr(progs[0][2], '.1f')} Go)."
-        out.append(chk("Mémoire du PC", not full, text, reco))
+        out.append(chk("Mémoire du serveur" if server else "Mémoire du PC", not full, text, reco))
     return out
 
 

@@ -11,7 +11,9 @@ garde-fous :
 - chaque modification gardée est un commit git (« Atelier : … »), annulable
   en un clic ;
 - le bot ne modifie jamais son code lui-même (CLAUDE.md) : c'est vous qui
-  écrivez, ici.
+  écrivez, ici ;
+- sur un serveur, tout se lit et rien ne se modifie : le code est dans une image
+  en lecture seule, que « trendguard maj » remplace (docs/SERVEUR.md).
 
 Le bot et le panneau prennent une modification en compte à leur prochain
 démarrage.
@@ -21,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -56,6 +59,8 @@ PROTECTED = (
 )
 PROTECTED_WHY = ("lecture seule : ce fichier garde l'argent réel ou protège cet éditeur "
                  "(à modifier hors du panneau, avec une étude et une revue)")
+SERVER_WHY = ("lecture seule : sur un serveur, le code vient de GitHub. Modifiez-le depuis votre PC, puis lancez "
+              "« trendguard maj » sur le serveur")
 
 
 def sha(text: str) -> str:
@@ -133,13 +138,23 @@ class Editor:
             return []
         return sorted(p for p in out.split("\0") if p and not p.startswith(".git/"))
 
+    def frozen(self) -> bool:
+        """Le code est-il dans une image en lecture seule (un serveur) ?"""
+        return not os.access(self.root, os.W_OK)
+
+    def why_not(self, rel: str) -> str:
+        """Pourquoi ce fichier ne se modifie pas ici ; « » s'il se modifie."""
+        if self.frozen():
+            return SERVER_WHY
+        return PROTECTED_WHY if is_protected(rel) else ""
+
     def files(self) -> List[Dict[str, Any]]:
         """Les fichiers texte du dépôt, avec leur protection."""
         out = []
         for rel in self.tracked():
             if pathlib.PurePosixPath(rel).suffix.lower() not in EXTENSIONS:
                 continue
-            out.append({"path": rel, "protected": is_protected(rel)})
+            out.append({"path": rel, "protected": bool(self.why_not(rel))})
         return out
 
     def read(self, rel: str) -> Dict[str, Any]:
@@ -148,8 +163,8 @@ class Editor:
         if full.stat().st_size > MAX_FILE:
             raise ValueError("fichier trop grand pour l'éditeur (1 Mo au plus)")
         text = full.read_text(encoding="utf-8", errors="replace")
-        return {"path": rel, "content": text, "sha": sha(text), "protected": is_protected(rel),
-                "why": PROTECTED_WHY if is_protected(rel) else ""}
+        why = self.why_not(rel)
+        return {"path": rel, "content": text, "sha": sha(text), "protected": bool(why), "why": why}
 
     # ---------- Contrôles ----------
 
@@ -243,8 +258,9 @@ class Editor:
         du contenu lu, pour ne pas écraser un changement fait entre-temps."""
         with self.lock:
             rel, full = self._resolve(rel)
-            if is_protected(rel):
-                raise ValueError(PROTECTED_WHY)
+            why = self.why_not(rel)
+            if why:
+                raise ValueError(why)
             content = str(content if content is not None else "")
             if len(content.encode("utf-8")) > MAX_FILE:
                 raise ValueError("contenu trop grand (1 Mo au plus)")
@@ -264,6 +280,8 @@ class Editor:
             if e.get("undone"):
                 raise ValueError("modification déjà annulée")
             rel, full = self._resolve(e["path"])
+            if self.frozen():
+                raise ValueError(SERVER_WHY)
             current = full.read_text(encoding="utf-8", errors="replace")
             if sha(current) != e["after"]:
                 raise ValueError("le fichier a changé depuis : annulez d'abord les modifications plus récentes")

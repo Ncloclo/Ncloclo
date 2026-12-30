@@ -4,6 +4,7 @@ Quand le bot apprend (docs/ECOLE.md) : sans arrêt, sans gêner.
     sur secteur, personne au clavier   un pas après l'autre, une minute entre deux
     sur secteur, quelqu'un travaille   autant de repos que de travail, cinq minutes au moins
     sur batterie                       un pas toutes les vingt minutes
+    sur un serveur                     un pas après l'autre : il n'y a pas de clavier
 
 Un pas : une étude de vos fichiers (etude.py) ou un cycle d'apprentissage
 (assimilation.py), chacun son tour, car le modèle local ne répond qu'à une
@@ -52,7 +53,9 @@ def pace(spent: float, power: Optional[Mapping[str, Any]], idle: Optional[float]
 
 
 def measured(spent: float) -> Pace:
-    """La cadence de maintenant, sur ce PC."""
+    """La cadence de maintenant, sur cette machine."""
+    if systeme.on_server():
+        return ALONE, "sans arrêt : un serveur n'a personne au clavier"
     return pace(spent, systeme.power_source(), systeme.idle_seconds())
 
 

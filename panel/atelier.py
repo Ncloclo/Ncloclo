@@ -13,6 +13,7 @@ import os
 from typing import Any, Dict, Optional, Tuple
 
 from trendguard import documents, identification, parcours
+from trendguard.systeme import on_server
 
 DEMO = "Atelier indisponible en démonstration"
 SHOWN, LEARNT = 300, 40            # de vos contenus, et de ce que le bot a appris seul, montrés au plus
@@ -61,7 +62,8 @@ class AtelierRoutes:
         if self.demo or self.editor is None:
             return False, "éditeur fermé en démonstration"
         if not self.loopback:
-            return False, ("éditeur fermé : le panneau est ouvert au réseau ; il ne s'ouvre que sur ce PC "
+            return False, ("éditeur fermé par Internet : ouvrez le panneau par votre tunnel SSH" if on_server() else
+                           "éditeur fermé : le panneau est ouvert au réseau ; il ne s'ouvre que sur ce PC "
                            "(panneau lancé sans --host)")
         return self.editor.available()
 
@@ -79,7 +81,8 @@ class AtelierRoutes:
     def atelier_view(self) -> Dict[str, Any]:
         """La bibliothèque, ses outils de lecture et l'état de l'éditeur."""
         ok, why = self.editor_state()
-        out: Dict[str, Any] = {"notes": NOTES, "editor": {"enabled": ok, "reason": why, "history": []},
+        out: Dict[str, Any] = {"notes": NOTES, "editor": {"enabled": ok, "reason": why, "frozen": ok and self.editor.frozen(),
+                                                          "history": []},
                                "library": None, "max_upload": documents.MAX_UPLOAD}
         if ok:
             out["editor"]["history"] = self.editor.history(20)

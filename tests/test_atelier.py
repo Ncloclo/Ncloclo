@@ -358,6 +358,22 @@ def test_the_editor_never_writes_the_real_money_guards_or_outside_the_repo(repo,
     assert not editeur.is_protected("trendguard/analyste.py")
 
 
+def test_on_a_server_the_code_is_read_and_never_written(repo, tmp_path, monkeypatch):
+    """L'image du serveur est en lecture seule : l'éditeur montre tout, dit
+    pourquoi rien ne se modifie, et ne laisse pas une trace à moitié faite."""
+    ed = editeur.Editor(repo, journal=str(tmp_path / "journal"))
+    f = ed.read("trendguard/outil.py")
+    done = ed.save(f["path"], f["content"] + "AUTRE = 2\n", "essai", f["sha"])
+    assert done["ok"] and not ed.frozen()
+    monkeypatch.setattr(editeur.os, "access", lambda path, mode: False)
+    f = ed.read("trendguard/outil.py")
+    assert ed.frozen() and f["protected"] and "trendguard maj" in f["why"] and all(x["protected"] for x in ed.files())
+    for change in (lambda: ed.save(f["path"], "", "", f["sha"]), lambda: ed.undo(done["entry"]["id"])):
+        with pytest.raises(ValueError, match="vient de GitHub"):
+            change()
+    assert len(_log(repo)) == 2
+
+
 # ---------- Panneau : routes, droits, envoi ----------
 
 

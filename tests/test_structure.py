@@ -2,7 +2,11 @@
 envoi : sens des dépendances, modules et fonctions longues documentés."""
 import ast
 import pathlib
+import shutil
 
+import pytest
+
+import conftest
 from research import diagnostic_code as dc
 from trendguard.markdown import format_markdown
 from trendguard.texte import decimales_prix, en, fr, fr_plain, jour, jour_heure, prix, quantite
@@ -186,8 +190,8 @@ def test_programs_are_launched_by_one_function():
     ouvre une fenêtre noire, et ce qu'il écrit se perd. Une commande passe par
     `systeme.run` (du texte) ou `systeme.quiet` (des octets) ; ne lancent
     eux-mêmes que ceux qui démarrent un programme qui reste (le bot, son
-    superviseur, le panneau, l'environnement propre)."""
-    own = {"trendguard/systeme.py", "trendguard/autonomy.py", "trendguard/environnement.py", "panel/control.py"}
+    superviseur, le panneau, l'environnement propre, le lanceur d'un serveur)."""
+    own = {"trendguard/systeme.py", "trendguard/autonomy.py", "trendguard/environnement.py", "trendguard/service.py", "panel/control.py"}
     launch = {"subprocess": {"run", "Popen", "call", "check_call", "check_output", "getoutput"},
               "os": {"system", "popen", "startfile"}}
     direct = set()
@@ -286,3 +290,16 @@ def test_no_real_internet_address_is_published():
             if ip.is_global:
                 found.append(f"{name} : {m.group(1)}")
     assert not found, "adresses réelles publiées : " + ", ".join(found)
+
+
+def test_no_test_can_touch_the_files_of_the_bot(tmp_path):
+    """La garde de conftest.py : un dossier du bot ne s'efface pas (demandé sans
+    rien effacer) ; un dossier d'essai du même nom, si, même sous Linux où ses
+    fichiers s'effacent un à un à partir du dossier ouvert."""
+    with pytest.raises(RuntimeError, match="data_atelier"):
+        conftest._guard("shutil.rmtree", (str(ROOT / "data_atelier"), None))
+    conftest._refused.clear()
+    (tmp_path / "data_atelier" / "cours").mkdir(parents=True)
+    (tmp_path / "data_atelier" / "trendguard_savoir.db").write_text("x", encoding="utf-8")
+    shutil.rmtree(tmp_path / "data_atelier")
+    assert not conftest._refused and not (tmp_path / "data_atelier").exists()

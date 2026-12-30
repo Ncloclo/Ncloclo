@@ -504,7 +504,7 @@ class Advisor:
                 raise ValueError("éditeur indisponible")
             f = self.editor.read(p["path"])
             if f.get("protected"):
-                raise ValueError("fichier en lecture seule (argent réel) : aucune modification")
+                raise ValueError(f"{f.get('why') or 'fichier en lecture seule'} : aucune modification")
             if p["fix"] == SUBJECT:
                 matter, level, name, en, pages = p["subject"]
                 fixed = programme.with_subject(f["content"], matter, level, name, en, (pages[0], pages[1]))

@@ -1,25 +1,69 @@
+# TrendGuard sur un serveur Linux (docs/SERVEUR.md). La commande « trendguard »,
+# posée par serveur/installer.sh, s'en sert ; ses choix sont dans le fichier .env
+# de ce dossier (mémoire, adresse publique, modèle local). Aucune clé n'y est : le
+# bot garde les siennes dans son volume.
+name: trendguard
+
+x-prudence: &prudence
+  restart: unless-stopped
+  # Le réseau du serveur lui-même : le panneau n'écoute que 127.0.0.1, où votre
+  # tunnel SSH et Caddy le trouvent. Aucun port n'est ouvert à personne d'autre.
+  network_mode: host
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: "3"}
+
 services:
   trendguard:
-    build: .
+    <<: *prudence
     image: trendguard:latest
+    build:
+      context: .
+      args:
+        ATELIER: ${TG_ATELIER:-oui}
+        VERSION: ${TG_VERSION:-}
     container_name: trendguard
-    restart: unless-stopped
-    # Réseau Docker par défaut : reprend les DNS de l'hôte. Le réseau dédié
-    # de Compose (DNS interne 127.0.0.11) échoue sur certains hôtes dont le
-    # résolveur est local (systemd-resolved), et le bot n'a besoin d'aucun
-    # réseau entre conteneurs.
-    network_mode: bridge
-    env_file:
-      - path: .env
-        required: false
+    init: true
+    stop_grace_period: 90s           # le bot finit son cycle ; ses stops restent chez Binance
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    volumes: ["donnees:/data"]
+    mem_limit: ${TG_MEMOIRE:-2g}
+    pids_limit: 512
+
+  # L'adresse publique, chiffrée : trendguard internet https://…
+  caddy:
+    <<: *prudence
+    profiles: [web]
+    image: caddy:2.11-alpine
+    container_name: trendguard-caddy
+    cap_add: [NET_BIND_SERVICE]
+    read_only: true
+    environment:
+      TG_ADRESSE: ${TG_ADRESSE:-localhost}
+      TG_CERTIFICAT: ${TG_CERTIFICAT:-domaine}
+      TG_SNI: ${TG_SNI:-aucun}
     volumes:
-      - trendguard-data:/data      # base SQLite + logs : survit aux redémarrages
-    mem_limit: 512m
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
+      - ./serveur/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificats:/data
+      - caddy:/config
+
+  # Un modèle d'IA local : trendguard ia gemma4:e4b-it-qat
+  ollama:
+    <<: *prudence
+    profiles: [ia]
+    image: ollama/ollama:0.40.26
+    container_name: trendguard-ollama
+    environment:
+      OLLAMA_HOST: 127.0.0.1:11434
+      OLLAMA_MAX_LOADED_MODELS: "1"  # la mémoire d'un petit serveur n'en porte qu'un
+      OLLAMA_NO_CLOUD: "true"        # rien ne part ailleurs
+    volumes: ["modeles:/root/.ollama"]
 
 volumes:
-  trendguard-data:
+  donnees: {name: trendguard-donnees}
+  certificats: {name: trendguard-certificats}
+  caddy: {name: trendguard-caddy}
+  modeles: {name: trendguard-modeles}
