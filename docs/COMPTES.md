@@ -37,6 +37,9 @@ Rien n'est envoyé à Binance.
 - **Vos sections** (devises, matières premières, indices, actions,
   obligations) ont leur propre portefeuille fictif. Un bouton propose de lui
   donner la même somme ; il ne change jamais seul.
+- **Vos propres ordres** se passent ailleurs, dans une bourse fictive à part
+  ([`TRADING_MANUEL.md`](TRADING_MANUEL.md)) : ils ne touchent ni au compte Démo
+  du bot, ni à ses soixante jours d'essai.
 
 ## Le capital du bot
 

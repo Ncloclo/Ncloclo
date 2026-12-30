@@ -34,8 +34,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
-import pandas as pd
-
 import v29
 from trendguard import (
     acceptation,
@@ -65,7 +63,6 @@ from trendguard import (
     uptime,
 )
 from trendguard import market_watch as mw
-from trendguard import trend_strategy as ts
 from trendguard.commun import strict_json
 from trendguard.config import BadSettings
 from trendguard.systeme import UnreadableState, known_state
@@ -82,12 +79,15 @@ from .control import BotControl
 from .data import BotData, _ts
 from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
 from .demo_comptes import DemoAccounts
+from .demo_plateforme import DemoPlatform
 from .dialogue import Dialogue
 from .editeur import Editor
 from .entrees import LOOPBACK, Door
 from .market import INTERVALS, Market
 from .news import NewsHub
+from .niveaux import rule_levels
 from .orchestre import Orchestra
+from .plateforme import Platform
 from .security import SecurityCenter
 from .videos import VideoDesk, demo_desk
 
@@ -167,6 +167,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         self.studies = studies                                # agents d'étude de l'Atelier (trendguard/etude.py)
         self.videos = videos or (demo_desk() if demo else VideoDesk())      # page « Vidéos » (YouTube, avec votre clé)
         self.accounts = DemoAccounts(self) if demo else Accounts(self)      # page « Comptes » : Démo, Live, capital du bot
+        self.trading = DemoPlatform(self) if demo else Platform(self)       # page « Trading manuel » (argent fictif)
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -422,7 +423,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "news": self.news_view, "bourses": self.data.exchanges,
             "assets": lambda: self.assets()["assets"], "trades": lambda: self.data.trades(st)[:200],
             "btc_since": lambda: self.btc_since(st), "analyste": self.data.analyste, "sections": self.data.sections,
-            "valeurs": self.data.values, "comptes": self.accounts.told,
+            "valeurs": self.data.values, "comptes": self.accounts.told, "manuel": self.trading.told,
             "courtiers": lambda: {k: v for k, v in self.data.brokers().items() if k in ("accounts", "prices")},
             "reasoning": self.data.reasoning, "positions": self.data.positions,
             "anticipation": self.anticipation_view, "security": self.security_view, "report": self.report_view,
@@ -632,34 +633,13 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         return out
 
     def _strategy_levels(self, asset: str) -> Optional[Dict[str, Any]]:
-        """Règle d'achat du bot jour par jour, sur les bougies journalières de
-        Binance et par la fonction même de la stratégie (asset_features) :
-        plus haut des N clôtures précédentes que la clôture doit dépasser,
-        volatilité (stop initial = clôture - k × vol) et momentum. Le jour en
-        cours n'a que son niveau de cassure, connu dès 00:00 UTC ; sa
-        volatilité et son momentum attendent la clôture. None si les cours
-        manquent : le graphique s'affiche sans."""
-        p = evolution.params_for(self.g)
+        """La règle du bot jour par jour sur cette crypto (niveaux.py) ; None si
+        les cours manquent : le graphique s'affiche sans."""
         try:
             rows, stale = self.market.klines(asset, "1d", STRATEGY_DAYS)
         except Exception:            # réseau : les bougies, déjà lues, suffisent
             return None
-        if len(rows) <= p.breakout_n:
-            return None
-        live = rows[-1][0] + 86400 > time.time()
-        f = ts.asset_features(pd.Series([float(r[4]) for r in rows]), p)
-
-        def num(v: Any) -> Optional[float]:
-            return float(v) if v is not None and math.isfinite(float(v)) else None
-
-        days = []
-        for i, r in enumerate(rows):
-            closed = not (live and i == len(rows) - 1)
-            days.append([int(r[0]), num(f["prior_high"].iloc[i]),
-                         num(f["vol"].iloc[i]) if closed else None,
-                         num(f["mom"].iloc[i]) if closed else None])
-        return {"days": days, "breakout_n": p.breakout_n, "atr_n": p.atr_n,
-                "init_stop_atr": p.init_stop_atr, "mom_n": p.mom_n, "stale": stale}
+        return rule_levels(rows, evolution.params_for(self.g), bool(rows) and rows[-1][0] + 86400 > time.time(), stale)
 
     # ---------- Routage ----------
 
@@ -748,6 +728,13 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/values": lambda: self.data.values(q("section")),
             "/api/overview": self.data.overview,
             "/api/accounts": lambda: self.accounts.view(q("real") == "1"),
+            "/api/trading": self.trading.view,
+            "/api/trading/value": lambda: self.trading.value(q("key")),
+            "/api/trading/candles": lambda: self.trading.candles(q("key"), q("interval", "1d"), int(q("limit", "500")), q("rule") == "1"),
+            "/api/trading/depth": lambda: self.trading.depth(q("key")),
+            "/api/trading/history": self.trading.history,
+            "/api/trading/export": self.trading.export,
+            "/api/trading/past": lambda: self.trading.past(q("key"), q("interval", "1d"), float(q("at", "0"))),
             "/api/videos": self.videos.view,
             "/api/geo": self.data.geo,
             "/api/geo/locate": lambda: self.data.locate(q("lat"), q("lon")),
@@ -783,6 +770,13 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/accounts/demo": lambda: self.accounts.set_demo(body),
             "/api/accounts/capital": lambda: self.accounts.set_live(body),
             "/api/accounts/switch": lambda: self.accounts.switch(body),
+            "/api/trading/check": lambda: self.trading.check(body),
+            "/api/trading/order": lambda: self.trading.order(body),
+            "/api/trading/position": lambda: self.trading.position(body),
+            "/api/trading/note": lambda: self.trading.note(body),
+            "/api/trading/restart": lambda: self.trading.restart(body),
+            "/api/trading/mark": lambda: self.trading.mark(body),
+            "/api/trading/rehearse": lambda: self.trading.rehearse(body),
             "/api/autostart": lambda: reply(self.control.set_autostart(body.get("enabled") is True)),
             "/api/alerts/test": lambda: self._test_alerts(body),
             "/api/assistant/talk": lambda: self.assistant.steer(body),
@@ -843,6 +837,9 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/autostart": "START_STOP_BOT",
                 "/api/accounts/demo": "SET_DEMO", "/api/accounts/capital": "SET_LIVE_CAPITAL",
                 "/api/accounts/switch": "SWITCH_ACCOUNT",
+                "/api/trading/check": "ANALYZE", "/api/trading/rehearse": "ANALYZE",
+                "/api/trading/order": "TRADE_MANUAL", "/api/trading/position": "TRADE_MANUAL",
+                "/api/trading/note": "TRADE_MANUAL", "/api/trading/restart": "TRADE_MANUAL", "/api/trading/mark": "TRADE_MANUAL",
                 "/api/alerts/test": "TEST_ALERTS", "/api/report/run": "RUN_REPORT", "/api/report/send": "RUN_REPORT",
                 "/api/assistant/talk": "ANALYZE",
                 "/api/videos/search": "ANALYZE", "/api/videos/moment": "TEACH_BOT",
@@ -1225,6 +1222,7 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(local)).start()
     stop = threading.Event()
+    threading.Thread(target=app.trading.pulse.run, args=(stop,), daemon=True, name="trading-manuel").start()
     if not demo:
         threading.Thread(target=keep_warm, args=(app, stop), daemon=True,
                          name="cours-binance-avance").start()

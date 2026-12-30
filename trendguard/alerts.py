@@ -299,11 +299,13 @@ class AlertHub:
         return bool(getattr(self.telegram, "enabled", False) or self.channels)
 
     def __call__(self, msg: str, dedup_key: Optional[str] = None,
-                 critical: bool = False, sync: bool = False) -> bool:
+                 critical: bool = False, sync: bool = False, asked: bool = False) -> bool:
+        """`asked` : un message que vous avez demandé (alerte de cours) part sur
+        tous vos canaux, quel que soit le niveau d'alerte du bot."""
         msg = typed(msg)
         ok = self.telegram(msg, dedup_key=dedup_key, critical=critical, sync=sync) \
             if self.telegram is not None else True
-        if self.channels and (critical or self.level == "all"):
+        if self.channels and (critical or asked or self.level == "all"):
             key = dedup_key or msg[:200]
             now = time.time()
             with self._lock:

@@ -241,6 +241,12 @@ panneau de contrôle ») :
   section ; où s'achète chaque valeur. Le capital du bot n'est pas touché, et
   l'étude le dit : tout réunir a moins rapporté que les cryptos seules, avec des
   baisses bien plus petites ([`docs/SECTIONS.md`](docs/SECTIONS.md)) ;
+- **Trading manuel** (menu Trading, ou le bouton en haut) : vos propres ordres,
+  en argent fictif, sur toutes les valeurs des six sections. Ordres au marché,
+  limites et stops, taille calculée d'après le risque, graphiques où dessiner et
+  déplacer ses niveaux, alertes, filtre des marchés, bilan comparé au bitcoin,
+  exercice sur le passé. Aucun ordre réel ne part de cette page
+  ([`docs/TRADING_MANUEL.md`](docs/TRADING_MANUEL.md)) ;
 - **Pays du monde** : les 87 pays classés par MSCI (revue de juin 2026 :
   développé, émergent, frontière, autonome), rangés par région, chacun avec son
   principal indice (49 pays ; sinon le fonds coté à New York qui suit son
@@ -304,8 +310,8 @@ panneau de contrôle ») :
   ans et courbe 10 ans − 3 mois, lus chaque jour après la clôture de New York.
   Information seulement : aucun filtre tiré d'eux n'a passé l'étude
   ([`docs/MACRO.md`](docs/MACRO.md)) ;
-- **Menu** : cinq groupes titrés (Mon bot ; Les six sections ; Veille et
-  analyses ; Bourses et courtiers ; Réglages et outils, Paiement juste sous
+- **Menu** : six groupes titrés (Mon bot ; Trading ; Les six sections ; Veille
+  et analyses ; Bourses et courtiers ; Réglages et outils, Paiement juste sous
   Réglages) ; sous le titre de chaque page, ce qu'elle contient ; Veille et
   Réglages rangés en parties titrées ; au téléphone, quatre raccourcis en bas et
   « Menu » pour toutes les pages ;
@@ -330,8 +336,8 @@ Rachelle répond aussi à « Que va faire le bot ce soir ? » (anticipation et
 conseils) et « Suis-je en sécurité ? » (centre de sécurité et bonnes
 pratiques).
 
-Le panneau lit la base du bot sans la modifier et ne passe aucun ordre
-lui-même. Sans bot ni réseau, `--demo` affiche des données fictives.
+Le panneau lit la base du bot sans la modifier et ne passe aucun ordre réel.
+Sans bot ni réseau, `--demo` affiche des données fictives.
 
 Compatibilité : Windows, Linux et macOS (Python et un navigateur). Sur un
 téléphone Android ou un iPhone connecté au même Wi-Fi : créer le mot de passe

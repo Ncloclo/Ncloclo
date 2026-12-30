@@ -1089,3 +1089,208 @@ td.muted { color: var(--muted); }
 .ac-copy { display: flex; flex-wrap: wrap; align-items: start; gap: 8px; margin-top: 8px; }
 .ac-copy pre { flex: 1 1 260px; min-width: 0; margin: 0; padding: 9px 12px; overflow-x: auto; font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--ctl-r); }
 .ac-gate { padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13.5px; }
+
+/* ---------- Trading manuel : graphiques, ticket, listes, marchés, bilan, rejeu (pages/trading.js, js/trading/) ---------- */
+#pages:has(#page-trading.active) { max-width: none; }
+.mode-seg button[data-trade][aria-current="true"] { background: var(--accent); color: #fff; }
+.tr-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tr-account button[data-pick="live"][aria-pressed="true"] { background: var(--down); }
+.tr-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; }
+.tr-fig { display: grid; align-content: start; min-width: 0; padding: 6px 12px; line-height: 1.35; background: var(--surface); border: 1px solid var(--border); border-radius: var(--ctl-r); }
+.tr-fig .label, .tr-fig .sub { font-size: 12px; }
+.tr-fig strong { font-size: 16px; }
+.tr-figs { grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); }
+.tr-figs .tr-fig { padding: 9px 14px; }
+.tr-figs .tr-fig strong { font-size: 18px; }
+.trading-page .alert-list:empty { display: none; }
+.tr-pane { display: grid; gap: 14px; }
+.tr-pane[data-view="trade"] { grid-template-columns: 260px minmax(0, 1fr) 350px; align-items: start; }
+.tr-left, .tr-center, .tr-right { display: grid; gap: 14px; min-width: 0; }
+.tr-tight { gap: 6px; }
+.tr-wide-input { flex: 1 1 140px; width: auto; min-width: 0; }
+.tr-link, .tr-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tr-link:hover, .tr-sort:hover { color: var(--accent-2); }
+.tr-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+.tr-refused { margin: 6px 0 0; font-size: 13.5px; color: var(--down); }
+.trading-page kbd { display: inline-block; min-width: 24px; padding: 1px 6px; text-align: center; font: 12px var(--mono); background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 5px; }
+.tr-keys { display: grid; gap: 7px; font-size: 13.5px; }
+.tr-list-dots { margin: 10px 0 14px; padding-left: 20px; display: grid; gap: 6px; }
+
+/* Volets sous un bouton */
+.tr-drop { position: relative; }
+.tr-drop-box { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: min(340px, 86vw); max-height: 62vh; overflow: auto; display: grid; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius); box-shadow: var(--shadow); animation: pop .2s var(--ease); }
+.tr-drop-box.tr-wide { width: min(620px, 88vw); }
+
+/* Graphiques */
+.tr-stage-card { padding: 12px; }
+.tr-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.tr-bar .seg { min-height: var(--ctl-h-sm); padding: 2px; }
+.tr-bar .seg button { min-height: calc(var(--ctl-h-sm) - 6px); padding: 2px 9px; font-size: 12.5px; }
+.tr-bar select { height: var(--ctl-h-sm); padding: 0 8px; font-size: 13px; }
+.tr-bar .btn .count { margin-left: 2px; }
+.tr-search { position: relative; flex: 1 1 230px; min-width: 180px; }
+.tr-search .find-value { height: var(--ctl-h-sm); font-size: 13.5px; }
+.tr-found { position: absolute; z-index: 21; top: calc(100% + 4px); left: 0; width: min(640px, 88vw); margin: 0; padding: 8px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--radius); box-shadow: var(--shadow); }
+.tr-stage { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px; }
+.tr-tools { display: flex; flex-direction: column; gap: 4px; }
+.tr-grid { position: relative; display: grid; gap: 8px; min-width: 0; --tr-h: max(400px, calc(100vh - 410px)); }
+.tr-grid[data-n="2"], .tr-grid[data-n="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tr-grid[data-n="4"] { --tr-h: max(280px, calc(50vh - 190px)); }
+.tr-frame { min-width: 0; padding: 6px 8px 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--border); border-radius: var(--ctl-r); }
+.tr-frame.active { border-color: var(--accent); }
+.tr-frame-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 32px; font-size: 13.5px; }
+.tr-frame-head .zoom-bar { margin-left: auto; }
+.tr-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; margin-left: -6px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: 650 15px var(--sans); cursor: pointer; }
+.tr-name:hover { background: var(--surface-2); }
+.detail-chart.tr-chart { height: calc(var(--tr-h) + max(0, var(--panes, 0) - 1) * 70px); }
+.detail-chart.tr-replay { height: max(380px, calc(100vh - 430px)); margin: 10px 0; }
+.tr-below { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 460px); gap: 14px 24px; align-items: start; }
+.tr-aiming canvas { cursor: crosshair !important; }
+.tr-note, .tr-measure { position: absolute; z-index: 4; margin: 0; padding: 5px 10px; font-size: 13px; background: color-mix(in srgb, var(--surface) 90%, transparent); border: 1px solid var(--border); border-radius: 8px; pointer-events: none; }
+.tr-note { left: 50%; top: 45%; transform: translate(-50%, -50%); }
+.tr-measure { left: 10px; bottom: 34px; font-variant-numeric: tabular-nums; }
+.tr-writing { position: absolute; z-index: 6; left: 50%; top: 40%; transform: translateX(-50%); width: min(360px, 80%); height: var(--ctl-h); padding: 0 12px; font: 14px var(--sans); color: var(--ink); background: var(--surface); border: 2px solid var(--accent); border-radius: var(--ctl-r); }
+.tr-menu { position: absolute; z-index: 15; min-width: 210px; display: grid; padding: 5px; background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--ctl-r); box-shadow: var(--shadow); }
+.tr-menu-row { padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: 13.5px var(--sans); text-align: left; cursor: pointer; }
+.tr-menu-row:hover, .tr-menu-row:focus-visible { background: var(--surface-2); }
+.tr-inks { position: absolute; z-index: 12; left: 50%; bottom: 44px; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--border-2); border-radius: 999px; box-shadow: var(--shadow); }
+.tr-ink { width: 22px; height: 22px; padding: 0; border: 2px solid transparent; border-radius: 50%; background-clip: padding-box; cursor: pointer; }
+.tr-ink[aria-pressed="true"] { border-color: var(--ink); }
+
+/* Ticket d'ordre */
+.tr-ticket .card-head { justify-content: space-between; }
+.tr-quote { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin-bottom: 10px; }
+.tr-quote-name { font-size: 16px; }
+.tr-quote-price { font-size: 20px; margin-left: auto; }
+.tr-side { width: 100%; margin-bottom: 10px; }
+.tr-side button { flex: 1; }
+.tr-side button[data-pick="buy"][aria-pressed="true"] { background: var(--up); }
+.tr-side button[data-pick="sell"][aria-pressed="true"] { background: var(--down); }
+.tr-kinds { width: 100%; }
+.tr-kinds button { flex: 1 1 40%; }
+.tr-form { display: grid; gap: 10px; }
+.tr-form > .sub { margin: -4px 0 0; }
+.tr-row { display: grid; gap: 6px; }
+.tr-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-width: 0; }
+.tr-field > .tool-label, .tr-field > .sub { grid-column: 1 / -1; }
+.tr-field > .sub:empty { display: none; }
+.tr-field > input, .tr-field > select, .tr-field > textarea { width: 100%; }
+.tr-field > input:only-of-type:last-child, .tr-field > select:last-child, .tr-field > textarea:last-child { grid-column: 1 / -1; }
+.toolbar > .tr-field { flex: 0 1 150px; }
+.toolbar { align-items: end; }
+.tr-text { min-width: 0; padding: 8px 12px; resize: vertical; font: 14px/1.4 var(--sans); color: var(--ink); background: var(--surface); border: 1px solid var(--border-2); border-radius: var(--ctl-r); }
+.tr-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-quick .chip[aria-pressed="true"] { background: var(--accent-wash); border-color: var(--accent); }
+.tr-quick .chip.mine { border-style: dashed; }
+.tr-ticket .vs-fold > .tr-field { margin-top: 8px; }
+.tr-ticket > .vs-fold { margin-top: 12px; }
+.tr-recap { display: grid; gap: 8px; padding: 10px 12px; font-size: 13.5px; background: var(--surface-2); border-radius: var(--ctl-r); }
+.tr-recap:empty { display: none; }
+.tr-recap .alert-list { margin: 0; }
+.tr-go { width: 100%; min-height: 42px; background: var(--up); }
+.tr-sell { display: grid; gap: 10px; padding: 10px 12px; background: var(--surface-2); border-radius: var(--ctl-r); }
+
+/* Positions, ordres, journal */
+.tr-lines > .seg { margin-bottom: 8px; }
+.tr-table { font-size: 13.5px; }
+.tr-table td, .tr-table th { white-space: nowrap; }
+.tr-table td .sub { display: block; font-size: 12px; }
+.tr-table td > .toolbar { flex-wrap: nowrap; }
+.tr-open > td { padding: 12px; background: var(--surface-2); white-space: normal; }
+.tr-manage { display: grid; gap: 12px; }
+
+/* Listes, alertes, carnet d'ordres */
+.tr-lists select { width: 100%; }
+.tr-list, .tr-alerts, .tr-book, .tr-bars { margin: 10px 0; padding: 0; list-style: none; }
+.tr-list { max-height: 430px; overflow: auto; }
+.tr-list li { display: flex; align-items: center; border-radius: 8px; }
+.tr-list li.on { background: var(--accent-wash); }
+.tr-list li .icon-btn { border: 0; background: none; opacity: .6; }
+.tr-pick { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 66px; gap: 8px; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 13.5px var(--sans); text-align: left; cursor: pointer; }
+.tr-pick:hover { background: var(--surface-2); }
+.tr-pick strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tr-pick .num { text-align: right; }
+.tr-lists .toolbar { margin-top: 8px; }
+.tr-alert-form { display: grid; gap: 9px; }
+.tr-alert-form .tr-wide-input { width: 100%; }
+.tr-alert-form .btn { justify-self: start; }
+.tr-alerts { display: grid; gap: 6px; font-size: 13.5px; }
+.tr-alerts li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); }
+.tr-alerts li > div { flex: 1; min-width: 0; }
+.tr-alerts li .icon-btn { border: 0; background: none; }
+.tr-rung li { flex-wrap: wrap; gap: 2px 8px; }
+.tr-level { display: flex; align-items: center; gap: 8px; }
+.tr-level input { flex: 1; min-width: 0; }
+.tr-level .sub:empty { display: none; }
+.tr-rung h3 { margin: 12px 0 0; font-size: 13.5px; }
+.tr-book { font-size: 12.5px; }
+.tr-book li { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 2px 8px; }
+.tr-book li span { position: relative; text-align: right; }
+.tr-book li span:first-of-type { text-align: left; }
+.tr-book i { position: absolute; inset: 1px 0 1px auto; border-radius: 3px; opacity: .2; }
+.tr-book .ask i { background: var(--down); }
+.tr-book .bid i { background: var(--up); }
+.tr-book .ask span:first-of-type { color: var(--down); }
+.tr-book .bid span:first-of-type { color: var(--up); }
+.tr-book .tr-gap { padding-block: 5px; margin: 3px 0; border-block: 1px solid var(--border); font-weight: 600; }
+
+/* Marchés : filtre et carte de chaleur */
+.tr-pane .card > .tr-quick, .tr-pane .card > .find-value { margin: 10px 0; }
+.tr-filters { margin-bottom: 12px; gap: 10px 14px; }
+.tr-filters .tr-check { min-height: var(--ctl-h); }
+.toolbar.tr-seen { align-items: center; margin-bottom: 6px; }
+.tr-heat { display: grid; gap: 16px; margin-top: 10px; }
+.tr-heat-part { display: grid; gap: 6px; }
+.tr-heat-part h3 { margin: 0; font-size: 14px; }
+.tr-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 3px; }
+.tr-tile { display: grid; gap: 1px; min-width: 0; padding: 7px 5px; border: 0; border-radius: 6px; color: var(--ink); font: 12px var(--sans); text-align: center; cursor: pointer; }
+.tr-tile strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-tile.up { background: color-mix(in srgb, var(--up) var(--heat), var(--surface-2)); }
+.tr-tile.down { background: color-mix(in srgb, var(--down) var(--heat), var(--surface-2)); }
+.tr-tile:hover { outline: 2px solid var(--ink-2); }
+
+/* Bilan */
+.tr-verdict { margin: 0 0 12px; padding: 10px 14px; border-left: 3px solid var(--muted); border-radius: var(--ctl-r); background: var(--surface-2); }
+.tr-verdict.up { border-color: var(--up); }
+.tr-verdict.warn { border-color: var(--warn); }
+.tr-verdict.down { border-color: var(--down); }
+.tr-splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 18px 24px; }
+.tr-split h3 { margin: 0; font-size: 14px; }
+.tr-bars { display: grid; gap: 4px; font-size: 13.5px; }
+.tr-bars li { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 62px; gap: 8px; padding: 5px 0 8px; }
+.tr-bars li .num { text-align: right; }
+.tr-bars i { position: absolute; left: 0; bottom: 2px; height: 3px; border-radius: 3px; }
+.tr-bars i.up, .tr-col i.up { background: var(--up); }
+.tr-bars i.down, .tr-col i.down { background: var(--down); }
+.tr-hist { display: flex; align-items: stretch; gap: 6px; height: 150px; margin-top: 10px; }
+.tr-col { flex: 1; min-width: 0; display: grid; grid-template-rows: 18px minmax(0, 1fr) 20px; text-align: center; font-size: 12px; }
+.tr-col i { align-self: end; min-height: 2px; border-radius: 4px 4px 0 0; }
+.tr-versus { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px 24px; align-items: center; }
+.tr-curve { height: 260px; }
+
+/* Écran moyen : le ticket reste en haut à droite ; listes et alertes passent sous le graphique. */
+@media (max-width: 1720px) {
+  .tr-pane[data-view="trade"] { grid-template: "center right" auto "left right" 1fr / minmax(0, 1fr) 350px; }
+  .tr-center { grid-area: center; }
+  .tr-right { grid-area: right; }
+  .tr-left { grid-area: left; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+}
+@media (max-width: 1180px) {
+  .tr-pane[data-view="trade"] { grid-template: none / minmax(0, 1fr); }
+  .tr-center, .tr-right { display: contents; }
+  .tr-stage-card { order: 1; }
+  .tr-ticket { order: 2; }
+  .tr-lines { order: 3; min-width: 0; }
+  .tr-depth { order: 4; }
+  .tr-left { grid-area: auto; order: 5; }
+}
+@media (max-width: 860px) {
+  .tr-strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); overflow-x: auto; padding-bottom: 4px; }
+  .tr-versus, .tr-below, .tr-left { grid-template-columns: minmax(0, 1fr); }
+  .tr-stage { grid-template-columns: minmax(0, 1fr); }
+  .tr-tools { flex-direction: row; overflow-x: auto; padding-bottom: 4px; }
+  .tr-tools .icon-btn { flex: none; }
+  .tr-grid, .tr-grid[data-n="2"], .tr-grid[data-n="4"] { grid-template-columns: minmax(0, 1fr); --tr-h: 46vh; }
+  .tr-drop-box, .tr-drop-box.tr-wide { position: fixed; left: 8px; right: 8px; top: 72px; width: auto; max-height: calc(100dvh - 170px); }
+  .tr-bars li { grid-template-columns: minmax(0, 1fr) auto; }
+}

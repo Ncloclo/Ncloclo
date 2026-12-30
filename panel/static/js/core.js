@@ -85,6 +85,14 @@ const priceDigits = (v) => {
   if (!(a > 0) || !isFinite(a)) return 4;
   return a >= 1000 ? 0 : a >= 100 ? 1 : a >= 1 ? 3 : a >= 0.1 ? 4 : Math.min(12, Math.ceil(-Math.log10(a)) + 3);
 };
+// Un prix à écrire dans un champ : deux chiffres de plus que l'affichage, sans
+// espaces ni zéros inutiles, avec la virgule de la langue. `typed` le relit.
+export const writePx = (v) => {
+  if (v == null || !isFinite(v)) return "";
+  const s = v.toFixed(priceDigits(v) + 2), bare = s.includes(".") ? s.replace(/\.?0+$/, "") : s;
+  return bare.replace(".", nf(1).format(1.5).charAt(1));
+};
+export const typed = (s) => { const v = parseFloat(String(s).replace(/\s/g, "").replace("−", "-").replace(",", ".")); return isFinite(v) ? v : null; };
 export const fpx = (v) => (v == null || !isFinite(v) ? "–" : nf(priceDigits(v)).format(v));
 export const sign = (v) => (v > 0 ? "+" : v < 0 ? "−" : "");
 // Signe seulement si le nombre affiché n'est pas nul (−0,004 % → « 0,00 % »).

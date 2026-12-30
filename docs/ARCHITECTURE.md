@@ -108,6 +108,15 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `sections_rejeu.py` | la règle du bot rejouée sur toutes les sections (sa boucle, par crochets) : partages du capital, poches séparées et égales |
 | `comptes.py` | vos comptes (`docs/COMPTES.md`) : compte Démo, compte Live, capital du bot ; les cinq étapes avant le Live, la somme de chacun, le changement de compte ; commande `comptes` |
 | `compte_binance.py` | votre compte Binance, lu avec votre clé sans jamais pouvoir passer un ordre : soldes en USDT, droits de la clé, essai d'une clé neuve |
+| `manuel.py` | la bourse fictive du trading manuel (`docs/TRADING_MANUEL.md`) : vos ordres, vos positions, vos trades, à part de l'essai du bot ; son fichier et son verrou |
+| `manuel_moteur.py` | ce que le marché fait d'un ordre fictif, bougie après bougie : au marché, à cours limité, à déclenchement, stop, stop suiveur, objectif, ordres liés ; ni réseau, ni fichier, ni horloge |
+| `manuel_controle.py` | avant un ordre : ce qui l'empêche, ce qui doit être dit, ce qu'il représente (somme, risque, frais, point mort) |
+| `manuel_bilan.py` | ce que vaut la bourse fictive, ce que disent les trades clos et s'ils suffisent pour conclure |
+| `manuel_rejeu.py` | le rejeu bougie par bougie : vos décisions rejouées par le même moteur, avec les mêmes coûts |
+| `manuel_export.py`, `manuel_texte.py` | vos trades dans un fichier pour tableur ; ce que le trading manuel écrit sur vos canaux d'alerte |
+| `instruments.py` | une valeur vue par un ordre : source de ses cours, coûts, plus petit ordre, lot |
+| `bougies.py` | les bougies de toute valeur hors cryptos (Yahoo), de la minute à la semaine, et les heures de sa séance |
+| `reperes.py` | vos alertes de cours, vos listes de valeurs et vos dessins sur les graphiques |
 | `sections_suivi.py` | suivi quotidien des sections : bougies des cryptos complétées (`data_sections/`), une ligne par marché, portefeuille fictif rejoué |
 | `sections_texte.py` | vos sections en phrases, en français et en anglais : lire une question (nombres, marchés, montant), y répondre |
 | `sections_vue.py` | vos sections montrées : page du panneau et commande `sections` |
@@ -265,6 +274,11 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `entrees.py` | les entrées du panneau : cette machine (ou un tunnel SSH), le réseau local, l'adresse publique d'un serveur ; ce que chacune exige et permet |
 | `security.py` | centre de sécurité : état des protections en direct ; alimentation, disque et mémoire repris du rapport quotidien |
 | `data.py`, `market.py` | lecture de la base du bot (sans la modifier) ; cours publics de Binance, lus d'avance et gardés : une page n'attend jamais le réseau |
+| `fraicheur.py` | une valeur lue sur Internet sans faire attendre le panneau : gardée, puis relue en arrière-plan ; `market.py` et `plateforme_cours.py` en héritent |
+| `niveaux.py` | la règle du bot sur un graphique : ses niveaux jour par jour, pour toute valeur |
+| `plateforme.py` | la page « Trading manuel » : ce qu'elle montre et transmet ; les règles sont dans `trendguard/manuel*.py` |
+| `plateforme_cours.py` | les cours de toute valeur : bougies, cours du moment, séance, retard de la source |
+| `plateforme_moteur.py` | son battement : les cours que vos ordres, vos positions et vos alertes attendent, et les bougies manquées relues au retour |
 | `control.py` | bouton AUTO / ARRÊTER (superviseur), démarrage avec l'ordinateur |
 | `comptes.py` | la page « Comptes » : ce qu'elle montre et transmet ; les règles sont dans `trendguard/comptes.py` ; jamais une clé ni un verrou du réel, et rien de votre compte Binance pour Rachelle |
 | `interface.py` | interface humain-IA du panneau : chaque commande classée (aucune n'exécute un ordre), fraîcheur des données, « Pourquoi ? » sous chaque réponse de Rachelle, état global en dix domaines, attribution des actions, examen AC-001 à AC-070 |
@@ -279,6 +293,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `rachelle_presse.py` | les actualités d'une valeur ou d'une section, dites par Rachelle, en français et en anglais |
 | `rachelle_pourquoi.py` | pourquoi un marché bouge, dit par Rachelle en français et en anglais : la raison que le bot connaît, ou l'aveu qu'il n'en connaît aucune |
 | `rachelle_comptes.py` | vos comptes dits par Rachelle, en français et en anglais ; jamais un montant de votre compte Binance |
+| `rachelle_trading.py` | votre trading manuel dit par Rachelle, en français et en anglais ; jamais vos étiquettes ni vos notes |
 | `rachelle_serveur.py` | le bot sur un serveur, dit par Rachelle en français et en anglais : l'héberger, ouvrir son panneau, ce qui change quand il y est |
 | `bureau.py` | le bureau du bot : la seule porte par laquelle Rachelle lui parle (question à approfondir, conversation, leçons, passages) ; ce qui manque ou tombe en panne laisse sa réponse intégrée |
 | `orchestre.py` | l'orchestre du bot (`docs/RACHELLE.md`) : qui travaille, dans quel ordre, et la réponse qui s'écrit pendant ce temps |
@@ -301,6 +316,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `conseiller.py` | conseiller de l'Atelier : réponse approfondie (mémoire, Wikipédia, arXiv, autres IA qui ne reçoivent que la question, harmonisation par le modèle local), questions du bot gardées comme leçons, auto-diagnostic (Ruff, échecs silencieux, frontières, adresses, dépôt), ce que propose l'École, et propositions appliquées seulement sur validation, par l'éditeur protégé |
 | `demo.py` | données fictives pour `--demo` et les tests |
 | `demo_comptes.py` | les trois comptes en démonstration : les vraies règles, tout en mémoire |
+| `demo_plateforme.py` | le trading manuel en démonstration : cours d'exemple pour toute valeur, bourse déjà remplie |
 | `static/app.js` | point d'entrée : thème, achat en temps réel, clavier, démarrage |
 | `static/js/core.js` | outils communs : formats, DOM, tableaux, temps de chargement, API, notifications |
 | `static/js/charts.js` | graphiques communs : options, flèches d'achats et de ventes, stops, courbes animées |
@@ -317,6 +333,7 @@ ouvre un fichier du bot, ou va sur Internet, échoue (`tests/conftest.py`).
 | `static/js/six.js` | les six cartes de section, identiques, et les achats possibles de chacune |
 | `static/js/recherche.js` | le champ « Chercher une valeur » du tableau de bord et des graphiques |
 | `static/js/pages/*.js` | une page par onglet (tableau, actualités, graphiques, positions, veille, journal, réglages) ; `valeurs.js` : toutes les valeurs ; `marches.js` : une page par section, sur un seul modèle ; `comptes.js` : vos comptes, Démo, Live et capital du bot ; `cryptos.js` : ce que la page Cryptos a de plus, le choix des cryptos du bot ; `sections.js` : vos sections, leur choix et leur portefeuille fictif ; `pays.js` : les pays du monde ; `brvm.js` : la BRVM |
+| `static/js/trading/*.js` | la page « Trading manuel » (`pages/trading.js` l'assemble), une partie par fichier. `bureau.js` : la valeur choisie, les actions, et les événements qui relient les autres ; `ticket.js` : l'ordre ; `tableaux.js` : positions, ordres, journal ; `graphiques.js`, `cadre.js`, `gestes.js`, `traits.js`, `seuils.js`, `place.js` : les graphiques, leurs dessins et leurs niveaux à déplacer ; `carnet.js`, `reperes.js`, `marche.js`, `bilan.js`, `rejeu.js` : une vue chacun ; `mots.js` : les codes du serveur en clair ; `pieces.js` : les pièces de formulaire |
 | `static/js/assistant.js` | fenêtre de Rachelle, garde-fou des secrets côté navigateur ; itinéraire des agents, réponse qui s'écrit, bouton « Approfondir », questions à poser ensuite, pièces jointes, liens des sources |
 | `static/js/etudes.js` | études de l'Atelier : les treize agents et leur verdict, source par source |
 | `static/js/ecole.js` | l'École du bot : bulletin des huit matières, cadence, journal ; le parcours d'un contenu devant les cinq agents |
@@ -336,7 +353,7 @@ connaît pas les autres pages ; ce qu'une page doit annoncer passe par un
 hauteur `--ctl-h` ; une couleur d'indicateur vient de la palette validée
 (`--s1` à `--s6`) ; une courbe a sa barre de zoom (`zoom.js`), et un
 rafraîchissement ne défait jamais un zoom fait à la main. Un onglet se range
-dans un des cinq groupes du menu, et son info-bulle dit ce que contient sa
+dans un des six groupes du menu, et son info-bulle dit ce que contient sa
 page (écrite sous son titre) ; une page longue se range en parties titrées
 (`.page-part`, `.page-section`).
 

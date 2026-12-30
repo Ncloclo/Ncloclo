@@ -6,11 +6,11 @@
 // Information seulement : le bot ne suit que sa règle (cassure, momentum,
 // marché BTC) et ses stops, que le serveur calcule avec la stratégie même.
 
-import { cssVar, el, fpx, LWC, nf } from "./core.js";
+import { cssVar, el, fpx, LWC, nf, t } from "./core.js";
 import { addPositionLines, baseline, COLORS, dropChart, LIVE, makeChart, tradeMarkers } from "./charts.js";
 import * as ti from "./indicateurs.js";
+import { IV_SEC } from "./zoom.js";
 
-export const STEP = { "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
 export const MAX_PANES = 4;        // panneaux sous le prix
 export const MAX_COLORS = 6;       // couleurs d'indicateurs sur le prix (palette validée)
 const AHEAD = 25;                  // barres du nuage d'Ichimoku projetées dans le futur
@@ -55,6 +55,7 @@ class Ctx {
     this.strategy = strategy || null;
     this.close = rows.map((r) => r.close);
     this.vol = rows.map((r) => r.volume);
+    this.volumes = this.vol.some((v) => v > 0);      // une devise, une action de la BRVM : pas de volume publié
     this.memo = new Map();
   }
   get(key, fn) { if (!this.memo.has(key)) this.memo.set(key, fn()); return this.memo.get(key); }
@@ -109,7 +110,7 @@ export const INDICATORS = [
   { id: "ema", name: "MME 12 et 26", short: "MME 12 · 26", family: "trend", slot: 3,
     help: "Moyennes exponentielles, plus réactives aux derniers cours ; leur écart forme le MACD.",
     traces: (c, col) => [line("MME 12", c.ema(12), col, 2), line("MME 26", c.ema(26), col, 1, LS.Dashed)] },
-  { id: "vwap", name: "VWAP de séance", short: "VWAP", family: "trend", slot: 4, intraday: true,
+  { id: "vwap", name: "VWAP de séance", short: "VWAP", family: "trend", slot: 4, intraday: true, volume: true,
     help: "Prix moyen pondéré par les volumes depuis 00:00 UTC : la référence des grands acheteurs (bougies de moins d'un jour).",
     traces: (c, col) => [line("VWAP", c.vwap(), col, 2, LS.Solid, { title: "VWAP" })] },
   { id: "ichimoku", name: "Ichimoku (9, 26, 52)", short: "Ichimoku", family: "trend", slot: 5, ahead: true,
@@ -146,9 +147,9 @@ export const INDICATORS = [
     help: "Amplitude moyenne d'une bougie : la volatilité. Le bot place ses stops en multiples de sa propre volatilité.",
     traces: (c) => [line("ATR", c.atr(), slotColor(0), 2)] },
   { id: "pivots", name: "Points pivots", family: "levels",
-    help: "Pivot P, résistances R1 à R3 et supports S1 à S3 de la séance précédente (de la semaine précédente en bougies d'un jour).",
+    help: "Pivot P, résistances R1 à R3 et supports S1 à S3 de la séance précédente (de la semaine précédente en bougies d'un jour, des quatre semaines précédentes en bougies d'une semaine).",
     lines: (c) => {
-      const p = ti.pivots(c.rows, c.interval === "1d" ? 604800 : 86400);
+      const p = ti.pivots(c.rows, { "1d": 7, "1w": 28 }[c.interval] * 86400 || 86400);
       return p ? [["R3", p.R3], ["R2", p.R2], ["R1", p.R1], ["P", p.P], ["S1", p.S1], ["S2", p.S2], ["S3", p.S3]] : [];
     } },
   { id: "fibo", name: "Retracements de Fibonacci", short: "Fibonacci", family: "levels",
@@ -157,7 +158,7 @@ export const INDICATORS = [
       const f = ti.fibonacci(c.rows);
       return f ? f.levels.map((l) => [`Fibo ${nf(1).format(l.ratio * 100)} %`, l.price]) : [];
     } },
-  { id: "volume", name: "Volume", family: "volume",
+  { id: "volume", name: "Volume", family: "volume", volume: true,
     pane: { fmt: fcompact },
     help: "Quantité échangée par bougie (verte en hausse, rouge en baisse) et sa moyenne 20 : un mouvement sur fort volume est plus fiable.",
     traces: (c) => {
@@ -165,11 +166,11 @@ export const INDICATORS = [
       return [{ label: "Volume", values: c.vol, hist: true, color: k.muted, colors: c.rows.map((r) => (r.close >= r.open ? k.up : k.down) + "88") },
         line("moyenne 20", c.volSma(), slotColor(0), 1)];
     } },
-  { id: "obv", name: "OBV (volume cumulé)", short: "OBV", family: "volume",
+  { id: "obv", name: "OBV (volume cumulé)", short: "OBV", family: "volume", volume: true,
     pane: { fmt: fcompact },
     help: "Volume ajouté les jours de hausse, retiré les jours de baisse : confirme, ou non, la tendance des prix.",
     traces: (c) => [line("OBV", c.obv(), slotColor(0), 2)] },
-  { id: "mfi", name: "MFI 14 (flux monétaire)", short: "MFI 14", family: "volume",
+  { id: "mfi", name: "MFI 14 (flux monétaire)", short: "MFI 14", family: "volume", volume: true,
     pane: { fmt: f1, range: [0, 100], levels: levelsOf(80, 20) },
     help: "RSI pondéré par le volume : au-dessus de 80, suracheté ; sous 20, survendu.",
     traces: (c) => [line("MFI", c.mfi(), slotColor(0), 2)] },
@@ -258,7 +259,7 @@ function addTrace(chart, tr, range, precision) {
   return chart.addLineSeries({
     color: tr.color, lineWidth: tr.width || 2, lineStyle: tr.style || LS.Solid, lineType: tr.step && LWC ? LWC.LineType.WithSteps : 0,
     lineVisible: !tr.dots, pointMarkersVisible: !!tr.dots, pointMarkersRadius: 2,
-    priceLineVisible: false, lastValueVisible: !!tr.title, title: tr.title || "", crosshairMarkerVisible: false, ...auto,
+    priceLineVisible: false, lastValueVisible: !!tr.title, title: tr.title && !tr.unnamed ? t(tr.title) : "", crosshairMarkerVisible: false, ...auto,
   });
 }
 const swatch = (color, dashed) => {
@@ -366,10 +367,14 @@ export class ChartStack {
   }
 }
 
-// ---------- Graphique d'une crypto ----------
+// ---------- Graphique d'une valeur ----------
+const isLine = (ctype) => ctype === "line" || ctype === "area";
 export class AssetChart {
-  constructor(host, readout, { ids = DEFAULT_IDS, ctype = "candles", scale = "normal" } = {}) {
+  // `edge` : le bord droit du graphique est pris (les niveaux du trading manuel) ;
+  // les moyennes ne sont alors nommées que dans la légende.
+  constructor(host, readout, { ids = DEFAULT_IDS, ctype = "candles", scale = "normal", edge = false } = {}) {
     this.host = host;
+    this.edge = edge;
     this.readout = readout;
     this.active = new Set(known(ids));
     this.ctype = ctype;
@@ -378,6 +383,8 @@ export class AssetChart {
     this.overlays = new Map();        // indicateur → séries sur le prix
     this.levelLines = [];
     this.posLines = [];
+    this.extras = [];                 // dessins et seuils posés sur le prix (trading/) : gardés d'un type de tracé à l'autre
+    this.other = null;                // une autre valeur, en comparaison
     this.data = null;
     this.ctx = null;
     this.times = [];
@@ -394,14 +401,20 @@ export class AssetChart {
     this.levelLines = [];
     this.posLines = [];
     this.series = this.ctype === "line" ? m.addLineSeries({ color: c.ink, lineWidth: 2 })
+      : this.ctype === "area" ? m.addAreaSeries({ lineColor: c.accent, topColor: c.accent + "55", bottomColor: c.accent + "05", lineWidth: 2 })
       : this.ctype === "bars" ? m.addBarSeries({ upColor: c.up, downColor: c.down, thinBars: false })
         : m.addCandlestickSeries({ upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down, borderVisible: false });
     this.precision = null;
+    this.extras.forEach((p) => this.series.attachPrimitive(p));
     m.tgPrimary = this.series;
     m.tgValueAt = (t) => { const i = this.index.get(t); return i != null && this.ctx && i < this.ctx.rows.length ? this.ctx.close[i] : null; };
   }
   setType(ctype) { if (ctype === this.ctype) return; this.ctype = ctype; this.makeMain(); this.draw(); }
-  applyScale() { this.stack.scale(this.scale); }
+  attach(primitive) { this.extras.push(primitive); if (this.series) this.series.attachPrimitive(primitive); }
+  // Une autre valeur sur le même graphique : [temps, clôture], posée sur les
+  // bougies de celle-ci. L'échelle passe en %, pour comparer deux parcours.
+  compare(other) { this.other = other; this.applyScale(); this.draw(); }
+  applyScale() { this.stack.scale(this.other ? "pct" : this.scale); }
   // Pour le zoom (zoom.js) : temps des bougies et points vides d'avance
   // (projection du nuage d'Ichimoku).
   zoomData() {
@@ -426,7 +439,14 @@ export class AssetChart {
   ids() { return INDICATORS.filter((d) => this.active.has(d.id)).map((d) => d.id); }
   paneCount() { return INDICATORS.filter((d) => d.pane && this.active.has(d.id)).length; }
   colorCount() { return INDICATORS.filter((d) => d.slot != null && this.active.has(d.id)).length; }
-  usable(d) { return !(d.intraday && this.interval === "1d") && !(d.family === "bot" && !(this.ctx && this.ctx.strategy)); }
+  // Pourquoi un indicateur ne se trace pas ici ; "" : il se trace.
+  unusable(d) {
+    const c = this.ctx;
+    if (d.intraday && IV_SEC[this.interval] >= 86400) return "En bougies de moins d'un jour seulement.";
+    if (d.volume && c && !c.volumes) return "Le volume de cette valeur n'est pas publié.";
+    return d.family === "bot" && !(c && c.strategy) ? "Règle du bot indisponible (cours journaliers non lus)." : "";
+  }
+  usable(d) { return !this.unusable(d); }
   colorOf(id) { const k = this.colors.get(id); return k == null ? null : slotColor(k); }
   update(d) {
     this.data = d;
@@ -439,7 +459,7 @@ export class AssetChart {
   draw() {
     const m = this.stack.main, c = this.ctx;
     if (!m || !c) return;
-    const step = STEP[this.interval] || 3600, rows = c.rows;
+    const step = IV_SEC[this.interval] || 3600, rows = c.rows;
     const ahead = this.active.has("ichimoku") ? AHEAD : 0;
     this.times = rows.map((r) => r.time);
     for (let k = 1; k <= ahead && rows.length; k++) this.times.push(rows[rows.length - 1].time + k * step);
@@ -453,7 +473,7 @@ export class AssetChart {
     });
     // Prix.
     const shown = this.ctype === "heikin" ? ti.heikinAshi(rows) : rows;
-    const main = this.ctype === "line" ? shown.map((r) => ({ time: r.time, value: r.close }))
+    const main = isLine(this.ctype) ? shown.map((r) => ({ time: r.time, value: r.close }))
       : shown.map((r) => ({ time: r.time, open: r.open, high: r.high, low: r.low, close: r.close }));
     for (let k = rows.length; k < this.times.length; k++) main.push({ time: this.times[k] });
     this.shown = shown;
@@ -476,12 +496,13 @@ export class AssetChart {
       let o = this.overlays.get(d.id);
       if (!o || o.color !== color || o.series.length !== traces.length) {
         if (o) o.series.forEach((s) => m.removeSeries(s));
-        o = { color, series: traces.map((tr) => addTrace(m, tr)) };
+        o = { color, series: traces.map((tr) => addTrace(m, { ...tr, unnamed: this.edge })) };
         this.overlays.set(d.id, o);
       }
       o.traces = traces;
       traces.forEach((tr, k) => o.series[k].setData(seriesData(this.times, tr)));
     });
+    this.drawOther(m, rows);
     // Niveaux (pivots, Fibonacci) : lignes horizontales.
     this.levelLines.forEach((l) => this.series.removePriceLine(l));
     this.levelLines = [];
@@ -513,6 +534,20 @@ export class AssetChart {
     this.stack.follow();
     this.show(null);
   }
+  // L'autre valeur : à chaque bougie d'ici, sa dernière clôture connue. Une
+  // place fermée ne creuse pas le graphique, et l'axe du temps reste le même.
+  drawOther(m, rows) {
+    if (this.otherLine) { m.removeSeries(this.otherLine); this.otherLine = null; }
+    if (!this.other || !rows.length) return;
+    let k = -1;
+    const pts = this.other.points, values = rows.map((r) => {
+      while (k + 1 < pts.length && pts[k + 1][0] <= r.time) k += 1;
+      return k < 0 ? null : pts[k][1];
+    });
+    this.other.values = values;
+    this.otherLine = addTrace(m, line(this.other.label, values, COLORS().sma, 2, LS.Solid, { title: this.other.label }));
+    this.otherLine.setData(seriesData(rows.map((r) => r.time), { values }));
+  }
   fit() { this.stack.fit(); }
   // Légende vivante : valeurs de la bougie sous le curseur (la dernière sinon).
   show(t) {
@@ -525,9 +560,9 @@ export class AssetChart {
     const first = el("div", "ro-line");
     if (r) {
       const prev = i > 0 ? (this.shown || c.rows)[i - 1].close : r.open, ch = (r.close / prev - 1) * 100;
-      const kind = { heikin: "Heikin Ashi · ", line: "", bars: "", candles: "" }[this.ctype];
-      first.append(`${kind}O ${fpx(r.open)}  H ${fpx(r.high)}  B ${fpx(r.low)}  C ${fpx(r.close)}  `, el("b", ch >= 0 ? "up" : "down", fpctS(ch)),
-        `  Vol ${fcompact(c.rows[i].volume)}`);
+      const kind = this.ctype === "heikin" ? "Heikin Ashi · " : "";
+      first.append(this.data.closes ? `C ${fpx(r.close)}  ` : `${kind}O ${fpx(r.open)}  H ${fpx(r.high)}  B ${fpx(r.low)}  C ${fpx(r.close)}  `,
+        el("b", ch >= 0 ? "up" : "down", fpctS(ch)), c.volumes ? `  Vol ${fcompact(c.rows[i].volume)}` : "");
     } else first.append("Projection du nuage d'Ichimoku");
     const items = el("div", "ro-line ro-ind");
     INDICATORS.forEach((d) => {
@@ -542,6 +577,11 @@ export class AssetChart {
       s.append(swatch(color, tr.style === LS.Dashed), `${name} `, el("b", "", vals.map(price).join(" · ")));
       items.append(s);
     });
+    if (this.other && i < c.rows.length && this.other.values && this.other.values[i] != null) {
+      const s = el("span", "ro-item");
+      s.append(swatch(COLORS().sma), `${this.other.label} `, el("b", "", price(this.other.values[i])));
+      items.append(s);
+    }
     this.readout.replaceChildren(first, ...(items.childNodes.length ? [items] : []));
     this.stack.panes.forEach((p) => {
       const d = BY_ID.get(p.id);
@@ -784,10 +824,10 @@ export function renderIndicatorMenu(box, chart) {
       const where = el("span", "ind-where", d.pane ? "panneau" : d.lines ? "niveaux" : "sur le prix");
       name.append(where);
       text.append(name, el("small", "ind-help", d.help));
-      const off = !chart.usable(d) && chart.ctx;
+      const off = chart.ctx && chart.unusable(d);
       if (off) {
         cb.disabled = true;
-        text.append(el("small", "ind-off", d.intraday ? "En bougies de 15 min, 1 h ou 4 h." : "Règle du bot indisponible (cours journaliers non lus)."));
+        text.append(el("small", "ind-off", off));
       }
       lab.append(cb, sw, text);
       fs.append(lab);

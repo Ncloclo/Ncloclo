@@ -119,6 +119,12 @@ class DemoMarket:
         step = INTERVALS[interval]
         return _walk(base, step, max(10, min(1000, int(limit))), int(time.time()) // step * step), False
 
+    def depth(self, base: str) -> Tuple[Dict[str, List[List[float]]], bool]:
+        """Un carnet d'ordres d'exemple, autour du cours du moment."""
+        price, rnd = self.tickers([base])[0][base]["price"], random.Random(f"{base}:{int(time.time()) // 3}")
+        side = lambda way: [[price * (1 + way * 0.0002 * (k + 1)), round(rnd.uniform(0.05, 3), 4)] for k in range(20)]       # noqa: E731
+        return {"bids": side(-1), "asks": side(1)}, False
+
     def regime(self, sma: int = 150, show: int = 365) -> Tuple[Dict[str, Any], bool]:
         rows, _ = self.klines("btc", "1d", sma + show)
         closes = [r[4] for r in rows]

@@ -26,8 +26,8 @@ export const daysFor = (key, auto) => (key === "auto" ? auto
 
 // Unité de temps d'une crypto pour une période : celle choisie si elle
 // donne entre 12 et 800 bougies, sinon la plus parlante.
-export const IV_SEC = { "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400 };
-export const IV_NAME = { "15m": "15 min", "1h": "1 h", "4h": "4 h", "1d": "1 jour" };
+export const IV_SEC = { "1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1w": 604800 };
+export const IV_NAME = { "1m": "1 min", "5m": "5 min", "15m": "15 min", "1h": "1 h", "4h": "4 h", "1d": "1 jour", "1w": "1 semaine" };
 const IV_FOR = { "1d": "15m", "7d": "1h", "1m": "4h", "3m": "1d", "1y": "1d", all: "1d" };
 // Unité la plus parlante pour une période (cartes, courbes des cryptos).
 export const preferredInterval = (key) => IV_FOR[key] || "1d";
@@ -91,6 +91,7 @@ export class TimeZoom {
     this.ahead = 0;
     this.shown = null;
     if (!chart) return;
+    chart.tgFit = () => { if (!this.free) this.apply(); };       // largeur changée : la même période, recadrée (charts.js)
     if (parts.label) {
       written.add(this);
       chart.timeScale().subscribeVisibleLogicalRangeChange(() => this.writeRange());

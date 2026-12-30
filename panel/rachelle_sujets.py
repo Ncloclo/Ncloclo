@@ -37,7 +37,7 @@ NEEDS: Dict[str, Tuple[str, ...]] = {
     "performance": ("state", "status", "trades"), "anticipation": ("state", "anticipation"),
     "news": ("news",), "crypto_market": ("news",), "finance": ("news",), "report": ("report",),
     "bourses": ("bourses",), "courtiers": ("courtiers",), "analyste": ("analyste",),
-    "sections": ("sections",), "valeurs": ("valeurs",), "comptes": ("comptes",)}
+    "sections": ("sections",), "valeurs": ("valeurs",), "comptes": ("comptes",), "manuel": ("manuel",)}
 # Les réponses générales sur les marchés : la fiche d'une valeur nommée (Toyota,
 # la couronne suédoise, SHIB…) répond mieux, et passe devant elles.
 GENERAL = frozenset({"asset", "universe", "crypto_market", "finance", "bourses", "analyse", "regle", "trend", "breakout",
@@ -74,7 +74,7 @@ def _weigh_values(others: Sequence[Mapping[str, Any]], opinion: bool, commodity:
     rest = [t for t, s in scores.items() if s >= 2 and t not in SOCIAL | GENERAL | {"valeurs", "analyste"}]
     if "alerts" in rest or (rest and not opinion):
         scores["valeurs"] += 1
-        if {"alerts", "advice"} & set(rest):          # « dois-je acheter de l'or ? » : les faits (`advised`), pas l'avis de l'analyste
+        if {"alerts", "advice", "manuel"} & set(rest):          # « dois-je acheter de l'or ? » : les faits (`advised`), pas l'analyste
             scores["analyste"] = min(scores["analyste"], 1)
         return
     scores["valeurs"] += max(4 + (5 if opinion else 0), 1 + max(scores[t] for t in GENERAL))

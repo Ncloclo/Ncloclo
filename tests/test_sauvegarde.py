@@ -12,7 +12,7 @@ import pytest
 
 import trendguard_bot as tg
 import v29
-from trendguard import autonomy, controle, sauvegarde, systeme
+from trendguard import autonomy, controle, manuel, reperes, sauvegarde, systeme
 
 NOW = datetime(2026, 12, 23, 21, 10, tzinfo=timezone.utc)
 STATE = {"paper": {"cash": 90.0, "holdings": {"aave": {"qty": 1.0}}}, "trades": [{"r": 1.0}]}
@@ -145,6 +145,21 @@ def test_a_bad_copy_never_takes_the_place_of_a_good_one(bot, monkeypatch):
     monkeypatch.undo()
     assert sauvegarde.backup_database(g.db_file, dest, "2026-12-23", keep=1)["ok"] is True
     assert os.listdir(dest) == ["trendguard_paper-2026-12-23.db"]
+
+
+def test_your_manual_trading_is_copied_with_the_base(bot, tmp_path):
+    """Votre bourse fictive est à côté de la base Démo, même quand le bot est
+    en Live : sa copie suit celle de la base en service."""
+    g, _store = bot
+    assert set(sauvegarde.MANUAL) == {manuel.EXT, reperes.EXT}
+    for ext in sauvegarde.MANUAL:
+        (tmp_path / f"trendguard_paper{ext}").write_text(f"à vous : {ext}", encoding="utf-8")
+    live, dest = tmp_path / "trendguard_live.db", tmp_path / "copies"
+    assert sauvegarde.copy_base(g.db_file, str(live)) == "ok"
+    for base, stem in ((g.db_file, "trendguard_paper"), (str(live), "trendguard_live")):
+        assert sauvegarde.backup_database(base, str(dest), "2026-12-23")["ok"] is True
+        for ext in sauvegarde.MANUAL:
+            assert (dest / f"{stem}-2026-12-23{ext}").read_text(encoding="utf-8") == f"à vous : {ext}"
 
 
 def test_an_unreadable_base_is_told_before_anything_is_written(bot):

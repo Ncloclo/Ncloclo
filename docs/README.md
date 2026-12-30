@@ -13,6 +13,7 @@ du bot (installation, commandes, panneau) est dans le
 | [`BIBLIOTHEQUE.md`](BIBLIOTHEQUE.md) | la recherche en finance (arXiv) que le bot lit chaque jour, et ce qu'il en fait |
 | [`COMPTES.md`](COMPTES.md) | vos comptes : Démo (argent fictif), Live (votre compte Binance), capital du bot ; les cinq étapes avant l'argent réel |
 | [`SERVEUR.md`](SERVEUR.md) | le bot sur un serveur distant : le louer, l'installer, ouvrir son panneau depuis votre PC ou votre téléphone, y envoyer votre essai, mises à jour et copies |
+| [`TRADING_MANUEL.md`](TRADING_MANUEL.md) | vos propres ordres, en argent fictif, sur toutes les valeurs des six sections : ordres, graphiques, alertes, filtre des marchés, bilan, exercice sur le passé ; ce que la page ne fait pas, et ce que demandera l'argent réel |
 | [`EVOLUTION.md`](EVOLUTION.md) | les réglages que le bot peut changer seul, sous épreuves |
 | [`RAPPORT.md`](RAPPORT.md) | le rapport quotidien de 00:30 UTC : sécurité, diagnostic, envoi |
 | [`BOT_TRADING_4H.md`](BOT_TRADING_4H.md) | l'ancien bot en 4 h (bot-trading), réuni dans TrendGuard : ses résultats, ses leçons, son historique |

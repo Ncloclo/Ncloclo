@@ -41,9 +41,10 @@ export function makeChart(box, extra, logo = true, fit = true) {
   c.tgExtra = extra || {};
   // En taille automatique, la largeur n'est connue qu'après le premier
   // affichage : ajusté avant, le tracé resterait tassé à droite. Il est donc
-  // réajusté dès que la largeur change.
+  // réajusté dès que la largeur change ; un graphique qui a son zoom (zoom.js)
+  // garde la période choisie.
   let width = 0;
-  if (fit) c.timeScale().subscribeSizeChange((w) => { if (w !== width) { width = w; c.timeScale().fitContent(); } });
+  if (fit) c.timeScale().subscribeSizeChange((w) => { if (w !== width) { width = w; if (c.tgFit) c.tgFit(); else c.timeScale().fitContent(); } });
   charts.add(c);
   return c;
 }
