@@ -42,7 +42,7 @@ class DemoPrices(Prices):
         super().__init__(app.market, lambda key: pd.Series(dtype=float), lambda url: b"", background=False)
         self.app = app
 
-    def _rows(self, ins: Instrument, interval: str, count: int, end: Optional[float] = None) -> List[bo.Row]:
+    def rows_of(self, ins: Instrument, interval: str, count: int, end: Optional[float] = None) -> List[bo.Row]:
         step = INTERVALS[interval]
         name = ins.code if ins.source == BINANCE else ins.key
         rows = _walk(name, step, count, int(time.time() if end is None else end) // step * step)
@@ -52,7 +52,7 @@ class DemoPrices(Prices):
 
     def quote(self, ins: Instrument) -> Tuple[Optional[bo.Quote], bool]:
         late, is_open = SESSIONS[ins.section]
-        now, price = time.time(), self._rows(ins, "1h", 30)[-1][4]
+        now, price = time.time(), self.rows_of(ins, "1h", 30)[-1][4]
         opened, closes = (None, None) if ins.section == "crypto" else (now - 3 * 3600, now + 4 * 3600) if is_open else (now + 15 * 3600, now + 21 * 3600)
         row: Dict[str, Any] = next((r for r in self.app.data.rows() if r["key"] == ins.key), {})
         change = self.market.everything()[0][ins.code][1] if ins.source == BINANCE else row.get("d1")      # la même que dans les listes
@@ -61,14 +61,14 @@ class DemoPrices(Prices):
         return self._quotes[ins.key], False
 
     def candles(self, ins: Instrument, interval: str, limit: int) -> Shown:
-        return Shown(self._rows(ins, interval, max(10, min(1000, int(limit)))), self.quote(ins)[0], False, False)
+        return Shown(self.rows_of(ins, interval, max(10, min(1000, int(limit)))), self.quote(ins)[0], False, False)
 
     def closes(self, ins: Instrument) -> List[bo.Close]:
-        return [bo.Close(r[0], r[0] + DAY, r[4]) for r in self._rows(ins, "1d", 300)[:-1]]
+        return [bo.Close(r[0], r[0] + DAY, r[4]) for r in self.rows_of(ins, "1d", 300)[:-1]]
 
     def around(self, ins: Instrument, interval: str, at: float) -> List[bo.Row]:
         end = min(time.time() - INTERVALS[interval], at + 400 * INTERVALS[interval])
-        return self._rows(ins, interval, 700, end)
+        return self.rows_of(ins, interval, 700, end)
 
     def follow(self, ins: Instrument, since: float) -> Tuple[List[mm.Bar], Optional[bo.Quote]]:
         return [], self.quote(ins)[0]

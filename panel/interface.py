@@ -49,6 +49,10 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
     ("GET", "/api/values"): ("READ", "toutes les valeurs suivies, avec les mêmes informations"),
     ("GET", "/api/overview"): ("READ", "les six sections en bref, et leur portefeuille fictif"),
     ("GET", "/api/accounts"): ("READ", "vos comptes : Démo, Live (lecture de Binance, sans ordre) et capital du bot"),
+    ("GET", "/api/auto"): ("READ", "trading auto : l'équipe, sa bourse fictive, ses réunions, ce que valent ses conseillers"),
+    ("POST", "/api/auto/switch"): ("MODIFY", "mettre l'équipe du trading auto en service, ou en pause (argent fictif)"),
+    ("POST", "/api/auto/choose"): ("MODIFY", "les sections que suit l'équipe"),
+    ("POST", "/api/auto/restart"): ("MODIFY", "recommencer la bourse fictive de l'équipe (l'ancienne est archivée)"),
     ("GET", "/api/trading"): ("READ", "trading manuel : votre bourse fictive, vos ordres, vos positions et vos alertes"),
     ("GET", "/api/trading/value"): ("READ", "une valeur à négocier : cours, séance, coût d'un ordre, vos dessins"),
     ("GET", "/api/trading/candles"): ("READ", "bougies de toute valeur, avec vos achats et vos ventes"),
@@ -116,7 +120,7 @@ COMMANDS: Dict[Tuple[str, str], Tuple[str, str]] = {
 }
 ACTOR_TYPES = {"vous": "HUMAN", "panneau": "HUMAN", "bot": "SYSTEM", "porte": "SYSTEM", "regle": "SYSTEM",
                "superviseur": "AUTOMATED", "maintenance": "AUTOMATED", "evolution": "AUTOMATED", "savoir": "AUTOMATED",
-               "libre": "AUTOMATED", "rachelle": "AI", "ia": "AI", "comite": "AI", "nuage": "AUTOMATED"}
+               "libre": "AUTOMATED", "equipe": "AUTOMATED", "rachelle": "AI", "ia": "AI", "comite": "AI", "nuage": "AUTOMATED"}
 TOPIC_SOURCES = {
     "porte": "porte d'exécution (trendguard/porte.py)", "autorisation": "moteur d'autorisation (autorisation.py)",
     "politique": "moteur de politiques (politique.py)", "deploiement": "paliers du réel (deploiement.py)",
@@ -131,6 +135,7 @@ TOPIC_SOURCES = {
     "conversion": "monnaie du profil (trendguard/devise.py)",
     "sections": "vos sections et leur somme minimale (trendguard/sections_suivi.py)",
     "comptes": "vos comptes (trendguard/comptes.py)", "manuel": "votre bourse fictive (trendguard/manuel.py)",
+    "auto": "l'équipe du trading auto (trendguard/equipe.py)",
     "serveur": "mode d'emploi du serveur (docs/SERVEUR.md)",
     "valeurs": "toutes les valeurs suivies (trendguard/catalogue.py)",
     "pourquoi": "raisons relues une à une, et cours du bot (trendguard/mecanismes.py)",

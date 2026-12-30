@@ -81,7 +81,8 @@ def machines(tmp_path, monkeypatch):
     _base(pc.root / "trendguard_paper.db", trades=[{"r": 1}], started_at="2026-12-01T00:00:00+00:00", paper={"cash": 90, "holdings": {"btc": {}}})
     _base(pc.root / "trendguard_savoir.db", lu=1)
     for name in ("trendguard_paper.selection.json", "trendguard_paper.audit.jsonl", "trendguard_paper.manuel.json",
-                 "trendguard_paper.manuel-reperes.json", "data_multi/or.csv", "data_atelier/index.json",
+                 "trendguard_paper.manuel-reperes.json", "trendguard_paper.equipe.json", "trendguard_paper.auto.json",
+                 "data_multi/or.csv", "data_atelier/index.json",
                  "data_atelier/textes/a.txt", "data_atelier/fichiers/video.mp4", "data_atelier/arrivee/moitie", "rapports/2026-12-28.json",
                  "data_courtiers/marches.json", "data_sens/reseau.onnx", "data_videos/x.json", "sauvegardes/trendguard_paper-2026-12-28.db",
                  "trendguard_live.db", "trendguard_paper.log", "trendguard_paper.off", "data_multi/or.csv.tmp"):
@@ -113,6 +114,7 @@ def test_the_archive_holds_the_trial_and_what_was_learnt(archive):
         told = json.loads(zf.read(demenagement.MANIFEST))
     assert names == {"trendguard_paper.db", "trendguard_savoir.db", "trendguard_paper.selection.json", "trendguard_paper.audit.jsonl",
                      "trendguard_paper.manuel.json", "trendguard_paper.manuel-reperes.json",
+                     "trendguard_paper.equipe.json", "trendguard_paper.auto.json",
                      "data_multi/or.csv", "data_atelier/index.json", "data_atelier/textes/a.txt", "rapports/2026-12-28.json"}
     assert KEY.encode() not in everything and b"I_UNDERSTAND_RISK" not in everything
     assert told["settings"] == {"TG_PAPER_CAPITAL": "10000", "TG_UNIVERSE": "BTC,ETH"}

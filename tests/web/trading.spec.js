@@ -426,7 +426,7 @@ test("au téléphone : les quatre vues tiennent dans l'écran", async ({ page })
     await expect(page.locator(`.tr-pane[data-view="${view}"] .card`).first()).toBeVisible();
     if (view === "replay") {
       await page.getByRole("button", { name: "Commencer", exact: true }).click();
-      await expect(page.locator(".tr-below")).toBeVisible();
+      await expect(page.locator("#page-trading .tr-below")).toBeVisible();
     }
     expect(await overflowing(page), view).toEqual([]);
   }
@@ -449,7 +449,7 @@ test.describe("sur un appareil anglais", () => {
       await see(page, view);
       if (view === "replay") {
         await page.getByRole("button", { name: "Start", exact: true }).click();
-        await expect(page.locator(".tr-below")).toBeVisible();
+        await expect(page.locator("#page-trading .tr-below")).toBeVisible();
       }
       if (view === "review") await expect(page.locator(".tr-verdict")).toBeVisible();
       await expect.poll(async () => (await words(page)).filter((x) => FRENCH.test(x)), { message: view }).toEqual([]);

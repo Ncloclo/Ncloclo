@@ -14,6 +14,7 @@ from trendguard.devise import XOF_PER_EUR
 from trendguard.sauvegarde import KEEP
 from trendguard.texte import fr, fr_plain, jour, norm, prix
 
+from .rachelle_auto import auto_text
 from .rachelle_commun import (
     NAME,
     AssetFacts,
@@ -77,7 +78,7 @@ DATA_NAMES = {
     "state": "état du bot", "status": "état du bot", "news": "actualités et marchés", "bourses": "bourses du monde",
     "assets": "cours des cryptos", "trades": "trades clos", "btc_since": "cours du bitcoin",
     "analyste": "analyste des matières premières", "sections": "vos sections", "comptes": "vos comptes",
-    "manuel": "votre trading manuel",
+    "manuel": "votre trading manuel", "auto": "l'équipe du trading auto",
     "valeurs": "cours de toutes les valeurs",
     "courtiers": "courtiers", "reasoning": "raisonnement du jour",
     "positions": "positions", "anticipation": "anticipation", "security": "centre de sécurité",
@@ -101,7 +102,7 @@ SUGGESTIONS = ["Quel est l'objectif du bot ?", "Que va faire le bot ce soir ?",
                "Quels sont les signaux du jour ?", "Prix de l'or et de Toyota",
                "Pourquoi l'or monte quand les taux baissent ?",
                "Quelle somme minimale pour 5 cryptos et 2 devises ?",
-               "Comment trader moi-même ?",
+               "Comment trader moi-même ?", "Que fait l'équipe du trading auto ?",
                "Comment payer dans mon pays ?", "Et la bourse ?", "Connecter mon téléphone",
                "Héberger le bot sur un serveur",
                "Configurer mon téléphone",
@@ -278,12 +279,14 @@ def a_phone_setup(ctx: Dict[str, Any]) -> str:
 
 
 def a_interface(ctx: Dict[str, Any]) -> str:
+    """Le mode d'emploi du panneau : les boutons du haut, puis chaque groupe du menu."""
     return (
         "**Utiliser le panneau** :\n"
         "- AUTO (en haut à droite) démarre l'automatisation ; ARRÊTER l'arrête proprement, "
         "sans relance. En Live, une confirmation est demandée.\n"
         "- « Démo » et « Live », à côté, ouvrent la page « Comptes » : ils montrent, ils ne changent rien. "
-        "« Trading manuel » ouvre la page où vous passez vos propres ordres, en argent fictif.\n"
+        "« Trading manuel » ouvre la page où vous passez vos propres ordres, « Trading auto » celle de l'équipe d'agents ; "
+        "les deux en argent fictif.\n"
         "- Le menu range les pages en six groupes ; sous le titre de chaque page "
         "s'écrit ce qu'elle contient.\n"
         "- Mon bot : tableau de bord (les six sections, vos deux portefeuilles, « Ce que pense le bot », bandeau "
@@ -291,7 +294,7 @@ def a_interface(ctx: Dict[str, Any]) -> str:
         "(recherche, tri, signaux du jour), positions et ventes, graphiques (un clic ouvre le détail : bougies, achats, "
         "ventes, stops, zoom), journal.\n"
         "- Trading : trading manuel (graphiques, ordres, alertes, filtre des marchés, bilan et exercice sur le passé, pour "
-        "toutes les valeurs).\n"
+        "toutes les valeurs) ; trading auto (l'équipe d'agents, ses réunions, la technique de chaque section).\n"
         "- Les six sections : cryptos, devises, matières premières, indices, actions, obligations, chacune avec les mêmes "
         f"informations ; la page Cryptos montre aussi pourquoi le bot retient ou non ses {universe_size(ctx)} cryptos.\n"
         "- Veille et analyses : actualités (marchés crypto et financiers, articles "
@@ -1119,6 +1122,10 @@ def a_comptes(ctx: Dict[str, Any]) -> str:
     return accounts_text(ctx, "fr")
 
 
+def a_auto(ctx: Dict[str, Any]) -> str:
+    return auto_text(ctx, "fr")
+
+
 def a_manuel(ctx: Dict[str, Any]) -> str:
     return trading_text(ctx, "fr")
 
@@ -1156,6 +1163,12 @@ TOPICS: Tuple[Tuple[str, Tuple[str, ...], Callable[[Dict[str, Any]], str], List[
                 "tourne", "solde", "portefeuille du bot", "comment va le bot", "le bot va bien", "ou en est le bot",
                 "combien ai je", "combien j ai"), a_status,
      [{"label": "Tableau de bord", "href": "#dash"}, {"label": "Positions", "href": "#positions"}]),
+    ("auto", ("trading auto", "trading automatique", "trading automatise", "mode auto", "equipe d agents", "equipe du trading", "l equipe",
+              "equipe de trading", "agents de trading", "agents du trading auto", "reunion de l equipe", "derniere reunion", "compte rendu",
+              "bourse de l equipe", "bouton trading auto", "technique suivie", "techniques suivies", "quelle technique", "quelles techniques",
+              "meilleure technique", "meilleures techniques", "techniques d achat", "technique d achat", "techniques de vente",
+              "technique de vente", "techniques de trading", "meilleure strategie", "meilleures strategies", "strategies de trading"), a_auto,
+     [{"label": "Trading auto", "href": "#auto"}]),
     ("manuel", ("trading manuel", "~manuel", "manuellement", "trader manuellement", "acheter manuellement", "vendre manuellement",
                 "ordre manuel", "ordres manuels", "mode manuel", "moi meme", "trader moi meme", "acheter moi meme", "vendre moi meme",
                 "passer mes ordres", "passer mes propres ordres", "mes propres ordres", "mes ordres", "mon ordre", "passer un ordre", "poser un ordre",

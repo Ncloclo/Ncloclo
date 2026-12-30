@@ -216,6 +216,7 @@ export default {
   "capital du bot": "机器人资金",
   "Trading": "交易",
   "Trading manuel": "手动交易",
+  "Trading auto": "自动交易",
   "Trader": "交易",
   "Bilan": "总结",
   "Rejeu": "回放",
@@ -244,5 +245,6 @@ export default {
   "Gérer": "管理",
   "Ouvrir le trading manuel": "打开手动交易",
   "Trading manuel : vous choisissez la valeur, la somme, le stop et l'objectif": "手动交易：由您选择资产、金额、止损和目标",
+  "Trading auto : une équipe d'agents décide chaque jour, en argent fictif": "自动交易：由一组智能体每天做决定，使用虚拟资金",
   "Choisir une valeur, poser un ordre, suivre vos positions, filtrer les marchés, s'exercer sur le passé : en argent fictif": "选择资产、下单、跟踪持仓、筛选市场、用历史行情练习：使用模拟资金",
 };

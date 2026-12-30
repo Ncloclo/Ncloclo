@@ -17,6 +17,7 @@ from trendguard.texte import decimales_prix, jour, norm
 from trendguard.texte import en as english
 from trendguard.valeurs_noms import ENGLISH
 
+from .rachelle_auto import auto_text
 from .rachelle_commun import (
     NAME,
     AssetFacts,
@@ -56,7 +57,8 @@ LOST = ("I can't tell you right now: part of my data cannot be read ({what}), an
 DATA_NAMES = {
     "state": "bot state", "status": "bot state", "news": "news and markets", "bourses": "world stock exchanges",
     "assets": "crypto prices", "trades": "closed trades", "btc_since": "bitcoin price", "analyste": "commodities analyst",
-    "sections": "your sections", "comptes": "your accounts", "manuel": "your manual trading", "valeurs": "prices of all assets",
+    "sections": "your sections", "comptes": "your accounts", "manuel": "your manual trading",
+    "auto": "the auto trading team", "valeurs": "prices of all assets",
     "courtiers": "brokers", "reasoning": "reasoning of the day", "positions": "positions", "anticipation": "anticipation",
     "security": "security centre", "report": "daily report", "expert": "expert diagnosis", "modeles": "AI models",
     "rachelle": "the bot's agents", "chantiers": "roadmap", "acceptation": "paper acceptance", "deploiement": "live stages"}
@@ -68,7 +70,7 @@ SUGGESTIONS = ["What is the bot's goal?", "What will the bot do tonight?", "How 
                "Am I safe?", "What are the buy signals of the day?", "Price of gold and Toyota",
                "Why does gold rise when interest rates fall?",
                "What is the minimum amount for 5 cryptos and 2 currencies?",
-               "How do I trade by myself?",
+               "How do I trade by myself?", "What is the auto trading team doing?",
                "How do I pay in my country?", "What about the stock market?", "Connect my phone",
                "Host the bot on a server",
                "How do I use the panel?", "Create my access (password)", "What is a stop?"]
@@ -391,17 +393,19 @@ def a_phone_setup(ctx: Dict[str, Any]) -> str:
 
 
 def a_interface(ctx: Dict[str, Any]) -> str:
+    """Le mode d'emploi du panneau, en anglais : les boutons du haut, puis chaque groupe du menu."""
     return (
         "**Using the panel**:\n"
         "- AUTO (top right) starts the automation; STOP stops it cleanly, with no restart. In Live, a "
         "confirmation is asked.\n"
         "- « Demo » and « Live », next to it, open the « Accounts » page: they show, they change nothing. « Manual trading » "
-        "opens the page where you place your own orders, with fictitious money.\n"
+        "opens the page where you place your own orders, « Auto trading » the one of the team of agents; both with fictitious money.\n"
         "- The menu sorts the pages into six groups; under each page's title, what it holds.\n"
         "- My bot: dashboard (the six sections, your two portfolios, « What the bot thinks », news ticker that pauses under "
         "the mouse), accounts (Demo, Live, bot capital), your sections, all assets (search, sorting, signals of the day), "
         "positions and sales, charts (a click opens the detail: candles, purchases, sales, stops, zoom), log.\n"
-        "- Trading: manual trading (charts, orders, alerts, market filter, review and practice on the past, for every asset).\n"
+        "- Trading: manual trading (charts, orders, alerts, market filter, review and practice on the past, for every asset); auto "
+        "trading (the team of agents, its meetings, the technique of each section).\n"
         "- The six sections: cryptos, currencies, commodities, indices, stocks, bonds, each with the same information; the "
         f"Cryptos page also shows why the bot keeps or drops its {universe_size(ctx)} cryptos.\n"
         "- Watch and analysis: news (crypto and financial markets, filterable articles), watch, "
@@ -988,6 +992,10 @@ def a_comptes(ctx: Dict[str, Any]) -> str:
     return accounts_text(ctx, "en")
 
 
+def a_auto(ctx: Dict[str, Any]) -> str:
+    return auto_text(ctx, "en")
+
+
 def a_manuel(ctx: Dict[str, Any]) -> str:
     return trading_text(ctx, "en")
 
@@ -998,7 +1006,7 @@ EN: Dict[str, Callable[[Dict[str, Any]], str]] = {
     "news": a_news, "serveur": a_serveur, "phone": a_phone, "phone_setup": a_phone_setup, "interface": a_interface,
     "account": a_account, "keys": a_keys, "security": a_security, "alerts": a_alerts, "autonomy": a_autonomy,
     "report": a_report, "sauvegardes": a_sauvegardes, "advice": a_advice, "sell": a_sell, "selection": a_selection,
-    "sections": a_sections, "comptes": a_comptes, "manuel": a_manuel, "valeurs": a_valeurs, "pourquoi": a_pourquoi, "watch": a_watch,
+    "sections": a_sections, "comptes": a_comptes, "manuel": a_manuel, "auto": a_auto, "valeurs": a_valeurs, "pourquoi": a_pourquoi, "watch": a_watch,
     "risk": a_risk, "bourses": a_bourses, "courtiers": a_courtiers, "paiements": a_paiements, "analyste": a_analyste,
     "positions": a_positions, "trades": a_trades, "performance": a_performance, "asset": a_asset,
     "universe": a_universe, "sante": a_sante, "rachelle": a_rachelle, "capacites": a_capacites,
@@ -1024,6 +1032,9 @@ KEYS: Dict[str, Tuple[str, ...]] = {
               "buying conditions", "conditions to buy", "entry conditions", "rule of the bot", "bot s rule"),
     "status": ("status", "state", "bot state", "state of the bot", "balance", "capital", "how much", "profit",
                "loss", "result", "running", "is the bot running", "portfolio value", "how is the bot"),
+    "auto": ("auto trading", "automatic trading", "automated trading", "team of agents", "trading team", "the team", "trading agents",
+             "last meeting", "minutes of the meeting", "auto trading button", "which technique", "which techniques", "best technique", "best techniques",
+             "buying techniques", "selling techniques", "trading techniques", "best strategy", "best strategies", "trading strategies"),
     "manuel": ("manual trading", "~manual", "manually", "trade manually", "buy manually", "sell manually", "myself", "by myself",
                "trade myself", "trade by myself", "buy myself", "sell myself", "my own orders", "place my own orders", "my orders", "my order",
                "place an order", "place orders", "cancel an order", "cancel my order", "pending order", "pending orders", "waiting orders",

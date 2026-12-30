@@ -1,0 +1,244 @@
+{
+ "at": "2026-12-30",
+ "sections": {
+  "crypto": {
+   "status": "regle",
+   "buy": "regle",
+   "leave": "propre",
+   "mean_r": 0.934,
+   "spread_r": 4.481,
+   "trades": 342,
+   "missed": [
+    "essais"
+   ],
+   "epochs": [
+    {
+     "name": "2018 à 2022, une moitié",
+     "growth": 0.1098,
+     "fall": -0.2532,
+     "n": 124.0,
+     "mean_r": 0.475,
+     "held": -0.2525
+    },
+    {
+     "name": "2018 à 2022, l'autre moitié",
+     "growth": 0.4116,
+     "fall": -0.2389,
+     "n": 133.0,
+     "mean_r": 1.571,
+     "held": -0.0417
+    },
+    {
+     "name": "depuis 2023",
+     "growth": 0.2099,
+     "fall": -0.3632,
+     "n": 209.0,
+     "mean_r": 0.529,
+     "held": -0.118
+    }
+   ]
+  },
+  "forex": {
+   "status": "ecart",
+   "buy": "repli20",
+   "leave": "temps20",
+   "mean_r": 0.034,
+   "spread_r": 1.653,
+   "trades": 711,
+   "missed": [
+    "gain",
+    "frais",
+    "retard",
+    "voisins",
+    "moities",
+    "hasard",
+    "essais"
+   ],
+   "epochs": [
+    {
+     "name": "2000 à 2017",
+     "growth": 0.0051,
+     "fall": -0.3079,
+     "n": 1133.0,
+     "mean_r": 0.069,
+     "held": -0.0006
+    },
+    {
+     "name": "2018 à 2022",
+     "growth": -0.0116,
+     "fall": -0.1113,
+     "n": 387.0,
+     "mean_r": -0.011,
+     "held": 0.0087
+    },
+    {
+     "name": "depuis 2023",
+     "growth": 0.0101,
+     "fall": -0.0583,
+     "n": 324.0,
+     "mean_r": 0.088,
+     "held": 0.0131
+    }
+   ]
+  },
+  "commodities": {
+   "status": "regle",
+   "buy": "regle",
+   "leave": "propre",
+   "mean_r": 0.58,
+   "spread_r": 3.276,
+   "trades": 334,
+   "missed": [
+    "hasard",
+    "essais"
+   ],
+   "epochs": [
+    {
+     "name": "2000 à 2017",
+     "growth": 0.0434,
+     "fall": -0.4952,
+     "n": 579.0,
+     "mean_r": 0.199,
+     "held": 0.0497
+    },
+    {
+     "name": "2018 à 2022",
+     "growth": 0.1338,
+     "fall": -0.1698,
+     "n": 191.0,
+     "mean_r": 0.457,
+     "held": 0.0483
+    },
+    {
+     "name": "depuis 2023",
+     "growth": 0.2059,
+     "fall": -0.1652,
+     "n": 143.0,
+     "mean_r": 0.745,
+     "held": 0.0461
+    }
+   ]
+  },
+  "indices": {
+   "status": "regle",
+   "buy": "regle",
+   "leave": "propre",
+   "mean_r": 0.144,
+   "spread_r": 2.009,
+   "trades": 483,
+   "missed": [
+    "hasard",
+    "essais"
+   ],
+   "epochs": [
+    {
+     "name": "2000 à 2017",
+     "growth": 0.0707,
+     "fall": -0.3104,
+     "n": 761.0,
+     "mean_r": 0.406,
+     "held": 0.0211
+    },
+    {
+     "name": "2018 à 2022",
+     "growth": 0.0608,
+     "fall": -0.1601,
+     "n": 239.0,
+     "mean_r": 0.13,
+     "held": 0.0357
+    },
+    {
+     "name": "depuis 2023",
+     "growth": 0.0534,
+     "fall": -0.2287,
+     "n": 244.0,
+     "mean_r": 0.159,
+     "held": 0.0953
+    }
+   ]
+  },
+  "stocks": {
+   "status": "essai",
+   "buy": "force_relative",
+   "leave": "moyenne50",
+   "mean_r": 0.529,
+   "spread_r": 4.484,
+   "trades": 454,
+   "missed": [
+    "hasard",
+    "essais"
+   ],
+   "epochs": [
+    {
+     "name": "2000 à 2017",
+     "growth": 0.0942,
+     "fall": -0.4673,
+     "n": 844.0,
+     "mean_r": 0.283,
+     "held": 0.1095
+    },
+    {
+     "name": "2018 à 2022",
+     "growth": 0.0974,
+     "fall": -0.4488,
+     "n": 260.0,
+     "mean_r": 0.253,
+     "held": 0.1436
+    },
+    {
+     "name": "depuis 2023",
+     "growth": 0.4334,
+     "fall": -0.2275,
+     "n": 194.0,
+     "mean_r": 0.9,
+     "held": 0.2846
+    }
+   ]
+  },
+  "bonds": {
+   "status": "ecart",
+   "buy": "valeur5ans",
+   "leave": "propre",
+   "mean_r": -0.593,
+   "spread_r": 2.17,
+   "trades": 122,
+   "missed": [
+    "trades",
+    "gain",
+    "frais",
+    "retard",
+    "voisins",
+    "sans_meilleur",
+    "moities",
+    "hasard",
+    "essais"
+   ],
+   "epochs": [
+    {
+     "name": "2000 à 2017",
+     "growth": 0.002,
+     "fall": -0.0495,
+     "n": 61.0,
+     "mean_r": 0.177,
+     "held": 0.0118
+    },
+    {
+     "name": "2018 à 2022",
+     "growth": -0.0277,
+     "fall": -0.1895,
+     "n": 95.0,
+     "mean_r": -0.622,
+     "held": -0.0258
+    },
+    {
+     "name": "depuis 2023",
+     "growth": -0.0203,
+     "fall": -0.1519,
+     "n": 27.0,
+     "mean_r": -0.493,
+     "held": -0.0103
+    }
+   ]
+  }
+ }
+}

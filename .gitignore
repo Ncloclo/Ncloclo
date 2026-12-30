@@ -16,9 +16,14 @@
 *.superviseur.json
 *.selection.json
 *.sections.json
-# Trading manuel (manuel.py) : la bourse fictive ; alertes, listes et dessins (reperes.py)
+# Trading manuel (manuel.py) : la bourse fictive, celles d'avant ; alertes, listes et dessins (reperes.py)
 *.manuel.json
-*.manuel-reperes.json
+*.manuel-*.json
+# Trading auto (equipe.py) : la mémoire de l'équipe ; sa bourse fictive, celles d'avant
+*.equipe.json
+*.auto.json
+*.auto-*.json
+data_techniques/
 *.evolution.json
 # Registre des expériences (registre.py), journal d'audit (audit.py), mode sûr (porte.py)
 *.registre.json

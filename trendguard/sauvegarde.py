@@ -34,7 +34,8 @@ FAILED = "ÉCHEC de la restauration d'essai : "
 WORKING = ("-wal", "-shm")      # fichiers de travail que SQLite tient à côté d'une base
 # Réglages et journaux du bot, sauvegardés avec sa base.
 BESIDE = (".selection.json", ".sections.json", ".evolution.json", ".registre.json", ".audit.jsonl", ".modesur.json")
-MANUAL = (".manuel.json", ".manuel-reperes.json")     # votre trading manuel : à côté de la base Démo, même en Live
+# Votre trading manuel et l'équipe du trading auto : à côté de la base Démo, même en Live.
+FICTIVE = (".manuel.json", ".manuel-reperes.json", ".equipe.json", ".auto.json")
 
 
 def folder(gcfg: Any) -> str:
@@ -92,8 +93,8 @@ def backup_database(db_file: str, dest: str, day: str, keep: int = KEEP) -> Chec
         autonomy.replace_file(draft, target)
     finally:
         _remove(draft)
-    for ext in (*BESIDE, *MANUAL):
-        source = autonomy.of_mode(base + ext, "paper") if ext in MANUAL else base + ext
+    for ext in (*BESIDE, *FICTIVE):
+        source = autonomy.of_mode(base + ext, "paper") if ext in FICTIVE else base + ext
         if os.path.exists(source):
             shutil.copy2(source, os.path.join(dest, f"{stem}-{day}{ext}"))
     kept = sorted(glob.glob(os.path.join(dest, f"{stem}-????-??-??.db")))

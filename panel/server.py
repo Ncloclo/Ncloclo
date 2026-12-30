@@ -79,10 +79,12 @@ from .control import BotControl
 from .data import BotData, _ts
 from .demo import DemoControl, DemoData, DemoMarket, DemoNews, demo_report
 from .demo_comptes import DemoAccounts
+from .demo_equipe import DemoAuto
 from .demo_plateforme import DemoPlatform
 from .dialogue import Dialogue
 from .editeur import Editor
 from .entrees import LOOPBACK, Door
+from .equipe import Auto
 from .market import INTERVALS, Market
 from .news import NewsHub
 from .niveaux import rule_levels
@@ -168,6 +170,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
         self.videos = videos or (demo_desk() if demo else VideoDesk())      # page « Vidéos » (YouTube, avec votre clé)
         self.accounts = DemoAccounts(self) if demo else Accounts(self)      # page « Comptes » : Démo, Live, capital du bot
         self.trading = DemoPlatform(self) if demo else Platform(self)       # page « Trading manuel » (argent fictif)
+        self.auto = DemoAuto(self) if demo else Auto(self, self.trading)    # page « Trading auto » (argent fictif)
         self._chat_times: collections.deque = collections.deque()
         self._login_fails: Dict[str, List[float]] = {}
         self._login_failed_total: List[float] = []
@@ -423,7 +426,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "news": self.news_view, "bourses": self.data.exchanges,
             "assets": lambda: self.assets()["assets"], "trades": lambda: self.data.trades(st)[:200],
             "btc_since": lambda: self.btc_since(st), "analyste": self.data.analyste, "sections": self.data.sections,
-            "valeurs": self.data.values, "comptes": self.accounts.told, "manuel": self.trading.told,
+            "valeurs": self.data.values, "comptes": self.accounts.told, "manuel": self.trading.told, "auto": self.auto.told,
             "courtiers": lambda: {k: v for k, v in self.data.brokers().items() if k in ("accounts", "prices")},
             "reasoning": self.data.reasoning, "positions": self.data.positions,
             "anticipation": self.anticipation_view, "security": self.security_view, "report": self.report_view,
@@ -728,6 +731,7 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/values": lambda: self.data.values(q("section")),
             "/api/overview": self.data.overview,
             "/api/accounts": lambda: self.accounts.view(q("real") == "1"),
+            "/api/auto": self.auto.view,
             "/api/trading": self.trading.view,
             "/api/trading/value": lambda: self.trading.value(q("key")),
             "/api/trading/candles": lambda: self.trading.candles(q("key"), q("interval", "1d"), int(q("limit", "500")), q("rule") == "1"),
@@ -770,6 +774,9 @@ class PanelApp(SecurityCenter, AtelierRoutes):
             "/api/accounts/demo": lambda: self.accounts.set_demo(body),
             "/api/accounts/capital": lambda: self.accounts.set_live(body),
             "/api/accounts/switch": lambda: self.accounts.switch(body),
+            "/api/auto/switch": lambda: self.auto.switch(body),
+            "/api/auto/choose": lambda: self.auto.choose(body),
+            "/api/auto/restart": lambda: self.auto.restart(body),
             "/api/trading/check": lambda: self.trading.check(body),
             "/api/trading/order": lambda: self.trading.order(body),
             "/api/trading/position": lambda: self.trading.position(body),
@@ -837,6 +844,7 @@ POST_ACTIONS = {"/api/bot/start": "START_STOP_BOT", "/api/bot/stop": "START_STOP
                 "/api/autostart": "START_STOP_BOT",
                 "/api/accounts/demo": "SET_DEMO", "/api/accounts/capital": "SET_LIVE_CAPITAL",
                 "/api/accounts/switch": "SWITCH_ACCOUNT",
+                "/api/auto/switch": "RUN_TEAM", "/api/auto/choose": "RUN_TEAM", "/api/auto/restart": "RUN_TEAM",
                 "/api/trading/check": "ANALYZE", "/api/trading/rehearse": "ANALYZE",
                 "/api/trading/order": "TRADE_MANUAL", "/api/trading/position": "TRADE_MANUAL",
                 "/api/trading/note": "TRADE_MANUAL", "/api/trading/restart": "TRADE_MANUAL", "/api/trading/mark": "TRADE_MANUAL",
@@ -1223,6 +1231,7 @@ def main(gcfg: Any, host: str = "127.0.0.1", port: int = 8765, demo: bool = Fals
         threading.Timer(0.8, lambda: webbrowser.open(local)).start()
     stop = threading.Event()
     threading.Thread(target=app.trading.pulse.run, args=(stop,), daemon=True, name="trading-manuel").start()
+    threading.Thread(target=app.auto.run, args=(stop,), daemon=True, name="trading-auto").start()
     if not demo:
         threading.Thread(target=keep_warm, args=(app, stop), daemon=True,
                          name="cours-binance-avance").start()

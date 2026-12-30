@@ -216,6 +216,7 @@ export default {
   "capital du bot": "Kapital des Bots",
   "Trading": "Trading",
   "Trading manuel": "Manuelles Trading",
+  "Trading auto": "Automatisches Trading",
   "Trader": "Handeln",
   "Bilan": "Auswertung",
   "Rejeu": "Replay",
@@ -244,5 +245,6 @@ export default {
   "Gérer": "Verwalten",
   "Ouvrir le trading manuel": "Manuelles Trading öffnen",
   "Trading manuel : vous choisissez la valeur, la somme, le stop et l'objectif": "Manuelles Trading: Sie wählen Wert, Betrag, Stop und Ziel",
+  "Trading auto : une équipe d'agents décide chaque jour, en argent fictif": "Automatisches Trading: ein Team von Agenten entscheidet jeden Tag, mit fiktivem Geld",
   "Choisir une valeur, poser un ordre, suivre vos positions, filtrer les marchés, s'exercer sur le passé : en argent fictif": "Einen Wert wählen, eine Order aufgeben, Positionen verfolgen, Märkte filtern, an der Vergangenheit üben: mit Spielgeld",
 };

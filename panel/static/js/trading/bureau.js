@@ -36,13 +36,19 @@ export function take(view) {
   announce(view);
   tell("bourse", view);
 }
-export async function refresh() { take(await api("/api/trading")); }
+let turn = 0;                                            // une lecture partie avant un clic n'en efface pas le résultat
+export async function refresh() {
+  const mine = turn, view = await api("/api/trading");
+  if (mine === turn) take(view);
+}
 
 // Une demande au serveur : la réponse, ou null si elle est refusée (dite).
 export async function act(path, body, btn) {
   if (btn) btn.disabled = true;
+  turn += 1;
   try {
     const r = await api("/api/trading/" + path, { body });
+    turn += 1;
     if (r.trading) take(r.trading);
     return r;
   } catch (e) {

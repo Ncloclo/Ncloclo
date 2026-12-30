@@ -124,9 +124,9 @@ register("trading", render, BEAT);
 export function restyleTrading() { if (ready) [graphiques, bilan, rejeu].forEach((x) => x.restyle()); }
 
 // ---------- Boutons du haut, clavier ----------
-const buttons = $$("#trade-seg button");
-buttons.forEach((b) => b.addEventListener("click", () => { location.hash = "#trading"; }));
-const mark = () => buttons.forEach((b) => { if (location.hash === "#trading") b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
+const buttons = $$("#trade-seg button"), PAGE = { manual: "#trading", auto: "#auto" };
+buttons.forEach((b) => b.addEventListener("click", () => { location.hash = PAGE[b.dataset.trade]; }));
+const mark = () => buttons.forEach((b) => { if (location.hash === PAGE[b.dataset.trade]) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); });
 window.addEventListener("hashchange", mark);
 mark();
 const INTERVALS = ["1m", "5m", "15m", "1h", "4h", "1d", "1w"];

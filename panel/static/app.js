@@ -36,6 +36,7 @@ import { showLogin } from "./js/connexion.js";
 import { readOverview } from "./js/valeurs.js";
 import "./js/pages/tableau.js";
 import "./js/pages/comptes.js";
+import { restyleAuto } from "./js/pages/auto.js";
 import { restyleTrading } from "./js/pages/trading.js";
 import "./js/pages/sections.js";
 import "./js/pages/valeurs.js";
@@ -72,6 +73,7 @@ function restyle() {                       // les graphiques relisent les couleu
   restyleCharts();
   restyleDetail();
   restyleTrading();
+  restyleAuto();
 }
 $("#theme-btn").addEventListener("click", () => {
   const dark = cssVar("color-scheme") !== "light";

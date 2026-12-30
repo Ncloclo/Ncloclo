@@ -190,6 +190,9 @@ PROMPTS: Tuple[PromptVersion, ...] = (
                   "JSON (un numéro de la liste par question), noté par examens.sit"),
     PromptVersion("exercices", "1.0.0", "86c0b7c2c469", "ACTIVE", "trendguard/exercices.py",
                   "JSON (trois questions de débutant), chacune triée par exercices.fits puis par le réseau (epreuve)"),
+    PromptVersion("equipe.avis", "1.0.0", "fea47e1b6a89", "ACTIVE", "trendguard/equipe_avis.py",
+                  "JSON (un avis de la liste fermée, une confiance, une raison), contrôlé par equipe_avis.understood, noté vingt "
+                  "séances plus tard"),
     PromptVersion("controle", "1.0.0", "d00c813d11a4", "ACTIVE", "trendguard/recoupement.py",
                   "JSON (un avis de la liste fermée et sa citation), contrôlé par recoupement.weigh ; aucune fausse "
                   "confirmation sur 12 affirmations (28/12/2026)"),

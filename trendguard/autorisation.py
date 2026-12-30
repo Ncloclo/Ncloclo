@@ -33,13 +33,13 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .contrats_ordres import AuthorizationDecision
 
-POLICY_VERSION = "autorisation-1.3.0"
+POLICY_VERSION = "autorisation-1.4.0"
 TTL_SECONDS = 300
 ACTIONS = ("READ", "ANALYZE", "RECOMMEND", "PROPOSE_BUY", "AUTHORIZE_BUY", "TRADE_PAPER", "TRADE_LIVE", "SELL",
            "HALT", "DEFER_BUY", "CHANGE_SETTINGS", "CHANGE_RISK", "SELECT_CRYPTOS", "SELECT_SECTIONS", "ARM_LIVE",
            "SAFE_MODE_ON", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS", "START_STOP_BOT", "RUN_REPORT",
            "TEST_ALERTS", "PROPOSE_CODE", "MERGE_CODE", "INSTALL_UPDATE", "RESTART_BOT", "TEACH_BOT", "EDIT_CODE",
-           "SET_DEMO", "SET_LIVE_CAPITAL", "SWITCH_ACCOUNT", "TRADE_MANUAL")
+           "SET_DEMO", "SET_LIVE_CAPITAL", "SWITCH_ACCOUNT", "TRADE_MANUAL", "RUN_TEAM")
 ACTION_FR = {"READ": "lire", "ANALYZE": "analyser", "RECOMMEND": "recommander", "PROPOSE_BUY": "proposer un achat",
              "AUTHORIZE_BUY": "autoriser un achat", "TRADE_PAPER": "acheter en paper", "TRADE_LIVE": "acheter en réel",
              "SELL": "vendre (réduire le risque)", "HALT": "déclencher l'arrêt d'urgence",
@@ -58,7 +58,8 @@ ACTION_FR = {"READ": "lire", "ANALYZE": "analyser", "RECOMMEND": "recommander", 
              "SET_DEMO": "régler ou recommencer le compte Démo (argent fictif)",
              "SET_LIVE_CAPITAL": "fixer le capital du bot en Live (en service, il ne peut que baisser)",
              "SWITCH_ACCOUNT": "changer de compte, Démo ou Live (jamais les verrous du réel, ni la porte)",
-             "TRADE_MANUAL": "passer vos ordres fictifs et poser vos repères (trading manuel ; jamais l'essai du bot)"}
+             "TRADE_MANUAL": "passer vos ordres fictifs et poser vos repères (trading manuel ; jamais l'essai du bot)",
+             "RUN_TEAM": "mettre en service l'équipe du trading auto (sa bourse fictive ; jamais l'essai du bot)"}
 CRITICAL = ("AUTHORIZE_BUY", "TRADE_LIVE", "CHANGE_RISK", "ARM_LIVE", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS",
             "MERGE_CODE", "SET_LIVE_CAPITAL", "SWITCH_ACCOUNT")
 # Identités : type, rôle, qui répond d'elles.
@@ -74,6 +75,7 @@ PRINCIPALS: Dict[str, Dict[str, str]] = {
     "evolution": {"type": "AUTOMATION", "role": "EVOLUTION", "name": "l'évolution encadrée"},
     "savoir": {"type": "AUTOMATION", "role": "KNOWLEDGE", "name": "le noyau de savoir"},
     "libre": {"type": "AUTOMATION", "role": "FREE_BOT", "name": "le bot libre (son propre argent fictif)"},
+    "equipe": {"type": "AUTOMATION", "role": "FREE_BOT", "name": "l'équipe du trading auto (sa bourse fictive)"},
     "maintenance": {"type": "AUTOMATION", "role": "MAINTENANCE", "name": "la maintenance autonome"},
     "superviseur": {"type": "AUTOMATION", "role": "SUPERVISOR", "name": "le superviseur (relance du bot)"},
     "nuage": {"type": "EXTERNAL", "role": "CLOUD_ROUTINE", "name": "les routines Claude dans le nuage"},
@@ -83,11 +85,11 @@ ROLES: Dict[str, Dict[str, Tuple[str, ...]]] = {
     "SYSTEM_OWNER": {a: () for a in ("READ", "ANALYZE", "RECOMMEND", "CHANGE_SETTINGS", "CHANGE_RISK", "SELECT_CRYPTOS",
                                      "SELECT_SECTIONS", "SAFE_MODE_ON", "SAFE_MODE_OFF", "KILL_RESET", "SET_SECRETS",
                                      "START_STOP_BOT", "RUN_REPORT", "TEST_ALERTS", "MERGE_CODE", "INSTALL_UPDATE",
-                                     "TEACH_BOT", "EDIT_CODE", "SET_DEMO", "SET_LIVE_CAPITAL", "SWITCH_ACCOUNT", "TRADE_MANUAL")}
+                                     "TEACH_BOT", "EDIT_CODE", "SET_DEMO", "SET_LIVE_CAPITAL", "SWITCH_ACCOUNT", "TRADE_MANUAL", "RUN_TEAM")}
     | {"ARM_LIVE": ("two_settings",)},
     "OWNER_SESSION": {a: ("session_ok",) for a in ("READ", "ANALYZE", "SELECT_CRYPTOS", "SELECT_SECTIONS",
                                                    "START_STOP_BOT", "RUN_REPORT", "TEST_ALERTS", "TEACH_BOT", "SET_DEMO",
-                                                   "TRADE_MANUAL")}
+                                                   "TRADE_MANUAL", "RUN_TEAM")}
     | {a: ("session_ok", "loopback") for a in ("EDIT_CODE", "SET_LIVE_CAPITAL", "SWITCH_ACCOUNT")},
     "EXECUTION_SERVICE": {"READ": (), "ANALYZE": (), "SELL": (), "HALT": (), "SAFE_MODE_ON": (),
                           "TRADE_PAPER": ("paper", "porte_approved", "authorization_valid"),

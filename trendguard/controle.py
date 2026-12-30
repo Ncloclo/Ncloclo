@@ -75,7 +75,8 @@ AUTONOMY = {"vous": "décide", "bot": "L4 : achète et vend sous la porte d'exé
             "maintenance": "L2 : installe une mise à jour fusionnée par vous",
             "evolution": "L3 : change un réglage permis, après ses épreuves",
             "savoir": "L3 : reporte un achat sur une annonce de Binance",
-            "libre": "L4 : son propre argent fictif", "rachelle": "L1 : explique", "ia": "L1 : conseille",
+            "libre": "L4 : son propre argent fictif", "equipe": "L4 : sa propre bourse fictive",
+            "rachelle": "L1 : explique", "ia": "L1 : conseille",
             "comite": "L1 : donne son avis", "panneau": "L1 : transmet vos actions", "nuage": "L1 : propose du code"}
 
 
